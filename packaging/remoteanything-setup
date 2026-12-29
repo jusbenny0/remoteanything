@@ -3,25 +3,72 @@
 # /dev/uinput and the firewall. Asks for the password at most once, and not at
 # all when nothing is missing.
 #
-#   remoteanything-setup [--print] [--port PORT]
+#   remoteanything-setup [--home CONNECTION]... [--no-tailscale] [--print] [--port PORT]
 #
-# --print only shows the commands.
+# --home names a NetworkManager connection (name or UUID) that phones may use.
+# Without it, a terminal asks. No other network is opened. --print only shows
+# the commands.
 set -eu
 
-print=no port=9797
+usage() { echo "usage: remoteanything-setup [--home CONNECTION]... [--no-tailscale] [--print] [--port PORT]" >&2; exit 2; }
+fail() { echo "remoteanything-setup: $*" >&2; exit 1; }
+newline='
+'
+etc=${REMOTEANYTHING_ETC:-/etc} # tests read another configuration
+
+print=no port=9797 homes= tailscale=yes
 while [ $# -gt 0 ]; do
     case $1 in
         --print) print=yes ;;
-        --port) port=$2; shift ;;
-        *) echo "usage: remoteanything-setup [--print] [--port PORT]" >&2; exit 2 ;;
+        --no-tailscale) tailscale=no ;;
+        --port) [ $# -gt 1 ] || usage; port=$2; shift ;;
+        --home) [ $# -gt 1 ] || usage; homes="$homes$2$newline"; shift ;;
+        *) usage ;;
     esac
     shift
 done
-case $port in '' | *[!0-9]*) echo "the port must be a number" >&2; exit 2 ;; esac
+case $port in '' | 0* | *[!0-9]* | ??????*) fail "the port must be a number from 1 to 65535" ;; esac
+[ "$port" -le 65535 ] || fail "the port must be a number from 1 to 65535"
 
 commands=
-add() { commands="$commands$1
-"; }
+add() { commands="$commands$1$newline"; }
+setting() { nmcli --get-values "$1" connection show uuid "$2" 2>/dev/null | head -n 1; }
+
+# Prints the UUID of a usable home network, or explains why it is not one.
+home_network() {
+    uuid=$(nmcli --get-values connection.uuid connection show "$1" 2>/dev/null | head -n 1)
+    case $uuid in '' | *[!0-9a-f-]*) fail "NetworkManager knows no connection \"$1\"" ;; esac
+    case $(setting connection.type "$uuid") in
+        802-3-ethernet) ;;
+        802-11-wireless)
+            # Anybody can set up an open network with the same name.
+            case $(setting 802-11-wireless-security.key-mgmt "$uuid") in
+                '' | none | owe) fail "\"$1\" is a Wi-Fi without a password, it cannot be a home network" ;;
+            esac ;;
+        *) fail "\"$1\" is neither Wi-Fi nor a cable" ;;
+    esac
+    echo "$uuid"
+}
+
+ask_for_home() {
+    list=$(nmcli --terse --fields UUID,TYPE connection show --active 2>/dev/null |
+        sed -nE 's/^([0-9a-f-]+):(802-3-ethernet|802-11-wireless)$/\1/p')
+    [ -n "$list" ] || return 0
+    echo "Which of these networks is your home network? Phones will be let in there only."
+    n=0
+    for uuid in $list; do
+        n=$((n + 1)) kind="Wi-Fi"
+        [ "$(setting connection.type "$uuid")" = 802-11-wireless ] || kind="cable, any network this adapter is plugged into"
+        echo "  $n) $(setting connection.id "$uuid") ($kind)"
+    done
+    printf 'Numbers separated by spaces, or nothing for none: '
+    read -r answer
+    n=0
+    for uuid in $list; do
+        n=$((n + 1))
+        case " $answer " in *" $n "*) homes="$homes$uuid$newline" ;; esac
+    done
+}
 
 if [ ! -w /dev/uinput ]; then
     echo "* allow the person at this computer to control mouse and keyboard"
@@ -31,30 +78,81 @@ if [ ! -w /dev/uinput ]; then
     add "udevadm control --reload"
     add "udevadm trigger --settle /dev/uinput"
 fi
+
+firewalld() {
+    zones=$etc/firewalld/zones
+    default=$(sed -n 's/^DefaultZone=//p' "$etc/firewalld/firewalld.conf" 2>/dev/null || true)
+    default=${default:-public}
+
+    if [ -z "$homes" ] && [ "$print" = no ] && [ -t 0 ] && [ ! -e "$zones/remoteanything.xml" ]; then
+        ask_for_home
+    fi
+    # The network gets a zone of its own. Changing the zone it shares with all
+    # other networks would open the port in every café too.
+    from= attach=
+    while read -r home; do
+        [ -n "$home" ] || continue
+        uuid=$(home_network "$home") || exit 1
+        zone=$(setting connection.zone "$uuid")
+        [ "$zone" != remoteanything ] || continue
+        case $zone in *[!A-Za-z0-9_-]*) fail "unexpected zone name \"$zone\"" ;; esac
+        from=${from:-${zone:-$default}}
+        attach="$attach$uuid$newline"
+        echo "* let phones in from \"$(setting connection.id "$uuid")\" (firewalld zone remoteanything, TCP port $port and mDNS)"
+    done <<END
+$homes
+END
+    if [ -n "$attach" ] || { [ -e "$zones/remoteanything.xml" ] && ! grep -q "port=\"$port\" protocol=\"tcp\"" "$zones/remoteanything.xml"; }; then
+        if [ ! -e "$zones/remoteanything.xml" ]; then
+            echo "  This network keeps everything that zone $from allows today. The firewall is reloaded."
+            add "firewall-cmd --quiet --permanent --new-zone=remoteanything"
+            add "firewall-cmd --quiet --permanent --zone=remoteanything --set-target=\"\$(firewall-cmd --permanent --zone=$from --get-target)\""
+            add "for s in \$(firewall-cmd --permanent --zone=$from --list-services); do firewall-cmd --quiet --permanent --zone=remoteanything --add-service=\"\$s\"; done"
+            add "for p in \$(firewall-cmd --permanent --zone=$from --list-ports); do firewall-cmd --quiet --permanent --zone=remoteanything --add-port=\"\$p\"; done"
+            add "firewall-cmd --permanent --zone=$from --list-rich-rules | while read -r r; do firewall-cmd --quiet --permanent --zone=remoteanything --add-rich-rule=\"\$r\"; done"
+        fi
+        add "firewall-cmd --quiet --permanent --zone=remoteanything --add-port=$port/tcp"
+        add "firewall-cmd --quiet --permanent --zone=remoteanything --add-service=mdns"
+        add "firewall-cmd --quiet --reload"
+        for uuid in $attach; do
+            # NetworkManager moves the network now and whenever it connects.
+            add "nmcli connection modify uuid $uuid connection.zone remoteanything"
+        done
+    fi
+
+    if [ "$tailscale" = yes ] && [ -e /sys/class/net/tailscale0 ]; then
+        missing=no
+        file=$zones/$default.xml
+        for source in 100.64.0.0/10 fd7a:115c:a1e0::/48; do
+            tr -d '\n' 2>/dev/null <"$file" |
+                grep -q "<source address=\"$source\"/> *<port port=\"$port\" protocol=\"tcp\"/> *<accept/>" || missing=yes
+        done
+        if [ "$missing" = yes ]; then
+            echo "* let phones in over Tailscale (TCP port $port, Tailscale addresses only)"
+            add "zone=\$(firewall-cmd --get-zone-of-interface=tailscale0 2>/dev/null || firewall-cmd --get-default-zone)"
+            for rule in 'ipv4 100.64.0.0/10' 'ipv6 fd7a:115c:a1e0::/48'; do
+                text="rule family=${rule%% *} source address=${rule#* } port port=$port protocol=tcp accept"
+                # Now and for the next start.
+                add "firewall-cmd --quiet --zone=\"\$zone\" --add-rich-rule='$text'"
+                add "firewall-cmd --quiet --permanent --zone=\"\$zone\" --add-rich-rule='$text'"
+            done
+        fi
+    fi
+}
+
 if systemctl is-active --quiet firewalld 2>/dev/null; then
-    zone=$(sed -n 's/^DefaultZone=//p' /etc/firewalld/firewalld.conf 2>/dev/null || true)
-    zone=${zone:-public}
-    file=/etc/firewalld/zones/$zone.xml
-    [ -r "$file" ] || file=/usr/lib/firewalld/zones/$zone.xml
-    # Set now and for the next start; a reload would disturb containers.
-    if ! grep -q "<port port=\"$port\" protocol=\"tcp\"/>" "$file" 2>/dev/null; then
-        echo "* let phones through the firewall (firewalld zone $zone, TCP port $port)"
-        add "firewall-cmd --quiet --zone=$zone --add-port=$port/tcp"
-        add "firewall-cmd --quiet --permanent --zone=$zone --add-port=$port/tcp"
+    firewalld
+elif grep -qx 'ENABLED=yes' "$etc/ufw/ufw.conf" 2>/dev/null; then
+    if [ "$tailscale" = yes ] && [ -e /sys/class/net/tailscale0 ]; then
+        echo "* let phones in over Tailscale (ufw, TCP port $port)"
+        add "ufw allow in on tailscale0 to any port $port proto tcp comment RemoteAnything"
     fi
-    if ! grep -q '<service name="mdns"/>' "$file" 2>/dev/null; then
-        echo "* let phones find this computer (firewalld zone $zone, mDNS)"
-        add "firewall-cmd --quiet --zone=$zone --add-service=mdns"
-        add "firewall-cmd --quiet --permanent --zone=$zone --add-service=mdns"
-    fi
-elif grep -qx 'ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null; then
-    echo "* let phones through the firewall (ufw, TCP port $port and mDNS)"
-    add "ufw allow $port/tcp comment RemoteAnything"
-    add "ufw allow 5353/udp comment mDNS"
+    echo "Note: ufw cannot tell your home network from others, so it stays closed for phones on the"
+    echo "local network. For a computer that never leaves home, see docs/SETUP.md."
 fi
 
 if [ -z "$commands" ]; then
-    echo "The system is ready, no administrator password is needed."
+    echo "Nothing to do, no administrator password is needed."
     exit 0
 fi
 if [ "$print" = yes ]; then

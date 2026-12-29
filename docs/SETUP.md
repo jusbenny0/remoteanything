@@ -16,41 +16,91 @@ volume; for building also Rust 1.91 and a C compiler.
 `remoteanything-setup` works out what is missing and runs only that;
 `remoteanything-setup --print` shows it first.
 
-**Mouse and keyboard**, unless `/dev/uinput` is already writable:
+### Mouse and keyboard
 
-```sh
-echo 'KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"' | sudo tee /etc/udev/rules.d/60-remoteanything.rules
-echo uinput | sudo tee /etc/modules-load.d/remoteanything.conf
-sudo modprobe uinput
-sudo udevadm control --reload
-sudo udevadm trigger --settle /dev/uinput
+Only if `/dev/uinput` is not writable yet. The setup writes
+`/etc/udev/rules.d/60-remoteanything.rules`:
+
+```
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"
 ```
 
-**Firewall**, with firewalld (`public` stands for your zone):
+| Part | Meaning |
+|---|---|
+| `KERNEL=="uinput", SUBSYSTEM=="misc"` | applies to the device that creates virtual input devices, nothing else |
+| `TAG+="uaccess"` | logind gives access to whoever is logged in at the screen, and takes it back when they leave; no group, no access over SSH for others |
+| `OPTIONS+="static_node=uinput"` | sets the permission even before the module is loaded |
+
+The file number must be below 73, where logind evaluates the tag.
+`/etc/modules-load.d/remoteanything.conf` loads the module at every start.
+Consequence: every program of the logged in user may create input devices.
+
+### Firewall
+
+Phones are let in from two places only, never from every network:
+
+- **Your home network.** The setup asks which of the connected networks that
+  is; `--home NAME` answers in advance. With firewalld this NetworkManager
+  connection gets its own zone, `remoteanything`: a copy of what its zone
+  allows now, plus TCP port 9797 and mDNS. In a café the computer is in its
+  usual zone, where nothing was opened. Wi-Fi without a password is refused,
+  because anyone can imitate it. A cable connection usually stands for *any*
+  network plugged into that adapter; choose it only if it stays at home.
+- **Tailscale.** The port is opened for senders with a Tailscale address
+  (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`). `--no-tailscale` skips this. A few providers hand
+  out `100.64.0.0/10` themselves; in such a network its devices can reach the
+  port too, but not control anything without pairing.
+
+Later changes to the old zone are not copied. Creating the zone reloads
+firewalld, which drops rules that were set only until the next start.
+
+**ufw** has no notion of networks, so the setup opens only the interface
+`tailscale0`. On a computer that never leaves home you can add the local
+network yourself, with its real range:
 
 ```sh
-sudo firewall-cmd --zone=public --add-port=9797/tcp
-sudo firewall-cmd --permanent --zone=public --add-port=9797/tcp
-sudo firewall-cmd --zone=public --add-service=mdns
-sudo firewall-cmd --permanent --zone=public --add-service=mdns
+sudo ufw allow from 192.168.1.0/24 to any port 9797 proto tcp
+sudo ufw allow from 192.168.1.0/24 to any port 5353 proto udp
 ```
 
-or with ufw:
+On a laptop do not: many foreign networks use the same range.
+
+### Removing
+
+`./uninstall.sh` removes what belongs to the user. The rest, as root:
 
 ```sh
-sudo ufw allow 9797/tcp
-sudo ufw allow 5353/udp
-```
+# input permission, valid after the next start
+rm /etc/udev/rules.d/60-remoteanything.rules /etc/modules-load.d/remoteanything.conf
 
-The port is needed for the local network and, with firewalld, for Tailscale as
-well. mDNS only makes the computer appear by itself; the QR code works without.
+# home network: give every connection its usual zone back, then drop the zone
+nmcli --fields NAME,UUID connection show
+nmcli connection modify "NAME" connection.zone ""
+firewall-cmd --permanent --delete-zone=remoteanything
+
+# Tailscale; `public` stands for the zone shown by the first command
+firewall-cmd --get-zone-of-interface=tailscale0 || firewall-cmd --get-default-zone
+firewall-cmd --permanent --zone=public --remove-rich-rule='rule family=ipv4 source address=100.64.0.0/10 port port=9797 protocol=tcp accept'
+firewall-cmd --permanent --zone=public --remove-rich-rule='rule family=ipv6 source address=fd7a:115c:a1e0::/48 port port=9797 protocol=tcp accept'
+firewall-cmd --reload
+
+# with ufw instead
+ufw delete allow in on tailscale0 to any port 9797 proto tcp
+```
 
 ## Pairing
 
 `ractl pair` shows a QR code for two minutes. It holds a one-time secret, the
 fingerprint of the computer's certificate and its local and Tailscale
-addresses. Confirm the device in the terminal. `ractl devices` lists devices,
-`ractl revoke ID` removes one and disconnects it at once.
+addresses. Only a device that knows the secret can ask; confirm it in the
+terminal.
+
+`ractl pair --pin` is for devices that cannot scan. The device shows six
+digits and you type them on the computer. The two ways exclude each other: a
+window for the QR code never accepts pairing by code.
+
+`ractl devices` lists devices. `ractl revoke ID` removes one: its connections
+end and whatever it was typing or running stops at once.
 
 ## When it does not work
 
@@ -67,6 +117,10 @@ The agent listens on loopback, on private addresses of real network cards and
 on Tailscale. It never listens on public addresses and refuses peers with one.
 Containers and virtual machines are left out. New networks are picked up
 within five seconds.
+
+The agent also refuses connections whose `Host` is neither the address they
+arrived at nor the computer's own name (`name`, `name.local`,
+`name.….ts.net`). Forwarded ports and other DNS names therefore do not work.
 
 **Tailscale subnet routes:** use the computer's local address. A subnet router
 normally replaces the sender by its own local address, so nothing has to be

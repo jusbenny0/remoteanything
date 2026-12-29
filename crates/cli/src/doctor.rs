@@ -1,6 +1,6 @@
 //! Finds out why a phone cannot reach or control this computer.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
@@ -146,8 +146,8 @@ fn firewall(port: u16) -> Vec<Finding> {
     if std::fs::read_to_string("/etc/ufw/ufw.conf").is_ok_and(|t| t.lines().any(|l| l == "ENABLED=yes")) {
         // Its rules are readable by the administrator only.
         found.push(note(
-            "the firewall ufw is on; if the phone cannot connect, allow the agent",
-            &[&format!("sudo ufw allow {port}/tcp"), "sudo ufw allow 5353/udp"],
+            "the firewall ufw is on; the setup lets phones in over Tailscale, see docs/SETUP.md for home networks",
+            &["remoteanything-setup"],
         ));
     }
     if found.is_empty() {
@@ -160,65 +160,79 @@ fn firewall(port: u16) -> Vec<Finding> {
     found
 }
 
+/// Zone of each interface from `firewall-cmd --get-active-zones`: lines without
+/// indentation are zones, the others tell their interfaces.
+fn interface_zones(active: &str) -> BTreeMap<String, String> {
+    let (mut zones, mut zone) = (BTreeMap::new(), "");
+    for line in active.lines() {
+        if let Some(interfaces) = line.trim().strip_prefix("interfaces:") {
+            zones.extend(interfaces.split_whitespace().map(|i| (i.to_string(), zone.to_string())));
+        } else if !line.starts_with(char::is_whitespace) {
+            zone = line.split_whitespace().next().unwrap_or_default();
+        }
+    }
+    zones
+}
+
 /// Checks the saved configuration, which is readable without a password.
 fn firewalld(port: u16) -> Vec<Finding> {
     let default = std::fs::read_to_string("/etc/firewalld/firewalld.conf")
         .ok()
         .and_then(|t| t.lines().find_map(|l| l.strip_prefix("DefaultZone=").map(|z| z.trim().to_string())))
         .unwrap_or_else(|| "public".into());
-    // Lines without indentation are zones, the others their interfaces.
-    let active = output(&["firewall-cmd", "--get-active-zones"]).unwrap_or_default();
-    let mut zones: BTreeSet<String> = active
-        .lines()
-        .filter(|l| !l.starts_with(char::is_whitespace))
-        .filter_map(|l| l.split_whitespace().next())
-        .filter(|z| !["docker", "libvirt"].contains(z))
-        .map(String::from)
+    let zones = interface_zones(&output(&["firewall-cmd", "--get-active-zones"]).unwrap_or_default());
+    let interfaces: BTreeSet<String> = net::listen_interfaces(&[])
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|(_, ip)| !ip.is_loopback())
+        .map(|(name, _)| name)
         .collect();
-    zones.insert(default);
-    zones
-        .iter()
-        .flat_map(|zone| {
-            let xml = ["/etc/firewalld/zones", "/usr/lib/firewalld/zones"]
-                .iter()
-                .find_map(|d| std::fs::read_to_string(format!("{d}/{zone}.xml")).ok())
-                .unwrap_or_default();
-            let add = |what: &str| {
-                // Now and for the next start; a reload would disturb containers.
-                let set = format!("--zone={zone} {what}");
-                format!("sudo firewall-cmd {set} && sudo firewall-cmd --permanent {set}")
-            };
-            let mut found = vec![if zone_allows(&xml, "tcp", port) {
-                ok(format!("firewalld zone {zone} allows the agent"))
-            } else {
-                problem(
-                    format!(
-                        "the firewall blocks phones: firewalld zone {zone} does not allow TCP port {port}"
-                    ),
-                    &[&add(&format!("--add-port={port}/tcp"))],
-                )
-            }];
-            if !zone_allows(&xml, "udp", 5353) && !xml.contains(r#"<service name="mdns"/>"#) {
-                found.push(note(
-                    format!("firewalld zone {zone} hides the computer from the automatic search"),
-                    &[&add("--add-service=mdns")],
-                ));
-            }
-            found
-        })
-        .collect()
+    let setup = match port {
+        remoteanything_protocol::DEFAULT_PORT => "remoteanything-setup".to_string(),
+        _ => format!("remoteanything-setup --port {port}"),
+    };
+    let mut found = Vec::new();
+    for interface in interfaces {
+        let zone = zones.get(&interface).unwrap_or(&default);
+        let xml = ["/etc/firewalld/zones", "/usr/lib/firewalld/zones"]
+            .iter()
+            .find_map(|d| std::fs::read_to_string(format!("{d}/{zone}.xml")).ok())
+            .unwrap_or_default();
+        let tailscale = interface.starts_with("tailscale");
+        if zone_allows(&xml, "tcp", port, tailscale) {
+            found.push(ok(format!("the firewall lets phones in on {interface} (firewalld zone {zone})")));
+        } else if tailscale {
+            let text = format!("the firewall blocks phones coming over Tailscale (firewalld zone {zone})");
+            found.push(problem(text, &[&setup]));
+            continue;
+        } else {
+            found.push(problem(
+                format!("the firewall blocks phones on {interface} (firewalld zone {zone}). At home, choose this network in the setup; elsewhere leave it blocked"),
+                &[&setup],
+            ));
+            continue;
+        }
+        if !tailscale && !zone_allows(&xml, "udp", 5353, false) && !xml.contains(r#"<service name="mdns"/>"#)
+        {
+            let text =
+                format!("firewalld zone {zone} hides the computer from the automatic search on {interface}");
+            found.push(note(text, &[&setup]));
+        }
+    }
+    found
 }
 
-/// Whether a zone file opens a port for everyone. Rules for some senders do not count.
-fn zone_allows(xml: &str, protocol: &str, port: u16) -> bool {
-    let mut in_rule = false;
+/// Whether a zone file opens a port for everyone, or at least for Tailscale.
+fn zone_allows(xml: &str, protocol: &str, port: u16, tailscale: bool) -> bool {
+    let (mut in_rule, mut from_tailscale) = (false, false);
     xml.split('<').any(|tag| {
+        let value = |name: &str| tag.split(&format!(" {name}=\"")).nth(1)?.split('"').next();
         match tag.split([' ', '>', '/']).find(|s| !s.is_empty()) {
-            Some("rule") => in_rule = !tag.starts_with('/'),
-            Some("zone") if tag.contains(r#"target="ACCEPT""#) => return true,
-            Some("port") if !in_rule => {
-                let value = |name: &str| tag.split(&format!("{name}=\"")).nth(1)?.split('"').next();
-                let (Some(range), Some(p)) = (value(" port"), value("protocol")) else { return false };
+            Some("rule") => (in_rule, from_tailscale) = (!tag.starts_with('/'), false),
+            Some("source") => from_tailscale = value("address") == Some("100.64.0.0/10"),
+            Some("zone") if value("target") == Some("ACCEPT") => return true,
+            Some("port") if !in_rule || tailscale && from_tailscale => {
+                let (Some(range), Some(p)) = (value("port"), value("protocol")) else { return false };
                 let (from, to) = range.split_once('-').unwrap_or((range, range));
                 return p == protocol
                     && from.parse::<u16>().is_ok_and(|f| f <= port)
@@ -310,12 +324,23 @@ mod tests {
             <rule family="ipv4"><source address="100.64.0.0/10"/><port port="8787" protocol="tcp"/><accept/></rule>
             <port port="1-20" protocol="tcp"/>
         </zone>"#;
-        assert!(
-            zone_allows(zone, "tcp", 9512) && zone_allows(zone, "udp", 9797) && zone_allows(zone, "tcp", 20)
-        );
-        assert!(!zone_allows(zone, "tcp", 9797) && !zone_allows(zone, "tcp", 8787));
-        assert!(zone_allows(r#"<zone target="ACCEPT">"#, "tcp", 1));
-        assert!(!zone_allows("", "tcp", 1));
+        for tailscale in [false, true] {
+            let allows = |protocol, port| zone_allows(zone, protocol, port, tailscale);
+            assert!(allows("tcp", 9512) && allows("udp", 9797) && allows("tcp", 20) && !allows("tcp", 9797));
+            // Opened for Tailscale only.
+            assert_eq!(allows("tcp", 8787), tailscale);
+        }
+        assert!(zone_allows(r#"<zone target="ACCEPT">"#, "tcp", 1, false));
+        assert!(!zone_allows("", "tcp", 1, true));
+    }
+
+    #[test]
+    fn reads_the_zone_of_each_interface() {
+        let zones =
+            interface_zones("docker\n  interfaces: docker0 br-1\npublic (default)\n  interfaces: wlan0\n");
+        assert_eq!(zones["br-1"], "docker");
+        assert_eq!(zones["wlan0"], "public");
+        assert_eq!(zones.len(), 3);
     }
 
     #[test]
