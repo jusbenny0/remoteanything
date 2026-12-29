@@ -15,6 +15,18 @@ command line client.
 | [docs/INPUT.md](docs/INPUT.md) | why uinput, how typing works |
 | [docs/PLAN.md](docs/PLAN.md) | milestones |
 
+## Status
+
+Tried on KDE Plasma 6.8 on Wayland: pairing, mouse, keyboard including Czech,
+media, volume, remotes, MCP. Power actions were only tried as dry runs.
+Missing: phone app, file manager, screen mirroring, Wake on LAN, Windows, macOS.
+
+## Install
+
+```sh
+./install.sh
+```
+
 ## Parts
 
 | Crate | Job |

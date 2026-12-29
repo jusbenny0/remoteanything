@@ -935,7 +935,7 @@
           "$ref": "#/$defs/PowerAction"
         },
         "allowed": {
-          "description": "Answer of the system: `yes`, `no`, `na` or `challenge`.",
+          "description": "Answer of logind: `yes`, `no`, `na`, `challenge`, or `inhibited` while\na program prevents it. Only `yes` is ever performed.",
           "type": "string"
         },
         "performed": {

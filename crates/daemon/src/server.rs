@@ -425,3 +425,21 @@ async fn session(
 fn error(id: Option<u64>, e: Failure) -> ServerMessage {
     ServerMessage::Error { id, code: e.code, message: e.message }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn web_pages_are_refused_and_react_native_is_not() {
+        let allowed = |origin: Option<&str>| {
+            let mut request = Upgrade::builder().header("Host", "192.168.1.5:9797");
+            if let Some(o) = origin {
+                request = request.header("Origin", o);
+            }
+            refuse_browsers(&request.body(()).unwrap(), Response::new(())).is_ok()
+        };
+        assert!(allowed(None) && allowed(Some("https://192.168.1.5:9797")));
+        assert!(!allowed(Some("https://example.org")) && !allowed(Some("null")) && !allowed(Some("")));
+    }
+}

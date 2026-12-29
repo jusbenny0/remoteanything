@@ -326,7 +326,8 @@ pub struct PowerReport {
     pub action: PowerAction,
     /// False for a dry run.
     pub performed: bool,
-    /// Answer of the system: `yes`, `no`, `na` or `challenge`.
+    /// Answer of logind: `yes`, `no`, `na`, `challenge`, or `inhibited` while
+    /// a program prevents it. Only `yes` is ever performed.
     pub allowed: String,
 }
 

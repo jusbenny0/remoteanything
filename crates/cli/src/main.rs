@@ -357,10 +357,12 @@ async fn client(args: ClientArgs) -> Result<()> {
         ClientCommands::Discover => return tokio::task::spawn_blocking(discover).await?,
         ClientCommands::Pair { target, name } => {
             let computer = client_pair(&key, &target, &name).await?;
-            println!("paired with {:?}", computer.name);
+            let done = format!("paired with {:?}", computer.name);
             state.computers.retain(|c| c.id != computer.id);
             state.computers.insert(0, computer);
-            return files::write_private(&path, &serde_json::to_vec_pretty(&state)?);
+            files::write_private(&path, &serde_json::to_vec_pretty(&state)?)?;
+            println!("{done}");
+            return Ok(());
         }
         ClientCommands::Move { dx, dy } => Request::PointerMove { dx, dy },
         ClientCommands::Click { button } => Request::PointerButton { button, action: Press::Click },

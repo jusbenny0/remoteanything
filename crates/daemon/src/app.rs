@@ -199,7 +199,9 @@ impl App {
                     Ok(_) => Ok("dry run".to_string()),
                     Err(e) => Err(e.clone()),
                 };
-                self.record(&caller, format!("power/{action:?}").to_lowercase(), started, &outcome);
+                let name = serde_json::to_value(action).ok();
+                let name = name.as_ref().and_then(|v| v.as_str()).unwrap_or_default();
+                self.record(&caller, format!("power/{name}"), started, &outcome);
                 Reply::Power(result?)
             }
             Request::RemotesList => Reply::Remotes(self.remotes.list()),

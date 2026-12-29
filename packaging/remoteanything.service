@@ -1,0 +1,14 @@
+[Unit]
+Description=RemoteAnything agent
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=@BINDIR@/remoteanythingd
+Restart=on-failure
+RestartSec=3
+# Applications started from a phone outlive a restart of the agent.
+KillMode=process
+
+[Install]
+WantedBy=graphical-session.target

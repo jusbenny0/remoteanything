@@ -184,7 +184,9 @@ fn firewalld(port: u16) -> Vec<Finding> {
                 .find_map(|d| std::fs::read_to_string(format!("{d}/{zone}.xml")).ok())
                 .unwrap_or_default();
             let add = |what: &str| {
-                format!("sudo firewall-cmd --permanent --zone={zone} {what} && sudo firewall-cmd --reload")
+                // Now and for the next start; a reload would disturb containers.
+                let set = format!("--zone={zone} {what}");
+                format!("sudo firewall-cmd {set} && sudo firewall-cmd --permanent {set}")
             };
             let mut found = vec![if zone_allows(&xml, "tcp", port) {
                 ok(format!("firewalld zone {zone} allows the agent"))

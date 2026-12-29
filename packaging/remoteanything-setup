@@ -1,0 +1,70 @@
+#!/bin/sh
+# The part of the installation that needs the administrator: access to
+# /dev/uinput and the firewall. Asks for the password at most once, and not at
+# all when nothing is missing.
+#
+#   remoteanything-setup [--print] [--port PORT]
+#
+# --print only shows the commands.
+set -eu
+
+print=no port=9797
+while [ $# -gt 0 ]; do
+    case $1 in
+        --print) print=yes ;;
+        --port) port=$2; shift ;;
+        *) echo "usage: remoteanything-setup [--print] [--port PORT]" >&2; exit 2 ;;
+    esac
+    shift
+done
+case $port in '' | *[!0-9]*) echo "the port must be a number" >&2; exit 2 ;; esac
+
+commands=
+add() { commands="$commands$1
+"; }
+
+if [ ! -w /dev/uinput ]; then
+    echo "* allow the person at this computer to control mouse and keyboard"
+    add "printf '%s\n' 'KERNEL==\"uinput\", SUBSYSTEM==\"misc\", TAG+=\"uaccess\", OPTIONS+=\"static_node=uinput\"' >/etc/udev/rules.d/60-remoteanything.rules"
+    add "echo uinput >/etc/modules-load.d/remoteanything.conf"
+    add "modprobe uinput"
+    add "udevadm control --reload"
+    add "udevadm trigger --settle /dev/uinput"
+fi
+if systemctl is-active --quiet firewalld 2>/dev/null; then
+    zone=$(sed -n 's/^DefaultZone=//p' /etc/firewalld/firewalld.conf 2>/dev/null || true)
+    zone=${zone:-public}
+    file=/etc/firewalld/zones/$zone.xml
+    [ -r "$file" ] || file=/usr/lib/firewalld/zones/$zone.xml
+    # Set now and for the next start; a reload would disturb containers.
+    if ! grep -q "<port port=\"$port\" protocol=\"tcp\"/>" "$file" 2>/dev/null; then
+        echo "* let phones through the firewall (firewalld zone $zone, TCP port $port)"
+        add "firewall-cmd --quiet --zone=$zone --add-port=$port/tcp"
+        add "firewall-cmd --quiet --permanent --zone=$zone --add-port=$port/tcp"
+    fi
+    if ! grep -q '<service name="mdns"/>' "$file" 2>/dev/null; then
+        echo "* let phones find this computer (firewalld zone $zone, mDNS)"
+        add "firewall-cmd --quiet --zone=$zone --add-service=mdns"
+        add "firewall-cmd --quiet --permanent --zone=$zone --add-service=mdns"
+    fi
+elif grep -qx 'ENABLED=yes' /etc/ufw/ufw.conf 2>/dev/null; then
+    echo "* let phones through the firewall (ufw, TCP port $port and mDNS)"
+    add "ufw allow $port/tcp comment RemoteAnything"
+    add "ufw allow 5353/udp comment mDNS"
+fi
+
+if [ -z "$commands" ]; then
+    echo "The system is ready, no administrator password is needed."
+    exit 0
+fi
+if [ "$print" = yes ]; then
+    printf '\nAs root:\n\n%s' "$commands"
+    exit 0
+fi
+if [ "$(id -u)" = 0 ]; then
+    sh -euc "$commands"
+else
+    echo "This needs the administrator password once."
+    sudo sh -euc "$commands"
+fi
+echo "Done."
