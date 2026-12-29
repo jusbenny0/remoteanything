@@ -1,0 +1,18 @@
+format = 1
+id = "media"
+name = "Media"
+description = "Playback and volume for whatever is playing"
+permissions = ["media", "audio"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", icon = "previous", actions = [{ do = "media", command = "previous" }] },
+  { type = "button", id = "play-pause", label = "Play / Pause", icon = "play-pause", width = 2, actions = [{ do = "media", command = "play_pause" }] },
+  { type = "button", id = "next", label = "Next", icon = "next", actions = [{ do = "media", command = "next" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
+  { type = "volume", width = 3 },
+]

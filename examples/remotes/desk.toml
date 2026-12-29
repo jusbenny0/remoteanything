@@ -1,0 +1,31 @@
+# Shows every kind of action. Change the lamp address to your own.
+format = 1
+id = "desk"
+name = "Desk"
+description = "Applications, a command, a script and a lamp on the network"
+permissions = ["input", "launch", "command", "http"]
+http_hosts = ["lamp.local"]
+
+[[rows]]
+controls = [{ type = "label", text = "Applications" }]
+
+[[rows]]
+controls = [
+  { type = "button", id = "files", label = "Files", icon = "folder", actions = [{ do = "launch", app = "org.kde.dolphin" }] },
+  { type = "button", id = "note", label = "New note", icon = "edit", actions = [
+    { do = "launch", app = "org.kde.kwrite" },
+    { do = "wait", ms = 1500 },
+    { do = "text", text = "Poznámka: " },
+  ] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "uptime", label = "Uptime", actions = [{ do = "command", argv = ["uptime", "--pretty"], timeout_s = 5 }] },
+  { type = "button", id = "disk", label = "Free space", actions = [{ do = "script", interpreter = "sh", source = '''
+df -h --output=avail,target "$HOME" | tail -n 1
+''' }] },
+  { type = "button", id = "lamp", label = "Lamp", icon = "light", actions = [
+    { do = "http", method = "POST", url = "http://lamp.local/toggle" },
+  ] },
+]

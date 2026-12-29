@@ -1,0 +1,21 @@
+format = 1
+id = "presentation"
+name = "Presentation"
+description = "Slides in LibreOffice Impress, Okular or a browser"
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back", label = "Back", icon = "previous", actions = [{ do = "keys", keys = "pageup" }] },
+  { type = "button", id = "forward", label = "Forward", icon = "next", width = 3, actions = [{ do = "keys", keys = "pagedown" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "start", label = "Start", actions = [{ do = "keys", keys = "f5" }] },
+  { type = "button", id = "black", label = "Black screen", actions = [{ do = "keys", keys = "b" }] },
+  { type = "button", id = "end", label = "End", actions = [{ do = "keys", keys = "esc" }] },
+]
+
+[[rows]]
+controls = [{ type = "touchpad" }]
