@@ -7,7 +7,8 @@
 #
 # --home names a NetworkManager connection (name or UUID) that phones may use.
 # Without it, a terminal asks. No other network is opened. --print only shows
-# the commands.
+# the commands. The port is that of config.toml unless given; the previous one is
+# closed again.
 set -eu
 
 usage() { echo "usage: remoteanything-setup [--home CONNECTION]... [--no-tailscale] [--print] [--port PORT]" >&2; exit 2; }
@@ -16,7 +17,7 @@ newline='
 '
 etc=${REMOTEANYTHING_ETC:-/etc} # tests read another configuration
 
-print=no port=9797 homes= tailscale=yes
+print=no port=config homes= tailscale=yes
 while [ $# -gt 0 ]; do
     case $1 in
         --print) print=yes ;;
@@ -27,8 +28,18 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+if [ "$port" = config ]; then
+    port=$(sed -nE 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' \
+        "${XDG_CONFIG_HOME:-$HOME/.config}/remoteanything/config.toml" 2>/dev/null | head -n 1)
+    port=${port:-9797}
+fi
 case $port in '' | 0* | *[!0-9]* | ??????*) fail "the port must be a number from 1 to 65535" ;; esac
 [ "$port" -le 65535 ] || fail "the port must be a number from 1 to 65535"
+
+# The port opened last time, to close it when it changes.
+record=$etc/remoteanything.port
+old=$(cat "$record" 2>/dev/null || true)
+case $old in "$port" | *[!0-9]*) old= ;; esac
 
 commands=
 add() { commands="$commands$1$newline"; }
@@ -79,6 +90,22 @@ if [ ! -w /dev/uinput ]; then
     add "udevadm trigger --settle /dev/uinput"
 fi
 
+# Adds or removes the rules for Tailscale. The destination has to be a Tailscale
+# address too, so the port stays closed on the addresses of other networks.
+tailscale_rules() {
+    add "zone=\$(firewall-cmd --get-zone-of-interface=tailscale0 2>/dev/null || firewall-cmd --get-default-zone)"
+    for rule in 'ipv4 100.64.0.0/10' 'ipv6 fd7a:115c:a1e0::/48'; do
+        range=${rule#* }
+        text="rule family=${rule%% *} source address=$range destination address=$range port port=$2 protocol=tcp accept"
+        # Now and for the next start. A rule to remove may be gone already.
+        for when in '' ' --permanent'; do
+            command="firewall-cmd --quiet$when --zone=\"\$zone\" --$1-rich-rule='$text'"
+            [ "$1" = add ] || command="$command || true"
+            add "$command"
+        done
+    done
+}
+
 firewalld() {
     zones=$etc/firewalld/zones
     default=$(sed -n 's/^DefaultZone=//p' "$etc/firewalld/firewalld.conf" 2>/dev/null || true)
@@ -102,14 +129,22 @@ firewalld() {
     done <<END
 $homes
 END
-    if [ -n "$attach" ] || { [ -e "$zones/remoteanything.xml" ] && ! grep -q "port=\"$port\" protocol=\"tcp\"" "$zones/remoteanything.xml"; }; then
+    if [ -n "$old" ]; then
+        echo "* close the previous TCP port $old"
+        if [ -e "$zones/remoteanything.xml" ]; then
+            add "firewall-cmd --quiet --permanent --zone=remoteanything --remove-port=$old/tcp || true"
+        fi
+        tailscale_rules remove "$old"
+    fi
+    if [ -n "$attach" ] || { [ -e "$zones/remoteanything.xml" ] &&
+        { [ -n "$old" ] || ! grep -q "port=\"$port\" protocol=\"tcp\"" "$zones/remoteanything.xml"; }; }; then
         if [ ! -e "$zones/remoteanything.xml" ]; then
             echo "  This network keeps everything that zone $from allows today. The firewall is reloaded."
             add "firewall-cmd --quiet --permanent --new-zone=remoteanything"
             add "firewall-cmd --quiet --permanent --zone=remoteanything --set-target=\"\$(firewall-cmd --permanent --zone=$from --get-target)\""
             add "for s in \$(firewall-cmd --permanent --zone=$from --list-services); do firewall-cmd --quiet --permanent --zone=remoteanything --add-service=\"\$s\"; done"
             add "for p in \$(firewall-cmd --permanent --zone=$from --list-ports); do firewall-cmd --quiet --permanent --zone=remoteanything --add-port=\"\$p\"; done"
-            add "firewall-cmd --permanent --zone=$from --list-rich-rules | while read -r r; do firewall-cmd --quiet --permanent --zone=remoteanything --add-rich-rule=\"\$r\"; done"
+            add "firewall-cmd --permanent --zone=$from --list-rich-rules | grep -v 'destination address=\"\(100.64.0.0/10\|fd7a:115c:a1e0::/48\)\"' | while read -r r; do firewall-cmd --quiet --permanent --zone=remoteanything --add-rich-rule=\"\$r\"; done"
         fi
         add "firewall-cmd --quiet --permanent --zone=remoteanything --add-port=$port/tcp"
         add "firewall-cmd --quiet --permanent --zone=remoteanything --add-service=mdns"
@@ -125,30 +160,33 @@ END
         file=$zones/$default.xml
         for source in 100.64.0.0/10 fd7a:115c:a1e0::/48; do
             tr -d '\n' 2>/dev/null <"$file" |
-                grep -q "<source address=\"$source\"/> *<port port=\"$port\" protocol=\"tcp\"/> *<accept/>" || missing=yes
+                grep -q "<source address=\"$source\"/> *<destination address=\"$source\"/> *<port port=\"$port\" protocol=\"tcp\"/> *<accept/>" || missing=yes
         done
         if [ "$missing" = yes ]; then
             echo "* let phones in over Tailscale (TCP port $port, Tailscale addresses only)"
-            add "zone=\$(firewall-cmd --get-zone-of-interface=tailscale0 2>/dev/null || firewall-cmd --get-default-zone)"
-            for rule in 'ipv4 100.64.0.0/10' 'ipv6 fd7a:115c:a1e0::/48'; do
-                text="rule family=${rule%% *} source address=${rule#* } port port=$port protocol=tcp accept"
-                # Now and for the next start.
-                add "firewall-cmd --quiet --zone=\"\$zone\" --add-rich-rule='$text'"
-                add "firewall-cmd --quiet --permanent --zone=\"\$zone\" --add-rich-rule='$text'"
-            done
+            tailscale_rules add "$port"
         fi
     fi
 }
 
+before=$commands
 if systemctl is-active --quiet firewalld 2>/dev/null; then
     firewalld
 elif grep -qx 'ENABLED=yes' "$etc/ufw/ufw.conf" 2>/dev/null; then
+    if [ -n "$old" ]; then
+        echo "* close the previous TCP port $old"
+        add "ufw delete allow in on tailscale0 to any port $old proto tcp || true"
+    fi
     if [ "$tailscale" = yes ] && [ -e /sys/class/net/tailscale0 ]; then
         echo "* let phones in over Tailscale (ufw, TCP port $port)"
         add "ufw allow in on tailscale0 to any port $port proto tcp comment RemoteAnything"
     fi
     echo "Note: ufw cannot tell your home network from others, so it stays closed for phones on the"
     echo "local network. For a computer that never leaves home, see docs/SETUP.md."
+fi
+
+if [ "$commands" != "$before" ]; then
+    add "echo $port >'$record'"
 fi
 
 if [ -z "$commands" ]; then

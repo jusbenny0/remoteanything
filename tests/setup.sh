@@ -42,6 +42,7 @@ while [ $n -gt 0 ]; do
 done
 exec unshare -r firewall-offline-cmd --system-config "$REMOTEANYTHING_ETC/firewalld" "$@"
 END
+export XDG_CONFIG_HOME="$work/config"
 export PATH="$work/bin:$PATH" CALLS="$work/calls" REMOTEANYTHING_ETC="$work/etc"
 setup() { sh "$here/packaging/remoteanything-setup" "$@" </dev/null; }
 
@@ -79,10 +80,26 @@ if command -v firewall-offline-cmd >/dev/null && unshare -r true 2>/dev/null; th
     check "the shared zone has the port only in rules for Tailscale" '[ "$(sed "/<rule/,/<\/rule>/d" $zones/public.xml | grep -c "9797\|mdns")" = 0 ]'
     if [ -e /sys/class/net/tailscale0 ]; then
         check "Tailscale is let in" '[ "$(grep -A2 -E "source address=\"(100.64.0.0/10|fd7a:115c:a1e0::/48)\"" $zones/public.xml | grep -c "port=\"9797\"")" = 2 ]'
+        check "only for Tailscale addresses of this computer" '[ "$(grep -c "<source " $zones/public.xml)" = 2 ] && [ "$(grep -cE "destination address=\"(100.64.0.0/10|fd7a:115c:a1e0::/48)\"" $zones/public.xml)" = 2 ]'
         check "a second run has nothing to do" 'setup | grep -q "^Nothing to do"'
     fi
+
+    mkdir -p "$work/config/remoteanything"
+    echo "port = 9000" >"$work/config/remoteanything/config.toml"
+    : >"$CALLS"
+    setup >/dev/null
+    check "a new port from config.toml is opened" 'grep -q "port=\"9000\" protocol=\"tcp\"" $zones/remoteanything.xml'
+    check "the previous port is closed everywhere" '! grep "port=\"9797\"" $zones/*.xml'
+    check "the previous port is closed right away" 'grep -q "^--quiet --zone=public --remove-rich-rule=.*port=9797" $CALLS && grep -q -- "--reload" $CALLS'
+    check "other ports stay" 'grep -q "port=\"9512\"" $zones/remoteanything.xml && grep -q "port=\"9512\"" $zones/public.xml'
+    setup --port 9001 --no-tailscale >/dev/null
+    check "also without Tailscale" '! grep "port=\"9000\"" $zones/*.xml && ! grep "port=\"9001\"" $zones/public.xml'
+    rm "$work/config/remoteanything/config.toml"
 fi
 
+rm -f "$work/etc/remoteanything.port"
 touch "$work/etc/no-firewalld"; echo "ENABLED=yes" >"$work/etc/ufw/ufw.conf"
 check "ufw is opened on the Tailscale interface only" '! setup --print --home Home | grep "^ufw allow" | grep -v "in on tailscale0"'
+echo 9001 >"$work/etc/remoteanything.port"
+check "ufw closes the previous port" 'setup --print | grep -q "^ufw delete allow in on tailscale0 to any port 9001 proto tcp"'
 exit $failed
