@@ -111,7 +111,7 @@ impl Client {
             .map_err(|_| anyhow!("{address} does not answer"))?
             .with_context(|| format!("cannot connect to {address}"))?;
         tcp.set_nodelay(true)?;
-        let provider = Arc::new(remoteanything_daemon::identity::crypto());
+        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
         let algorithms = provider.signature_verification_algorithms;
         let verifier = Arc::new(Pin { expected: pin, seen: Mutex::new(None), algorithms });
         let config = rustls::ClientConfig::builder_with_provider(provider)

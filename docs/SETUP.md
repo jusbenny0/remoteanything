@@ -9,7 +9,7 @@ computer and shows the pairing code. The administrator password is needed at
 most once, for the steps below. `./uninstall.sh` removes it again.
 
 Needed: a systemd desktop session, libxkbcommon, WirePlumber (`wpctl`) for the
-volume, and Rust 1.91 for building.
+volume; for building also Rust 1.91 and a C compiler.
 
 ## What needs the administrator
 
