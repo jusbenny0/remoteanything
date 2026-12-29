@@ -165,6 +165,9 @@ changes; the fingerprint proves that it is still the same computer.
 | `remotes.run` | `remote`, `control` | `run` | everything the remote declares |
 
 Keys and buttons that a client holds down are released when it disconnects.
+A key held by several devices goes up with the last of them. Letting go does not
+wait for a text that another device is typing. Within one connection the order
+always stays: `up` sent after a text follows the text.
 A client that reconnects while a finger is still down has to send `down` again.
 Without `player`, media commands go to the player that is playing, else to a
 paused one. Key names are listed in `crates/protocol/src/keys.rs`; the layout of

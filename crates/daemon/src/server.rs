@@ -512,7 +512,9 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
             _ = running.acquire(), if !waiting.is_empty() => {}
             Some(message) = outgoing.recv() => send(socket, &message).await?,
             _ = tick.tick() => {
-                let (every, limit) = if holding.is_empty() {
+                // Until it is really up, not only until the release arrived.
+                let holds = !holding.is_empty() || app.input.may_hold(caller.owner);
+                let (every, limit) = if !holds {
                     (PING_EVERY, SILENCE)
                 } else {
                     (PING_EVERY_HOLDING, SILENCE_HOLDING)

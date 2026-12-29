@@ -2,22 +2,21 @@
 //! connections is performed in the order it arrived.
 
 pub mod layouts;
+mod queue;
 pub mod typing;
 pub mod uinput;
 
 use std::collections::{BTreeMap, HashMap};
 use std::io;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use remoteanything_protocol::keys;
 use remoteanything_protocol::message::{Button, ErrorCode, Press, Request};
-use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
 use crate::error::Failure;
 use layouts::Layouts;
+pub use queue::InputHandle;
 use typing::{Keyboard, LayoutName, Stroke};
 
 const KEY_LEFTSHIFT: u16 = 42;
@@ -34,8 +33,6 @@ const NOTCH: f64 = 120.0;
 /// Largest single pointer step, far beyond any screen.
 const MAX_STEP: f64 = 10_000.0;
 const MAX_SCROLL: f64 = 100.0;
-/// Requests from everybody that may wait for the input thread.
-const MAX_WAITING: usize = 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
@@ -87,6 +84,8 @@ pub struct Engine {
     /// Keys and buttons each connection holds down.
     /// The name finds a key again if the layout has changed meanwhile.
     held: HashMap<u64, BTreeMap<u16, String>>,
+    /// The device refused an event, so nobody knows what is down.
+    broken: bool,
 }
 
 impl Engine {
@@ -100,11 +99,23 @@ impl Engine {
             rest: [0.0; 4],
             notches: [0; 2],
             held: HashMap::new(),
+            broken: false,
         }
     }
 
     /// Does nothing any more, or stops between two keys, once `gone` is cancelled.
     pub fn perform(&mut self, owner: u64, input: Input, gone: &CancellationToken) -> Result<(), Failure> {
+        self.perform_with(owner, input, gone, &mut |_| {})
+    }
+
+    /// The same, but calls `between` whenever a text can be interrupted.
+    fn perform_with(
+        &mut self,
+        owner: u64,
+        input: Input,
+        gone: &CancellationToken,
+        between: &mut dyn FnMut(&mut Engine),
+    ) -> Result<(), Failure> {
         if gone.is_cancelled() {
             return Err(Failure::disconnected());
         }
@@ -144,17 +155,40 @@ impl Engine {
                 let codes = names.iter().map(|n| self.code(n)).collect::<Result<Vec<_>, _>>()?;
                 self.chord(&codes)
             }
-            Input::Text(text) => self.type_text(&text, gone),
+            Input::Text(text) => self.type_text(&text, gone, between),
         }
     }
 
     /// Releases everything a connection still holds.
     pub fn release(&mut self, owner: u64) {
-        for code in self.held.remove(&owner).unwrap_or_default().into_keys() {
-            if let Err(e) = self.sink.emit(&[Event::Key(code, false)]) {
+        for code in self.held.get(&owner).cloned().unwrap_or_default().into_keys() {
+            if let Err(e) = self.let_go(owner, code) {
                 tracing::error!("cannot release key {code}: {e}");
             }
         }
+        self.held.remove(&owner);
+    }
+
+    /// Whether the device has to be replaced. Closing it releases all keys.
+    fn is_broken(&self) -> bool {
+        self.broken
+    }
+
+    fn emit(&mut self, frame: &[Event]) -> Result<(), Failure> {
+        let result = self.sink.emit(frame);
+        self.broken |= result.is_err();
+        Ok(result?)
+    }
+
+    /// There is one device for everybody, so a key goes up with its last holder.
+    fn let_go(&mut self, owner: u64, code: u16) -> Result<(), Failure> {
+        if !self.held.iter().any(|(o, codes)| *o != owner && codes.contains_key(&code)) {
+            self.emit(&[Event::Key(code, false)])?;
+        }
+        if let Some(codes) = self.held.get_mut(&owner) {
+            codes.remove(&code);
+        }
+        Ok(())
     }
 
     /// Adds to a running rest and returns the whole part that is due.
@@ -170,30 +204,38 @@ impl Engine {
     fn relative(&mut self, axes: &[(u16, i32)]) -> Result<(), Failure> {
         let frame: Vec<Event> =
             axes.iter().filter(|(_, v)| *v != 0).map(|(a, v)| Event::Rel(*a, *v)).collect();
-        if frame.is_empty() { Ok(()) } else { Ok(self.sink.emit(&frame)?) }
+        if frame.is_empty() { Ok(()) } else { self.emit(&frame) }
     }
 
     fn key(&mut self, code: u16, down: bool) -> Result<(), Failure> {
-        self.sink.emit(&[Event::Key(code, down)])?;
+        self.emit(&[Event::Key(code, down)])?;
         std::thread::sleep(self.pace.key);
         Ok(())
     }
 
     fn press(&mut self, owner: u64, code: u16, press: Press) -> Result<(), Failure> {
-        let held = self.held.entry(owner).or_default();
         match press {
-            Press::Click => return self.chord(&[code]),
-            Press::Down => held.insert(code, String::new()),
-            Press::Up => held.remove(&code),
-        };
-        self.key(code, press == Press::Down)
+            Press::Click => self.chord(&[code]),
+            Press::Down => {
+                self.held.entry(owner).or_default().insert(code, String::new());
+                self.key(code, true)
+            }
+            Press::Up => {
+                self.let_go(owner, code)?;
+                std::thread::sleep(self.pace.key);
+                Ok(())
+            }
+        }
     }
 
     /// Presses keys in order and releases them in reverse, also after an error.
+    /// Keys that somebody holds are down already and stay down.
     fn chord(&mut self, codes: &[u16]) -> Result<(), Failure> {
+        let is_held = |code: &u16| self.held.values().any(|h| h.contains_key(code));
+        let codes: Vec<u16> = codes.iter().copied().filter(|c| !is_held(c)).collect();
         let mut result = Ok(());
         let mut pressed = 0;
-        for code in codes {
+        for code in &codes {
             pressed += 1;
             result = self.key(*code, true);
             if result.is_err() {
@@ -229,7 +271,12 @@ impl Engine {
         Ok(current)
     }
 
-    fn type_text(&mut self, text: &str, gone: &CancellationToken) -> Result<(), Failure> {
+    fn type_text(
+        &mut self,
+        text: &str,
+        gone: &CancellationToken,
+        between: &mut dyn FnMut(&mut Engine),
+    ) -> Result<(), Failure> {
         let original = self.refresh_layouts().map_err(|e| {
             Failure::new(ErrorCode::Unavailable, format!("cannot read the keyboard layouts: {e}"))
         })?;
@@ -245,6 +292,10 @@ impl Engine {
         for segment in &segments {
             result = self.switch(&mut active, segment.layout);
             for stroke in &segment.strokes {
+                between(self);
+                if result.is_ok() && self.broken {
+                    result = Err(Failure::failed("the input device failed"));
+                }
                 if result.is_ok() && gone.is_cancelled() {
                     result = Err(Failure::disconnected());
                 }
@@ -327,94 +378,6 @@ fn caps_lock_is_on() -> bool {
     })
 }
 
-enum Job {
-    Perform { owner: u64, input: Input, gone: CancellationToken, done: oneshot::Sender<Result<(), Failure>> },
-    Release { owner: u64 },
-}
-
-/// Handle to the input thread.
-#[derive(Clone)]
-pub struct InputHandle {
-    jobs: mpsc::UnboundedSender<Job>,
-    waiting: Arc<AtomicUsize>,
-}
-
-type MakeEngine = Box<dyn FnMut() -> Result<Engine, String> + Send>;
-
-impl InputHandle {
-    /// Starts the thread. The engine is made at the first use and again after
-    /// a failure, so granting the permission does not need a restart.
-    pub fn start(mut make: MakeEngine) -> InputHandle {
-        let (jobs, mut queue) = mpsc::unbounded_channel::<Job>();
-        let waiting = Arc::new(AtomicUsize::new(0));
-        let left = waiting.clone();
-        std::thread::Builder::new()
-            .name("input".into())
-            .spawn(move || {
-                let mut engine: Option<Engine> = None;
-                while let Some(job) = queue.blocking_recv() {
-                    match job {
-                        Job::Release { owner } => {
-                            if let Some(e) = &mut engine {
-                                e.release(owner);
-                            }
-                        }
-                        Job::Perform { owner, input, gone, done } => {
-                            left.fetch_sub(1, Ordering::Relaxed);
-                            if engine.is_none() && !gone.is_cancelled() {
-                                match make() {
-                                    Ok(e) => engine = Some(e),
-                                    Err(e) => {
-                                        let _ = done.send(Err(Failure::new(ErrorCode::Unavailable, e)));
-                                        continue;
-                                    }
-                                }
-                            }
-                            let _ = done.send(match &mut engine {
-                                Some(e) => e.perform(owner, input, &gone),
-                                None => Err(Failure::disconnected()),
-                            });
-                        }
-                    }
-                }
-            })
-            .expect("the system can start a thread");
-        InputHandle { jobs, waiting }
-    }
-
-    /// Queues input right away, in call order. The future reports the outcome.
-    /// Cancelling `gone` voids everything that has not been performed yet.
-    pub fn perform(
-        &self,
-        owner: u64,
-        input: Input,
-        gone: &CancellationToken,
-    ) -> impl Future<Output = Result<(), Failure>> + Send + use<> {
-        let (done, outcome) = oneshot::channel();
-        // Letting go is never refused. Each connection has few requests in
-        // progress, so this cannot grow without limit.
-        let release = matches!(&input, Input::Button(_, Press::Up) | Input::Key(_, Press::Up));
-        let full = self.waiting.fetch_add(1, Ordering::Relaxed) >= MAX_WAITING && !release;
-        if full {
-            self.waiting.fetch_sub(1, Ordering::Relaxed);
-        } else {
-            let _ = self.jobs.send(Job::Perform { owner, input, gone: gone.clone(), done });
-        }
-        async move {
-            if full {
-                return Err(Failure::new(ErrorCode::RateLimited, "too much input is waiting"));
-            }
-            outcome.await.unwrap_or_else(|_| Err(Failure::new(ErrorCode::Failed, "input stopped")))
-        }
-    }
-
-    /// Lets go of everything the connection holds. Cancel its input first,
-    /// otherwise a waiting request could press something afterwards.
-    pub fn release(&self, owner: u64) {
-        let _ = self.jobs.send(Job::Release { owner });
-    }
-}
-
 /// The real thing: uinput plus the layouts of the desktop.
 pub fn desktop(layouts: Vec<String>) -> InputHandle {
     InputHandle::start(Box::new(move || {
@@ -483,6 +446,9 @@ pub mod fake {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::{Arc, Mutex};
+
+    use super::queue::MAX_WAITING;
     use super::*;
 
     fn live() -> CancellationToken {
@@ -592,6 +558,192 @@ mod tests {
         let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
         runtime.block_on(up).unwrap();
         assert_eq!(out.0.lock().unwrap().last().unwrap(), &[Event::Key(0x110, false)]);
+    }
+
+    /// An input thread with 1 ms per key event, and what it performed.
+    fn slow() -> (InputHandle, fake::Recorder) {
+        let recorder = fake::Recorder::default();
+        let sink = recorder.clone();
+        let input = InputHandle::start(Box::new(move || {
+            let pace = Pace { key: Duration::from_millis(1), layout: Duration::ZERO };
+            Ok(Engine::new(Box::new(sink.clone()), Box::new(fake::Desk(Arc::default(), 0)), pace))
+        }));
+        (input, recorder)
+    }
+
+    fn wait<T>(what: impl Future<Output = T>) -> T {
+        let runtime = tokio::runtime::Builder::new_current_thread().enable_time().build().unwrap();
+        runtime
+            .block_on(async { tokio::time::timeout(Duration::from_millis(700), what).await })
+            .expect("does not wait for the text of somebody else")
+    }
+
+    #[test]
+    fn a_shared_key_is_released_with_its_last_holder() {
+        let (mut e, out, _) = fake::engine();
+        let shift = |press| Input::Key("shift".into(), press);
+        let up = |out: &fake::Recorder| {
+            out.0.lock().unwrap().concat().iter().filter(|e| **e == Event::Key(42, false)).count()
+        };
+        for owner in 1..=4 {
+            e.perform(owner, shift(Press::Down), &live()).unwrap();
+        }
+        e.release(1);
+        e.perform(2, shift(Press::Up), &live()).unwrap();
+        // Neither a stranger nor other ways to press the key change that.
+        e.perform(9, shift(Press::Up), &live()).unwrap();
+        e.perform(9, shift(Press::Click), &live()).unwrap();
+        e.perform(9, Input::Combo("shift+f1".into()), &live()).unwrap();
+        e.perform(9, Input::Text("A".into()), &live()).unwrap();
+        e.release(3);
+        assert_eq!(up(&out), 0, "somebody still holds it");
+        e.perform(4, shift(Press::Up), &live()).unwrap();
+        assert_eq!(up(&out), 1);
+        e.release(4);
+        assert_eq!(up(&out), 1);
+    }
+
+    #[test]
+    fn letting_go_does_not_wait_for_the_text_of_others() {
+        for leaves in [false, true] {
+            let (input, out) = slow();
+            let gone = live();
+            let left = |press| Input::Button(Button::Left, press);
+            wait(input.perform(2, left(Press::Down), &gone)).unwrap();
+            let text = |owner| input.perform(owner, Input::Text("a".repeat(2000)), &gone);
+            let (mut running, _second) = (Box::pin(text(1)), text(3));
+            std::thread::sleep(Duration::from_millis(30));
+            let begun = out.0.lock().unwrap().len();
+            assert!(begun > 3, "the text has begun");
+            if leaves {
+                input.release(2);
+            } else {
+                // The end of a drag has to happen where the pointer went.
+                let moved = input.perform(2, Input::Move { dx: 5.0, dy: 0.0 }, &gone);
+                wait(input.perform(2, left(Press::Up), &gone)).unwrap();
+                wait(moved).unwrap();
+            }
+            std::thread::sleep(Duration::from_millis(50));
+            let events = out.0.lock().unwrap().concat();
+            let up = events.iter().position(|e| *e == Event::Key(0x110, false)).expect("released");
+            assert!(up < begun + 100, "after {} more events", up - begun);
+            let moved = events.iter().position(|e| *e == Event::Rel(REL_X, 5));
+            assert_eq!(moved.is_some_and(|m| m < up), !leaves);
+            assert!(futures_util::FutureExt::now_or_never(&mut running).is_none(), "the text goes on");
+            gone.cancel();
+        }
+    }
+
+    #[test]
+    fn a_connection_keeps_its_own_order() {
+        let (input, out) = slow();
+        let gone = live();
+        let shift = |press| Input::Key("shift".into(), press);
+        let _text = input.perform(1, Input::Text("b".repeat(100)), &gone);
+        let _down = input.perform(2, shift(Press::Down), &gone);
+        let _click = input.perform(2, Input::Button(Button::Left, Press::Click), &gone);
+        wait(input.perform(2, shift(Press::Up), &gone)).unwrap();
+        let events = out.0.lock().unwrap().concat();
+        let own = events[events.len() - 4..].to_vec();
+        let key = Event::Key;
+        assert_eq!(own, [key(42, true), key(0x110, true), key(0x110, false), key(42, false)]);
+    }
+
+    #[test]
+    fn a_failed_device_is_replaced() {
+        /// Refuses to release anything.
+        struct Failing(Arc<Mutex<Vec<&'static str>>>);
+        impl Sink for Failing {
+            fn emit(&mut self, frame: &[Event]) -> io::Result<()> {
+                let up = matches!(frame, [Event::Key(_, false)]);
+                self.0.lock().unwrap().push(if up { "refused" } else { "down" });
+                if up { Err(io::Error::other("no")) } else { Ok(()) }
+            }
+        }
+        impl Drop for Failing {
+            fn drop(&mut self) {
+                self.0.lock().unwrap().push("closed");
+            }
+        }
+        let seen = Arc::new(Mutex::new(Vec::new()));
+        let log = seen.clone();
+        let input = InputHandle::start(Box::new(move || {
+            let pace = Pace { key: Duration::ZERO, layout: Duration::ZERO };
+            Ok(Engine::new(Box::new(Failing(log.clone())), Box::new(fake::Desk(Arc::default(), 0)), pace))
+        }));
+        let gone = live();
+        let left = |press| input.perform(1, Input::Button(Button::Left, press), &gone);
+        wait(left(Press::Down)).unwrap();
+        assert!(input.may_hold(1));
+        assert!(wait(left(Press::Up)).is_err());
+        assert!(input.may_hold(1), "it did not go up");
+        wait(left(Press::Down)).unwrap();
+        assert_eq!(*seen.lock().unwrap(), ["down", "refused", "closed", "down"]);
+        gone.cancel();
+        input.release(1);
+        while input.may_hold(1) {
+            std::thread::yield_now();
+        }
+    }
+
+    #[test]
+    fn the_queue_has_a_ceiling_and_keeps_every_release() {
+        let recorder = fake::Recorder::default();
+        let (sink, block) = (recorder.clone(), Arc::new(std::sync::Barrier::new(2)));
+        let started = block.clone();
+        let input = InputHandle::start(Box::new(move || {
+            started.wait();
+            started.wait();
+            let pace = Pace { key: Duration::ZERO, layout: Duration::ZERO };
+            Ok(Engine::new(Box::new(sink.clone()), Box::new(fake::Desk(Arc::default(), 0)), pace))
+        }));
+        let gone = live();
+        let key = |name: &str, press| Input::Key(name.into(), press);
+        let first = input.perform(1, key("ctrl", Press::Down), &gone);
+        block.wait();
+        let mut accepted: Vec<_> = Vec::new();
+        let mut offer = |owner, what| {
+            let mut answer = Box::pin(input.perform(owner, what, &gone));
+            let waits = futures_util::FutureExt::now_or_never(&mut answer).is_none();
+            if waits {
+                accepted.push(answer);
+            }
+            waits
+        };
+        let mut pressed = Vec::new();
+        for owner in 2..2000 {
+            if offer(owner, key("shift", Press::Down)) {
+                pressed.push(owner);
+            }
+            offer(owner, Input::Move { dx: 1.0, dy: 0.0 });
+        }
+        assert!(pressed.len() > 100);
+        for owner in &pressed {
+            assert!(offer(*owner, key("shift", Press::Up)), "the release of {owner} was refused");
+        }
+        assert!(offer(1, key("ctrl", Press::Up)));
+        // Nothing is held any more, so these are ordinary requests.
+        for _ in 0..3000 {
+            offer(1, key("ctrl", Press::Up));
+        }
+        assert!(accepted.len() <= MAX_WAITING, "{} requests wait", accepted.len());
+        block.wait();
+        wait(async {
+            first.await.unwrap();
+            for a in accepted {
+                a.await.unwrap();
+            }
+        });
+        let last = |code| {
+            recorder
+                .0
+                .lock()
+                .unwrap()
+                .concat()
+                .into_iter()
+                .rfind(|e| matches!(e, Event::Key(c, _) if *c == code))
+        };
+        assert_eq!((last(42), last(29)), (Some(Event::Key(42, false)), Some(Event::Key(29, false))));
     }
 
     #[test]
