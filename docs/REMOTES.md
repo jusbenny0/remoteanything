@@ -63,10 +63,17 @@ editor or through MCP, switches the remote off until it is approved again. A
 phone also needs every permission the remote declares.
 
 The approval also covers the user's own files that a `command` runs: the
-program itself, executable arguments and arguments of an interpreter such as
-`bash` or `python3`. `ractl approve` lists them. If one changes, the remote is
+program itself, executable arguments and arguments after an interpreter such as
+`bash`, `env python3.14` or `make -f`. `ractl approve` lists them. If one changes, the remote is
 switched off. This has limits. Not noticed are
 
+- arguments of interpreters that the agent does not know, unless the file is
+  executable, and files named inside an argument, as in `--file=a.sh` or
+  `bash -c ". a.sh"`,
+- a link of the user that leads to a program of the system, if it is later
+  turned to another one of these,
+- the `.desktop` file behind `launch`: an application of the user in
+  `~/.local/share/applications` can change what an approved remote starts,
 - files that such a script loads or runs itself, and paths inside a `script`,
 - programs of the system (owned by root and not writable by others), which
   change with every update,

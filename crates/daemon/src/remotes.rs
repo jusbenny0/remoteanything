@@ -65,7 +65,7 @@ fn watched(remote: &Remote) -> Vec<PathBuf> {
             } else {
                 Some(home.join(word)).filter(|p| p.is_file())
             };
-            if let Some(path) = path.filter(|p| i == 0 || is_script(&argv[0], p)) {
+            if let Some(path) = path.filter(|p| i == 0 || is_script(&argv[..i], p)) {
                 found.push(path);
             }
         }
@@ -77,11 +77,15 @@ fn watched(remote: &Remote) -> Vec<PathBuf> {
 }
 
 /// Whether an argument is code rather than data such as a film or a note.
-fn is_script(program: &str, path: &Path) -> bool {
-    const INTERPRETERS: [&str; 9] =
-        ["sh", "bash", "zsh", "fish", "python", "python3", "node", "perl", "ruby"];
-    let name = program.rsplit('/').next().unwrap_or_default();
-    INTERPRETERS.contains(&name) || std::fs::metadata(path).is_ok_and(|m| m.mode() & 0o111 != 0)
+/// The interpreter may come later, as in `env bash` or `timeout 5 bash`.
+fn is_script(before: &[String], path: &Path) -> bool {
+    const INTERPRETERS: [&str; 9] = ["sh", "bash", "zsh", "fish", "python", "node", "perl", "ruby", "make"];
+    let interpreted = before.iter().any(|word| {
+        let name = word.rsplit('/').next().unwrap_or_default();
+        // Without a version, as in `python3.14`.
+        INTERPRETERS.contains(&name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.'))
+    });
+    interpreted || std::fs::metadata(path).is_ok_and(|m| m.mode() & 0o111 != 0)
 }
 
 /// Stands for the content of a file. Large ones are judged by size and times,
@@ -326,6 +330,14 @@ mod tests {
         assert!(r.get("run").unwrap().approved);
         std::fs::write(&script, "echo 2").unwrap();
         assert!(!r.get("run").unwrap().approved);
+
+        let script = script.to_str().unwrap();
+        for before in
+            [&["env", "bash"][..], &["timeout", "5", "/bin/sh"], &["python3.14", "-I"], &["make", "-f"]]
+        {
+            let loaded = r.import(&command(&[before, &[script]].concat())).unwrap();
+            assert_eq!(loaded.watched, [script], "{before:?}");
+        }
 
         let loaded = r.import(&command(&["cat", note.to_str().unwrap()])).unwrap();
         assert!(loaded.watched.is_empty(), "data may change");
