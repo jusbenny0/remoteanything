@@ -1,0 +1,1382 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "RemoteAnythingProtocol",
+  "description": "Root that names both directions, so generators emit one file.",
+  "type": "object",
+  "properties": {
+    "client_message": {
+      "$ref": "#/$defs/Envelope"
+    },
+    "server_message": {
+      "$ref": "#/$defs/ServerMessage"
+    }
+  },
+  "required": [
+    "client_message",
+    "server_message"
+  ],
+  "$defs": {
+    "Action": {
+      "oneOf": [
+        {
+          "description": "Press a key combination, for example `ctrl+l`.",
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "keys"
+            },
+            "keys": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "keys"
+          ]
+        },
+        {
+          "description": "Type text into the focused window.",
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "text"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "command": {
+              "$ref": "#/$defs/MediaCommand"
+            },
+            "do": {
+              "type": "string",
+              "const": "media"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "command"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "volume"
+            },
+            "set": {
+              "$ref": "#/$defs/VolumeChange"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "set"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/PowerAction"
+            },
+            "do": {
+              "type": "string",
+              "const": "power"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "action"
+          ]
+        },
+        {
+          "description": "Start an installed application by its desktop file ID.",
+          "type": "object",
+          "properties": {
+            "app": {
+              "type": "string"
+            },
+            "do": {
+              "type": "string",
+              "const": "launch"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "app"
+          ]
+        },
+        {
+          "description": "Run a program directly, without a shell.",
+          "type": "object",
+          "properties": {
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "do": {
+              "type": "string",
+              "const": "command"
+            },
+            "timeout_s": {
+              "type": "integer",
+              "format": "uint16",
+              "default": 30,
+              "maximum": 65535,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "argv"
+          ]
+        },
+        {
+          "description": "Run an inline script.",
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "script"
+            },
+            "interpreter": {
+              "$ref": "#/$defs/Interpreter"
+            },
+            "source": {
+              "type": "string"
+            },
+            "timeout_s": {
+              "type": "integer",
+              "format": "uint16",
+              "default": 30,
+              "maximum": 65535,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "interpreter",
+            "source"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "body": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "do": {
+              "type": "string",
+              "const": "http"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "method": {
+              "$ref": "#/$defs/HttpMethod"
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "method",
+            "url"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "wait"
+            },
+            "ms": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "ms"
+          ]
+        }
+      ]
+    },
+    "Button": {
+      "type": "string",
+      "enum": [
+        "left",
+        "right",
+        "middle",
+        "back",
+        "forward"
+      ]
+    },
+    "Control": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "actions": {
+              "description": "Steps performed in order; the first failure stops the rest.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Action"
+              }
+            },
+            "icon": {
+              "description": "Icon name; a client without that icon shows the label.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "button"
+            },
+            "width": {
+              "description": "Relative width within the row.",
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "id",
+            "label",
+            "actions"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "label"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "text"
+          ]
+        },
+        {
+          "description": "Touch surface; the client sends pointer messages. Needs `input`.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "touchpad"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Volume slider; the client sends volume messages. Needs `audio`.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "volume"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        }
+      ]
+    },
+    "Envelope": {
+      "description": "A client message. Without `id` the server only answers when it fails.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "commitment": {
+              "description": "Commitment to the nonce revealed in `pair.reveal`.",
+              "type": "string"
+            },
+            "device_key": {
+              "description": "Ed25519 public key, base64url without padding.",
+              "type": "string"
+            },
+            "device_name": {
+              "type": "string"
+            },
+            "method": {
+              "$ref": "#/$defs/PairMethod"
+            },
+            "protocol": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "pair.request"
+            }
+          },
+          "required": [
+            "type",
+            "protocol",
+            "method",
+            "device_name",
+            "device_key",
+            "commitment"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "nonce": {
+              "type": "string"
+            },
+            "proof": {
+              "description": "Proof that the client knows the QR secret; required for `qr`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "signature": {
+              "description": "Signature of the transcript by the device key.",
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "pair.reveal"
+            }
+          },
+          "required": [
+            "type",
+            "nonce",
+            "signature"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "device_id": {
+              "type": "string"
+            },
+            "protocol": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "signature": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "auth"
+            }
+          },
+          "required": [
+            "type",
+            "protocol",
+            "device_id",
+            "signature"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "ping"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "dx": {
+              "type": "number",
+              "format": "double"
+            },
+            "dy": {
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "pointer.move"
+            }
+          },
+          "required": [
+            "type",
+            "dx",
+            "dy"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/Press"
+            },
+            "button": {
+              "$ref": "#/$defs/Button"
+            },
+            "type": {
+              "type": "string",
+              "const": "pointer.button"
+            }
+          },
+          "required": [
+            "type",
+            "button",
+            "action"
+          ]
+        },
+        {
+          "description": "Wheel notches; fractions are allowed. Positive `dy` scrolls down.",
+          "type": "object",
+          "properties": {
+            "dx": {
+              "type": "number",
+              "format": "double",
+              "default": 0.0
+            },
+            "dy": {
+              "type": "number",
+              "format": "double",
+              "default": 0.0
+            },
+            "type": {
+              "type": "string",
+              "const": "pointer.scroll"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "A combination such as `ctrl+shift+t`.",
+          "type": "object",
+          "properties": {
+            "keys": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "key.combo"
+            }
+          },
+          "required": [
+            "type",
+            "keys"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/Press"
+            },
+            "key": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "key.event"
+            }
+          },
+          "required": [
+            "type",
+            "key",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "text.type"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "media.players"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "command": {
+              "$ref": "#/$defs/MediaCommand"
+            },
+            "player": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "media.control"
+            }
+          },
+          "required": [
+            "type",
+            "command"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "offset_ms": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "player": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "media.seek"
+            }
+          },
+          "required": [
+            "type",
+            "offset_ms"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "volume.get"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "volume.set"
+            }
+          },
+          "$ref": "#/$defs/VolumeChange",
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/PowerAction"
+            },
+            "dry_run": {
+              "type": "boolean",
+              "default": false
+            },
+            "type": {
+              "type": "string",
+              "const": "power"
+            }
+          },
+          "required": [
+            "type",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "remotes.list"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "remote": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "remotes.get"
+            }
+          },
+          "required": [
+            "type",
+            "remote"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "control": {
+              "type": "string"
+            },
+            "remote": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "remotes.run"
+            }
+          },
+          "required": [
+            "type",
+            "remote",
+            "control"
+          ]
+        }
+      ]
+    },
+    "ErrorCode": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "unsupported_protocol",
+            "pairing_rejected",
+            "rate_limited",
+            "not_found",
+            "failed"
+          ]
+        },
+        {
+          "description": "Malformed or out of range message.",
+          "type": "string",
+          "const": "bad_request"
+        },
+        {
+          "description": "The connection is not authenticated.",
+          "type": "string",
+          "const": "unauthorized"
+        },
+        {
+          "description": "The device or remote lacks the permission.",
+          "type": "string",
+          "const": "forbidden"
+        },
+        {
+          "description": "No pairing window is open on the computer.",
+          "type": "string",
+          "const": "pairing_closed"
+        },
+        {
+          "description": "The remote has not been approved on the computer.",
+          "type": "string",
+          "const": "not_approved"
+        },
+        {
+          "description": "The text contains characters that no active layout can type.",
+          "type": "string",
+          "const": "unsupported_text"
+        },
+        {
+          "description": "The feature does not work on this computer.",
+          "type": "string",
+          "const": "unavailable"
+        }
+      ]
+    },
+    "HttpMethod": {
+      "type": "string",
+      "enum": [
+        "GET",
+        "POST",
+        "PUT",
+        "PATCH",
+        "DELETE"
+      ]
+    },
+    "Interpreter": {
+      "type": "string",
+      "enum": [
+        "sh",
+        "bash",
+        "python3"
+      ]
+    },
+    "MediaCommand": {
+      "type": "string",
+      "enum": [
+        "play",
+        "pause",
+        "play_pause",
+        "stop",
+        "next",
+        "previous"
+      ]
+    },
+    "Mute": {
+      "type": "string",
+      "enum": [
+        "on",
+        "off",
+        "toggle"
+      ]
+    },
+    "PairMethod": {
+      "oneOf": [
+        {
+          "description": "The client scanned the QR code: it knows the certificate and the secret.",
+          "type": "string",
+          "const": "qr"
+        },
+        {
+          "description": "The user compares a six digit code on both screens.",
+          "type": "string",
+          "const": "pin"
+        }
+      ]
+    },
+    "Permission": {
+      "description": "What a paired device, or a remote, is allowed to do.",
+      "oneOf": [
+        {
+          "description": "Move the pointer, press keys and type text.",
+          "type": "string",
+          "const": "input"
+        },
+        {
+          "description": "Control media players.",
+          "type": "string",
+          "const": "media"
+        },
+        {
+          "description": "Read and change the volume.",
+          "type": "string",
+          "const": "audio"
+        },
+        {
+          "description": "Lock, suspend, reboot or shut down.",
+          "type": "string",
+          "const": "power"
+        },
+        {
+          "description": "Start installed applications.",
+          "type": "string",
+          "const": "launch"
+        },
+        {
+          "description": "Run commands and scripts.",
+          "type": "string",
+          "const": "command"
+        },
+        {
+          "description": "Send HTTP requests from the computer.",
+          "type": "string",
+          "const": "http"
+        }
+      ]
+    },
+    "Player": {
+      "type": "object",
+      "properties": {
+        "artists": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "id": {
+          "type": "string"
+        },
+        "length_ms": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "name": {
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "title": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "status"
+      ]
+    },
+    "PowerAction": {
+      "type": "string",
+      "enum": [
+        "lock",
+        "suspend",
+        "hibernate",
+        "reboot",
+        "power_off"
+      ]
+    },
+    "PowerReport": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/PowerAction"
+        },
+        "allowed": {
+          "description": "Answer of the system: `yes`, `no`, `na` or `challenge`.",
+          "type": "string"
+        },
+        "performed": {
+          "description": "False for a dry run.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "action",
+        "performed",
+        "allowed"
+      ]
+    },
+    "Press": {
+      "type": "string",
+      "enum": [
+        "down",
+        "up",
+        "click"
+      ]
+    },
+    "Remote": {
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "format": {
+          "description": "Version of this format, currently 1.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "http_hosts": {
+          "description": "Hosts the `http` actions may contact.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "id": {
+          "description": "Lowercase letters, digits and dashes; also the file name.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "description": "Everything the actions below need. Undeclared use is an error.",
+          "type": "array",
+          "default": [],
+          "items": {
+            "$ref": "#/$defs/Permission"
+          },
+          "uniqueItems": true
+        },
+        "rows": {
+          "description": "Rows from top to bottom, controls from left to right.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Row"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "format",
+        "id",
+        "name",
+        "rows"
+      ]
+    },
+    "RemoteSummary": {
+      "description": "One line of the list of remotes.",
+      "type": "object",
+      "properties": {
+        "approved": {
+          "description": "False until a person approves this exact content on the computer.",
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Permission"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "permissions",
+        "approved"
+      ]
+    },
+    "Reply": {
+      "description": "Data carried by a successful result, keyed by what it is.",
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "empty"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "players": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Player"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "players"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "volume": {
+              "$ref": "#/$defs/Volume"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "volume"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "power": {
+              "$ref": "#/$defs/PowerReport"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "power"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "remotes": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/RemoteSummary"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "remotes"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "remote": {
+              "$ref": "#/$defs/Remote"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "remote"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "run": {
+              "$ref": "#/$defs/RunReport"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "run"
+          ]
+        }
+      ]
+    },
+    "Row": {
+      "type": "object",
+      "properties": {
+        "controls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Control"
+          }
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "controls"
+      ]
+    },
+    "RunReport": {
+      "description": "Outcome of the actions behind one control of a remote.",
+      "type": "object",
+      "properties": {
+        "output": {
+          "description": "Output of commands and HTTP requests, shortened.",
+          "type": "string"
+        },
+        "steps": {
+          "type": "integer",
+          "format": "uint",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "steps"
+      ]
+    },
+    "ServerMessage": {
+      "oneOf": [
+        {
+          "description": "First message on every connection.",
+          "type": "object",
+          "properties": {
+            "nonce": {
+              "type": "string"
+            },
+            "protocol": {
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "server_id": {
+              "type": "string"
+            },
+            "server_name": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "hello"
+            }
+          },
+          "required": [
+            "type",
+            "protocol",
+            "server_id",
+            "server_name",
+            "nonce"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "nonce": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "pair.challenge"
+            }
+          },
+          "required": [
+            "type",
+            "nonce"
+          ]
+        },
+        {
+          "description": "The request is waiting for the person at the computer.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "pair.pending"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "device_id": {
+              "type": "string"
+            },
+            "permissions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Permission"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "pair.done"
+            }
+          },
+          "required": [
+            "type",
+            "device_id",
+            "permissions"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "addresses": {
+              "description": "Current `host:port` addresses of the computer, local network first.\nClients remember them to switch between networks.",
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "device_id": {
+              "type": "string"
+            },
+            "permissions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Permission"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "auth.ok"
+            }
+          },
+          "required": [
+            "type",
+            "device_id",
+            "permissions",
+            "addresses"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/Reply"
+            },
+            "id": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "result"
+            }
+          },
+          "required": [
+            "type",
+            "id"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "code": {
+              "$ref": "#/$defs/ErrorCode"
+            },
+            "id": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint64",
+              "minimum": 0
+            },
+            "message": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "error"
+            }
+          },
+          "required": [
+            "type",
+            "code",
+            "message"
+          ]
+        }
+      ]
+    },
+    "Volume": {
+      "type": "object",
+      "properties": {
+        "level": {
+          "type": "number",
+          "format": "double"
+        },
+        "muted": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "level",
+        "muted"
+      ]
+    },
+    "VolumeChange": {
+      "description": "Exactly one of `level` and `delta` may be given; `mute` combines with both.",
+      "type": "object",
+      "properties": {
+        "delta": {
+          "description": "Relative change, -1.0 to 1.0.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "level": {
+          "description": "Absolute volume, 0.0 to 1.0.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "mute": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Mute"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    }
+  }
+}

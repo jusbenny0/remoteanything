@@ -1,0 +1,4 @@
+[package]
+name = "ra-daemon"
+version.workspace = true
+edition.workspace = true

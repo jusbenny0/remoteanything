@@ -1,0 +1,131 @@
+//! JSON lines spoken on the daemon's local Unix sockets.
+//!
+//! `host.sock` belongs to the person at the computer: pairing, devices,
+//! approving remotes. `agent.sock` is for assistants (the MCP server) and
+//! cannot approve anything.
+
+use serde::{Deserialize, Serialize};
+
+use crate::message::{PairMethod, Permission, RunReport};
+use crate::remote::{Remote, RemoteSummary};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum HostRequest {
+    Status,
+    /// Opens the pairing window, replacing an earlier one.
+    PairOpen,
+    /// Waits for a device to ask, or for the window to close.
+    PairWait,
+    PairDecide {
+        device_id: String,
+        accept: bool,
+    },
+    PairClose,
+    Devices,
+    Revoke {
+        device_id: String,
+    },
+    Remotes,
+    RemoteShow {
+        remote: String,
+    },
+    /// Installs a remote file. It still has to be approved.
+    RemoteImport {
+        toml: String,
+    },
+    /// Approves exactly the content with this hash.
+    RemoteApprove {
+        remote: String,
+        hash: String,
+    },
+    RemoteDisable {
+        remote: String,
+    },
+    Log {
+        limit: usize,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum AgentRequest {
+    Remotes,
+    RemoteShow {
+        remote: String,
+    },
+    RemoteRun {
+        remote: String,
+        control: String,
+    },
+    /// Creates a remote, or replaces one that an assistant made and nobody approved yet.
+    RemoteCreate {
+        remote: Box<Remote>,
+    },
+    Log {
+        limit: usize,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum LocalReply {
+    Done,
+    Error(String),
+    Status(Status),
+    PairingOpen { uri: String, seconds: u64 },
+    PairingAsk(PairingAsk),
+    PairingClosed,
+    Devices(Vec<Device>),
+    Remotes(Vec<RemoteSummary>),
+    Remote { toml: String, hash: String, approved: bool },
+    Run(RunReport),
+    Log(Vec<LogEntry>),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Status {
+    pub version: String,
+    pub server_name: String,
+    pub server_id: String,
+    pub fingerprint: String,
+    pub listening: Vec<String>,
+    pub connected_devices: usize,
+    /// Why keyboard and mouse do not work, if they do not.
+    pub input_problem: Option<String>,
+    pub discovery_problem: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PairingAsk {
+    pub device_id: String,
+    pub device_name: String,
+    pub method: PairMethod,
+    pub code: String,
+    pub peer: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Device {
+    pub id: String,
+    pub name: String,
+    /// Ed25519 public key, base64url.
+    pub key: String,
+    pub permissions: Vec<Permission>,
+    /// Seconds since the Unix epoch.
+    pub paired_at: u64,
+}
+
+/// One use of a remote or of a power action.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LogEntry {
+    pub time: u64,
+    /// `device:<id> <name>` or `mcp`.
+    pub actor: String,
+    /// `remote/control`, or `power/<action>`.
+    pub target: String,
+    pub ok: bool,
+    pub duration_ms: u64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+}

@@ -1,0 +1,191 @@
+# RemoteAnything protocol, version 1
+
+One JSON object per WebSocket **text** frame, over TLS. Everything a client
+needs (phone, web, MCP, tests) is here; the Rust types are in
+`crates/protocol`.
+
+Types for TypeScript and other languages come from the JSON Schema in
+[`protocol.schema.json`](protocol.schema.json):
+
+```sh
+npx json-schema-to-typescript docs/protocol.schema.json > protocol.ts
+```
+
+After changing a message, regenerate it with `scripts/update-schema.sh`.
+
+## Connection
+
+| | |
+|---|---|
+| URL | `wss://<address>:9797/` |
+| Discovery | DNS-SD `_remoteanything._tcp`, TXT `v=1`, `id=<server id>`, `fp=<certificate fingerprint>` |
+| Messages | up to 64 KiB, UTF-8 JSON; binary frames are an error |
+| Keep-alive | WebSocket ping from the server every 15 s; a client silent for 45 s is disconnected |
+| `Origin` header | refused, so that no web page can use a browser as a proxy |
+
+The server certificate is self-signed. **Clients pin its fingerprint** (SHA-256
+of the DER certificate) instead of checking a name or an authority, but must
+still let TLS verify the handshake signature. DNS-SD data is unauthenticated:
+use it to find addresses, never to learn a fingerprint to trust.
+
+*React Native:* the built-in `WebSocket` cannot pin a self-signed certificate
+from JavaScript. The app needs a small Kotlin module that gives the OkHttp
+client a trust manager comparing the fingerprint. Messages stay in TypeScript.
+
+Binary values are **base64url without padding**. Nonces and keys have 32 bytes.
+
+## Envelope
+
+Client messages have a `type`, their own fields, and an optional integer `id`:
+
+```json
+{"id": 7, "type": "volume.set", "delta": 0.05}
+```
+
+With an `id`, the server answers with exactly one `result` or `error` carrying
+the same `id`. Without one, it stays silent on success. Send pointer motion
+without an `id`.
+
+```json
+{"type": "result", "id": 7, "data": {"volume": {"level": 0.33, "muted": false}}}
+{"type": "error", "id": 7, "code": "forbidden", "message": "…"}
+```
+
+`data` is absent when there is nothing to return, otherwise an object with one
+key naming the payload. Messages of one connection are handled in order.
+Receivers ignore unknown fields. Unknown message types are `bad_request`.
+
+## Versioning
+
+The first server message is
+
+```json
+{"type": "hello", "protocol": 1, "server_id": "…", "server_name": "desk", "nonce": "…"}
+```
+
+`protocol` is the version the server speaks; `pair.request` and `auth` repeat
+the version of the client. A mismatch gives `unsupported_protocol`. New
+optional fields and message types do not change the number; anything that
+breaks an old client does. `nonce` is fresh for every connection.
+
+## Hash function
+
+`H(label, f1, f2, …)` is SHA-256 over the label and all fields, each preceded
+by its length as a 32-bit big-endian integer. Text is UTF-8.
+
+## Pairing
+
+The device creates an Ed25519 key pair once per computer or per installation
+and keeps the private key in secure storage. The person opens a pairing window
+on the computer (120 seconds, one device, three attempts).
+
+| Step | Message |
+|---|---|
+| 1. client | `pair.request` with `protocol`, `method` (`qr` or `pin`), `device_name` (1 to 64 characters), `device_key`, `commitment` = `H("remoteanything/1 commit", client_nonce)` |
+| 2. server | `pair.challenge` with `nonce`, or `error` |
+| 3. client | `pair.reveal` with `nonce` = client_nonce, `signature` = Ed25519 over the transcript, and for `qr` also `proof` = HMAC-SHA256(secret, transcript) |
+| 4. server | `pair.pending`; the computer shows the device name and the code |
+| 5. server | `pair.done` with `device_id` and `permissions`, or `error` `pairing_rejected` |
+
+```
+transcript = H("remoteanything/1 pair", fingerprint, device_key, device_name, client_nonce, server_nonce)
+code       = first 8 bytes of H("remoteanything/1 code", transcript), as a big-endian number, modulo 1000000, six digits
+device_id  = first 16 bytes of H("remoteanything/1 device", device_key), in lowercase hex
+```
+
+`fingerprint` is that of the certificate **the client saw**.
+
+**QR.** The code contains
+`remoteanything://pair?v=1&fp=<fingerprint>&s=<16 byte secret>&a=<host:port>&a=…`.
+The client connects to the addresses until one works and must refuse any other
+certificate. The secret works once and dies with the window.
+
+**PIN.** For computers found on the network or typed in. The client does not
+know the certificate yet, so it shows `code` after step 4 and the person checks
+that the computer shows the same six digits. Someone relaying the connection
+has a different certificate on each side and gets different codes; the
+commitment stops them from searching for a matching one. The client must store
+the fingerprint only after `pair.done` **and** after its user confirmed the code.
+
+Either way nothing is stored until the person accepts on the computer.
+After `pair.done`, continue with `auth` on the same connection.
+
+## Authentication
+
+```json
+{"type": "auth", "protocol": 1, "device_id": "…", "signature": "…"}
+```
+
+`signature` is Ed25519 over `H("remoteanything/1 auth", fingerprint, nonce, device_id)`
+with the nonce from `hello`. The answer is
+
+```json
+{"type": "auth.ok", "device_id": "…", "permissions": ["input", "media"], "addresses": ["192.168.1.5:9797", "100.64.0.7:9797"]}
+```
+
+Before this, everything except `pair.*` and `auth` is `unauthorized` and ends
+the connection. Connections that neither pair nor authenticate are closed after
+10 seconds. Five failures from one address within a minute block it for a
+minute (`rate_limited`). Revoking a device closes its connections at once.
+
+Clients should remember `addresses` and try them in order when the network
+changes; the fingerprint proves that it is still the same computer.
+
+## Requests
+
+| Type | Fields | Result | Permission |
+|---|---|---|---|
+| `ping` | | | |
+| `pointer.move` | `dx`, `dy` in pixels before acceleration, fractions add up | | `input` |
+| `pointer.button` | `button`: `left` `right` `middle` `back` `forward`; `action`: `down` `up` `click` | | `input` |
+| `pointer.scroll` | `dx`, `dy` in wheel notches, fractions allowed, positive is right and down | | `input` |
+| `key.combo` | `keys`, for example `ctrl+shift+t` | | `input` |
+| `key.event` | `key`, `action`: `down` `up` `click` | | `input` |
+| `text.type` | `text`, at most 4096 characters | | `input` |
+| `media.players` | | `players` | `media` |
+| `media.control` | `command`: `play` `pause` `play_pause` `stop` `next` `previous`; optional `player` | | `media` |
+| `media.seek` | `offset_ms`, optional `player` | | `media` |
+| `volume.get` | | `volume` | `audio` |
+| `volume.set` | `level` 0 to 1, or `delta` -1 to 1; `mute`: `on` `off` `toggle` | `volume` | `audio` |
+| `power` | `action`: `lock` `suspend` `hibernate` `reboot` `power_off`; `dry_run` | `power` | `power` |
+| `remotes.list` | | `remotes` | |
+| `remotes.get` | `remote` | `remote` | |
+| `remotes.run` | `remote`, `control` | `run` | everything the remote declares |
+
+Keys and buttons that a client holds down are released when it disconnects.
+Without `player`, media commands go to the player that is playing, else to a
+paused one. Key names are listed in `crates/protocol/src/keys.rs`; the layout of
+remotes is described in [REMOTES.md](REMOTES.md).
+
+`text.type` either types everything or, with `unsupported_text`, nothing.
+
+## Errors
+
+| Code | Meaning |
+|---|---|
+| `bad_request` | malformed message or value out of range |
+| `unsupported_protocol` | versions do not match |
+| `unauthorized` | not authenticated, unknown or revoked device |
+| `forbidden` | the device lacks the permission |
+| `pairing_closed` | no pairing window is open on the computer |
+| `pairing_rejected` | wrong proof, refused by the person, or timed out |
+| `rate_limited` | too many failures from this address |
+| `not_found` | no such remote, control or player |
+| `not_approved` | the remote has not been approved on the computer |
+| `unsupported_text` | characters no configured keyboard layout can type |
+| `unavailable` | the feature does not work on this computer |
+| `failed` | tried and failed |
+
+## Test vectors
+
+Fingerprint 32 × `01`, device key 32 × `02`, name `Pixel`, client nonce
+32 × `03`, server nonce 32 × `04`, QR secret 16 × `05`; all results in hex.
+
+| Value | Result |
+|---|---|
+| device_id | `2191ffc9c7ebbe77897f3abbb0740919` |
+| commitment | `bfb931084f90c4f7629aa5488e591039c09d4bc5d4719c42a1850114697eff22` |
+| transcript | `bb77e27b945c01932a98610a517b625e7e6a8c7562dd4bc15d543a5243fcbf96` |
+| code | `214711` |
+| proof | `3662aeb40053f7784046888f0ff2d1fa9d93c4680ca6f256b53b7be9ecb92538` |
+| auth message | `c7437620c45a821fd40c5f1c385d238937bd4647335114b99474343d952c418f` |

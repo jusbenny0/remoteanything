@@ -1,0 +1,4 @@
+[package]
+name = "ra-cli"
+version.workspace = true
+edition.workspace = true
