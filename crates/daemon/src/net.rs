@@ -1,0 +1,109 @@
+//! Which addresses the daemon listens on and which peers it talks to.
+
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::path::Path;
+
+/// Loopback, private (RFC 1918, ULA) or Tailscale. Nothing else is ever served.
+pub fn is_private(ip: IpAddr) -> bool {
+    match ip.to_canonical() {
+        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || is_tailscale_v4(v4),
+        IpAddr::V6(v6) => v6.is_loopback() || v6.is_unique_local(),
+    }
+}
+
+/// The shared range 100.64.0.0/10, which Tailscale uses.
+fn is_tailscale_v4(ip: Ipv4Addr) -> bool {
+    let o = ip.octets();
+    o[0] == 100 && (64..128).contains(&o[1])
+}
+
+fn is_tailscale_v6(ip: Ipv6Addr) -> bool {
+    ip.segments()[..3] == [0xfd7a, 0x115c, 0xa1e0]
+}
+
+pub fn is_tailscale(ip: IpAddr) -> bool {
+    match ip {
+        IpAddr::V4(v4) => is_tailscale_v4(v4),
+        IpAddr::V6(v6) => is_tailscale_v6(v6),
+    }
+}
+
+/// Decides about one address of one interface.
+fn listen_on(name: &str, ip: IpAddr, physical: bool, chosen: &[String]) -> bool {
+    if ip.is_loopback() {
+        return true;
+    }
+    if name.starts_with("tailscale") {
+        return is_tailscale(ip) && (chosen.is_empty() || chosen.iter().any(|c| c == name));
+    }
+    // 100.64.0.0/10 outside Tailscale belongs to an internet provider.
+    let wanted = if chosen.is_empty() { physical } else { chosen.iter().any(|c| c == name) };
+    wanted && is_private(ip) && !is_tailscale(ip)
+}
+
+/// A real network card, or a bridge or bond containing one. Containers and
+/// virtual machines have neither.
+fn is_physical(name: &str) -> bool {
+    let dir = Path::new("/sys/class/net").join(name);
+    let lower = std::fs::read_dir(&dir).into_iter().flatten().flatten();
+    dir.join("device").exists()
+        || lower
+            .filter(|e| e.file_name().to_string_lossy().starts_with("lower_"))
+            .any(|e| e.path().join("device").exists())
+}
+
+/// Addresses to listen on right now: local network, then Tailscale, then loopback.
+pub fn listen_addresses(chosen: &[String]) -> std::io::Result<Vec<IpAddr>> {
+    let mut found: Vec<IpAddr> = if_addrs::get_if_addrs()?
+        .into_iter()
+        .filter(|i| listen_on(&i.name, i.ip(), is_physical(&i.name), chosen))
+        .map(|i| i.ip())
+        .collect();
+    found.sort_by_key(|ip| (ip.is_loopback(), is_tailscale(*ip), ip.is_ipv6(), *ip));
+    found.dedup();
+    Ok(found)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn ip(s: &str) -> IpAddr {
+        s.parse().unwrap()
+    }
+
+    #[test]
+    fn default_interfaces() {
+        let auto = |name, addr, physical| listen_on(name, ip(addr), physical, &[]);
+        assert!(auto("lo", "127.0.0.1", false) && auto("lo", "::1", false));
+        assert!(auto("wlan0", "192.168.1.2", true) && auto("eth0", "fd00::5", true));
+        assert!(auto("tailscale0", "100.64.0.7", false));
+        assert!(auto("tailscale0", "fd7a:115c:a1e0::1", false));
+        for (name, addr, physical) in [
+            ("docker0", "172.17.0.1", false),
+            ("eth0", "93.184.216.34", true),
+            ("eth0", "2001:db8::1", true),
+            ("eth0", "fe80::1", true),
+            ("wwan0", "100.70.0.1", true),
+            ("eth0", "0.0.0.0", true),
+        ] {
+            assert!(!auto(name, addr, physical), "{name} {addr}");
+        }
+    }
+
+    #[test]
+    fn chosen_interfaces_never_open_public_addresses() {
+        let chosen = ["virbr0".to_string()];
+        assert!(listen_on("virbr0", ip("10.1.1.1"), false, &chosen));
+        assert!(!listen_on("virbr0", ip("8.8.8.8"), false, &chosen));
+        assert!(!listen_on("wlan0", ip("192.168.1.2"), true, &chosen));
+        assert!(!listen_on("tailscale0", ip("100.64.0.8"), false, &chosen));
+        assert!(listen_on("lo", ip("127.0.0.1"), false, &chosen));
+    }
+
+    #[test]
+    fn peers() {
+        assert!(is_private(ip("::ffff:192.168.1.1")) && is_private(ip("100.100.1.1")));
+        assert!(!is_private(ip("::ffff:8.8.8.8")) && !is_private(ip("2001:db8::1")));
+    }
+}

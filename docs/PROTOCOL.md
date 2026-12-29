@@ -21,7 +21,7 @@ After changing a message, regenerate it with `scripts/update-schema.sh`.
 | Discovery | DNS-SD `_remoteanything._tcp`, TXT `v=1`, `id=<server id>`, `fp=<certificate fingerprint>` |
 | Messages | up to 64 KiB, UTF-8 JSON; binary frames are an error |
 | Keep-alive | WebSocket ping from the server every 15 s; a client silent for 45 s is disconnected |
-| `Origin` header | refused, so that no web page can use a browser as a proxy |
+| `Origin` header | absent, or `https://` plus the `Host` header as React Native sends it; anything else is refused, so that no web page can use a browser as a bridge |
 
 The server certificate is self-signed. **Clients pin its fingerprint** (SHA-256
 of the DER certificate) instead of checking a name or an authority, but must
@@ -52,7 +52,9 @@ without an `id`.
 ```
 
 `data` is absent when there is nothing to return, otherwise an object with one
-key naming the payload. Messages of one connection are handled in order.
+key naming the payload. Pointer, key and text messages are performed in the
+order they were sent; other requests run side by side, so answers may overtake
+each other.
 Receivers ignore unknown fields. Unknown message types are `bad_request`.
 
 ## Versioning

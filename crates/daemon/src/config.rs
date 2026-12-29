@@ -1,0 +1,52 @@
+//! `config.toml`. Every setting has a default; the file is optional.
+
+use std::path::Path;
+
+use anyhow::{Context, Result};
+use serde::Deserialize;
+
+use crate::files;
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Config {
+    /// Name shown on the phone. Defaults to the host name.
+    pub name: String,
+    pub port: u16,
+    /// Network interfaces to listen on besides loopback. Empty means physical
+    /// ones and Tailscale. Public addresses are never used either way.
+    pub interfaces: Vec<String>,
+    /// Announce the computer on the local network.
+    pub discovery: bool,
+    /// Only pretend to suspend, reboot and so on.
+    pub power_dry_run: bool,
+    /// Keyboard layouts such as `cz` or `cz:qwerty`, for desktops whose
+    /// layouts cannot be read. KDE Plasma does not need this.
+    pub layouts: Vec<String>,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
+        let host = host.trim();
+        Config {
+            name: if host.is_empty() { "computer" } else { host }.to_string(),
+            port: remoteanything_protocol::DEFAULT_PORT,
+            interfaces: Vec::new(),
+            discovery: true,
+            power_dry_run: false,
+            layouts: Vec::new(),
+        }
+    }
+}
+
+impl Config {
+    pub fn load(dir: &Path) -> Result<Config> {
+        let path = dir.join("config.toml");
+        match files::read_optional(&path)? {
+            None => Ok(Config::default()),
+            Some(bytes) => toml::from_str(std::str::from_utf8(&bytes)?)
+                .with_context(|| format!("{} is not valid", path.display())),
+        }
+    }
+}
