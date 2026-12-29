@@ -1,8 +1,5 @@
 //! Showing text from elsewhere so that a person sees what is really there.
 
-/// Letters by classification, but drawn as nothing or as a gap.
-const BLANK: [char; 7] = ['\u{034f}', '\u{115f}', '\u{1160}', '\u{17b4}', '\u{17b5}', '\u{3164}', '\u{ffa0}'];
-
 /// Writes control, invisible and direction changing characters as `\u{…}`.
 /// Line breaks and tabs stay only if `lines` is set.
 pub fn visible(text: &str, lines: bool) -> String {
@@ -11,11 +8,11 @@ pub fn visible(text: &str, lines: bool) -> String {
         let keep = match c {
             '\n' | '\t' => lines,
             '\'' | '"' | '\\' => true,
-            // The braille blank is a symbol without dots.
-            '\u{2800}' => false,
+            // A braille symbol without dots and a note without a head.
+            '\u{2800}' | '\u{1d159}' => false,
             // Escapes everything that is not printable and marks that would
             // attach to another character.
-            _ => !BLANK.contains(&c) && c.escape_debug().eq([c]),
+            _ => c.escape_debug().eq([c]),
         };
         if keep { out.push(c) } else { out.extend(c.escape_unicode()) }
     }
@@ -46,6 +43,11 @@ mod tests {
             '\u{fe0f}',
             '\u{3164}',
             '\u{115f}',
+            '\u{1160}',
+            '\u{17b4}',
+            '\u{17b5}',
+            '\u{ffa0}',
+            '\u{1d159}',
             '\u{2800}',
             '\u{e0041}',
             '\u{61c}',
