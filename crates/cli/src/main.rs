@@ -6,7 +6,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use ed25519_dalek::SigningKey;
 use remoteanything_client::doctor::{self, Level};
-use remoteanything_client::text::visible;
+use remoteanything_client::text::{log_line, preview, visible};
 use remoteanything_client::{Client, Refused, host::Local};
 use remoteanything_daemon::config::Config;
 use remoteanything_daemon::files::{self, Dirs};
@@ -205,10 +205,7 @@ async fn run(cli: Cli) -> Result<()> {
             if let LocalReply::Log(entries) = agent.call(&HostRequest::Log { limit }).await? {
                 let now = files::unix_time();
                 for e in entries {
-                    let result = if e.ok { "ok" } else { "FAILED" };
-                    let ago = now.saturating_sub(e.time);
-                    let what = visible(&format!("{}  {}  {}", e.actor, e.target, e.detail), false);
-                    println!("{ago:>7} s ago  {result:<6}  {what}");
+                    println!("{}", log_line(&e, now));
                 }
             }
         }
@@ -279,10 +276,7 @@ async fn review(agent: &mut Local, reply: LocalReply) -> Result<()> {
         return Ok(());
     }
     let permissions: Vec<&str> = remote.permissions.iter().map(|p| p.name()).collect();
-    println!("{}\n--- permissions: {}", visible(&toml, true), permissions.join(", "));
-    for path in watched {
-        println!("--- also runs, read it too: {}", visible(&path, false));
-    }
+    print!("{}", preview(&toml, &permissions, &watched));
     if confirm(&format!("Allow paired devices and assistants to run {:?}?", remote.id))? {
         agent.call(&HostRequest::RemoteApprove { remote: remote.id, hash }).await?;
         println!("approved");
