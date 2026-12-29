@@ -31,6 +31,10 @@ stub sudo <<'END'
 #!/bin/sh
 exec "$@"
 END
+stub getent <<'END'
+#!/bin/sh
+[ "$*" = "passwd person" ] && echo "person:x:1000:1000::$XDG_CONFIG_HOME/person:/bin/sh"
+END
 stub firewall-cmd <<'END'
 #!/bin/sh
 echo "$*" >>"$CALLS"
@@ -68,6 +72,10 @@ check "an unknown network is refused" '! setup --print --home Nowhere 2>/dev/nul
 for port in 0 65536 99999 08080 99999999999999999999 x '' '1;id'; do
     check "port '$port' is refused" '! setup --print --port "$port" 2>/dev/null'
 done
+mkdir -p "$work/config/person/.config/remoteanything"
+echo "port = 9100" >"$work/config/person/.config/remoteanything/config.toml"
+check "with sudo the port is that of the person" 'SUDO_USER=person setup --print --home Home | grep -q -- "--add-port=9100/tcp"'
+check "a strange directory never reaches a root shell" '! REMOTEANYTHING_ETC="$work/etc'"\\'"';id" setup --print 2>/dev/null'
 check "port 65535 is accepted" 'setup --print --port 65535 >/dev/null'
 
 if command -v firewall-offline-cmd >/dev/null && unshare -r true 2>/dev/null; then

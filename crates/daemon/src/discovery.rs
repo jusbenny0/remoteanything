@@ -38,14 +38,15 @@ pub struct HomeNetworks {
 
 impl HomeNetworks {
     /// Without firewalld, or if it does not answer, no network counts as home.
-    pub async fn interfaces(&mut self) -> BTreeSet<String> {
-        match self.ask().await {
-            Ok(found) => found,
-            Err(e) => {
-                tracing::debug!("firewalld: {e}");
-                self.bus = None;
-                BTreeSet::new()
-            }
+    pub async fn interfaces(&mut self) -> Result<BTreeSet<String>, String> {
+        let found = self.ask().await;
+        if found.is_err() {
+            self.bus = None;
+        }
+        match found {
+            Ok(home) if home.is_empty() => Err("this network is not chosen as home in the setup".into()),
+            Ok(home) => Ok(home),
+            Err(e) => Err(format!("firewalld does not tell which network is home ({e})")),
         }
     }
 
@@ -66,10 +67,15 @@ impl HomeNetworks {
                 &(),
             )
             .await?;
-        let mut zones: HashMap<String, HashMap<String, Vec<String>>> = answer.body().deserialize()?;
-        let interfaces = zones.remove(HOME_ZONE).and_then(|mut z| z.remove("interfaces"));
-        Ok(interfaces.unwrap_or_default().into_iter().collect())
+        Ok(home_interfaces(answer.body().deserialize()?))
     }
+}
+
+type Zones = HashMap<String, HashMap<String, Vec<String>>>;
+
+fn home_interfaces(mut zones: Zones) -> BTreeSet<String> {
+    let interfaces = zones.remove(HOME_ZONE).and_then(|mut z| z.remove("interfaces"));
+    interfaces.unwrap_or_default().into_iter().collect()
 }
 
 pub struct Discovery {
@@ -134,6 +140,18 @@ impl Drop for Discovery {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn home_is_the_zone_of_the_setup() {
+        let zone = |names: &[&str]| {
+            let names = names.iter().map(ToString::to_string).collect();
+            HashMap::from([("interfaces".to_string(), names), ("sources".to_string(), vec![])])
+        };
+        let mut zones = Zones::from([("public".into(), zone(&["wlan0"]))]);
+        assert!(home_interfaces(zones.clone()).is_empty());
+        zones.insert("remoteanything".into(), zone(&["eth0"]));
+        assert_eq!(home_interfaces(zones), BTreeSet::from(["eth0".to_string()]));
+    }
 
     #[test]
     fn announces_only_where_it_is_allowed() {

@@ -15,7 +15,8 @@ usage() { echo "usage: remoteanything-setup [--home CONNECTION]... [--no-tailsca
 fail() { echo "remoteanything-setup: $*" >&2; exit 1; }
 newline='
 '
-etc=${REMOTEANYTHING_ETC:-/etc} # tests read another configuration
+etc=${REMOTEANYTHING_ETC:-/etc} # tests use another configuration
+case $etc in *[!A-Za-z0-9/._-]*) fail "unexpected characters in REMOTEANYTHING_ETC" ;; esac
 
 print=no port=config homes= tailscale=yes
 while [ $# -gt 0 ]; do
@@ -29,8 +30,11 @@ while [ $# -gt 0 ]; do
     shift
 done
 if [ "$port" = config ]; then
+    config=${XDG_CONFIG_HOME:-$HOME/.config}
+    # Called with sudo, the settings are still those of the person.
+    [ -z "${SUDO_USER-}" ] || config=$(getent passwd "$SUDO_USER" | cut -d: -f6)/.config
     port=$(sed -nE 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' \
-        "${XDG_CONFIG_HOME:-$HOME/.config}/remoteanything/config.toml" 2>/dev/null | head -n 1)
+        "$config/remoteanything/config.toml" 2>/dev/null | head -n 1)
     port=${port:-9797}
 fi
 case $port in '' | 0* | *[!0-9]* | ??????*) fail "the port must be a number from 1 to 65535" ;; esac

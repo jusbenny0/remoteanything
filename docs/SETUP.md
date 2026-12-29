@@ -151,6 +151,7 @@ layouts = ["cz:qwerty"]     # desktops other than KDE Plasma
 that network then sees its name, address and certificate fingerprint. `"home"`
 means the networks chosen in `remoteanything-setup`, which are recognised by
 their firewalld zone `remoteanything`; without firewalld nothing is announced.
+`ractl doctor` says when that is the case.
 `"everywhere"` includes foreign Wi-Fi, so use it only on a computer that stays
 at home. The QR code contains the addresses and works without all this. After a
 change of network, the choice is made again within five seconds.

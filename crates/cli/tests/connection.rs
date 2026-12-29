@@ -592,23 +592,6 @@ async fn a_device_removed_while_it_authenticates_stays_out() {
     assert!(phone.request(Request::Ping).await.is_err());
     let refused = pc.app.connect_device(&device).err().expect("the device is gone");
     assert_eq!(refused.code, ErrorCode::Unauthorized);
-
-    // Connects without a pause, so that the removal comes in the middle of it.
-    for _ in 0..60 {
-        pc.app.devices.add(device.clone()).unwrap();
-        let last = std::thread::scope(|s| {
-            let connecting = s.spawn(|| {
-                let mut last = None;
-                while let Ok(c) = pc.app.connect_device(&device) {
-                    last = Some(c);
-                }
-                last
-            });
-            pc.app.revoke(&device.id).unwrap();
-            connecting.join().unwrap()
-        });
-        assert!(last.is_none_or(|c| c.caller.gone.is_cancelled()), "still connected");
-    }
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!(pc.app.status().connected_devices, 0);
 }

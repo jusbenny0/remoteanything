@@ -99,7 +99,10 @@ pub fn computer(status: Option<&Status>, port: u16) -> Vec<Finding> {
             ));
         }
         if let Some(p) = &s.discovery_problem {
-            found.push(note(format!("the computer does not appear by itself on phones: {p}"), &[]));
+            found.push(note(
+                format!("phones have to scan the QR code, they do not find the computer by themselves: {p}"),
+                &["remoteanything-setup --home NAME   # at home, with a name from: nmcli connection show"],
+            ));
         }
     }
     found.push(tailscale());

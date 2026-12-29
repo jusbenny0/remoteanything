@@ -1,6 +1,6 @@
 //! WebSocket connections: TLS, pairing, authentication, then requests.
 
-use std::collections::{HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -86,12 +86,18 @@ pub async fn listen(app: Arc<App>) {
         }
         let active: Vec<IpAddr> = wanted.into_iter().filter(|ip| listeners.contains_key(ip)).collect();
         let mode = app.config.discovery;
-        let home = if mode == Announce::Home { home.interfaces().await } else { Default::default() };
+        let (home, mut problem) = match mode {
+            Announce::Home => {
+                home.interfaces().await.map_or_else(|e| (BTreeSet::new(), Some(e)), |h| (h, None))
+            }
+            _ => (BTreeSet::new(), None),
+        };
         let mut local = discovery::addresses(mode, &interfaces, &home);
         local.retain(|ip| active.contains(ip));
         if discovery.is_some() || !local.is_empty() {
-            *app.discovery_problem.lock().unwrap() = announce(&mut discovery, &app, local).err();
+            problem = announce(&mut discovery, &app, local).err().or(problem);
         }
+        *app.discovery_problem.lock().unwrap() = problem;
         *app.listening.lock().unwrap() = active;
         tokio::time::sleep(RESCAN).await;
     }

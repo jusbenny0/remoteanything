@@ -157,16 +157,18 @@ impl App {
             d.permissions.iter().copied(),
         );
         {
+            // Held while looking, as in `revoke`: either this sees the removal,
+            // or the removal sees this connection.
             let mut all = self.connections.lock().unwrap();
+            if self.devices.get(&d.id).is_none() {
+                drop(all);
+                return Err(Failure::new(ErrorCode::Unauthorized, "this device was removed on the computer"));
+            }
             if all.values().filter(|(id, _)| *id == d.id).count() >= PER_DEVICE {
                 drop(all);
                 return Err(Failure::new(ErrorCode::RateLimited, "this device has too many connections"));
             }
             all.insert(c.caller.owner, (d.id.clone(), c.caller.gone.clone()));
-        }
-        // Registered first, so a removal at this moment is noticed either way.
-        if self.devices.get(&d.id).is_none() {
-            return Err(Failure::new(ErrorCode::Unauthorized, "this device was removed on the computer"));
         }
         Ok(c)
     }
@@ -382,8 +384,9 @@ impl App {
 
     /// Forgets a device and stops everything it is doing.
     pub fn revoke(&self, id: &str) -> Result<bool> {
+        let connections = self.connections.lock().unwrap();
         let existed = self.devices.remove(id)?;
-        for (device, gone) in self.connections.lock().unwrap().values() {
+        for (device, gone) in connections.values() {
             if device == id {
                 gone.cancel();
             }
