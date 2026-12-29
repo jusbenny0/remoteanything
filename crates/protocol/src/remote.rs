@@ -414,4 +414,15 @@ mod tests {
         assert!(launch("org.kde.kate").is_ok());
         assert!(launch("--help").is_err() && launch("a b").is_err() && launch("/bin/sh").is_err());
     }
+
+    #[test]
+    fn shipped_examples_are_valid() {
+        for text in [
+            include_str!("../../../examples/remotes/media.toml"),
+            include_str!("../../../examples/remotes/presentation.toml"),
+            include_str!("../../../examples/remotes/desk.toml"),
+        ] {
+            Remote::from_toml(text).unwrap();
+        }
+    }
 }

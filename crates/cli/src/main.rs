@@ -1,1 +1,469 @@
-fn main() {}
+use std::io::{IsTerminal, Write};
+use std::path::PathBuf;
+use std::time::Duration;
+
+use anyhow::{Context, Result, anyhow, bail};
+use clap::{Args, Parser, Subcommand, ValueEnum};
+use ed25519_dalek::SigningKey;
+use remoteanything_client::doctor::{self, Level};
+use remoteanything_client::{Client, Refused, host::Local};
+use remoteanything_daemon::config::Config;
+use remoteanything_daemon::files::{self, Dirs};
+use remoteanything_protocol::handshake::{PairingUri, decode, encode};
+use remoteanything_protocol::local::{HostRequest, LocalReply};
+use remoteanything_protocol::message::{
+    Button, MediaCommand, PairMethod, PowerAction, Press, Reply, Request, VolumeChange,
+};
+use remoteanything_protocol::remote::RemoteSummary;
+use remoteanything_protocol::{DEFAULT_PORT, SERVICE_TYPE};
+use serde::{Deserialize, Serialize};
+
+/// Manages RemoteAnything on this computer.
+#[derive(Parser)]
+#[command(name = "ractl", version)]
+struct Cli {
+    /// Directory given to `remoteanythingd --root`.
+    #[arg(long, global = true)]
+    root: Option<PathBuf>,
+    #[command(subcommand)]
+    command: Commands,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Show a QR code and pair a phone.
+    Pair,
+    /// Find out why something does not work.
+    Doctor {
+        /// Check from this device whether HOST:PORT can be reached.
+        #[arg(long, value_name = "HOST:PORT")]
+        connect: Option<String>,
+    },
+    /// List paired devices.
+    Devices,
+    /// Remove a paired device and end its connections.
+    Revoke { device: String },
+    /// List remotes and whether they are approved.
+    Remotes,
+    /// Print the definition of a remote.
+    Show { remote: String },
+    /// Install remote files; each has to be confirmed.
+    Import { files: Vec<PathBuf> },
+    /// Review a remote and allow it to run.
+    Approve { remote: String },
+    /// Withdraw the approval of a remote.
+    Disable { remote: String },
+    /// Show who ran what.
+    Log {
+        #[arg(short = 'n', default_value_t = 20)]
+        limit: usize,
+    },
+    /// Act as a phone, for testing.
+    Client(ClientArgs),
+}
+
+#[derive(Args)]
+struct ClientArgs {
+    /// Where the test client keeps its key and paired computers.
+    #[arg(long, global = true)]
+    state: Option<PathBuf>,
+    #[command(subcommand)]
+    command: ClientCommands,
+}
+
+#[derive(Subcommand)]
+#[command(rename_all = "kebab-case")]
+enum ClientCommands {
+    /// Find computers on the local network.
+    Discover,
+    /// Pair with the link from a QR code, or with HOST[:PORT] by comparing a code.
+    Pair {
+        target: String,
+        #[arg(long, default_value = "ractl")]
+        name: String,
+    },
+    #[command(allow_negative_numbers = true)]
+    Move {
+        dx: f64,
+        dy: f64,
+    },
+    Click {
+        #[arg(value_parser = json::<Button>, default_value = "left")]
+        button: Button,
+    },
+    #[command(allow_negative_numbers = true)]
+    Scroll {
+        dy: f64,
+    },
+    /// Press a combination such as ctrl+l.
+    Keys {
+        keys: String,
+    },
+    Type {
+        text: String,
+    },
+    Players,
+    Media {
+        #[arg(value_parser = json::<MediaCommand>)]
+        command: MediaCommand,
+        #[arg(long)]
+        player: Option<String>,
+    },
+    /// Show the volume, or set it: `0.3`, `+0.05`, `-0.05`.
+    #[command(allow_negative_numbers = true)]
+    Volume {
+        change: Option<String>,
+    },
+    Power {
+        #[arg(value_parser = json::<PowerAction>)]
+        action: PowerAction,
+        #[arg(value_enum, long, default_value_t = Really::No)]
+        really: Really,
+    },
+    Remotes,
+    Run {
+        remote: String,
+        control: String,
+    },
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum Really {
+    Yes,
+    No,
+}
+
+/// Accepts the names used on the wire.
+fn json<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, String> {
+    serde_json::from_value(s.into()).map_err(|e| e.to_string())
+}
+
+#[tokio::main(flavor = "current_thread")]
+async fn main() {
+    if let Err(e) = run(Cli::parse()).await {
+        eprintln!("ractl: {e:#}");
+        std::process::exit(1);
+    }
+}
+
+async fn run(cli: Cli) -> Result<()> {
+    let dirs = Dirs::new(cli.root.as_deref())?;
+    let command = match cli.command {
+        Commands::Client(args) => return client(args).await,
+        Commands::Doctor { connect } => return check(&dirs, connect).await,
+        other => other,
+    };
+    let mut agent = Local::connect(&dirs.host_socket()).await?;
+    match command {
+        Commands::Pair => pair(&mut agent).await?,
+        Commands::Devices => {
+            if let LocalReply::Devices(devices) = agent.call(&HostRequest::Devices).await? {
+                for d in devices {
+                    let permissions: Vec<&str> = d.permissions.iter().map(|p| p.name()).collect();
+                    println!("{}  {}  ({})", d.id, d.name, permissions.join(", "));
+                }
+            }
+        }
+        Commands::Revoke { device } => {
+            agent.call(&HostRequest::Revoke { device_id: device }).await?;
+            println!("removed");
+        }
+        Commands::Remotes => {
+            if let LocalReply::Remotes(remotes) = agent.call(&HostRequest::Remotes).await? {
+                print_remotes(&remotes);
+            }
+        }
+        Commands::Show { remote } => {
+            if let LocalReply::Remote { toml, .. } = agent.call(&HostRequest::RemoteShow { remote }).await? {
+                print!("{toml}");
+            }
+        }
+        Commands::Import { files } => {
+            for file in files {
+                let toml = std::fs::read_to_string(&file)
+                    .with_context(|| format!("cannot read {}", file.display()))?;
+                let reply = agent.call(&HostRequest::RemoteImport { toml }).await?;
+                review(&mut agent, reply).await?;
+            }
+        }
+        Commands::Approve { remote } => {
+            let reply = agent.call(&HostRequest::RemoteShow { remote }).await?;
+            review(&mut agent, reply).await?;
+        }
+        Commands::Disable { remote } => {
+            agent.call(&HostRequest::RemoteDisable { remote }).await?;
+            println!("disabled");
+        }
+        Commands::Log { limit } => {
+            if let LocalReply::Log(entries) = agent.call(&HostRequest::Log { limit }).await? {
+                let now = files::unix_time();
+                for e in entries {
+                    let result = if e.ok { "ok" } else { "FAILED" };
+                    let ago = now.saturating_sub(e.time);
+                    println!("{ago:>7} s ago  {result:<6}  {}  {}  {}", e.actor, e.target, e.detail);
+                }
+            }
+        }
+        Commands::Client(_) | Commands::Doctor { .. } => unreachable!("handled above"),
+    }
+    Ok(())
+}
+
+/// A question only a person can answer; scripts have no terminal.
+fn confirm(question: &str) -> Result<bool> {
+    if !std::io::stdin().is_terminal() {
+        bail!("this has to be confirmed by a person in a terminal");
+    }
+    print!("{question} [y/N] ");
+    std::io::stdout().flush()?;
+    let mut answer = String::new();
+    std::io::stdin().read_line(&mut answer)?;
+    Ok(matches!(answer.trim(), "y" | "Y" | "yes" | "a" | "ano"))
+}
+
+/// Removes characters that could make a terminal show something else.
+fn printable(text: &str) -> String {
+    text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect()
+}
+
+async fn pair(agent: &mut Local) -> Result<()> {
+    let LocalReply::PairingOpen { uri, seconds } = agent.call(&HostRequest::PairOpen).await? else {
+        bail!("unexpected answer from the agent");
+    };
+    let code = qrcode::QrCode::with_error_correction_level(&uri, qrcode::EcLevel::L)?;
+    let picture = code.render::<qrcode::render::unicode::Dense1x2>().build();
+    // Black on white in every terminal theme; some scanners need that.
+    for line in picture.lines() {
+        println!("\x1b[107;30m{line}\x1b[0m");
+    }
+    println!("{uri}\n\nScan the code with the RemoteAnything app within {seconds} seconds.");
+    let LocalReply::PairingAsk(ask) = agent.call(&HostRequest::PairWait).await? else {
+        bail!("no device paired in time, run `ractl pair` again");
+    };
+    println!("\n{:?} from {} wants to control this computer.", ask.device_name, ask.peer);
+    if ask.method == PairMethod::Pin {
+        println!("Allow it only if the device shows the code {}", ask.code);
+    }
+    let accept = confirm("Allow?")?;
+    agent.call(&HostRequest::PairDecide { device_id: ask.device_id, accept }).await?;
+    println!("{}", if accept { "paired" } else { "refused" });
+    Ok(())
+}
+
+async fn review(agent: &mut Local, reply: LocalReply) -> Result<()> {
+    let LocalReply::Remote { toml, hash, approved } = reply else {
+        bail!("unexpected answer from the agent");
+    };
+    let remote = remoteanything_protocol::remote::Remote::from_toml(&toml).map_err(|e| anyhow!(e))?;
+    if approved {
+        println!("{} is already approved", remote.id);
+        return Ok(());
+    }
+    let permissions: Vec<&str> = remote.permissions.iter().map(|p| p.name()).collect();
+    println!("{}\n--- permissions: {}", printable(&toml), permissions.join(", "));
+    if confirm(&format!("Allow paired devices and assistants to run {:?}?", remote.id))? {
+        agent.call(&HostRequest::RemoteApprove { remote: remote.id, hash }).await?;
+        println!("approved");
+    } else {
+        println!("not approved, it stays disabled");
+    }
+    Ok(())
+}
+
+fn print_remotes(remotes: &[RemoteSummary]) {
+    for r in remotes {
+        let state = if r.approved { "approved" } else { "WAITING FOR APPROVAL" };
+        let permissions: Vec<&str> = r.permissions.iter().map(|p| p.name()).collect();
+        println!("{}  {}  [{}]  {state}", r.id, printable(&r.name), permissions.join(", "));
+    }
+}
+
+async fn check(dirs: &Dirs, connect: Option<String>) -> Result<()> {
+    let findings = match connect {
+        Some(address) => vec![doctor::reach(&with_port(&address)).await],
+        None => {
+            let status = match Local::connect(&dirs.host_socket()).await {
+                Ok(mut agent) => match agent.call(&HostRequest::Status).await? {
+                    LocalReply::Status(s) => Some(s),
+                    _ => None,
+                },
+                Err(_) => None,
+            };
+            let port = status
+                .as_ref()
+                .and_then(|s| s.listening.first()?.parse::<std::net::SocketAddr>().ok())
+                .map_or_else(|| Config::load(&dirs.config).map(|c| c.port), |a| Ok(a.port()))?;
+            // The checks use blocking calls with their own small runtimes.
+            tokio::task::spawn_blocking(move || doctor::computer(status.as_ref(), port)).await?
+        }
+    };
+    let mut problems = 0;
+    for f in findings {
+        let mark = match f.level {
+            Level::Ok => "ok      ",
+            Level::Note => "note    ",
+            Level::Problem => "PROBLEM ",
+        };
+        problems += usize::from(matches!(f.level, Level::Problem));
+        println!("{mark} {}", f.text);
+        for command in f.fix {
+            println!("             {command}");
+        }
+    }
+    if problems > 0 {
+        bail!("{problems} problem(s) found");
+    }
+    Ok(())
+}
+
+fn with_port(address: &str) -> String {
+    let bare_v6 = address.parse::<std::net::Ipv6Addr>().is_ok();
+    match address.rsplit_once(':') {
+        _ if bare_v6 => format!("[{address}]:{DEFAULT_PORT}"),
+        Some((_, port)) if port.parse::<u16>().is_ok() => address.to_string(),
+        _ => format!("{address}:{DEFAULT_PORT}"),
+    }
+}
+
+#[derive(Serialize, Deserialize)]
+struct ClientState {
+    key: String,
+    computers: Vec<Computer>,
+}
+
+#[derive(Serialize, Deserialize)]
+struct Computer {
+    id: String,
+    name: String,
+    fingerprint: String,
+    addresses: Vec<String>,
+}
+
+async fn client(args: ClientArgs) -> Result<()> {
+    let dir = match args.state {
+        Some(d) => d,
+        None => PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?)
+            .join(".config/remoteanything-client"),
+    };
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("client.json");
+    let mut state: ClientState = match files::read_optional(&path)? {
+        Some(b) => serde_json::from_slice(&b)?,
+        None => ClientState { key: encode(&files::random::<32>()), computers: Vec::new() },
+    };
+    let key = SigningKey::from_bytes(&decode(&state.key).map_err(|e| anyhow!(e))?);
+
+    let request = match args.command {
+        ClientCommands::Discover => return tokio::task::spawn_blocking(discover).await?,
+        ClientCommands::Pair { target, name } => {
+            let computer = client_pair(&key, &target, &name).await?;
+            println!("paired with {:?}", computer.name);
+            state.computers.retain(|c| c.id != computer.id);
+            state.computers.insert(0, computer);
+            return files::write_private(&path, &serde_json::to_vec_pretty(&state)?);
+        }
+        ClientCommands::Move { dx, dy } => Request::PointerMove { dx, dy },
+        ClientCommands::Click { button } => Request::PointerButton { button, action: Press::Click },
+        ClientCommands::Scroll { dy } => Request::PointerScroll { dx: 0.0, dy },
+        ClientCommands::Keys { keys } => Request::KeyCombo { keys },
+        ClientCommands::Type { text } => Request::TextType { text },
+        ClientCommands::Players => Request::MediaPlayers,
+        ClientCommands::Media { command, player } => Request::MediaControl { command, player },
+        ClientCommands::Volume { change: None } => Request::VolumeGet,
+        ClientCommands::Volume { change: Some(text) } => {
+            let number: f64 = text.parse().context("the volume must be a number")?;
+            Request::VolumeSet(if text.starts_with(['+', '-']) {
+                VolumeChange { delta: Some(number), ..Default::default() }
+            } else {
+                VolumeChange { level: Some(number), ..Default::default() }
+            })
+        }
+        ClientCommands::Power { action, really } => Request::Power { action, dry_run: really == Really::No },
+        ClientCommands::Remotes => Request::RemotesList,
+        ClientCommands::Run { remote, control } => Request::RemotesRun { remote, control },
+    };
+
+    let computer = state.computers.first_mut().context("not paired yet, use `ractl client pair`")?;
+    let mut connection = connect(computer).await?;
+    connection.authenticate(&key).await?;
+    // Remembered for the next network.
+    if !connection.addresses.is_empty() && connection.addresses != computer.addresses {
+        computer.addresses = connection.addresses.clone();
+        files::write_private(&path, &serde_json::to_vec_pretty(&state)?)?;
+    }
+    match connection.request(request).await? {
+        Reply::Empty => println!("ok"),
+        Reply::Remotes(remotes) => print_remotes(&remotes),
+        Reply::Run(report) => print!("{} step(s) done\n{}", report.steps, printable(&report.output)),
+        other => println!("{}", serde_json::to_string(&other)?),
+    }
+    connection.close().await;
+    Ok(())
+}
+
+/// Tries the known addresses in order, accepting only the paired computer.
+async fn connect(computer: &Computer) -> Result<Client> {
+    let pin = decode(&computer.fingerprint).map_err(|e| anyhow!(e))?;
+    connect_any(&computer.addresses, Some(pin)).await
+}
+
+async fn connect_any(addresses: &[String], pin: Option<[u8; 32]>) -> Result<Client> {
+    let mut last = anyhow!("no address is known");
+    for address in addresses {
+        match Client::connect(address, pin).await {
+            Ok(c) => return Ok(c),
+            Err(e) => last = e,
+        }
+    }
+    Err(last.context("the computer cannot be reached"))
+}
+
+async fn client_pair(key: &SigningKey, target: &str, name: &str) -> Result<Computer> {
+    let (addresses, pin, secret) = match target.parse::<PairingUri>() {
+        Ok(uri) => (uri.addresses, Some(uri.fingerprint), Some(uri.secret)),
+        Err(_) => (vec![with_port(target)], None, None),
+    };
+    let mut c = connect_any(&addresses, pin).await?;
+    let code = c.request_pairing(key, name, secret.as_ref().map(|s| &s[..])).await?;
+    println!("waiting for confirmation on {:?}", c.server_name);
+    if secret.is_none() {
+        println!("the computer must show the code {code}");
+        if !confirm("Does it?")? {
+            bail!("pairing cancelled: somebody may be intercepting the connection");
+        }
+    }
+    let paired = tokio::time::timeout(Duration::from_secs(130), c.finish_pairing()).await?;
+    paired.map_err(|e| match e.downcast::<Refused>() {
+        Ok(r) => anyhow!("the computer refused: {}", r.message),
+        Err(e) => e,
+    })?;
+    let computer = Computer {
+        id: c.server_id.clone(),
+        name: c.server_name.clone(),
+        fingerprint: encode(&c.fingerprint),
+        addresses,
+    };
+    c.close().await;
+    Ok(computer)
+}
+
+fn discover() -> Result<()> {
+    let mdns = mdns_sd::ServiceDaemon::new()?;
+    let events = mdns.browse(&format!("{SERVICE_TYPE}.local."))?;
+    let end = std::time::Instant::now() + Duration::from_secs(4);
+    while let Ok(event) = events.recv_deadline(end) {
+        if let mdns_sd::ServiceEvent::ServiceResolved(s) = event {
+            let name = s.fullname.split('.').next().unwrap_or_default();
+            let mut addresses: Vec<String> =
+                s.addresses.iter().map(|a| with_port_number(&a.to_string(), s.port)).collect();
+            addresses.sort();
+            println!("{}  {}", printable(name), addresses.join(" "));
+        }
+    }
+    let _ = mdns.shutdown();
+    Ok(())
+}
+
+fn with_port_number(address: &str, port: u16) -> String {
+    if address.contains(':') { format!("[{address}]:{port}") } else { format!("{address}:{port}") }
+}
