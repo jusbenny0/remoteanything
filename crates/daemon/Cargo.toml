@@ -1,4 +1,46 @@
 [package]
-name = "ra-daemon"
+name = "remoteanything-daemon"
+description = "The RemoteAnything agent that runs on the controlled computer"
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+name = "remoteanything_daemon"
+
+[[bin]]
+name = "remoteanythingd"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+ed25519-dalek.workspace = true
+evdev = "0.13"
+futures-util.workspace = true
+getrandom.workspace = true
+if-addrs = "0.16"
+mdns-sd = "0.23"
+rcgen = { version = "0.14", default-features = false, features = ["ring", "pem"] }
+rustix = { version = "1", features = ["process"] }
+remoteanything-protocol.workspace = true
+rustls.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+tokio.workspace = true
+tokio-rustls.workspace = true
+tokio-tungstenite.workspace = true
+toml.workspace = true
+tracing.workspace = true
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
+ureq = { version = "3", default-features = false, features = ["rustls"] }
+xkbcommon = { version = "0.9", default-features = false }
+zbus = { version = "5", default-features = false, features = ["tokio", "blocking-api"] }
+
+[dev-dependencies]
+tempfile = "3"

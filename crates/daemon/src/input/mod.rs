@@ -1,0 +1,481 @@
+//! Mouse and keyboard. One thread owns the virtual device, so input from all
+//! connections is performed in the order it arrived.
+
+pub mod layouts;
+pub mod typing;
+pub mod uinput;
+
+use std::collections::{BTreeSet, HashMap};
+use std::io;
+use std::time::Duration;
+
+use remoteanything_protocol::keys;
+use remoteanything_protocol::message::{Button, ErrorCode, Press};
+use tokio::sync::{mpsc, oneshot};
+
+use crate::error::Failure;
+use layouts::Layouts;
+use typing::{Keyboard, LayoutName, Stroke};
+
+const KEY_LEFTSHIFT: u16 = 42;
+const KEY_CAPSLOCK: u16 = 58;
+const KEY_RIGHTALT: u16 = 100;
+const REL_X: u16 = 0;
+const REL_Y: u16 = 1;
+const REL_HWHEEL: u16 = 6;
+const REL_WHEEL: u16 = 8;
+const REL_WHEEL_HI_RES: u16 = 11;
+const REL_HWHEEL_HI_RES: u16 = 12;
+/// High resolution wheel units in one notch.
+const NOTCH: f64 = 120.0;
+/// Largest single pointer step, far beyond any screen.
+const MAX_STEP: f64 = 10_000.0;
+const MAX_SCROLL: f64 = 100.0;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Event {
+    Key(u16, bool),
+    Rel(u16, i32),
+}
+
+/// Something that performs input events; one call is one simultaneous frame.
+pub trait Sink: Send {
+    fn emit(&mut self, frame: &[Event]) -> io::Result<()>;
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Input {
+    Move { dx: f64, dy: f64 },
+    Button(Button, Press),
+    Scroll { dx: f64, dy: f64 },
+    Combo(String),
+    Key(String, Press),
+    Text(String),
+}
+
+/// Pauses that give the desktop time to follow.
+#[derive(Clone, Copy)]
+pub struct Pace {
+    /// After each key press and release.
+    pub key: Duration,
+    /// Around a layout change, which travels a different way than key events.
+    pub layout: Duration,
+}
+
+impl Default for Pace {
+    fn default() -> Self {
+        Pace { key: Duration::from_millis(3), layout: Duration::from_millis(60) }
+    }
+}
+
+pub struct Engine {
+    sink: Box<dyn Sink>,
+    layouts: Box<dyn Layouts>,
+    pace: Pace,
+    keyboards: Vec<Keyboard>,
+    /// Layouts `keyboards` were compiled for.
+    names: Vec<LayoutName>,
+    /// Parts of pixels and wheel units not sent yet: x, y, wheel x, wheel y.
+    rest: [f64; 4],
+    /// High resolution units not yet reported as whole notches: x, y.
+    notches: [i32; 2],
+    /// Keys and buttons each connection holds down.
+    held: HashMap<u64, BTreeSet<u16>>,
+}
+
+impl Engine {
+    pub fn new(sink: Box<dyn Sink>, layouts: Box<dyn Layouts>, pace: Pace) -> Engine {
+        Engine {
+            sink,
+            layouts,
+            pace,
+            keyboards: Vec::new(),
+            names: Vec::new(),
+            rest: [0.0; 4],
+            notches: [0; 2],
+            held: HashMap::new(),
+        }
+    }
+
+    pub fn perform(&mut self, owner: u64, input: Input) -> Result<(), Failure> {
+        match input {
+            Input::Move { dx, dy } => {
+                let (x, y) = (self.whole(0, dx, MAX_STEP)?, self.whole(1, dy, MAX_STEP)?);
+                self.relative(&[(REL_X, x), (REL_Y, y)])
+            }
+            Input::Scroll { dx, dy } => {
+                let x = self.whole(2, dx * NOTCH, MAX_SCROLL * NOTCH)?;
+                // The kernel counts scrolling up as positive.
+                let y = self.whole(3, -dy * NOTCH, MAX_SCROLL * NOTCH)?;
+                let mut events = vec![(REL_HWHEEL_HI_RES, x), (REL_WHEEL_HI_RES, y)];
+                for (i, axis, units) in [(0, REL_HWHEEL, x), (1, REL_WHEEL, y)] {
+                    self.notches[i] += units;
+                    events.push((axis, self.notches[i] / NOTCH as i32));
+                    self.notches[i] %= NOTCH as i32;
+                }
+                self.relative(&events)
+            }
+            Input::Button(button, press) => {
+                let code = match button {
+                    Button::Left => 0x110,
+                    Button::Right => 0x111,
+                    Button::Middle => 0x112,
+                    Button::Back => 0x113,
+                    Button::Forward => 0x114,
+                };
+                self.press(owner, code, press)
+            }
+            Input::Key(name, press) => {
+                let code = self.code(&name.to_lowercase())?;
+                self.press(owner, code, press)
+            }
+            Input::Combo(combo) => {
+                let names = keys::parse_combo(&combo).map_err(Failure::bad_request)?;
+                let codes = names.iter().map(|n| self.code(n)).collect::<Result<Vec<_>, _>>()?;
+                self.chord(&codes)
+            }
+            Input::Text(text) => self.type_text(&text),
+        }
+    }
+
+    /// Releases everything a connection still holds.
+    pub fn release(&mut self, owner: u64) {
+        for code in self.held.remove(&owner).unwrap_or_default() {
+            if let Err(e) = self.sink.emit(&[Event::Key(code, false)]) {
+                tracing::error!("cannot release key {code}: {e}");
+            }
+        }
+    }
+
+    /// Adds to a running rest and returns the whole part that is due.
+    fn whole(&mut self, axis: usize, amount: f64, limit: f64) -> Result<i32, Failure> {
+        if !amount.is_finite() || amount.abs() > limit {
+            return Err(Failure::bad_request("movement is out of range"));
+        }
+        let sum = self.rest[axis] + amount;
+        self.rest[axis] = sum.fract();
+        Ok(sum.trunc() as i32)
+    }
+
+    fn relative(&mut self, axes: &[(u16, i32)]) -> Result<(), Failure> {
+        let frame: Vec<Event> =
+            axes.iter().filter(|(_, v)| *v != 0).map(|(a, v)| Event::Rel(*a, *v)).collect();
+        if frame.is_empty() { Ok(()) } else { Ok(self.sink.emit(&frame)?) }
+    }
+
+    fn key(&mut self, code: u16, down: bool) -> Result<(), Failure> {
+        self.sink.emit(&[Event::Key(code, down)])?;
+        std::thread::sleep(self.pace.key);
+        Ok(())
+    }
+
+    fn press(&mut self, owner: u64, code: u16, press: Press) -> Result<(), Failure> {
+        match press {
+            Press::Click => return self.chord(&[code]),
+            Press::Down => self.held.entry(owner).or_default().insert(code),
+            Press::Up => self.held.get_mut(&owner).is_some_and(|h| h.remove(&code)),
+        };
+        self.key(code, press == Press::Down)
+    }
+
+    /// Presses keys in order and releases them in reverse, also after an error.
+    fn chord(&mut self, codes: &[u16]) -> Result<(), Failure> {
+        let mut result = Ok(());
+        let mut pressed = 0;
+        for code in codes {
+            pressed += 1;
+            result = self.key(*code, true);
+            if result.is_err() {
+                break;
+            }
+        }
+        for code in codes[..pressed].iter().rev() {
+            result = result.and(self.key(*code, false));
+        }
+        result
+    }
+
+    /// Key code of a name; letters follow the active layout.
+    fn code(&mut self, name: &str) -> Result<u16, Failure> {
+        let fallback =
+            keys::code(name).ok_or_else(|| Failure::bad_request(format!("unknown key {name:?}")))?;
+        let mut chars = name.chars();
+        if let (Some(c @ 'a'..='z'), None) = (chars.next(), chars.next())
+            && let Ok(current) = self.refresh_layouts()
+        {
+            return Ok(self.keyboards.get(current).and_then(|k| k.letter_key(c)).unwrap_or(fallback));
+        }
+        Ok(fallback)
+    }
+
+    /// Compiles the layouts again if they changed; returns the active one.
+    fn refresh_layouts(&mut self) -> Result<usize, String> {
+        let (names, current) = self.layouts.read()?;
+        if names != self.names {
+            self.keyboards = names.iter().map(Keyboard::compile).collect::<Result<_, _>>()?;
+            self.names = names;
+        }
+        Ok(current)
+    }
+
+    fn type_text(&mut self, text: &str) -> Result<(), Failure> {
+        let original = self.refresh_layouts().map_err(|e| {
+            Failure::new(ErrorCode::Unavailable, format!("cannot read the keyboard layouts: {e}"))
+        })?;
+        let segments = typing::plan(text, &self.keyboards, original).map_err(|missing| {
+            Failure::new(ErrorCode::UnsupportedText, format!("no keyboard layout can type: {missing}"))
+        })?;
+        let caps = caps_lock_is_on();
+        if caps {
+            self.chord(&[KEY_CAPSLOCK])?;
+        }
+        let mut active = original;
+        let mut result = Ok(());
+        for segment in &segments {
+            result = self.switch(&mut active, segment.layout);
+            for stroke in &segment.strokes {
+                result = result.and_then(|()| self.stroke(stroke));
+            }
+            if result.is_err() {
+                break;
+            }
+        }
+        // Put things back even if typing failed half way.
+        let result = result.and(self.switch(&mut active, original));
+        if caps { result.and(self.chord(&[KEY_CAPSLOCK])) } else { result }
+    }
+
+    fn switch(&mut self, active: &mut usize, wanted: usize) -> Result<(), Failure> {
+        if *active != wanted {
+            // Key events already sent must be read with the old layout.
+            std::thread::sleep(self.pace.layout);
+            self.layouts.select(wanted).map_err(|e| Failure::new(ErrorCode::Failed, e))?;
+            *active = wanted;
+            std::thread::sleep(self.pace.layout);
+        }
+        Ok(())
+    }
+
+    fn stroke(&mut self, s: &Stroke) -> Result<(), Failure> {
+        let mut codes = Vec::with_capacity(3);
+        codes.extend(s.shift.then_some(KEY_LEFTSHIFT));
+        codes.extend(s.altgr.then_some(KEY_RIGHTALT));
+        codes.push(s.key);
+        self.chord(&codes)
+    }
+}
+
+fn caps_lock_is_on() -> bool {
+    std::fs::read_dir("/sys/class/leds").into_iter().flatten().flatten().any(|e| {
+        e.file_name().to_string_lossy().ends_with("::capslock")
+            && std::fs::read_to_string(e.path().join("brightness")).is_ok_and(|b| b.trim() != "0")
+    })
+}
+
+enum Job {
+    Perform { owner: u64, input: Input, done: oneshot::Sender<Result<(), Failure>> },
+    Release { owner: u64 },
+}
+
+/// Handle to the input thread.
+#[derive(Clone)]
+pub struct InputHandle {
+    jobs: mpsc::Sender<Job>,
+}
+
+type MakeEngine = Box<dyn FnMut() -> Result<Engine, String> + Send>;
+
+impl InputHandle {
+    /// Starts the thread. The engine is made at the first use and again after
+    /// a failure, so granting the permission does not need a restart.
+    pub fn start(mut make: MakeEngine) -> InputHandle {
+        let (jobs, mut queue) = mpsc::channel::<Job>(1024);
+        std::thread::Builder::new()
+            .name("input".into())
+            .spawn(move || {
+                let mut engine: Option<Engine> = None;
+                while let Some(job) = queue.blocking_recv() {
+                    match job {
+                        Job::Release { owner } => {
+                            if let Some(e) = &mut engine {
+                                e.release(owner);
+                            }
+                        }
+                        Job::Perform { owner, input, done } => {
+                            if engine.is_none() {
+                                match make() {
+                                    Ok(e) => engine = Some(e),
+                                    Err(e) => {
+                                        let _ = done.send(Err(Failure::new(ErrorCode::Unavailable, e)));
+                                        continue;
+                                    }
+                                }
+                            }
+                            let result = engine.as_mut().expect("created above").perform(owner, input);
+                            let _ = done.send(result);
+                        }
+                    }
+                }
+            })
+            .expect("the system can start a thread");
+        InputHandle { jobs }
+    }
+
+    /// Queues input right away, in call order. The future reports the outcome.
+    pub fn perform(
+        &self,
+        owner: u64,
+        input: Input,
+    ) -> impl Future<Output = Result<(), Failure>> + Send + use<> {
+        let (done, outcome) = oneshot::channel();
+        let queued = self.jobs.try_send(Job::Perform { owner, input, done });
+        async move {
+            queued.map_err(|_| Failure::new(ErrorCode::Failed, "too much input is waiting"))?;
+            outcome.await.unwrap_or_else(|_| Err(Failure::new(ErrorCode::Failed, "input stopped")))
+        }
+    }
+
+    pub async fn release(&self, owner: u64) {
+        let _ = self.jobs.send(Job::Release { owner }).await;
+    }
+}
+
+/// The real thing: uinput plus the layouts of the desktop.
+pub fn desktop(layouts: Vec<String>) -> InputHandle {
+    InputHandle::start(Box::new(move || {
+        let device = uinput::Uinput::create().map_err(explain)?;
+        // Until the compositor has opened the new device, its events are lost.
+        std::thread::sleep(Duration::from_millis(400));
+        let source: Box<dyn Layouts> = if layouts.is_empty() {
+            Box::new(layouts::Plasma::default())
+        } else {
+            Box::new(layouts::Fixed(layouts.iter().map(|l| LayoutName::parse(l)).collect()))
+        };
+        Ok(Engine::new(Box::new(device), source, Pace::default()))
+    }))
+}
+
+fn explain(e: io::Error) -> String {
+    match e.kind() {
+        io::ErrorKind::PermissionDenied => "no permission to use /dev/uinput, run `ractl doctor`".into(),
+        io::ErrorKind::NotFound => "/dev/uinput does not exist, the uinput module is not loaded".into(),
+        _ => format!("cannot create the virtual input device: {e}"),
+    }
+}
+
+/// Checks access without creating a device.
+pub fn problem() -> Option<String> {
+    std::fs::OpenOptions::new().write(true).open("/dev/uinput").err().map(explain)
+}
+
+#[cfg(test)]
+pub mod fake {
+    use super::*;
+    use std::sync::{Arc, Mutex};
+
+    /// Records frames instead of performing them.
+    #[derive(Clone, Default)]
+    pub struct Recorder(pub Arc<Mutex<Vec<Vec<Event>>>>);
+
+    impl Sink for Recorder {
+        fn emit(&mut self, frame: &[Event]) -> io::Result<()> {
+            self.0.lock().unwrap().push(frame.to_vec());
+            Ok(())
+        }
+    }
+
+    /// Two layouts; records every switch.
+    pub struct Desk(pub Arc<Mutex<Vec<usize>>>, pub usize);
+
+    impl Layouts for Desk {
+        fn read(&mut self) -> Result<(Vec<LayoutName>, usize), String> {
+            Ok((vec![LayoutName::parse("us"), LayoutName::parse("cz")], self.1))
+        }
+        fn select(&mut self, index: usize) -> Result<(), String> {
+            self.1 = index;
+            self.0.lock().unwrap().push(index);
+            Ok(())
+        }
+    }
+
+    pub fn engine() -> (Engine, Recorder, Arc<Mutex<Vec<usize>>>) {
+        let (recorder, switches) = (Recorder::default(), Arc::new(Mutex::new(Vec::new())));
+        let pace = Pace { key: Duration::ZERO, layout: Duration::ZERO };
+        let desk = Desk(switches.clone(), 0);
+        (Engine::new(Box::new(recorder.clone()), Box::new(desk), pace), recorder, switches)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn small_movements_add_up() {
+        let (mut e, out, _) = fake::engine();
+        for _ in 0..4 {
+            e.perform(1, Input::Move { dx: 0.5, dy: -0.25 }).unwrap();
+        }
+        let sent = out.0.lock().unwrap().concat();
+        assert_eq!(sent, [Event::Rel(REL_X, 1), Event::Rel(REL_X, 1), Event::Rel(REL_Y, -1)]);
+    }
+
+    #[test]
+    fn scrolling_down_is_negative_and_reports_whole_notches() {
+        let (mut e, out, _) = fake::engine();
+        e.perform(1, Input::Scroll { dx: 0.0, dy: 0.5 }).unwrap();
+        e.perform(1, Input::Scroll { dx: 0.0, dy: 0.5 }).unwrap();
+        assert_eq!(
+            *out.0.lock().unwrap(),
+            [
+                vec![Event::Rel(REL_WHEEL_HI_RES, -60)],
+                vec![Event::Rel(REL_WHEEL_HI_RES, -60), Event::Rel(REL_WHEEL, -1)]
+            ]
+        );
+    }
+
+    #[test]
+    fn nonsense_is_refused() {
+        let (mut e, out, _) = fake::engine();
+        assert!(e.perform(1, Input::Move { dx: f64::NAN, dy: 0.0 }).is_err());
+        assert!(e.perform(1, Input::Scroll { dx: 1e9, dy: 0.0 }).is_err());
+        assert!(e.perform(1, Input::Key("nope".into(), Press::Down)).is_err());
+        assert!(out.0.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn held_keys_are_released_per_connection() {
+        let (mut e, out, _) = fake::engine();
+        e.perform(1, Input::Key("shift".into(), Press::Down)).unwrap();
+        e.perform(1, Input::Button(Button::Left, Press::Down)).unwrap();
+        e.perform(2, Input::Key("ctrl".into(), Press::Down)).unwrap();
+        out.0.lock().unwrap().clear();
+        e.release(1);
+        assert_eq!(out.0.lock().unwrap().concat(), [Event::Key(42, false), Event::Key(0x110, false)]);
+        e.release(1);
+        assert_eq!(out.0.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn combos_follow_the_active_layout() {
+        let (mut e, out, _) = fake::engine();
+        e.perform(1, Input::Combo("ctrl+z".into())).unwrap();
+        e.layouts.select(1).unwrap();
+        e.perform(1, Input::Combo("ctrl+z".into())).unwrap();
+        let keys: Vec<Event> = out.0.lock().unwrap().concat();
+        let chord =
+            |k| [Event::Key(29, true), Event::Key(k, true), Event::Key(k, false), Event::Key(29, false)];
+        assert_eq!(keys, [chord(44), chord(21)].concat());
+    }
+
+    #[test]
+    fn czech_text_borrows_the_czech_layout() {
+        let (mut e, out, switches) = fake::engine();
+        e.perform(1, Input::Text("ž".into())).unwrap();
+        assert_eq!(*switches.lock().unwrap(), [1, 0]);
+        assert_eq!(out.0.lock().unwrap().concat(), [Event::Key(7, true), Event::Key(7, false)]);
+        let err = e.perform(1, Input::Text("ok 😀".into())).unwrap_err();
+        assert_eq!(err.code, ErrorCode::UnsupportedText);
+        assert_eq!(out.0.lock().unwrap().len(), 2, "nothing is typed when something is missing");
+    }
+}
