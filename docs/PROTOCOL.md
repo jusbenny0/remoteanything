@@ -21,6 +21,7 @@ After changing a message, regenerate it with `scripts/update-schema.sh`.
 | Discovery | DNS-SD `_remoteanything._tcp`, TXT `v=1`, `id=<server id>`, `fp=<certificate fingerprint>` |
 | Messages | up to 64 KiB, UTF-8 JSON; binary frames are an error |
 | Keep-alive | WebSocket ping from the server every 15 s; a client silent for 45 s is disconnected |
+| `Host` header | the address used, or the computer's own name; anything else is refused |
 | `Origin` header | absent, or `https://` plus the `Host` header as React Native sends it; anything else is refused, so that no web page can use a browser as a bridge |
 
 The server certificate is self-signed. **Clients pin its fingerprint** (SHA-256
@@ -54,7 +55,8 @@ without an `id`.
 `data` is absent when there is nothing to return, otherwise an object with one
 key naming the payload. Pointer, key and text messages are performed in the
 order they were sent; other requests run side by side, so answers may overtake
-each other.
+each other. At most 32 requests are in progress; 256 more may wait, beyond
+that they are answered with `rate_limited`.
 Receivers ignore unknown fields. Unknown message types are `bad_request`.
 
 ## Versioning
@@ -79,14 +81,15 @@ by its length as a 32-bit big-endian integer. Text is UTF-8.
 
 The device creates an Ed25519 key pair once per computer or per installation
 and keeps the private key in secure storage. The person opens a pairing window
-on the computer (120 seconds, one device, three attempts).
+on the computer for one of the two methods (120 seconds, one device; by code
+three attempts). A request with the other method gets `pairing_closed`.
 
 | Step | Message |
 |---|---|
 | 1. client | `pair.request` with `protocol`, `method` (`qr` or `pin`), `device_name` (1 to 64 characters), `device_key`, `commitment` = `H("remoteanything/1 commit", client_nonce)` |
 | 2. server | `pair.challenge` with `nonce`, or `error` |
 | 3. client | `pair.reveal` with `nonce` = client_nonce, `signature` = Ed25519 over the transcript, and for `qr` also `proof` = HMAC-SHA256(secret, transcript) |
-| 4. server | `pair.pending`; the computer shows the device name and the code |
+| 4. server | `pair.pending`; the computer shows the device name |
 | 5. server | `pair.done` with `device_id` and `permissions`, or `error` `pairing_rejected` |
 
 ```
@@ -102,12 +105,14 @@ device_id  = first 16 bytes of H("remoteanything/1 device", device_key), in lowe
 The client connects to the addresses until one works and must refuse any other
 certificate. The secret works once and dies with the window.
 
-**PIN.** For computers found on the network or typed in. The client does not
-know the certificate yet, so it shows `code` after step 4 and the person checks
-that the computer shows the same six digits. Someone relaying the connection
-has a different certificate on each side and gets different codes; the
-commitment stops them from searching for a matching one. The client must store
-the fingerprint only after `pair.done` **and** after its user confirmed the code.
+**PIN.** For devices that cannot scan. The client does not know the
+certificate yet, so after step 4 it shows `code` and the person **types it on
+the computer**, which never displays it. Someone relaying the connection has a
+different certificate on each side and therefore different codes, so the
+computer refuses; the commitment stops them from searching for a matching one.
+Such a relay could still tell the client that all went well. The client must
+therefore store the fingerprint only after `pair.done` **and** after its user
+confirmed that the computer reported success.
 
 Either way nothing is stored until the person accepts on the computer.
 After `pair.done`, continue with `auth` on the same connection.
@@ -127,8 +132,11 @@ with the nonce from `hello`. The answer is
 
 Before this, everything except `pair.*` and `auth` is `unauthorized` and ends
 the connection. Connections that neither pair nor authenticate are closed after
-10 seconds. Five failures from one address within a minute block it for a
-minute (`rate_limited`). Revoking a device closes its connections at once.
+10 seconds. One address may have 8 such connections, all addresses together
+24, with 8 more places for addresses where a paired device was seen since the
+agent started. An authenticated device may have 8 connections. Five failures from one address within a minute block it for a
+minute (`rate_limited`). When a device is removed or a connection ends, its
+waiting requests are dropped, running ones are stopped and held keys released.
 
 Clients should remember `addresses` and try them in order when the network
 changes; the fingerprint proves that it is still the same computer.
@@ -171,7 +179,7 @@ remotes is described in [REMOTES.md](REMOTES.md).
 | `forbidden` | the device lacks the permission |
 | `pairing_closed` | no pairing window is open on the computer |
 | `pairing_rejected` | wrong proof, refused by the person, or timed out |
-| `rate_limited` | too many failures from this address |
+| `rate_limited` | too many failures, connections or waiting requests |
 | `not_found` | no such remote, control or player |
 | `not_approved` | the remote has not been approved on the computer |
 | `unsupported_text` | characters no configured keyboard layout can type |

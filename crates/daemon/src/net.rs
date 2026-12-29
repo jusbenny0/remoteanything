@@ -52,13 +52,18 @@ fn is_physical(name: &str) -> bool {
             .any(|e| e.path().join("device").exists())
 }
 
-/// Addresses to listen on right now: local network, then Tailscale, then loopback.
-pub fn listen_addresses(chosen: &[String]) -> std::io::Result<Vec<IpAddr>> {
-    let mut found: Vec<IpAddr> = if_addrs::get_if_addrs()?
+/// Interfaces and addresses to listen on right now.
+pub fn listen_interfaces(chosen: &[String]) -> std::io::Result<Vec<(String, IpAddr)>> {
+    Ok(if_addrs::get_if_addrs()?
         .into_iter()
         .filter(|i| listen_on(&i.name, i.ip(), is_physical(&i.name), chosen))
-        .map(|i| i.ip())
-        .collect();
+        .map(|i| (i.name.clone(), i.ip()))
+        .collect())
+}
+
+/// Addresses to listen on right now: local network, then Tailscale, then loopback.
+pub fn listen_addresses(chosen: &[String]) -> std::io::Result<Vec<IpAddr>> {
+    let mut found: Vec<IpAddr> = listen_interfaces(chosen)?.into_iter().map(|(_, ip)| ip).collect();
     found.sort_by_key(|ip| (ip.is_loopback(), is_tailscale(*ip), ip.is_ipv6(), *ip));
     found.dedup();
     Ok(found)
@@ -81,7 +86,7 @@ mod tests {
         assert!(auto("tailscale0", "fd7a:115c:a1e0::1", false));
         for (name, addr, physical) in [
             ("docker0", "172.17.0.1", false),
-            ("eth0", "93.184.216.34", true),
+            ("eth0", "203.0.113.4", true),
             ("eth0", "2001:db8::1", true),
             ("eth0", "fe80::1", true),
             ("wwan0", "100.70.0.1", true),
@@ -95,7 +100,7 @@ mod tests {
     fn chosen_interfaces_never_open_public_addresses() {
         let chosen = ["virbr0".to_string()];
         assert!(listen_on("virbr0", ip("10.1.1.1"), false, &chosen));
-        assert!(!listen_on("virbr0", ip("8.8.8.8"), false, &chosen));
+        assert!(!listen_on("virbr0", ip("203.0.113.5"), false, &chosen));
         assert!(!listen_on("wlan0", ip("192.168.1.2"), true, &chosen));
         assert!(!listen_on("tailscale0", ip("100.64.0.8"), false, &chosen));
         assert!(listen_on("lo", ip("127.0.0.1"), false, &chosen));
@@ -104,6 +109,6 @@ mod tests {
     #[test]
     fn peers() {
         assert!(is_private(ip("::ffff:192.168.1.1")) && is_private(ip("100.100.1.1")));
-        assert!(!is_private(ip("::ffff:8.8.8.8")) && !is_private(ip("2001:db8::1")));
+        assert!(!is_private(ip("::ffff:203.0.113.5")) && !is_private(ip("2001:db8::1")));
     }
 }

@@ -62,6 +62,20 @@ The approval belongs to the exact content. Whoever changes the file, in an
 editor or through MCP, switches the remote off until it is approved again. A
 phone also needs every permission the remote declares.
 
+The approval also covers the user's own files that a `command` runs: the
+program itself, executable arguments and arguments of an interpreter such as
+`bash` or `python3`. `ractl approve` lists them. If one changes, the remote is
+switched off. This has limits. Not noticed are
+
+- files that such a script loads or runs itself, and paths inside a `script`,
+- programs of the system (owned by root and not writable by others), which
+  change with every update,
+- a file replaced in the instant between the check and the start,
+- for files above 4 MiB, only size, inode and change time are compared.
+
+The preview shows control characters, invisible characters and characters that
+change the reading direction as `\u{…}`.
+
 What permissions do **not** do: they are not a sandbox. An approved `command`
 or `script` can do anything the user can. Read it before approving.
 
@@ -84,7 +98,8 @@ claude mcp add --scope user remoteanything -- ~/.local/bin/remoteanything-mcp
 | `run_remote` | presses a button of an approved remote |
 | `create_remote`, `create_script` | saves a draft that stays disabled |
 
-Drafts can replace earlier drafts, never something the user wrote or approved.
+Drafts can replace earlier drafts, never something the user wrote, edited,
+approved or disabled.
 The server talks to a separate socket that has no command to approve, pair or
 revoke, and `ractl approve` insists on a terminal. This stops an assistant
 that only has these tools. An assistant that may also run arbitrary commands as
