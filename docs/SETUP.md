@@ -46,10 +46,15 @@ Phones are let in from two places only, never from every network:
   usual zone, where nothing was opened. Wi-Fi without a password is refused,
   because anyone can imitate it. A cable connection usually stands for *any*
   network plugged into that adapter; choose it only if it stays at home.
-- **Tailscale.** The port is opened for senders with a Tailscale address
-  (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`). `--no-tailscale` skips this. A few providers hand
-  out `100.64.0.0/10` themselves; in such a network its devices can reach the
-  port too, but not control anything without pairing.
+- **Tailscale.** The port is opened for connections from a Tailscale address
+  to a Tailscale address (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`).
+  `--no-tailscale` skips this. A few providers hand out `100.64.0.0/10`
+  themselves; there the rule matches too, but the agent does not listen on such
+  an address outside Tailscale.
+
+The port is the one in `config.toml`. After changing it, run
+`remoteanything-setup` again: it opens the new port and closes the previous
+one, which it remembers in `/etc/remoteanything.port`.
 
 Later changes to the old zone are not copied. Creating the zone reloads
 firewalld, which drops rules that were set only until the next start.
@@ -80,12 +85,14 @@ firewall-cmd --permanent --delete-zone=remoteanything
 
 # Tailscale; `public` stands for the zone shown by the first command
 firewall-cmd --get-zone-of-interface=tailscale0 || firewall-cmd --get-default-zone
-firewall-cmd --permanent --zone=public --remove-rich-rule='rule family=ipv4 source address=100.64.0.0/10 port port=9797 protocol=tcp accept'
-firewall-cmd --permanent --zone=public --remove-rich-rule='rule family=ipv6 source address=fd7a:115c:a1e0::/48 port port=9797 protocol=tcp accept'
+firewall-cmd --permanent --zone=public --remove-rich-rule='rule family=ipv4 source address=100.64.0.0/10 destination address=100.64.0.0/10 port port=9797 protocol=tcp accept'
+firewall-cmd --permanent --zone=public --remove-rich-rule='rule family=ipv6 source address=fd7a:115c:a1e0::/48 destination address=fd7a:115c:a1e0::/48 port port=9797 protocol=tcp accept'
 firewall-cmd --reload
 
 # with ufw instead
 ufw delete allow in on tailscale0 to any port 9797 proto tcp
+
+rm /etc/remoteanything.port
 ```
 
 ## Pairing
@@ -135,7 +142,15 @@ Tailscale address, which is accepted too. Not tested on a real subnet route yet.
 name = "desk"               # shown on the phone, default: host name
 port = 9797
 interfaces = ["enp8s0"]     # instead of all; include "tailscale0" if wanted
-discovery = true            # announce on the local network
+discovery = "home"          # or "everywhere", "off", see below
 power_dry_run = false       # only pretend to suspend, reboot…
 layouts = ["cz:qwerty"]     # desktops other than KDE Plasma
 ```
+
+`discovery` decides where the computer announces itself over mDNS. Everybody in
+that network then sees its name, address and certificate fingerprint. `"home"`
+means the networks chosen in `remoteanything-setup`, which are recognised by
+their firewalld zone `remoteanything`; without firewalld nothing is announced.
+`"everywhere"` includes foreign Wi-Fi, so use it only on a computer that stays
+at home. The QR code contains the addresses and works without all this. After a
+change of network, the choice is made again within five seconds.

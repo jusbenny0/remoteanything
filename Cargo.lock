@@ -1222,6 +1222,7 @@ dependencies = [
  "tokio",
  "tokio-rustls",
  "tokio-tungstenite",
+ "tracing-subscriber",
 ]
 
 [[package]]

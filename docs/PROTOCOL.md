@@ -18,9 +18,9 @@ After changing a message, regenerate it with `scripts/update-schema.sh`.
 | | |
 |---|---|
 | URL | `wss://<address>:9797/` |
-| Discovery | DNS-SD `_remoteanything._tcp`, TXT `v=1`, `id=<server id>`, `fp=<certificate fingerprint>` |
+| Discovery | only in networks the person allowed: DNS-SD `_remoteanything._tcp`, TXT `v=1`, `id=<server id>`, `fp=<certificate fingerprint>` |
 | Messages | up to 64 KiB, UTF-8 JSON; binary frames are an error |
-| Keep-alive | WebSocket ping from the server every 15 s; a client silent for 45 s is disconnected |
+| Keep-alive | WebSocket ping from the server after 15 s of silence; a client silent for 45 s is disconnected. While it holds a key or button down, the server pings every second and disconnects after 5 s, which releases everything |
 | `Host` header | the address used, or the computer's own name; anything else is refused |
 | `Origin` header | absent, or `https://` plus the `Host` header as React Native sends it; anything else is refused, so that no web page can use a browser as a bridge |
 
@@ -56,7 +56,9 @@ without an `id`.
 key naming the payload. Pointer, key and text messages are performed in the
 order they were sent; other requests run side by side, so answers may overtake
 each other. At most 32 requests are in progress; 256 more may wait, beyond
-that they are answered with `rate_limited`.
+that they are answered with `rate_limited`. Letting go of a key or button that
+is down is always accepted. Movements and scrolling without an `id` that have
+to wait are added together.
 Receivers ignore unknown fields. Unknown message types are `bad_request`.
 
 ## Versioning
@@ -163,6 +165,7 @@ changes; the fingerprint proves that it is still the same computer.
 | `remotes.run` | `remote`, `control` | `run` | everything the remote declares |
 
 Keys and buttons that a client holds down are released when it disconnects.
+A client that reconnects while a finger is still down has to send `down` again.
 Without `player`, media commands go to the player that is playing, else to a
 paused one. Key names are listed in `crates/protocol/src/keys.rs`; the layout of
 remotes is described in [REMOTES.md](REMOTES.md).

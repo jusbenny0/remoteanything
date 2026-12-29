@@ -5,14 +5,14 @@ pub mod layouts;
 pub mod typing;
 pub mod uinput;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use remoteanything_protocol::keys;
-use remoteanything_protocol::message::{Button, ErrorCode, Press};
+use remoteanything_protocol::message::{Button, ErrorCode, Press, Request};
 use tokio::sync::{mpsc, oneshot};
 use tokio_util::sync::CancellationToken;
 
@@ -85,7 +85,8 @@ pub struct Engine {
     /// High resolution units not yet reported as whole notches: x, y.
     notches: [i32; 2],
     /// Keys and buttons each connection holds down.
-    held: HashMap<u64, BTreeSet<u16>>,
+    /// The name finds a key again if the layout has changed meanwhile.
+    held: HashMap<u64, BTreeMap<u16, String>>,
 }
 
 impl Engine {
@@ -124,19 +125,19 @@ impl Engine {
                 }
                 self.relative(&events)
             }
-            Input::Button(button, press) => {
-                let code = match button {
-                    Button::Left => 0x110,
-                    Button::Right => 0x111,
-                    Button::Middle => 0x112,
-                    Button::Back => 0x113,
-                    Button::Forward => 0x114,
-                };
-                self.press(owner, code, press)
-            }
+            Input::Button(button, press) => self.press(owner, button_code(button), press),
             Input::Key(name, press) => {
-                let code = self.code(&name.to_lowercase())?;
-                self.press(owner, code, press)
+                let name = name.to_lowercase();
+                let held = self.held.get(&owner).into_iter().flatten().find(|(_, n)| **n == name);
+                let code = match held {
+                    Some((code, _)) if press == Press::Up => *code,
+                    _ => self.code(&name)?,
+                };
+                self.press(owner, code, press)?;
+                if press == Press::Down {
+                    self.held.entry(owner).or_default().insert(code, name);
+                }
+                Ok(())
             }
             Input::Combo(combo) => {
                 let names = keys::parse_combo(&combo).map_err(Failure::bad_request)?;
@@ -149,7 +150,7 @@ impl Engine {
 
     /// Releases everything a connection still holds.
     pub fn release(&mut self, owner: u64) {
-        for code in self.held.remove(&owner).unwrap_or_default() {
+        for code in self.held.remove(&owner).unwrap_or_default().into_keys() {
             if let Err(e) = self.sink.emit(&[Event::Key(code, false)]) {
                 tracing::error!("cannot release key {code}: {e}");
             }
@@ -179,10 +180,11 @@ impl Engine {
     }
 
     fn press(&mut self, owner: u64, code: u16, press: Press) -> Result<(), Failure> {
+        let held = self.held.entry(owner).or_default();
         match press {
             Press::Click => return self.chord(&[code]),
-            Press::Down => self.held.entry(owner).or_default().insert(code),
-            Press::Up => self.held.get_mut(&owner).is_some_and(|h| h.remove(&code)),
+            Press::Down => held.insert(code, String::new()),
+            Press::Up => held.remove(&code),
         };
         self.key(code, press == Press::Down)
     }
@@ -280,6 +282,44 @@ impl Engine {
     }
 }
 
+fn button_code(button: Button) -> u16 {
+    match button {
+        Button::Left => 0x110,
+        Button::Right => 0x111,
+        Button::Middle => 0x112,
+        Button::Back => 0x113,
+        Button::Forward => 0x114,
+    }
+}
+
+/// Which key or button a request holds down or lets go. The code is the same
+/// for all names of a key; the layout is not considered.
+pub fn holds(request: &Request) -> Option<(u16, Press)> {
+    match request {
+        Request::PointerButton { button, action } => Some((button_code(*button), *action)),
+        Request::KeyEvent { key, action } => Some((keys::code(&key.to_lowercase())?, *action)),
+        _ => None,
+    }
+}
+
+/// Adds a movement to the one waiting before it. Returns whether it fitted.
+pub fn merge(last: &mut Request, next: &Request) -> bool {
+    let fits = |a: f64, b: f64, limit: f64| a.abs() <= limit && b.abs() <= limit && (a + b).abs() <= limit;
+    let (dx, dy, more_x, more_y, limit) = match (last, next) {
+        (Request::PointerMove { dx, dy }, Request::PointerMove { dx: x, dy: y }) => (dx, dy, x, y, MAX_STEP),
+        (Request::PointerScroll { dx, dy }, Request::PointerScroll { dx: x, dy: y }) => {
+            (dx, dy, x, y, MAX_SCROLL)
+        }
+        _ => return false,
+    };
+    let fits = fits(*dx, *more_x, limit) && fits(*dy, *more_y, limit);
+    if fits {
+        *dx += more_x;
+        *dy += more_y;
+    }
+    fits
+}
+
 fn caps_lock_is_on() -> bool {
     std::fs::read_dir("/sys/class/leds").into_iter().flatten().flatten().any(|e| {
         e.file_name().to_string_lossy().ends_with("::capslock")
@@ -351,7 +391,10 @@ impl InputHandle {
         gone: &CancellationToken,
     ) -> impl Future<Output = Result<(), Failure>> + Send + use<> {
         let (done, outcome) = oneshot::channel();
-        let full = self.waiting.fetch_add(1, Ordering::Relaxed) >= MAX_WAITING;
+        // Letting go is never refused. Each connection has few requests in
+        // progress, so this cannot grow without limit.
+        let release = matches!(&input, Input::Button(_, Press::Up) | Input::Key(_, Press::Up));
+        let full = self.waiting.fetch_add(1, Ordering::Relaxed) >= MAX_WAITING && !release;
         if full {
             self.waiting.fetch_sub(1, Ordering::Relaxed);
         } else {
@@ -514,6 +557,51 @@ mod tests {
         assert_eq!(out.0.lock().unwrap().concat(), [Event::Key(42, false), Event::Key(0x110, false)]);
         e.release(1);
         assert_eq!(out.0.lock().unwrap().len(), 2);
+    }
+
+    #[test]
+    fn a_held_letter_is_released_after_the_layout_changed() {
+        let (mut e, out, _) = fake::engine();
+        e.perform(1, Input::Key("Z".into(), Press::Down), &live()).unwrap();
+        e.layouts.select(1).unwrap();
+        e.perform(1, Input::Key("z".into(), Press::Up), &live()).unwrap();
+        assert_eq!(out.0.lock().unwrap().concat(), [Event::Key(44, true), Event::Key(44, false)]);
+        e.release(1);
+        assert_eq!(out.0.lock().unwrap().len(), 2, "nothing is held any more");
+    }
+
+    #[test]
+    fn releases_pass_a_full_queue() {
+        let (_, out, _) = fake::engine();
+        let (sink, block) = (out.clone(), Arc::new(std::sync::Barrier::new(2)));
+        let wait = block.clone();
+        let input = InputHandle::start(Box::new(move || {
+            wait.wait();
+            let pace = Pace { key: Duration::ZERO, layout: Duration::ZERO };
+            Ok(Engine::new(Box::new(sink.clone()), Box::new(fake::Desk(Arc::default(), 0)), pace))
+        }));
+        let gone = live();
+        let _down = input.perform(1, Input::Button(Button::Left, Press::Down), &gone);
+        let moves: Vec<_> =
+            (0..=MAX_WAITING).map(|_| input.perform(1, Input::Move { dx: 1.0, dy: 0.0 }, &gone)).collect();
+        let up = input.perform(1, Input::Button(Button::Left, Press::Up), &gone);
+        let refused =
+            moves.into_iter().filter_map(|m| futures_util::FutureExt::now_or_never(m)?.err()).count();
+        assert!(refused > 0, "the queue is full");
+        block.wait();
+        let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+        runtime.block_on(up).unwrap();
+        assert_eq!(out.0.lock().unwrap().last().unwrap(), &[Event::Key(0x110, false)]);
+    }
+
+    #[test]
+    fn movements_merge_within_their_limits() {
+        let step = |dx, dy| Request::PointerMove { dx, dy };
+        let mut last = step(1.0, -2.0);
+        assert!(merge(&mut last, &step(0.5, 1.0)) && last == step(1.5, -1.0));
+        assert!(!merge(&mut last, &step(MAX_STEP, 0.0)) && !merge(&mut last, &step(f64::NAN, 0.0)));
+        assert!(!merge(&mut last, &Request::PointerScroll { dx: 1.0, dy: 0.0 }) && last == step(1.5, -1.0));
+        assert!(!merge(&mut Request::Ping, &Request::Ping));
     }
 
     #[test]

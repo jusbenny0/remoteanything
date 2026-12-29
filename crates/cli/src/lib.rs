@@ -93,7 +93,8 @@ impl std::fmt::Display for Refused {
 impl std::error::Error for Refused {}
 
 pub struct Client {
-    socket: WebSocketStream<TlsStream<TcpStream>>,
+    #[doc(hidden)] // Tests send broken messages.
+    pub socket: WebSocketStream<TlsStream<TcpStream>>,
     pub fingerprint: Hash,
     pub server_id: String,
     pub server_name: String,

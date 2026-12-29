@@ -63,10 +63,14 @@ pub fn listen_interfaces(chosen: &[String]) -> std::io::Result<Vec<(String, IpAd
 
 /// Addresses to listen on right now: local network, then Tailscale, then loopback.
 pub fn listen_addresses(chosen: &[String]) -> std::io::Result<Vec<IpAddr>> {
-    let mut found: Vec<IpAddr> = listen_interfaces(chosen)?.into_iter().map(|(_, ip)| ip).collect();
+    Ok(sorted(&listen_interfaces(chosen)?))
+}
+
+pub fn sorted(interfaces: &[(String, IpAddr)]) -> Vec<IpAddr> {
+    let mut found: Vec<IpAddr> = interfaces.iter().map(|(_, ip)| *ip).collect();
     found.sort_by_key(|ip| (ip.is_loopback(), is_tailscale(*ip), ip.is_ipv6(), *ip));
     found.dedup();
-    Ok(found)
+    found
 }
 
 #[cfg(test)]

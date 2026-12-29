@@ -1,6 +1,6 @@
 //! WebSocket connections: TLS, pairing, authentication, then requests.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,12 +9,14 @@ use ed25519_dalek::{Signature, VerifyingKey};
 use futures_util::{SinkExt, StreamExt};
 use remoteanything_protocol::handshake::{self, Nonce, Transcript, decode, encode};
 use remoteanything_protocol::local::{Device, PairingAsk};
-use remoteanything_protocol::message::{Envelope, ErrorCode, PairMethod, Permission, Request, ServerMessage};
+use remoteanything_protocol::message::{
+    Envelope, ErrorCode, PairMethod, Permission, Press, Request, ServerMessage,
+};
 use remoteanything_protocol::{MAX_MESSAGE_BYTES, PROTOCOL_VERSION};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, mpsc};
 use tokio::task::JoinHandle;
-use tokio::time::{Instant, timeout, timeout_at};
+use tokio::time::{Instant, MissedTickBehavior, timeout, timeout_at};
 use tokio_rustls::TlsAcceptor;
 use tokio_rustls::server::TlsStream;
 use tokio_tungstenite::WebSocketStream;
@@ -23,16 +25,24 @@ use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::{Message, WebSocketConfig};
 
 use crate::app::{App, Caller};
-use crate::discovery::Discovery;
+use crate::config::Announce;
+use crate::discovery::{self, Discovery, HomeNetworks};
 use crate::error::Failure;
 use crate::pairing::Refusal;
-use crate::{files, net};
+use crate::text::brief;
+use crate::{files, input, net};
 
 type Socket = WebSocketStream<TlsStream<TcpStream>>;
 
 const HANDSHAKE: Duration = Duration::from_secs(10);
-const PING_EVERY: Duration = Duration::from_secs(15);
-const SILENCE: Duration = Duration::from_secs(45);
+const TICK: Duration = Duration::from_secs(1);
+/// Ticks between pings, and ticks without any sign of life that end a connection.
+const PING_EVERY: u32 = 15;
+const SILENCE: u32 = 45;
+/// The same while the device holds a key or button down, which would otherwise
+/// stay pressed long after the signal was lost.
+const PING_EVERY_HOLDING: u32 = 1;
+const SILENCE_HOLDING: u32 = 5;
 const RESCAN: Duration = Duration::from_secs(5);
 /// Requests of one connection that may be in progress at a time.
 const MAX_RUNNING: usize = 32;
@@ -46,11 +56,13 @@ const FAREWELL: Duration = Duration::from_secs(2);
 pub async fn listen(app: Arc<App>) {
     let mut listeners: HashMap<IpAddr, JoinHandle<()>> = HashMap::new();
     let mut discovery = None;
+    let mut home = HomeNetworks::default();
     loop {
-        let wanted = net::listen_addresses(&app.config.interfaces).unwrap_or_else(|e| {
+        let interfaces = net::listen_interfaces(&app.config.interfaces).unwrap_or_else(|e| {
             tracing::error!("cannot list network interfaces: {e}");
             Vec::new()
         });
+        let wanted = net::sorted(&interfaces);
         listeners.retain(|ip, task| {
             let keep = wanted.contains(ip) && !task.is_finished();
             if !keep {
@@ -73,21 +85,24 @@ pub async fn listen(app: Arc<App>) {
             }
         }
         let active: Vec<IpAddr> = wanted.into_iter().filter(|ip| listeners.contains_key(ip)).collect();
-        if app.config.discovery {
-            let problem = announce(&mut discovery, &app, &active).err();
-            *app.discovery_problem.lock().unwrap() = problem;
+        let mode = app.config.discovery;
+        let home = if mode == Announce::Home { home.interfaces().await } else { Default::default() };
+        let mut local = discovery::addresses(mode, &interfaces, &home);
+        local.retain(|ip| active.contains(ip));
+        if discovery.is_some() || !local.is_empty() {
+            *app.discovery_problem.lock().unwrap() = announce(&mut discovery, &app, local).err();
         }
         *app.listening.lock().unwrap() = active;
         tokio::time::sleep(RESCAN).await;
     }
 }
 
-fn announce(slot: &mut Option<Discovery>, app: &App, active: &[IpAddr]) -> Result<(), String> {
+fn announce(slot: &mut Option<Discovery>, app: &App, local: Vec<IpAddr>) -> Result<(), String> {
     let discovery = match slot {
         Some(d) => d,
         None => slot.insert(Discovery::new()?),
     };
-    discovery.announce(&app.config.name, &app.identity, active, app.config.port)
+    discovery.announce(&app.config.name, &app.identity, local, app.config.port)
 }
 
 /// Serves everyone who connects to one address.
@@ -98,7 +113,7 @@ pub async fn accept(app: Arc<App>, listener: TcpListener) {
                 let app = app.clone();
                 tokio::spawn(async move {
                     if let Err(e) = serve(app, stream, peer.ip()).await {
-                        tracing::debug!("{peer}: {e}");
+                        tracing::debug!("{peer}: {}", brief(&e.to_string()));
                     }
                 });
             }
@@ -149,14 +164,15 @@ pub async fn serve(app: Arc<App>, stream: TcpStream, peer: IpAddr) -> anyhow::Re
     let connection = match connection {
         Ok(c) => c,
         Err(failure) => {
-            tracing::info!("{peer}: {failure}");
+            tracing::info!("{peer}: {}", brief(&failure.message));
             return farewell(&mut socket, failure).await;
         }
     };
     app.admission.remember(peer);
     drop(ticket);
     let caller = connection.caller.clone();
-    tracing::info!("{} connected from {peer}", caller.name);
+    let name = brief(&caller.name);
+    tracing::info!("{name} connected from {peer}");
 
     // Around the whole session: whatever it waits for, removal comes first.
     let result = tokio::select! {
@@ -165,7 +181,7 @@ pub async fn serve(app: Arc<App>, stream: TcpStream, peer: IpAddr) -> anyhow::Re
         result = session(&app, &caller, &mut socket) => Some(result),
     };
     drop(connection);
-    tracing::info!("{} disconnected", caller.name);
+    tracing::info!("{name} disconnected");
     match result {
         Some(result) => result,
         None => {
@@ -414,8 +430,12 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
     // Read ahead, because only reading shows that the device has gone.
     let mut waiting: VecDeque<(Envelope, usize)> = VecDeque::new();
     let mut waiting_bytes = 0;
-    let mut ping = tokio::time::interval(PING_EVERY);
-    let mut heard = Instant::now();
+    // Keys and buttons that are down once everything accepted is performed.
+    let mut holding: HashSet<u16> = HashSet::new();
+    let mut tick = tokio::time::interval(TICK);
+    // A late tick must not count the time this loop was busy as silence.
+    tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
+    let mut silent = 0;
     loop {
         while !waiting.is_empty()
             && let Ok(slot) = running.clone().try_acquire_owned()
@@ -438,7 +458,7 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
         }
         tokio::select! {
             message = socket.next() => {
-                heard = Instant::now();
+                silent = 0;
                 let text = match message {
                     Some(Ok(Message::Text(text))) => text,
                     Some(Ok(Message::Ping(_) | Message::Pong(_))) => continue,
@@ -450,11 +470,28 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
                     Some(Err(e)) => return Err(e.into()),
                 };
                 match serde_json::from_str::<Envelope>(&text) {
-                    Ok(e) if waiting.len() >= MAX_WAITING || waiting_bytes + text.len() > MAX_WAITING_BYTES => {
-                        let full = Failure::new(ErrorCode::RateLimited, "too many requests are waiting");
-                        send(socket, &error(e.id, full)).await?;
-                    }
                     Ok(e) => {
+                        if e.id.is_none()
+                            && let Some((Envelope { id: None, request: last }, _)) = waiting.back_mut()
+                            && input::merge(last, &e.request)
+                        {
+                            continue;
+                        }
+                        let held = input::holds(&e.request);
+                        // Letting go of something is never refused. Each time
+                        // needs an accepted press, which limits it too.
+                        let release = held.is_some_and(|(code, p)| p == Press::Up && holding.contains(&code));
+                        let full = waiting.len() >= MAX_WAITING || waiting_bytes + text.len() > MAX_WAITING_BYTES;
+                        if full && !release {
+                            let full = Failure::new(ErrorCode::RateLimited, "too many requests are waiting");
+                            send(socket, &error(e.id, full)).await?;
+                            continue;
+                        }
+                        match held {
+                            Some((code, Press::Down)) => drop(holding.insert(code)),
+                            Some((code, Press::Up)) => drop(holding.remove(&code)),
+                            _ => {}
+                        }
                         waiting_bytes += text.len();
                         waiting.push_back((e, text.len()));
                     }
@@ -468,11 +505,20 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
             // Only wakes the loop, which then starts what is waiting.
             _ = running.acquire(), if !waiting.is_empty() => {}
             Some(message) = outgoing.recv() => send(socket, &message).await?,
-            _ = ping.tick() => {
-                if heard.elapsed() > SILENCE {
+            _ = tick.tick() => {
+                let (every, limit) = if holding.is_empty() {
+                    (PING_EVERY, SILENCE)
+                } else {
+                    (PING_EVERY_HOLDING, SILENCE_HOLDING)
+                };
+                silent += 1;
+                if silent > limit {
+                    // Ending the connection releases what it holds.
                     anyhow::bail!("the device went silent");
                 }
-                timeout(HANDSHAKE, socket.send(Message::Ping(Vec::new().into()))).await??;
+                if silent % every == 0 {
+                    timeout(HANDSHAKE, socket.send(Message::Ping(Vec::new().into()))).await??;
+                }
             }
         }
     }

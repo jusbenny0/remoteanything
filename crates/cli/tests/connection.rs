@@ -6,7 +6,7 @@ use std::time::Duration;
 use ed25519_dalek::{Signer, SigningKey};
 use remoteanything_client::{Client, Refused};
 use remoteanything_daemon::app::{App, PER_DEVICE};
-use remoteanything_daemon::config::Config;
+use remoteanything_daemon::config::{Announce, Config};
 use remoteanything_daemon::files::{Dirs, random};
 use remoteanything_daemon::input::layouts::Fixed;
 use remoteanything_daemon::input::typing::LayoutName;
@@ -51,7 +51,8 @@ async fn computer_with(key_pause: Duration) -> Computer {
         let layouts = Fixed(vec![LayoutName::parse("cz")]);
         Ok(Engine::new(Box::new(sink.clone()), Box::new(layouts), pace))
     }));
-    let config = Config { power_dry_run: true, discovery: false, name: "test".into(), ..Config::default() };
+    let config =
+        Config { power_dry_run: true, discovery: Announce::Off, name: "test".into(), ..Config::default() };
     let app = Arc::new(App::new(&dirs, config, handle).unwrap());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap().to_string();
@@ -527,4 +528,87 @@ async fn missing_permissions_are_refused_also_through_a_remote() {
 async fn a_different_certificate_is_refused() {
     let pc = computer().await;
     assert!(Client::connect(&pc.address, Some([0; 32])).await.is_err());
+}
+
+/// Releasing is never refused, however much waits before it.
+#[tokio::test]
+async fn a_release_is_performed_behind_a_full_queue() {
+    let pc = computer_with(Duration::from_millis(1)).await;
+    let mut c = pc.pair(&key()).await;
+    c.send(Request::PointerButton { button: Button::Left, action: Press::Down }).await.unwrap();
+    c.send(Request::KeyEvent { key: "ctrl".into(), action: Press::Down }).await.unwrap();
+    c.send(Request::TextType { text: "ř".repeat(500) }).await.unwrap();
+    for _ in 0..400 {
+        c.send(Request::PointerMove { dx: 1.0, dy: 0.5 }).await.unwrap();
+    }
+    // Movements were merged; these really fill the queue.
+    for _ in 0..400 {
+        c.send(Request::KeyCombo { keys: "a".into() }).await.unwrap();
+    }
+    c.send(Request::PointerButton { button: Button::Left, action: Press::Up }).await.unwrap();
+    // Another name of the same key.
+    c.send(Request::KeyEvent { key: "Control".into(), action: Press::Up }).await.unwrap();
+    let mut refused = 0;
+    while let Ok(answer) = tokio::time::timeout(Duration::from_secs(4), c.receive()).await {
+        assert_eq!(code(answer.unwrap_err()), ErrorCode::RateLimited);
+        refused += 1;
+    }
+    assert!(refused > 50, "the queue was full, {refused} refused");
+    let events = pc.input.0.lock().unwrap().clone();
+    assert!(events.contains(&Event::Key(0x110, false)), "the button is still down");
+    assert!(events.contains(&Event::Key(29, false)), "ctrl is still down");
+    let sum = |axis| {
+        events
+            .iter()
+            .filter_map(|e| if let Event::Rel(a, v) = e { (*a == axis).then_some(*v) } else { None })
+            .sum::<i32>()
+    };
+    assert_eq!((sum(0), sum(1)), (400, 200), "no movement was lost");
+}
+
+/// A phone that lost its signal lets go; one that answers may hold for long.
+#[tokio::test]
+async fn silence_releases_what_is_held() {
+    let pc = computer().await;
+    let mut quiet = pc.pair(&key()).await;
+    let mut live = pc.pair(&key()).await;
+    quiet.request(Request::PointerButton { button: Button::Left, action: Press::Down }).await.unwrap();
+    live.request(Request::KeyEvent { key: "shift".into(), action: Press::Down }).await.unwrap();
+    // Receiving answers pings. The quiet one stays connected, but does nothing.
+    assert!(tokio::time::timeout(Duration::from_secs(9), live.receive()).await.is_err());
+    let events = pc.input.0.lock().unwrap().clone();
+    assert!(events.contains(&Event::Key(0x110, false)), "the button is still down");
+    assert!(!events.contains(&Event::Key(42, false)), "the living connection lost its key");
+    live.request(Request::KeyEvent { key: "shift".into(), action: Press::Up }).await.unwrap();
+}
+
+/// The removal may come between the check of the signature and the session.
+#[tokio::test]
+async fn a_device_removed_while_it_authenticates_stays_out() {
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let device = pc.app.devices.list()[0].clone();
+    assert!(pc.app.revoke(&device.id).unwrap());
+    assert!(phone.request(Request::Ping).await.is_err());
+    let refused = pc.app.connect_device(&device).err().expect("the device is gone");
+    assert_eq!(refused.code, ErrorCode::Unauthorized);
+
+    // Connects without a pause, so that the removal comes in the middle of it.
+    for _ in 0..60 {
+        pc.app.devices.add(device.clone()).unwrap();
+        let last = std::thread::scope(|s| {
+            let connecting = s.spawn(|| {
+                let mut last = None;
+                while let Ok(c) = pc.app.connect_device(&device) {
+                    last = Some(c);
+                }
+                last
+            });
+            pc.app.revoke(&device.id).unwrap();
+            connecting.join().unwrap()
+        });
+        assert!(last.is_none_or(|c| c.caller.gone.is_cancelled()), "still connected");
+    }
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(pc.app.status().connected_devices, 0);
 }

@@ -1,12 +1,76 @@
 //! Announces the computer on the local network over mDNS.
 
+use std::collections::{BTreeSet, HashMap};
 use std::net::IpAddr;
+use std::time::Duration;
 
 use mdns_sd::{IfKind, ServiceDaemon, ServiceInfo};
 use remoteanything_protocol::{PROTOCOL_VERSION, SERVICE_TYPE, handshake::encode};
 
+use crate::config::Announce;
 use crate::identity::Identity;
 use crate::net;
+
+/// The firewalld zone that `remoteanything-setup` gives to home networks.
+const HOME_ZONE: &str = "remoteanything";
+
+/// Local addresses to announce. Tailscale has no multicast.
+pub fn addresses(mode: Announce, listening: &[(String, IpAddr)], home: &BTreeSet<String>) -> Vec<IpAddr> {
+    listening
+        .iter()
+        .filter(|(name, ip)| {
+            let allowed = match mode {
+                Announce::Home => home.contains(name),
+                Announce::Everywhere => true,
+                Announce::Off => false,
+            };
+            allowed && !ip.is_loopback() && !net::is_tailscale(*ip)
+        })
+        .map(|(_, ip)| *ip)
+        .collect()
+}
+
+/// Tells which interfaces are in a home network right now.
+#[derive(Default)]
+pub struct HomeNetworks {
+    bus: Option<zbus::Connection>,
+}
+
+impl HomeNetworks {
+    /// Without firewalld, or if it does not answer, no network counts as home.
+    pub async fn interfaces(&mut self) -> BTreeSet<String> {
+        match self.ask().await {
+            Ok(found) => found,
+            Err(e) => {
+                tracing::debug!("firewalld: {e}");
+                self.bus = None;
+                BTreeSet::new()
+            }
+        }
+    }
+
+    async fn ask(&mut self) -> zbus::Result<BTreeSet<String>> {
+        let bus = match &self.bus {
+            Some(b) => b,
+            None => {
+                let builder = zbus::connection::Builder::system()?.method_timeout(Duration::from_secs(3));
+                self.bus.insert(builder.build().await?)
+            }
+        };
+        let answer = bus
+            .call_method(
+                Some("org.fedoraproject.FirewallD1"),
+                "/org/fedoraproject/FirewallD1",
+                Some("org.fedoraproject.FirewallD1.zone"),
+                "getActiveZones",
+                &(),
+            )
+            .await?;
+        let mut zones: HashMap<String, HashMap<String, Vec<String>>> = answer.body().deserialize()?;
+        let interfaces = zones.remove(HOME_ZONE).and_then(|mut z| z.remove("interfaces"));
+        Ok(interfaces.unwrap_or_default().into_iter().collect())
+    }
+}
 
 pub struct Discovery {
     daemon: ServiceDaemon,
@@ -20,16 +84,14 @@ impl Discovery {
         Ok(Discovery { daemon, announced: Vec::new() })
     }
 
-    /// Announces the local addresses among `listening`. Tailscale has no multicast.
+    /// Announces `local`, and nothing on other interfaces.
     pub fn announce(
         &mut self,
         name: &str,
         identity: &Identity,
-        listening: &[IpAddr],
+        local: Vec<IpAddr>,
         port: u16,
     ) -> Result<(), String> {
-        let local: Vec<IpAddr> =
-            listening.iter().copied().filter(|ip| !ip.is_loopback() && !net::is_tailscale(*ip)).collect();
         if local == self.announced {
             return Ok(());
         }
@@ -66,5 +128,31 @@ impl Drop for Discovery {
     fn drop(&mut self) {
         // Tells the network that the service is gone.
         let _ = self.daemon.shutdown();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn announces_only_where_it_is_allowed() {
+        let listening: Vec<(String, IpAddr)> = [
+            ("lo", "127.0.0.1"),
+            ("eth0", "192.168.1.2"),
+            ("wlan0", "10.0.0.1"),
+            ("tailscale0", "100.64.0.7"),
+        ]
+        .map(|(name, ip)| (name.into(), ip.parse().unwrap()))
+        .into();
+        let shown = |mode, home: &[&str]| -> Vec<String> {
+            let home = home.iter().map(|h| h.to_string()).collect();
+            addresses(mode, &listening, &home).iter().map(ToString::to_string).collect()
+        };
+        assert!(shown(Announce::Home, &[]).is_empty(), "a foreign network");
+        assert_eq!(shown(Announce::Home, &["eth0", "tailscale0"]), ["192.168.1.2"]);
+        assert_eq!(shown(Announce::Everywhere, &[]), ["192.168.1.2", "10.0.0.1"]);
+        assert!(shown(Announce::Off, &["eth0"]).is_empty());
+        assert_eq!(crate::config::Config::default().discovery, Announce::Home);
     }
 }
