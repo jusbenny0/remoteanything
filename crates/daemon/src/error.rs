@@ -17,6 +17,11 @@ impl Failure {
         Failure::new(ErrorCode::BadRequest, message)
     }
 
+    /// The device was removed or went away while its request was in progress.
+    pub fn disconnected() -> Failure {
+        Failure::failed("the connection ended")
+    }
+
     pub fn not_found(message: impl Into<String>) -> Failure {
         Failure::new(ErrorCode::NotFound, message)
     }

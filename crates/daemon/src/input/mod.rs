@@ -7,11 +7,14 @@ pub mod uinput;
 
 use std::collections::{BTreeSet, HashMap};
 use std::io;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use remoteanything_protocol::keys;
 use remoteanything_protocol::message::{Button, ErrorCode, Press};
 use tokio::sync::{mpsc, oneshot};
+use tokio_util::sync::CancellationToken;
 
 use crate::error::Failure;
 use layouts::Layouts;
@@ -31,6 +34,8 @@ const NOTCH: f64 = 120.0;
 /// Largest single pointer step, far beyond any screen.
 const MAX_STEP: f64 = 10_000.0;
 const MAX_SCROLL: f64 = 100.0;
+/// Requests from everybody that may wait for the input thread.
+const MAX_WAITING: usize = 1024;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Event {
@@ -97,7 +102,11 @@ impl Engine {
         }
     }
 
-    pub fn perform(&mut self, owner: u64, input: Input) -> Result<(), Failure> {
+    /// Does nothing any more, or stops between two keys, once `gone` is cancelled.
+    pub fn perform(&mut self, owner: u64, input: Input, gone: &CancellationToken) -> Result<(), Failure> {
+        if gone.is_cancelled() {
+            return Err(Failure::disconnected());
+        }
         match input {
             Input::Move { dx, dy } => {
                 let (x, y) = (self.whole(0, dx, MAX_STEP)?, self.whole(1, dy, MAX_STEP)?);
@@ -134,7 +143,7 @@ impl Engine {
                 let codes = names.iter().map(|n| self.code(n)).collect::<Result<Vec<_>, _>>()?;
                 self.chord(&codes)
             }
-            Input::Text(text) => self.type_text(&text),
+            Input::Text(text) => self.type_text(&text, gone),
         }
     }
 
@@ -218,7 +227,7 @@ impl Engine {
         Ok(current)
     }
 
-    fn type_text(&mut self, text: &str) -> Result<(), Failure> {
+    fn type_text(&mut self, text: &str, gone: &CancellationToken) -> Result<(), Failure> {
         let original = self.refresh_layouts().map_err(|e| {
             Failure::new(ErrorCode::Unavailable, format!("cannot read the keyboard layouts: {e}"))
         })?;
@@ -234,7 +243,13 @@ impl Engine {
         for segment in &segments {
             result = self.switch(&mut active, segment.layout);
             for stroke in &segment.strokes {
-                result = result.and_then(|()| self.stroke(stroke));
+                if result.is_ok() && gone.is_cancelled() {
+                    result = Err(Failure::disconnected());
+                }
+                if result.is_err() {
+                    break;
+                }
+                result = self.stroke(stroke);
             }
             if result.is_err() {
                 break;
@@ -273,14 +288,15 @@ fn caps_lock_is_on() -> bool {
 }
 
 enum Job {
-    Perform { owner: u64, input: Input, done: oneshot::Sender<Result<(), Failure>> },
+    Perform { owner: u64, input: Input, gone: CancellationToken, done: oneshot::Sender<Result<(), Failure>> },
     Release { owner: u64 },
 }
 
 /// Handle to the input thread.
 #[derive(Clone)]
 pub struct InputHandle {
-    jobs: mpsc::Sender<Job>,
+    jobs: mpsc::UnboundedSender<Job>,
+    waiting: Arc<AtomicUsize>,
 }
 
 type MakeEngine = Box<dyn FnMut() -> Result<Engine, String> + Send>;
@@ -289,7 +305,9 @@ impl InputHandle {
     /// Starts the thread. The engine is made at the first use and again after
     /// a failure, so granting the permission does not need a restart.
     pub fn start(mut make: MakeEngine) -> InputHandle {
-        let (jobs, mut queue) = mpsc::channel::<Job>(1024);
+        let (jobs, mut queue) = mpsc::unbounded_channel::<Job>();
+        let waiting = Arc::new(AtomicUsize::new(0));
+        let left = waiting.clone();
         std::thread::Builder::new()
             .name("input".into())
             .spawn(move || {
@@ -301,8 +319,9 @@ impl InputHandle {
                                 e.release(owner);
                             }
                         }
-                        Job::Perform { owner, input, done } => {
-                            if engine.is_none() {
+                        Job::Perform { owner, input, gone, done } => {
+                            left.fetch_sub(1, Ordering::Relaxed);
+                            if engine.is_none() && !gone.is_cancelled() {
                                 match make() {
                                     Ok(e) => engine = Some(e),
                                     Err(e) => {
@@ -311,32 +330,45 @@ impl InputHandle {
                                     }
                                 }
                             }
-                            let result = engine.as_mut().expect("created above").perform(owner, input);
-                            let _ = done.send(result);
+                            let _ = done.send(match &mut engine {
+                                Some(e) => e.perform(owner, input, &gone),
+                                None => Err(Failure::disconnected()),
+                            });
                         }
                     }
                 }
             })
             .expect("the system can start a thread");
-        InputHandle { jobs }
+        InputHandle { jobs, waiting }
     }
 
     /// Queues input right away, in call order. The future reports the outcome.
+    /// Cancelling `gone` voids everything that has not been performed yet.
     pub fn perform(
         &self,
         owner: u64,
         input: Input,
+        gone: &CancellationToken,
     ) -> impl Future<Output = Result<(), Failure>> + Send + use<> {
         let (done, outcome) = oneshot::channel();
-        let queued = self.jobs.try_send(Job::Perform { owner, input, done });
+        let full = self.waiting.fetch_add(1, Ordering::Relaxed) >= MAX_WAITING;
+        if full {
+            self.waiting.fetch_sub(1, Ordering::Relaxed);
+        } else {
+            let _ = self.jobs.send(Job::Perform { owner, input, gone: gone.clone(), done });
+        }
         async move {
-            queued.map_err(|_| Failure::new(ErrorCode::Failed, "too much input is waiting"))?;
+            if full {
+                return Err(Failure::new(ErrorCode::RateLimited, "too much input is waiting"));
+            }
             outcome.await.unwrap_or_else(|_| Err(Failure::new(ErrorCode::Failed, "input stopped")))
         }
     }
 
-    pub async fn release(&self, owner: u64) {
-        let _ = self.jobs.send(Job::Release { owner }).await;
+    /// Lets go of everything the connection holds. Cancel its input first,
+    /// otherwise a waiting request could press something afterwards.
+    pub fn release(&self, owner: u64) {
+        let _ = self.jobs.send(Job::Release { owner });
     }
 }
 
@@ -410,11 +442,39 @@ pub mod fake {
 mod tests {
     use super::*;
 
+    fn live() -> CancellationToken {
+        CancellationToken::new()
+    }
+
+    #[test]
+    fn a_cancelled_connection_stops_between_keys_and_restores_the_layout() {
+        /// Cancels while the third event is performed.
+        struct Cut(fake::Recorder, CancellationToken);
+        impl Sink for Cut {
+            fn emit(&mut self, frame: &[Event]) -> io::Result<()> {
+                self.0.emit(frame)?;
+                if self.0.0.lock().unwrap().len() == 3 {
+                    self.1.cancel();
+                }
+                Ok(())
+            }
+        }
+        let (mut e, out, switches) = fake::engine();
+        let gone = live();
+        e.sink = Box::new(Cut(out.clone(), gone.clone()));
+        assert!(e.perform(1, Input::Text("žžžž".into()), &gone).is_err());
+        let up = [Event::Key(7, true), Event::Key(7, false)];
+        assert_eq!(out.0.lock().unwrap().concat(), [up, up].concat(), "the key in progress is released");
+        assert_eq!(*switches.lock().unwrap(), [1, 0]);
+        assert!(e.perform(1, Input::Key("shift".into(), Press::Down), &gone).is_err());
+        assert_eq!(out.0.lock().unwrap().len(), 4);
+    }
+
     #[test]
     fn small_movements_add_up() {
         let (mut e, out, _) = fake::engine();
         for _ in 0..4 {
-            e.perform(1, Input::Move { dx: 0.5, dy: -0.25 }).unwrap();
+            e.perform(1, Input::Move { dx: 0.5, dy: -0.25 }, &live()).unwrap();
         }
         let sent = out.0.lock().unwrap().concat();
         assert_eq!(sent, [Event::Rel(REL_X, 1), Event::Rel(REL_X, 1), Event::Rel(REL_Y, -1)]);
@@ -423,8 +483,8 @@ mod tests {
     #[test]
     fn scrolling_down_is_negative_and_reports_whole_notches() {
         let (mut e, out, _) = fake::engine();
-        e.perform(1, Input::Scroll { dx: 0.0, dy: 0.5 }).unwrap();
-        e.perform(1, Input::Scroll { dx: 0.0, dy: 0.5 }).unwrap();
+        e.perform(1, Input::Scroll { dx: 0.0, dy: 0.5 }, &live()).unwrap();
+        e.perform(1, Input::Scroll { dx: 0.0, dy: 0.5 }, &live()).unwrap();
         assert_eq!(
             *out.0.lock().unwrap(),
             [
@@ -437,18 +497,18 @@ mod tests {
     #[test]
     fn nonsense_is_refused() {
         let (mut e, out, _) = fake::engine();
-        assert!(e.perform(1, Input::Move { dx: f64::NAN, dy: 0.0 }).is_err());
-        assert!(e.perform(1, Input::Scroll { dx: 1e9, dy: 0.0 }).is_err());
-        assert!(e.perform(1, Input::Key("nope".into(), Press::Down)).is_err());
+        assert!(e.perform(1, Input::Move { dx: f64::NAN, dy: 0.0 }, &live()).is_err());
+        assert!(e.perform(1, Input::Scroll { dx: 1e9, dy: 0.0 }, &live()).is_err());
+        assert!(e.perform(1, Input::Key("nope".into(), Press::Down), &live()).is_err());
         assert!(out.0.lock().unwrap().is_empty());
     }
 
     #[test]
     fn held_keys_are_released_per_connection() {
         let (mut e, out, _) = fake::engine();
-        e.perform(1, Input::Key("shift".into(), Press::Down)).unwrap();
-        e.perform(1, Input::Button(Button::Left, Press::Down)).unwrap();
-        e.perform(2, Input::Key("ctrl".into(), Press::Down)).unwrap();
+        e.perform(1, Input::Key("shift".into(), Press::Down), &live()).unwrap();
+        e.perform(1, Input::Button(Button::Left, Press::Down), &live()).unwrap();
+        e.perform(2, Input::Key("ctrl".into(), Press::Down), &live()).unwrap();
         out.0.lock().unwrap().clear();
         e.release(1);
         assert_eq!(out.0.lock().unwrap().concat(), [Event::Key(42, false), Event::Key(0x110, false)]);
@@ -459,9 +519,9 @@ mod tests {
     #[test]
     fn combos_follow_the_active_layout() {
         let (mut e, out, _) = fake::engine();
-        e.perform(1, Input::Combo("ctrl+z".into())).unwrap();
+        e.perform(1, Input::Combo("ctrl+z".into()), &live()).unwrap();
         e.layouts.select(1).unwrap();
-        e.perform(1, Input::Combo("ctrl+z".into())).unwrap();
+        e.perform(1, Input::Combo("ctrl+z".into()), &live()).unwrap();
         let keys: Vec<Event> = out.0.lock().unwrap().concat();
         let chord =
             |k| [Event::Key(29, true), Event::Key(k, true), Event::Key(k, false), Event::Key(29, false)];
@@ -471,10 +531,10 @@ mod tests {
     #[test]
     fn czech_text_borrows_the_czech_layout() {
         let (mut e, out, switches) = fake::engine();
-        e.perform(1, Input::Text("ž".into())).unwrap();
+        e.perform(1, Input::Text("ž".into()), &live()).unwrap();
         assert_eq!(*switches.lock().unwrap(), [1, 0]);
         assert_eq!(out.0.lock().unwrap().concat(), [Event::Key(7, true), Event::Key(7, false)]);
-        let err = e.perform(1, Input::Text("ok 😀".into())).unwrap_err();
+        let err = e.perform(1, Input::Text("ok 😀".into()), &live()).unwrap_err();
         assert_eq!(err.code, ErrorCode::UnsupportedText);
         assert_eq!(out.0.lock().unwrap().len(), 2, "nothing is typed when something is missing");
     }

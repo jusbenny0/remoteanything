@@ -2,6 +2,7 @@
 
 pub mod doctor;
 pub mod host;
+pub mod text;
 
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -98,7 +99,8 @@ pub struct Client {
     pub server_name: String,
     /// Addresses the server reported when authenticating.
     pub addresses: Vec<String>,
-    nonce: Nonce,
+    /// Challenge of this connection, signed when authenticating.
+    pub nonce: Nonce,
     next_id: u64,
 }
 

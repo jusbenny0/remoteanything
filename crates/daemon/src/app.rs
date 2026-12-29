@@ -1,8 +1,8 @@
 //! Shared state and the one place that decides what a request may do.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use std::net::IpAddr;
-use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -12,8 +12,9 @@ use futures_util::future::BoxFuture;
 use remoteanything_protocol::local::{Device, LogEntry, Status};
 use remoteanything_protocol::message::{ErrorCode, Permission, Reply, Request, RunReport};
 use remoteanything_protocol::remote::Action;
-use tokio::sync::broadcast;
+use tokio_util::sync::CancellationToken;
 
+use crate::admission::Admission;
 use crate::config::Config;
 use crate::devices::Devices;
 use crate::error::Failure;
@@ -27,6 +28,8 @@ use crate::remotes::Remotes;
 use crate::runlog::RunLog;
 use crate::{audio, power, process};
 
+/// Connections one device may have, for example an app and its widgets.
+pub const PER_DEVICE: usize = 8;
 const MAX_OUTPUT: usize = 16 * 1024;
 
 pub struct App {
@@ -39,11 +42,11 @@ pub struct App {
     pub media: Media,
     pub remotes: Remotes,
     pub log: RunLog,
-    /// IDs of devices whose connections must end.
-    pub revoked: broadcast::Sender<String>,
+    pub admission: Admission,
+    /// Authenticated connections by owner: the device and how to end them.
+    connections: Mutex<HashMap<u64, (String, CancellationToken)>>,
     pub listening: Mutex<Vec<IpAddr>>,
     pub discovery_problem: Mutex<Option<String>>,
-    pub connected: AtomicUsize,
     next_owner: AtomicU64,
 }
 
@@ -52,8 +55,29 @@ pub struct App {
 pub struct Caller {
     /// Identifies the connection to the input thread.
     pub owner: u64,
+    /// For the log.
     pub name: String,
+    /// ID of the device, empty for an assistant.
+    pub device: String,
     pub permissions: BTreeSet<Permission>,
+    /// Cancelled when the connection ends or the device is removed. Everything
+    /// done for this caller has to stop then.
+    pub gone: CancellationToken,
+}
+
+/// A caller while its connection lasts. Dropping it stops its requests and
+/// releases the keys it holds.
+pub struct Connection {
+    app: Arc<App>,
+    pub caller: Caller,
+}
+
+impl Drop for Connection {
+    fn drop(&mut self) {
+        self.caller.gone.cancel();
+        self.app.connections.lock().unwrap().remove(&self.caller.owner);
+        self.app.input.release(self.caller.owner);
+    }
 }
 
 /// What a request needs before it is even looked at.
@@ -100,21 +124,51 @@ impl App {
             limiter: Limiter::default(),
             input,
             media: Media::default(),
-            revoked: broadcast::channel(16).0,
+            admission: Admission::default(),
+            connections: Mutex::default(),
             listening: Mutex::default(),
             discovery_problem: Mutex::default(),
-            connected: AtomicUsize::new(0),
             next_owner: AtomicU64::new(1),
         })
     }
 
-    pub fn caller(&self, name: String, permissions: impl IntoIterator<Item = Permission>) -> Caller {
+    fn connection(
+        self: &Arc<Self>,
+        name: String,
+        device: String,
+        permissions: impl IntoIterator<Item = Permission>,
+    ) -> Connection {
         let owner = self.next_owner.fetch_add(1, Ordering::Relaxed);
-        Caller { owner, name, permissions: permissions.into_iter().collect() }
+        let permissions = permissions.into_iter().collect();
+        let caller = Caller { owner, name, device, permissions, gone: CancellationToken::new() };
+        Connection { app: self.clone(), caller }
     }
 
-    pub fn device_caller(&self, d: &Device) -> Caller {
-        self.caller(format!("device:{} {}", d.id, d.name), d.permissions.iter().copied())
+    /// An assistant on this computer.
+    pub fn connect_assistant(self: &Arc<Self>) -> Connection {
+        self.connection("mcp".into(), String::new(), Permission::ALL)
+    }
+
+    /// A device that proved its identity.
+    pub fn connect_device(self: &Arc<Self>, d: &Device) -> Result<Connection, Failure> {
+        let c = self.connection(
+            format!("device:{} {}", d.id, d.name),
+            d.id.clone(),
+            d.permissions.iter().copied(),
+        );
+        {
+            let mut all = self.connections.lock().unwrap();
+            if all.values().filter(|(id, _)| *id == d.id).count() >= PER_DEVICE {
+                drop(all);
+                return Err(Failure::new(ErrorCode::RateLimited, "this device has too many connections"));
+            }
+            all.insert(c.caller.owner, (d.id.clone(), c.caller.gone.clone()));
+        }
+        // Registered first, so a removal at this moment is noticed either way.
+        if self.devices.get(&d.id).is_none() {
+            return Err(Failure::new(ErrorCode::Unauthorized, "this device was removed on the computer"));
+        }
+        Ok(c)
     }
 
     /// `host:port` of everything reachable from another device.
@@ -139,7 +193,7 @@ impl App {
                 .iter()
                 .map(|ip| std::net::SocketAddr::new(*ip, self.config.port).to_string())
                 .collect(),
-            connected_devices: self.connected.load(Ordering::Relaxed),
+            connected_devices: self.connections.lock().unwrap().len(),
             input_problem: input::problem(),
             discovery_problem: self.discovery_problem.lock().unwrap().clone(),
         }
@@ -171,9 +225,20 @@ impl App {
                 }
                 Input::Text(text)
             }
-            other => return self.clone().slow(caller.clone(), other).boxed(),
+            other => {
+                let (gone, work) = (caller.gone.clone(), self.clone().slow(caller.clone(), other));
+                return async move {
+                    // Dropping the work also ends the programs it started.
+                    tokio::select! {
+                        biased;
+                        () = gone.cancelled() => Err(Failure::disconnected()),
+                        result = work => result,
+                    }
+                }
+                .boxed();
+            }
         };
-        let done = self.input.perform(caller.owner, input);
+        let done = self.input.perform(caller.owner, input, &caller.gone);
         async move { done.await.map(|()| Reply::Empty) }.boxed()
     }
 
@@ -223,11 +288,12 @@ impl App {
 
     /// Runs one button of an approved remote and records it either way.
     pub async fn run(&self, caller: &Caller, remote: &str, control: &str) -> Result<RunReport, Failure> {
-        let started = Instant::now();
-        let result = self.run_actions(caller, remote, control).await;
-        let outcome = result.as_ref().map(|_| String::new()).map_err(Clone::clone);
         let target: String = format!("{remote}/{control}").chars().take(140).collect();
-        self.record(caller, target, started, &outcome);
+        let mut entry = Unfinished { app: self, caller, target, started: Instant::now(), done: false };
+        let result = self.run_actions(caller, remote, control).await;
+        entry.done = true;
+        let outcome = result.as_ref().map(|_| String::new()).map_err(Clone::clone);
+        self.record(caller, std::mem::take(&mut entry.target), entry.started, &outcome);
         result
     }
 
@@ -263,10 +329,10 @@ impl App {
         let nothing = |()| String::new();
         match action {
             Action::Keys { keys } => {
-                self.input.perform(caller.owner, Input::Combo(keys.clone())).await.map(nothing)
+                self.input.perform(caller.owner, Input::Combo(keys.clone()), &caller.gone).await.map(nothing)
             }
             Action::Text { text } => {
-                self.input.perform(caller.owner, Input::Text(text.clone())).await.map(nothing)
+                self.input.perform(caller.owner, Input::Text(text.clone()), &caller.gone).await.map(nothing)
             }
             Action::Media { command } => self.media.control(None, *command).await.map(nothing),
             Action::Volume { set } => audio::change(set).await.map(|_| String::new()),
@@ -314,11 +380,33 @@ impl App {
         });
     }
 
-    /// Forgets a device and ends its connections.
+    /// Forgets a device and stops everything it is doing.
     pub fn revoke(&self, id: &str) -> Result<bool> {
         let existed = self.devices.remove(id)?;
-        let _ = self.revoked.send(id.to_string());
+        for (device, gone) in self.connections.lock().unwrap().values() {
+            if device == id {
+                gone.cancel();
+            }
+        }
         Ok(existed)
+    }
+}
+
+/// Records a run that was cut off, because nothing after it is executed then.
+struct Unfinished<'a> {
+    app: &'a App,
+    caller: &'a Caller,
+    target: String,
+    started: Instant,
+    done: bool,
+}
+
+impl Drop for Unfinished<'_> {
+    fn drop(&mut self) {
+        if !self.done {
+            let target = std::mem::take(&mut self.target);
+            self.app.record(self.caller, target, self.started, &Err(Failure::disconnected()));
+        }
     }
 }
 

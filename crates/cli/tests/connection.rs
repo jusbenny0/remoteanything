@@ -3,18 +3,20 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use ed25519_dalek::SigningKey;
+use ed25519_dalek::{Signer, SigningKey};
 use remoteanything_client::{Client, Refused};
-use remoteanything_daemon::app::App;
+use remoteanything_daemon::app::{App, PER_DEVICE};
 use remoteanything_daemon::config::Config;
 use remoteanything_daemon::files::{Dirs, random};
 use remoteanything_daemon::input::layouts::Fixed;
 use remoteanything_daemon::input::typing::LayoutName;
 use remoteanything_daemon::input::{Engine, Event, InputHandle, Pace, Sink};
-use remoteanything_daemon::server;
-use remoteanything_protocol::handshake::{decode, encode};
+use remoteanything_daemon::pairing::Decision;
+use remoteanything_daemon::{admission, local, server};
+use remoteanything_protocol::handshake::{self, Nonce, Transcript, encode};
 use remoteanything_protocol::message::{
-    ErrorCode, MediaCommand, Permission, PowerAction, Press, Reply, Request, VolumeChange,
+    Button, ErrorCode, MediaCommand, PairMethod, Permission, PowerAction, Press, Reply, Request,
+    ServerMessage, VolumeChange,
 };
 
 #[derive(Clone, Default)]
@@ -31,17 +33,21 @@ struct Computer {
     app: Arc<App>,
     address: String,
     input: Recorder,
-    _dir: tempfile::TempDir,
+    dir: tempfile::TempDir,
 }
 
 /// A daemon on a random loopback port whose input is only recorded.
 async fn computer() -> Computer {
+    computer_with(Duration::ZERO).await
+}
+
+async fn computer_with(key_pause: Duration) -> Computer {
     let dir = tempfile::tempdir().unwrap();
     let dirs = Dirs::new(Some(dir.path())).unwrap();
     let input = Recorder::default();
     let sink = input.clone();
     let handle = InputHandle::start(Box::new(move || {
-        let pace = Pace { key: Duration::ZERO, layout: Duration::ZERO };
+        let pace = Pace { key: key_pause, layout: Duration::ZERO };
         let layouts = Fixed(vec![LayoutName::parse("cz")]);
         Ok(Engine::new(Box::new(sink.clone()), Box::new(layouts), pace))
     }));
@@ -50,12 +56,8 @@ async fn computer() -> Computer {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap().to_string();
     let serving = app.clone();
-    tokio::spawn(async move {
-        while let Ok((stream, peer)) = listener.accept().await {
-            tokio::spawn(server::serve(serving.clone(), stream, peer.ip()));
-        }
-    });
-    Computer { app, address, input, _dir: dir }
+    tokio::spawn(server::accept(serving, listener));
+    Computer { app, address, input, dir }
 }
 
 fn key() -> SigningKey {
@@ -73,12 +75,12 @@ impl Computer {
 
     /// Pairs like a phone that scanned the code, with a person accepting.
     async fn pair(&self, key: &SigningKey) -> Client {
-        let secret = self.app.pairing.open();
+        let secret = self.app.pairing.open(PairMethod::Qr);
         let mut c = Client::connect(&self.address, Some(self.app.identity.fingerprint)).await.unwrap();
-        let shown = c.request_pairing(key, "Phone", Some(&secret)).await.unwrap();
+        c.request_pairing(key, "Phone", Some(&secret)).await.unwrap();
         let ask = self.app.pairing.wait_for_ask().await.unwrap();
-        assert_eq!((ask.code.as_str(), ask.device_name.as_str()), (shown.as_str(), "Phone"));
-        assert!(self.app.pairing.decide(&ask.device_id, true));
+        assert_eq!(ask.device_name, "Phone");
+        assert_eq!(self.app.pairing.decide(&ask.device_id, true, ""), Decision::Accepted);
         assert_eq!(c.finish_pairing().await.unwrap(), ask.device_id);
         c.authenticate(key).await.unwrap();
         c
@@ -115,24 +117,128 @@ async fn an_unpaired_device_can_do_nothing() {
 }
 
 #[tokio::test]
-async fn pairing_needs_an_open_window_the_secret_and_a_person() {
+async fn pairing_needs_an_open_window_and_a_person() {
     let pc = computer().await;
     let closed = pc.connect().await.request_pairing(&key(), "Phone", None).await.unwrap_err();
     assert_eq!(code(closed), ErrorCode::PairingClosed);
 
-    pc.app.pairing.open();
-    let wrong = pc.connect().await.request_pairing(&key(), "Phone", Some(&[0; 16])).await.unwrap_err();
-    assert_eq!(code(wrong), ErrorCode::PairingRejected);
-
+    pc.app.pairing.open(PairMethod::Pin);
     let device = key();
     let mut c = pc.connect().await;
     c.request_pairing(&device, "Phone", None).await.unwrap();
     let ask = pc.app.pairing.wait_for_ask().await.unwrap();
-    assert!(pc.app.pairing.decide(&ask.device_id, false));
+    assert_eq!(pc.app.pairing.decide(&ask.device_id, false, ""), Decision::Refused);
     assert_eq!(code(c.finish_pairing().await.unwrap_err()), ErrorCode::PairingRejected);
     assert!(pc.app.devices.list().is_empty());
     let unknown = pc.connect().await.authenticate(&device).await.unwrap_err();
     assert_eq!(code(unknown), ErrorCode::Unauthorized);
+}
+
+#[tokio::test]
+async fn pairing_by_code_needs_the_code_from_the_device() {
+    let pc = computer().await;
+    for right in [false, true] {
+        pc.app.pairing.open(PairMethod::Pin);
+        let mut c = pc.connect().await;
+        let shown = c.request_pairing(&key(), "Phone", None).await.unwrap();
+        let ask = pc.app.pairing.wait_for_ask().await.unwrap();
+        let typed =
+            if right { shown } else { format!("{:06}", (shown.parse::<u32>().unwrap() + 1) % 1_000_000) };
+        let decision = pc.app.pairing.decide(&ask.device_id, true, &typed);
+        assert_eq!(decision, if right { Decision::Accepted } else { Decision::WrongCode });
+        assert_eq!(c.finish_pairing().await.is_ok(), right);
+        assert_eq!(pc.app.devices.list().len(), usize::from(right));
+    }
+}
+
+#[tokio::test]
+async fn strangers_cannot_get_ahead_of_the_phone_with_the_qr_code() {
+    let pc = computer().await;
+    let secret = pc.app.pairing.open(PairMethod::Qr);
+    let by_code = pc.connect().await.request_pairing(&key(), "Stranger", None).await.unwrap_err();
+    assert_eq!(code(by_code), ErrorCode::PairingClosed);
+    // More often than a window by code would allow.
+    for _ in 0..3 {
+        let wrong = pc.connect().await.request_pairing(&key(), "Stranger", Some(&[0; 16])).await.unwrap_err();
+        assert_eq!(code(wrong), ErrorCode::PairingRejected);
+    }
+    // Asking without ever proving anything does not occupy the window either.
+    let mut idle = pc.connect().await;
+    idle.send(raw_request(&key(), PairMethod::Qr, &[1; 32])).await.unwrap();
+    assert!(matches!(idle.receive().await.unwrap(), ServerMessage::PairChallenge { .. }));
+
+    let mut phone = pc.connect().await;
+    phone.request_pairing(&key(), "Phone", Some(&secret)).await.unwrap();
+    assert_eq!(pc.app.pairing.wait_for_ask().await.unwrap().device_name, "Phone");
+}
+
+fn raw_request(key: &SigningKey, method: PairMethod, committed: &Nonce) -> Request {
+    Request::PairRequest {
+        protocol: 1,
+        method,
+        device_name: "Phone".into(),
+        device_key: encode(&key.verifying_key().to_bytes()),
+        commitment: encode(&handshake::commitment(committed)),
+    }
+}
+
+/// Pairs by code with a chosen signer and revealed nonce.
+async fn raw_pairing(
+    pc: &Computer,
+    signer: Option<SigningKey>,
+    revealed: Nonce,
+) -> anyhow::Result<ServerMessage> {
+    pc.app.pairing.open(PairMethod::Pin);
+    let device = key();
+    let mut c = pc.connect().await;
+    c.send(raw_request(&device, PairMethod::Pin, &[1; 32])).await?;
+    let ServerMessage::PairChallenge { nonce } = c.receive().await? else { panic!("expected a challenge") };
+    let transcript = Transcript {
+        fingerprint: &c.fingerprint,
+        device_key: &device.verifying_key().to_bytes(),
+        device_name: "Phone",
+        client_nonce: &revealed,
+        server_nonce: &handshake::decode(&nonce).unwrap(),
+    }
+    .hash();
+    let signature = signer.as_ref().unwrap_or(&device).sign(&transcript);
+    let reveal = Request::PairReveal {
+        nonce: encode(&revealed),
+        signature: encode(&signature.to_bytes()),
+        proof: None,
+    };
+    c.send(reveal).await?;
+    c.receive().await
+}
+
+#[tokio::test]
+async fn pairing_checks_the_signature_and_the_commitment() {
+    let pc = computer().await;
+    assert_eq!(raw_pairing(&pc, None, [1; 32]).await.unwrap(), ServerMessage::PairPending);
+    let forged = raw_pairing(&pc, Some(key()), [1; 32]).await.unwrap_err();
+    assert_eq!(code(forged), ErrorCode::PairingRejected);
+    let steered = raw_pairing(&pc, None, [2; 32]).await.unwrap_err();
+    assert_eq!(code(steered), ErrorCode::PairingRejected);
+}
+
+#[tokio::test]
+async fn authentication_checks_the_signature_of_this_connection() {
+    let pc = computer().await;
+    let device = key();
+    drop(pc.pair(&device).await);
+    let device_id = pc.app.devices.list()[0].id.clone();
+    let fingerprint = pc.app.identity.fingerprint;
+    let attempt = async |signer: &SigningKey, fresh: bool| {
+        let mut c = pc.connect().await;
+        let nonce = if fresh { c.nonce } else { [0; 32] };
+        let message = handshake::auth_message(&fingerprint, &nonce, &device_id);
+        let signature = encode(&signer.sign(&message).to_bytes());
+        c.send(Request::Auth { protocol: 1, device_id: device_id.clone(), signature }).await.unwrap();
+        c.receive().await
+    };
+    assert!(attempt(&device, true).await.is_ok());
+    assert_eq!(code(attempt(&key(), true).await.unwrap_err()), ErrorCode::Unauthorized);
+    assert_eq!(code(attempt(&device, false).await.unwrap_err()), ErrorCode::Unauthorized, "replayed");
 }
 
 #[tokio::test]
@@ -163,16 +269,225 @@ async fn keys_are_released_when_the_phone_disappears() {
     panic!("shift is still down");
 }
 
-#[tokio::test]
-async fn revoking_ends_the_connection_and_the_access() {
-    let pc = computer().await;
+const SCRIPT: &str = r#"
+    format = 1
+    id = "long"
+    name = "Long"
+    permissions = ["command", "input"]
+    [[rows]]
+    controls = [{ type = "button", id = "go", label = "Go", actions = [
+      { do = "script", interpreter = "sh", source = "sleep 0.4; touch 'MARK'" },
+      { do = "text", text = "r" },
+    ] }]
+"#;
+
+/// Lets a phone hold a button, run a remote and queue far more text than can
+/// be typed, ends its access with `end`, and checks that everything stops.
+async fn everything_stops(end: impl AsyncFnOnce(&Computer, &SigningKey, Client)) {
+    let pc = computer_with(Duration::from_millis(1)).await;
+    let mark = pc.dir.path().join("mark");
+    let toml = SCRIPT.replace("MARK", mark.to_str().unwrap());
+    let loaded = pc.app.remotes.import(&toml).unwrap();
+    pc.app.remotes.approve("long", &loaded.hash).unwrap();
     let device = key();
     let mut c = pc.pair(&device).await;
-    let id = pc.app.devices.list()[0].id.clone();
-    assert!(pc.app.revoke(&id).unwrap());
-    let ended = tokio::time::timeout(Duration::from_secs(2), c.receive()).await.unwrap().unwrap_err();
-    assert_eq!(code(ended), ErrorCode::Unauthorized);
-    assert_eq!(code(pc.connect().await.authenticate(&device).await.unwrap_err()), ErrorCode::Unauthorized);
+    c.request(Request::PointerButton { button: Button::Left, action: Press::Down }).await.unwrap();
+    c.send(Request::RemotesRun { remote: "long".into(), control: "go".into() }).await.unwrap();
+    for _ in 0..100 {
+        c.send(Request::TextType { text: "ř".repeat(4000) }).await.unwrap();
+        c.send(Request::KeyEvent { key: "shift".into(), action: Press::Down }).await.unwrap();
+    }
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(pc.input.0.lock().unwrap().len() > 10, "typing has started");
+
+    end(&pc, &device, c).await;
+    let at_the_end = pc.input.0.lock().unwrap().len();
+    tokio::time::sleep(Duration::from_millis(600)).await;
+    let events = pc.input.0.lock().unwrap().clone();
+    // At most the key in progress and releasing what was held.
+    assert!(events.len() <= at_the_end + 4, "{} events came later", events.len() - at_the_end);
+    let mut down = std::collections::BTreeSet::new();
+    for e in &events {
+        match e {
+            Event::Key(code, true) => drop(down.insert(*code)),
+            Event::Key(code, false) => drop(down.remove(code)),
+            Event::Rel(..) => {}
+        }
+    }
+    assert!(down.is_empty(), "still pressed: {down:?}");
+    assert!(!mark.exists(), "the script of the remote went on");
+    let log = pc.app.log.tail(5);
+    assert_eq!(log.iter().map(|e| (e.target.as_str(), e.ok)).collect::<Vec<_>>(), [("long/go", false)]);
+}
+
+#[tokio::test]
+async fn removing_a_device_stops_everything_at_once() {
+    everything_stops(async |pc, device, mut c| {
+        assert!(pc.app.revoke(&pc.app.devices.list()[0].id).unwrap());
+        let refused = pc.connect().await.authenticate(device).await.unwrap_err();
+        assert_eq!(code(refused), ErrorCode::Unauthorized);
+        let told = tokio::time::timeout(Duration::from_secs(2), async {
+            loop {
+                match c.receive().await {
+                    Err(e)
+                        if e.downcast_ref::<Refused>().is_some_and(|r| r.code == ErrorCode::RateLimited) => {}
+                    Err(e) => return code(e),
+                    Ok(_) => {}
+                }
+            }
+        });
+        assert_eq!(told.await.unwrap(), ErrorCode::Unauthorized);
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn disconnecting_stops_everything_at_once() {
+    everything_stops(async |_, _, c| {
+        c.close().await;
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    })
+    .await;
+}
+
+#[tokio::test]
+async fn a_removed_device_that_does_not_read_is_cut_off_too() {
+    let pc = computer_with(Duration::from_millis(1)).await;
+    let mut c = pc.pair(&key()).await;
+    // Answers pile up because nobody reads them.
+    for i in 0..20_000 {
+        let bad = Request::KeyCombo { keys: "x".repeat(2000) };
+        let sent = tokio::time::timeout(Duration::from_millis(100), c.send(bad)).await;
+        if sent.is_err() {
+            assert!(i > 100);
+            break;
+        }
+    }
+    pc.app.revoke(&pc.app.devices.list()[0].id).unwrap();
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(pc.app.status().connected_devices, 0);
+}
+
+#[tokio::test]
+async fn one_address_cannot_take_all_places() {
+    let pc = computer().await;
+    let device = key();
+    drop(pc.pair(&device).await);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    let open = async |from: &str| {
+        let socket = tokio::net::TcpSocket::new_v4().unwrap();
+        socket.bind(format!("{from}:0").parse().unwrap()).unwrap();
+        let mut stream = socket.connect(pc.address.parse().unwrap()).await.unwrap();
+        let mut byte = [0];
+        // The server never speaks first in TLS, so an answer means refused.
+        let read = tokio::io::AsyncReadExt::read(&mut stream, &mut byte);
+        let refused = tokio::time::timeout(Duration::from_millis(100), read).await.is_ok();
+        (stream, refused)
+    };
+    let mut held = Vec::new();
+    for host in 2..5 {
+        for i in 0..=admission::PER_ADDRESS {
+            let (stream, refused) = open(&format!("127.0.0.{host}")).await;
+            assert_eq!(refused, i == admission::PER_ADDRESS, "connection {i} from host {host}");
+            held.push(stream);
+        }
+    }
+    assert!(open("127.0.0.9").await.1, "all places for strangers are taken");
+    // The paired phone comes from an address that authenticated before.
+    pc.connect().await.authenticate(&device).await.unwrap();
+}
+
+#[tokio::test]
+async fn one_device_has_a_limited_number_of_connections() {
+    let pc = computer().await;
+    let device = key();
+    let mut held = vec![pc.pair(&device).await];
+    for _ in 1..PER_DEVICE {
+        let mut c = pc.connect().await;
+        c.authenticate(&device).await.unwrap();
+        held.push(c);
+    }
+    assert_eq!(code(pc.connect().await.authenticate(&device).await.unwrap_err()), ErrorCode::RateLimited);
+}
+
+#[tokio::test]
+async fn public_senders_get_no_answer() {
+    let pc = computer().await;
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let app = pc.app.clone();
+    tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let _ = server::serve(app, stream, "203.0.113.9".parse().unwrap()).await;
+    });
+    assert!(Client::connect(&address, None).await.is_err());
+}
+
+#[tokio::test]
+async fn too_large_messages_end_the_connection() {
+    let pc = computer().await;
+    let mut c = pc.pair(&key()).await;
+    let text = |n| Request::RemotesGet { remote: "x".repeat(n) };
+    assert_eq!(code(c.request(text(60 * 1024)).await.unwrap_err()), ErrorCode::NotFound);
+    let ended = c.request(text(70 * 1024)).await.unwrap_err();
+    assert!(ended.downcast_ref::<Refused>().is_none(), "answered: {ended}");
+}
+
+#[tokio::test]
+async fn redirects_are_not_followed() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let pc = computer().await;
+    let target = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let first = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let (from, to) = (first.local_addr().unwrap(), target.local_addr().unwrap());
+    tokio::spawn(async move {
+        let (mut s, _) = first.accept().await.unwrap();
+        let _ = s.read(&mut [0; 2048]).await;
+        let answer = format!("HTTP/1.1 302 Found\r\nLocation: http://{to}/\r\nContent-Length: 0\r\n\r\n");
+        s.write_all(answer.as_bytes()).await.unwrap();
+    });
+    let toml = format!(
+        r#"
+        format = 1
+        id = "web"
+        name = "Web"
+        permissions = ["http"]
+        http_hosts = ["127.0.0.1"]
+        [[rows]]
+        controls = [{{ type = "button", id = "go", label = "Go", actions = [
+          {{ do = "http", method = "GET", url = "http://{from}/" }},
+        ] }}]
+        "#
+    );
+    let loaded = pc.app.remotes.import(&toml).unwrap();
+    pc.app.remotes.approve("web", &loaded.hash).unwrap();
+    let assistant = pc.app.connect_assistant();
+    let run = pc.app.run(&assistant.caller, "web", "go");
+    tokio::select! {
+        _ = target.accept() => panic!("the redirect was followed"),
+        result = run => { result.unwrap(); }
+    }
+}
+
+#[tokio::test]
+async fn files_and_sockets_belong_to_the_user_only() {
+    use std::os::unix::fs::PermissionsExt;
+    let pc = computer().await;
+    let dirs = Dirs::new(Some(pc.dir.path())).unwrap();
+    local::start(pc.app.clone(), &dirs).await.unwrap();
+    drop(pc.pair(&key()).await);
+    let assistant = pc.app.connect_assistant();
+    let _ = pc.app.run(&assistant.caller, "nothing", "go").await;
+    pc.app.remotes.import(&SCRIPT.replace("MARK", "x")).unwrap();
+    let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
+    for dir in [&dirs.state, &dirs.runtime, &dirs.config, &dirs.remotes()] {
+        assert_eq!(mode(dir), 0o700, "{}", dir.display());
+    }
+    let state = ["server.key", "server.crt", "devices.json", "approvals.json", "runs.jsonl"];
+    let files = state.iter().map(|f| dirs.state.join(f));
+    for file in files.chain([dirs.remotes().join("long.toml"), dirs.host_socket(), dirs.agent_socket()]) {
+        assert_eq!(mode(&file), 0o600, "{}", file.display());
+    }
 }
 
 #[tokio::test]
@@ -212,9 +527,4 @@ async fn missing_permissions_are_refused_also_through_a_remote() {
 async fn a_different_certificate_is_refused() {
     let pc = computer().await;
     assert!(Client::connect(&pc.address, Some([0; 32])).await.is_err());
-}
-
-#[tokio::test]
-async fn encodings_have_fixed_sizes() {
-    assert!(decode::<32>(&encode(&[1; 31])).is_err());
 }

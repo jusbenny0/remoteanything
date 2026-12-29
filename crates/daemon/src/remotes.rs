@@ -2,14 +2,16 @@
 //!
 //! A remote runs only if a person approved exactly this content on the
 //! computer. Approval is tied to the hash of the file, so any later change,
-//! whoever makes it, switches the remote off again.
+//! whoever makes it, switches the remote off again. The hash also covers the
+//! user's own programs and scripts that the remote names.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use anyhow::{Context, Result};
-use remoteanything_protocol::remote::{Remote, RemoteSummary, valid_id};
+use remoteanything_protocol::remote::{Action, Remote, RemoteSummary, valid_id};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -22,8 +24,9 @@ const MAX_BYTES: u64 = 256 * 1024;
 struct Approvals {
     /// Remote ID to the approved hash.
     approved: BTreeMap<String, String>,
-    /// Remotes last written by an assistant.
-    by_assistant: BTreeSet<String>,
+    /// Drafts of assistants that no person has touched, with the hash of the
+    /// text as the assistant wrote it.
+    drafts: BTreeMap<String, String>,
 }
 
 pub struct Remotes {
@@ -38,10 +41,59 @@ pub struct Loaded {
     pub toml: String,
     pub hash: String,
     pub approved: bool,
+    /// Files outside the definition that the hash covers.
+    pub watched: Vec<String>,
 }
 
-fn hash(text: &str) -> String {
-    Sha256::digest(text).iter().map(|b| format!("{b:02x}")).collect()
+fn hash(bytes: &[u8]) -> String {
+    Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Files run by `command` actions that this user, and so any program of the
+/// user, could replace. System programs are left out: they change with every
+/// update and only the administrator can do that.
+fn watched(remote: &Remote) -> Vec<PathBuf> {
+    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+    let search = std::env::var_os("PATH").unwrap_or_default();
+    let mut found = Vec::new();
+    for action in remote.buttons().flat_map(|(_, actions)| actions) {
+        let Action::Command { argv, .. } = action else { continue };
+        for (i, word) in argv.iter().enumerate() {
+            // Commands run in the home directory.
+            let path = if i == 0 && !word.contains('/') {
+                std::env::split_paths(&search).map(|d| d.join(word)).find(|p| p.is_file())
+            } else {
+                Some(home.join(word)).filter(|p| p.is_file())
+            };
+            if let Some(path) = path.filter(|p| i == 0 || is_script(&argv[0], p)) {
+                found.push(path);
+            }
+        }
+    }
+    found.retain(|p| std::fs::metadata(p).is_ok_and(|m| m.uid() != 0 || m.mode() & 0o022 != 0));
+    found.sort();
+    found.dedup();
+    found
+}
+
+/// Whether an argument is code rather than data such as a film or a note.
+fn is_script(program: &str, path: &Path) -> bool {
+    const INTERPRETERS: [&str; 9] =
+        ["sh", "bash", "zsh", "fish", "python", "python3", "node", "perl", "ruby"];
+    let name = program.rsplit('/').next().unwrap_or_default();
+    INTERPRETERS.contains(&name) || std::fs::metadata(path).is_ok_and(|m| m.mode() & 0o111 != 0)
+}
+
+/// Stands for the content of a file. Large ones are judged by size and times,
+/// because this is computed at every use.
+fn stamp(path: &Path) -> String {
+    match std::fs::metadata(path) {
+        Ok(m) if m.len() > 4 * 1024 * 1024 => {
+            format!("{} {} {}.{}", m.len(), m.ino(), m.ctime(), m.ctime_nsec())
+        }
+        Ok(_) => std::fs::read(path).map(|b| hash(&b)).unwrap_or_default(),
+        Err(_) => String::new(),
+    }
 }
 
 impl Remotes {
@@ -71,9 +123,15 @@ impl Remotes {
         if remote.id != id {
             return Err(Failure::failed(format!("{id}.toml contains a remote called {:?}", remote.id)));
         }
-        let hash = hash(&toml);
+        let mut content = hash(toml.as_bytes());
+        let watched = watched(&remote);
+        for path in &watched {
+            content += &format!("\n{:?} {}", path, stamp(path));
+        }
+        let hash = hash(content.as_bytes());
+        let watched = watched.iter().map(|p| p.display().to_string()).collect();
         let approved = self.approvals.lock().unwrap().approved.get(id) == Some(&hash);
-        Ok(Loaded { remote, toml, hash, approved })
+        Ok(Loaded { remote, toml, hash, approved, watched })
     }
 
     pub fn list(&self) -> Vec<RemoteSummary> {
@@ -97,40 +155,50 @@ impl Remotes {
     /// Installs a file on behalf of the person at the computer.
     pub fn import(&self, toml: &str) -> Result<Loaded, Failure> {
         let remote = Remote::from_toml(toml).map_err(Failure::bad_request)?;
-        self.store(&remote.id, toml, false)
+        let mut approvals = self.approvals.lock().unwrap();
+        self.store(&mut approvals, &remote.id, toml, None)?;
+        drop(approvals);
+        self.get(&remote.id)
     }
 
     /// Stores a remote made by an assistant. It must not touch anything a
-    /// person wrote or approved.
+    /// person wrote, changed, approved or switched off.
     pub fn create(&self, remote: &Remote) -> Result<Loaded, Failure> {
         remote.validate().map_err(Failure::bad_request)?;
         let toml = remote.to_toml().map_err(Failure::bad_request)?;
-        if self.dir.join(format!("{}.toml", remote.id)).exists() {
-            let a = self.approvals.lock().unwrap();
-            if a.approved.contains_key(&remote.id) || !a.by_assistant.contains(&remote.id) {
-                return Err(Failure::new(
-                    remoteanything_protocol::message::ErrorCode::Forbidden,
-                    format!("remote {:?} exists and belongs to the user, choose another id", remote.id),
-                ));
-            }
+        let mut approvals = self.approvals.lock().unwrap();
+        let existing = files::read_optional(&self.dir.join(format!("{}.toml", remote.id)));
+        let untouched = match existing.map_err(Failure::failed)? {
+            None => true,
+            Some(bytes) => approvals.drafts.get(&remote.id) == Some(&hash(&bytes)),
+        };
+        if !untouched {
+            return Err(Failure::new(
+                remoteanything_protocol::message::ErrorCode::Forbidden,
+                format!("remote {:?} exists and belongs to the user, choose another id", remote.id),
+            ));
         }
-        self.store(&remote.id, &toml, true)
+        self.store(&mut approvals, &remote.id, &toml, Some(hash(toml.as_bytes())))?;
+        drop(approvals);
+        self.get(&remote.id)
     }
 
-    fn store(&self, id: &str, toml: &str, by_assistant: bool) -> Result<Loaded, Failure> {
+    fn store(
+        &self,
+        approvals: &mut Approvals,
+        id: &str,
+        toml: &str,
+        draft: Option<String>,
+    ) -> Result<(), Failure> {
         if toml.len() as u64 > MAX_BYTES {
             return Err(Failure::bad_request("the remote is too large"));
         }
-        self.change(|a| {
+        self.change(approvals, |a| {
             a.approved.remove(id);
-            a.by_assistant.remove(id);
-            if by_assistant {
-                a.by_assistant.insert(id.to_string());
-            }
+            a.drafts.remove(id);
+            a.drafts.extend(draft.map(|hash| (id.to_string(), hash)));
         })?;
-        files::write_private(&self.dir.join(format!("{id}.toml")), toml.as_bytes())
-            .map_err(Failure::failed)?;
-        self.get(id)
+        files::write_private(&self.dir.join(format!("{id}.toml")), toml.as_bytes()).map_err(Failure::failed)
     }
 
     /// Approves the content the person has seen, identified by its hash.
@@ -139,20 +207,21 @@ impl Remotes {
         if loaded.hash != seen {
             return Err(Failure::failed("the remote has changed meanwhile, look at it again"));
         }
-        self.change(|a| {
+        self.change(&mut self.approvals.lock().unwrap(), |a| {
+            a.drafts.remove(id);
             a.approved.insert(id.to_string(), loaded.hash);
         })
     }
 
     pub fn disable(&self, id: &str) -> Result<(), Failure> {
         self.get(id)?;
-        self.change(|a| {
+        self.change(&mut self.approvals.lock().unwrap(), |a| {
+            a.drafts.remove(id);
             a.approved.remove(id);
         })
     }
 
-    fn change(&self, edit: impl FnOnce(&mut Approvals)) -> Result<(), Failure> {
-        let mut approvals = self.approvals.lock().unwrap();
+    fn change(&self, approvals: &mut Approvals, edit: impl FnOnce(&mut Approvals)) -> Result<(), Failure> {
         let mut new = approvals.clone();
         edit(&mut new);
         let bytes = serde_json::to_vec_pretty(&new).map_err(Failure::failed)?;
@@ -216,5 +285,49 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let r = store(dir.path());
         assert!(r.get("../demo").is_err() && r.get("").is_err());
+    }
+
+    #[test]
+    fn a_draft_the_person_touched_is_theirs() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        let mut remote = Remote::from_toml(TOML).unwrap();
+        for id in ["edited", "disabled"] {
+            remote.id = id.into();
+            r.create(&remote).unwrap();
+        }
+        let path = dir.path().join("edited.toml");
+        let text = std::fs::read_to_string(&path).unwrap().replace("hi", "mine");
+        std::fs::write(&path, &text).unwrap();
+        remote.id = "edited".into();
+        assert!(r.create(&remote).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+        r.disable("disabled").unwrap();
+        remote.id = "disabled".into();
+        assert!(r.create(&remote).is_err());
+    }
+
+    #[test]
+    fn changing_a_script_withdraws_the_approval() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        let (script, note) = (dir.path().join("a.sh"), dir.path().join("note.txt"));
+        std::fs::write(&script, "echo 1").unwrap();
+        std::fs::write(&note, "1").unwrap();
+        let command = |argv: &[&str]| {
+            format!(
+                "format = 1\nid = \"run\"\nname = \"Run\"\npermissions = [\"command\"]\n[[rows]]\ncontrols = \
+                 [{{ type = \"button\", id = \"a\", label = \"A\", actions = [{{ do = \"command\", argv = {argv:?} }}] }}]"
+            )
+        };
+        let loaded = r.import(&command(&["bash", script.to_str().unwrap()])).unwrap();
+        assert_eq!(loaded.watched, [script.display().to_string()], "bash itself belongs to the system");
+        r.approve("run", &loaded.hash).unwrap();
+        assert!(r.get("run").unwrap().approved);
+        std::fs::write(&script, "echo 2").unwrap();
+        assert!(!r.get("run").unwrap().approved);
+
+        let loaded = r.import(&command(&["cat", note.to_str().unwrap()])).unwrap();
+        assert!(loaded.watched.is_empty(), "data may change");
     }
 }

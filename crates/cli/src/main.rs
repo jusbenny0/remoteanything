@@ -6,6 +6,7 @@ use anyhow::{Context, Result, anyhow, bail};
 use clap::{Args, Parser, Subcommand, ValueEnum};
 use ed25519_dalek::SigningKey;
 use remoteanything_client::doctor::{self, Level};
+use remoteanything_client::text::visible;
 use remoteanything_client::{Client, Refused, host::Local};
 use remoteanything_daemon::config::Config;
 use remoteanything_daemon::files::{self, Dirs};
@@ -32,7 +33,11 @@ struct Cli {
 #[derive(Subcommand)]
 enum Commands {
     /// Show a QR code and pair a phone.
-    Pair,
+    Pair {
+        /// Pair a device that cannot scan, by typing the code it shows.
+        #[arg(long)]
+        pin: bool,
+    },
     /// Find out why something does not work.
     Doctor {
         /// Check from this device whether HOST:PORT can be reached.
@@ -141,7 +146,7 @@ fn json<T: serde::de::DeserializeOwned>(s: &str) -> Result<T, String> {
 #[tokio::main(flavor = "current_thread")]
 async fn main() {
     if let Err(e) = run(Cli::parse()).await {
-        eprintln!("ractl: {e:#}");
+        eprintln!("ractl: {}", visible(&format!("{e:#}"), true));
         std::process::exit(1);
     }
 }
@@ -155,12 +160,12 @@ async fn run(cli: Cli) -> Result<()> {
     };
     let mut agent = Local::connect(&dirs.host_socket()).await?;
     match command {
-        Commands::Pair => pair(&mut agent).await?,
+        Commands::Pair { pin } => pair(&mut agent, pin).await?,
         Commands::Devices => {
             if let LocalReply::Devices(devices) = agent.call(&HostRequest::Devices).await? {
                 for d in devices {
                     let permissions: Vec<&str> = d.permissions.iter().map(|p| p.name()).collect();
-                    println!("{}  {}  ({})", d.id, d.name, permissions.join(", "));
+                    println!("{}  {}  ({})", d.id, visible(&d.name, false), permissions.join(", "));
                 }
             }
         }
@@ -175,7 +180,9 @@ async fn run(cli: Cli) -> Result<()> {
         }
         Commands::Show { remote } => {
             if let LocalReply::Remote { toml, .. } = agent.call(&HostRequest::RemoteShow { remote }).await? {
-                print!("{toml}");
+                // Unchanged only for a file or another program.
+                let terminal = std::io::stdout().is_terminal();
+                print!("{}", if terminal { visible(&toml, true) } else { toml });
             }
         }
         Commands::Import { files } => {
@@ -200,7 +207,8 @@ async fn run(cli: Cli) -> Result<()> {
                 for e in entries {
                     let result = if e.ok { "ok" } else { "FAILED" };
                     let ago = now.saturating_sub(e.time);
-                    println!("{ago:>7} s ago  {result:<6}  {}  {}  {}", e.actor, e.target, e.detail);
+                    let what = visible(&format!("{}  {}  {}", e.actor, e.target, e.detail), false);
+                    println!("{ago:>7} s ago  {result:<6}  {what}");
                 }
             }
         }
@@ -209,49 +217,60 @@ async fn run(cli: Cli) -> Result<()> {
     Ok(())
 }
 
+fn confirm(text: &str) -> Result<bool> {
+    let answer = question(&format!("{text} [y/N]"))?;
+    Ok(matches!(answer.as_str(), "y" | "Y" | "yes" | "a" | "ano"))
+}
+
 /// A question only a person can answer; scripts have no terminal.
-fn confirm(question: &str) -> Result<bool> {
+fn question(text: &str) -> Result<String> {
     if !std::io::stdin().is_terminal() {
         bail!("this has to be confirmed by a person in a terminal");
     }
-    print!("{question} [y/N] ");
+    print!("{text} ");
     std::io::stdout().flush()?;
     let mut answer = String::new();
     std::io::stdin().read_line(&mut answer)?;
-    Ok(matches!(answer.trim(), "y" | "Y" | "yes" | "a" | "ano"))
+    Ok(answer.trim().to_string())
 }
 
-/// Removes characters that could make a terminal show something else.
-fn printable(text: &str) -> String {
-    text.chars().filter(|c| !c.is_control() || matches!(c, '\n' | '\t')).collect()
-}
-
-async fn pair(agent: &mut Local) -> Result<()> {
-    let LocalReply::PairingOpen { uri, seconds } = agent.call(&HostRequest::PairOpen).await? else {
+async fn pair(agent: &mut Local, by_code: bool) -> Result<()> {
+    let method = if by_code { PairMethod::Pin } else { PairMethod::Qr };
+    let reply = agent.call(&HostRequest::PairOpen { method }).await?;
+    let LocalReply::PairingOpen { uri, addresses, seconds } = reply else {
         bail!("unexpected answer from the agent");
     };
-    let code = qrcode::QrCode::with_error_correction_level(&uri, qrcode::EcLevel::L)?;
-    let picture = code.render::<qrcode::render::unicode::Dense1x2>().build();
-    // Black on white in every terminal theme; some scanners need that.
-    for line in picture.lines() {
-        println!("\x1b[107;30m{line}\x1b[0m");
+    if let Some(uri) = uri {
+        let code = qrcode::QrCode::with_error_correction_level(&uri, qrcode::EcLevel::L)?;
+        let picture = code.render::<qrcode::render::unicode::Dense1x2>().build();
+        // Black on white in every terminal theme; some scanners need that.
+        for line in picture.lines() {
+            println!("\x1b[107;30m{line}\x1b[0m");
+        }
+        println!("{uri}\n\nScan the code with the RemoteAnything app within {seconds} seconds.");
+    } else {
+        println!("Choose this computer on the device within {seconds} seconds: {}", addresses.join(" "));
     }
-    println!("{uri}\n\nScan the code with the RemoteAnything app within {seconds} seconds.");
     let LocalReply::PairingAsk(ask) = agent.call(&HostRequest::PairWait).await? else {
         bail!("no device paired in time, run `ractl pair` again");
     };
-    println!("\n{:?} from {} wants to control this computer.", ask.device_name, ask.peer);
-    if ask.method == PairMethod::Pin {
-        println!("Allow it only if the device shows the code {}", ask.code);
-    }
-    let accept = confirm("Allow?")?;
-    agent.call(&HostRequest::PairDecide { device_id: ask.device_id, accept }).await?;
+    println!("\n\"{}\" from {} wants to control this computer.", visible(&ask.device_name, false), ask.peer);
+    println!("It will be able to use everything: input, media, volume, power and approved remotes.");
+    let (accept, code) = match ask.method {
+        PairMethod::Qr => (confirm("Allow?")?, String::new()),
+        PairMethod::Pin => {
+            let typed = question("Type the six digits shown on the device, or nothing to refuse:")?;
+            let code: String = typed.chars().filter(|c| !c.is_whitespace()).collect();
+            (!code.is_empty(), code)
+        }
+    };
+    agent.call(&HostRequest::PairDecide { device_id: ask.device_id, accept, code }).await?;
     println!("{}", if accept { "paired" } else { "refused" });
     Ok(())
 }
 
 async fn review(agent: &mut Local, reply: LocalReply) -> Result<()> {
-    let LocalReply::Remote { toml, hash, approved } = reply else {
+    let LocalReply::Remote { toml, hash, approved, watched } = reply else {
         bail!("unexpected answer from the agent");
     };
     let remote = remoteanything_protocol::remote::Remote::from_toml(&toml).map_err(|e| anyhow!(e))?;
@@ -260,7 +279,10 @@ async fn review(agent: &mut Local, reply: LocalReply) -> Result<()> {
         return Ok(());
     }
     let permissions: Vec<&str> = remote.permissions.iter().map(|p| p.name()).collect();
-    println!("{}\n--- permissions: {}", printable(&toml), permissions.join(", "));
+    println!("{}\n--- permissions: {}", visible(&toml, true), permissions.join(", "));
+    for path in watched {
+        println!("--- also runs, read it too: {}", visible(&path, false));
+    }
     if confirm(&format!("Allow paired devices and assistants to run {:?}?", remote.id))? {
         agent.call(&HostRequest::RemoteApprove { remote: remote.id, hash }).await?;
         println!("approved");
@@ -274,7 +296,7 @@ fn print_remotes(remotes: &[RemoteSummary]) {
     for r in remotes {
         let state = if r.approved { "approved" } else { "WAITING FOR APPROVAL" };
         let permissions: Vec<&str> = r.permissions.iter().map(|p| p.name()).collect();
-        println!("{}  {}  [{}]  {state}", r.id, printable(&r.name), permissions.join(", "));
+        println!("{}  {}  [{}]  {state}", r.id, visible(&r.name, false), permissions.join(", "));
     }
 }
 
@@ -396,7 +418,7 @@ async fn client(args: ClientArgs) -> Result<()> {
     match connection.request(request).await? {
         Reply::Empty => println!("ok"),
         Reply::Remotes(remotes) => print_remotes(&remotes),
-        Reply::Run(report) => print!("{} step(s) done\n{}", report.steps, printable(&report.output)),
+        Reply::Run(report) => print!("{} step(s) done\n{}", report.steps, visible(&report.output, true)),
         other => println!("{}", serde_json::to_string(&other)?),
     }
     connection.close().await;
@@ -429,16 +451,17 @@ async fn client_pair(key: &SigningKey, target: &str, name: &str) -> Result<Compu
     let code = c.request_pairing(key, name, secret.as_ref().map(|s| &s[..])).await?;
     println!("waiting for confirmation on {:?}", c.server_name);
     if secret.is_none() {
-        println!("the computer must show the code {code}");
-        if !confirm("Does it?")? {
-            bail!("pairing cancelled: somebody may be intercepting the connection");
-        }
+        println!("type this code on the computer: {code}");
     }
     let paired = tokio::time::timeout(Duration::from_secs(130), c.finish_pairing()).await?;
     paired.map_err(|e| match e.downcast::<Refused>() {
         Ok(r) => anyhow!("the computer refused: {}", r.message),
         Err(e) => e,
     })?;
+    // Somebody in between could claim success without the computer knowing.
+    if secret.is_none() && !confirm("Does the computer say \"paired\"?")? {
+        bail!("not paired: somebody may be intercepting the connection");
+    }
     let computer = Computer {
         id: c.server_id.clone(),
         name: c.server_name.clone(),
@@ -459,7 +482,7 @@ fn discover() -> Result<()> {
             let mut addresses: Vec<String> =
                 s.addresses.iter().map(|a| with_port_number(&a.to_string(), s.port)).collect();
             addresses.sort();
-            println!("{}  {}", printable(name), addresses.join(" "));
+            println!("{}  {}", visible(name, false), addresses.join(" "));
         }
     }
     let _ = mdns.shutdown();

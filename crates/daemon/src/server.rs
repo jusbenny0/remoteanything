@@ -1,9 +1,8 @@
 //! WebSocket connections: TLS, pairing, authentication, then requests.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -35,13 +34,16 @@ const HANDSHAKE: Duration = Duration::from_secs(10);
 const PING_EVERY: Duration = Duration::from_secs(15);
 const SILENCE: Duration = Duration::from_secs(45);
 const RESCAN: Duration = Duration::from_secs(5);
-const MAX_CONNECTIONS: usize = 64;
 /// Requests of one connection that may be in progress at a time.
 const MAX_RUNNING: usize = 32;
+/// Requests of one connection that may wait for that, and their size in bytes.
+const MAX_WAITING: usize = 256;
+const MAX_WAITING_BYTES: usize = 1024 * 1024;
+/// Time to tell a removed device why it is disconnected.
+const FAREWELL: Duration = Duration::from_secs(2);
 
 /// Keeps one listener per usable address and follows network changes.
 pub async fn listen(app: Arc<App>) {
-    let slots = Arc::new(Semaphore::new(MAX_CONNECTIONS));
     let mut listeners: HashMap<IpAddr, JoinHandle<()>> = HashMap::new();
     let mut discovery = None;
     loop {
@@ -65,7 +67,7 @@ pub async fn listen(app: Arc<App>) {
             match TcpListener::bind(address).await {
                 Ok(listener) => {
                     tracing::info!("listening on {address}");
-                    listeners.insert(*ip, tokio::spawn(accept(app.clone(), listener, slots.clone())));
+                    listeners.insert(*ip, tokio::spawn(accept(app.clone(), listener)));
                 }
                 Err(e) => tracing::warn!("cannot listen on {address}: {e}"),
             }
@@ -88,25 +90,16 @@ fn announce(slot: &mut Option<Discovery>, app: &App, active: &[IpAddr]) -> Resul
     discovery.announce(&app.config.name, &app.identity, active, app.config.port)
 }
 
-async fn accept(app: Arc<App>, listener: TcpListener, slots: Arc<Semaphore>) {
+/// Serves everyone who connects to one address.
+pub async fn accept(app: Arc<App>, listener: TcpListener) {
     loop {
         match listener.accept().await {
             Ok((stream, peer)) => {
-                // A port forwarded by a router still shows the public sender.
-                if !net::is_private(peer.ip()) {
-                    tracing::warn!("refused {peer}: not a private address");
-                    continue;
-                }
-                let Ok(slot) = slots.clone().try_acquire_owned() else {
-                    tracing::warn!("refused {peer}: too many connections");
-                    continue;
-                };
                 let app = app.clone();
                 tokio::spawn(async move {
                     if let Err(e) = serve(app, stream, peer.ip()).await {
                         tracing::debug!("{peer}: {e}");
                     }
-                    drop(slot);
                 });
             }
             Err(e) => {
@@ -119,13 +112,19 @@ async fn accept(app: Arc<App>, listener: TcpListener, slots: Arc<Semaphore>) {
 
 /// Handles one connection from start to end.
 pub async fn serve(app: Arc<App>, stream: TcpStream, peer: IpAddr) -> anyhow::Result<()> {
+    let ticket = app.admission.enter(peer).map_err(anyhow::Error::msg)?;
     stream.set_nodelay(true)?;
+    let own = stream.local_addr()?;
     let deadline = Instant::now() + HANDSHAKE;
     let tls = timeout_at(deadline, TlsAcceptor::from(app.identity.tls.clone()).accept(stream)).await??;
     let config = WebSocketConfig::default()
         .max_message_size(Some(MAX_MESSAGE_BYTES))
         .max_frame_size(Some(MAX_MESSAGE_BYTES));
-    let upgrade = tokio_tungstenite::accept_hdr_async_with_config(tls, refuse_browsers, Some(config));
+    let upgrade = tokio_tungstenite::accept_hdr_async_with_config(
+        tls,
+        |request: &Upgrade, response| check_origin(request, response, own),
+        Some(config),
+    );
     let mut socket = timeout_at(deadline, upgrade).await??;
 
     let nonce: Nonce = files::random();
@@ -137,52 +136,90 @@ pub async fn serve(app: Arc<App>, stream: TcpStream, peer: IpAddr) -> anyhow::Re
     };
     send(&mut socket, &hello).await?;
 
-    // Subscribed before the device is looked up, so no revocation is missed.
-    let mut revoked = app.revoked.subscribe();
-    let device = match authenticate(&app, &mut socket, &nonce, peer).await {
-        Ok(device) => device,
+    let connection = match authenticate(&app, &mut socket, &nonce, peer).await {
+        Ok(device) => app.connect_device(&device),
         Err(Rejected::Gone) => return Ok(()),
         Err(Rejected::Failure { failure, guess }) => {
             if guess {
                 app.limiter.failure(peer);
             }
-            tracing::info!("{peer}: {failure}");
-            let error = ServerMessage::Error { id: None, code: failure.code, message: failure.message };
-            send(&mut socket, &error).await?;
-            timeout(HANDSHAKE, socket.close(None)).await??;
-            return Ok(());
+            Err(failure)
         }
     };
-    let caller = app.device_caller(&device);
-    let ok = ServerMessage::AuthOk {
-        device_id: device.id.clone(),
-        permissions: device.permissions.clone(),
-        addresses: app.addresses(),
+    let connection = match connection {
+        Ok(c) => c,
+        Err(failure) => {
+            tracing::info!("{peer}: {failure}");
+            return farewell(&mut socket, failure).await;
+        }
     };
-    send(&mut socket, &ok).await?;
+    app.admission.remember(peer);
+    drop(ticket);
+    let caller = connection.caller.clone();
     tracing::info!("{} connected from {peer}", caller.name);
 
-    app.connected.fetch_add(1, Ordering::Relaxed);
-    let result = session(&app, &caller, &device.id, &mut socket, &mut revoked).await;
-    app.input.release(caller.owner).await;
-    app.connected.fetch_sub(1, Ordering::Relaxed);
+    // Around the whole session: whatever it waits for, removal comes first.
+    let result = tokio::select! {
+        biased;
+        () = caller.gone.cancelled() => None,
+        result = session(&app, &caller, &mut socket) => Some(result),
+    };
+    drop(connection);
     tracing::info!("{} disconnected", caller.name);
-    result
+    match result {
+        Some(result) => result,
+        None => {
+            let removed = Failure::new(ErrorCode::Unauthorized, "this device was removed on the computer");
+            farewell(&mut socket, removed).await
+        }
+    }
+}
+
+async fn farewell(socket: &mut Socket, failure: Failure) -> anyhow::Result<()> {
+    timeout(FAREWELL, async {
+        send(socket, &error(None, failure)).await?;
+        socket.close(None).await?;
+        // The other side can only read the reason while the socket is open.
+        while let Some(Ok(_)) = socket.next().await {}
+        Ok(())
+    })
+    .await?
 }
 
 /// Browsers always send `Origin`, and no web page may use one as a bridge.
-/// React Native sends the address of the server itself, which is fine.
+/// React Native sends the address it connects to, which is fine if that is
+/// really this computer and not a name that somebody pointed here.
 #[allow(clippy::result_large_err)] // The signature is given by tungstenite.
-fn refuse_browsers(request: &Upgrade, response: Response) -> Result<Response, ErrorResponse> {
+fn check_origin(request: &Upgrade, response: Response, own: SocketAddr) -> Result<Response, ErrorResponse> {
     let header = |name| request.headers().get(name).map(|v| v.to_str().unwrap_or("?"));
-    match header("origin") {
-        Some(origin) if origin.strip_prefix("https://") != header("host") => {
-            let mut refusal = ErrorResponse::new(Some("web pages may not connect".into()));
-            *refusal.status_mut() = StatusCode::FORBIDDEN;
-            Err(refusal)
-        }
-        _ => Ok(response),
+    let host = header("host").unwrap_or_default();
+    let same_origin = header("origin").is_none_or(|o| o.strip_prefix("https://") == Some(host));
+    if same_origin && is_own(host, own, &host_name()) {
+        return Ok(response);
     }
+    let mut refusal = ErrorResponse::new(Some("this is not an address of this computer".into()));
+    *refusal.status_mut() = StatusCode::FORBIDDEN;
+    Err(refusal)
+}
+
+fn host_name() -> String {
+    std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default().trim().to_lowercase()
+}
+
+/// Whether `host:port` names the address this connection arrived at: the
+/// address itself, the host name, or that name from mDNS or Tailscale.
+fn is_own(host: &str, own: SocketAddr, name: &str) -> bool {
+    if let Ok(address) = host.parse::<SocketAddr>() {
+        return address.ip() == own.ip().to_canonical() && address.port() == own.port();
+    }
+    let Some((called, port)) = host.rsplit_once(':') else { return false };
+    let called = called.to_lowercase();
+    let rest = called.strip_prefix(name).filter(|_| !name.is_empty());
+    port.parse() == Ok(own.port())
+        && (called == "localhost" && own.ip().is_loopback()
+            || rest.is_some_and(|r| {
+                r.is_empty() || r == ".local" || r.starts_with('.') && r.ends_with(".ts.net")
+            }))
 }
 
 enum Rejected {
@@ -249,10 +286,20 @@ async fn pair(app: &App, socket: &mut Socket, request: Request, peer: IpAddr) ->
         return Err(guess(ErrorCode::BadRequest, "device_name must have 1 to 64 printable characters"));
     }
     let (key, commitment): ([u8; 32], _) = (decode(&device_key)?, decode(&commitment)?);
-    let claim = app.pairing.claim().map_err(|r| match r {
+    let refused = |r| match r {
         Refusal::Closed => guess(ErrorCode::PairingClosed, "open the pairing window on the computer first"),
+        Refusal::WrongMethod if method == PairMethod::Pin => {
+            guess(ErrorCode::PairingClosed, "the computer shows a QR code, scan it")
+        }
+        Refusal::WrongMethod => guess(ErrorCode::PairingClosed, "the computer expects pairing by code"),
         Refusal::Busy => reject(ErrorCode::RateLimited, "another device is pairing right now"),
-    })?;
+    };
+    let secret = app.pairing.secret(method).map_err(refused)?;
+    // With a QR code, only a device that knows the secret may occupy the window.
+    let claim = match method {
+        PairMethod::Pin => Some(app.pairing.claim(&secret).map_err(refused)?),
+        PairMethod::Qr => None,
+    };
 
     let server_nonce: Nonce = files::random();
     reply(socket, &ServerMessage::PairChallenge { nonce: encode(&server_nonce) }).await?;
@@ -277,10 +324,14 @@ async fn pair(app: &App, socket: &mut Socket, request: Request, peer: IpAddr) ->
         .map_err(|_| guess(ErrorCode::PairingRejected, "the signature is wrong"))?;
     if method == PairMethod::Qr {
         let sent = decode(proof.as_deref().unwrap_or_default())?;
-        if !handshake::same(&sent, &handshake::qr_proof(&claim.secret, &transcript)) {
+        if !handshake::same(&sent, &handshake::qr_proof(&secret, &transcript)) {
             return Err(guess(ErrorCode::PairingRejected, "the QR code is not valid any more"));
         }
     }
+    let claim = match claim {
+        Some(c) => c,
+        None => app.pairing.claim(&secret).map_err(refused)?,
+    };
     reply(socket, &ServerMessage::PairPending).await?;
 
     let id = handshake::device_id(&key);
@@ -288,11 +339,10 @@ async fn pair(app: &App, socket: &mut Socket, request: Request, peer: IpAddr) ->
         device_id: id.clone(),
         device_name: device_name.clone(),
         method,
-        code: handshake::comparison_code(&transcript),
         peer: peer.to_canonical().to_string(),
     };
     let accepted = tokio::select! {
-        accepted = claim.ask(ask) => accepted,
+        accepted = claim.ask(ask, handshake::comparison_code(&transcript)) => accepted,
         // The device went away, or talks although it has to wait.
         _ = next_request(socket, Instant::now() + crate::pairing::WINDOW * 2) => return Err(Rejected::Gone),
     };
@@ -351,18 +401,41 @@ async fn send(socket: &mut Socket, message: &ServerMessage) -> anyhow::Result<()
     Ok(timeout(HANDSHAKE, socket.send(Message::text(text))).await??)
 }
 
-async fn session(
-    app: &Arc<App>,
-    caller: &Caller,
-    device_id: &str,
-    socket: &mut Socket,
-    revoked: &mut tokio::sync::broadcast::Receiver<String>,
-) -> anyhow::Result<()> {
+async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow::Result<()> {
+    let ok = ServerMessage::AuthOk {
+        device_id: caller.device.clone(),
+        permissions: caller.permissions.iter().copied().collect(),
+        addresses: app.addresses(),
+    };
+    send(socket, &ok).await?;
+
     let (answers, mut outgoing) = mpsc::channel::<ServerMessage>(MAX_RUNNING * 2);
     let running = Arc::new(Semaphore::new(MAX_RUNNING));
+    // Read ahead, because only reading shows that the device has gone.
+    let mut waiting: VecDeque<(Envelope, usize)> = VecDeque::new();
+    let mut waiting_bytes = 0;
     let mut ping = tokio::time::interval(PING_EVERY);
     let mut heard = Instant::now();
     loop {
+        while !waiting.is_empty()
+            && let Ok(slot) = running.clone().try_acquire_owned()
+            && let Some((Envelope { id, request }, size)) = waiting.pop_front()
+        {
+            waiting_bytes -= size;
+            let work = app.handle(caller, request);
+            let answers = answers.clone();
+            tokio::spawn(async move {
+                let message = match (work.await, id) {
+                    (Ok(data), Some(id)) => Some(ServerMessage::Result { id, data }),
+                    (Ok(_), None) => None,
+                    (Err(e), id) => Some(error(id, e)),
+                };
+                if let Some(m) = message {
+                    let _ = answers.send(m).await;
+                }
+                drop(slot);
+            });
+        }
         tokio::select! {
             message = socket.next() => {
                 heard = Instant::now();
@@ -376,42 +449,25 @@ async fn session(
                     }
                     Some(Err(e)) => return Err(e.into()),
                 };
-                let Envelope { id, request } = match serde_json::from_str(&text) {
-                    Ok(envelope) => envelope,
+                match serde_json::from_str::<Envelope>(&text) {
+                    Ok(e) if waiting.len() >= MAX_WAITING || waiting_bytes + text.len() > MAX_WAITING_BYTES => {
+                        let full = Failure::new(ErrorCode::RateLimited, "too many requests are waiting");
+                        send(socket, &error(e.id, full)).await?;
+                    }
+                    Ok(e) => {
+                        waiting_bytes += text.len();
+                        waiting.push_back((e, text.len()));
+                    }
                     Err(e) => {
                         // Even a broken request gets its answer if the ID is readable.
                         let id = serde_json::from_str::<serde_json::Value>(&text).ok().and_then(|v| v["id"].as_u64());
                         send(socket, &error(id, Failure::bad_request(e.to_string()))).await?;
-                        continue;
                     }
-                };
-                // Waiting here slows down a client that sends faster than we work.
-                let slot = running.clone().acquire_owned().await?;
-                let work = app.handle(caller, request);
-                let answers = answers.clone();
-                tokio::spawn(async move {
-                    let message = match (work.await, id) {
-                        (Ok(data), Some(id)) => Some(ServerMessage::Result { id, data }),
-                        (Ok(_), None) => None,
-                        (Err(e), id) => Some(error(id, e)),
-                    };
-                    if let Some(m) = message {
-                        let _ = answers.send(m).await;
-                    }
-                    drop(slot);
-                });
-            }
-            Some(message) = outgoing.recv() => send(socket, &message).await?,
-            gone = revoked.recv() => {
-                // After missing messages, look the device up instead.
-                let gone = gone.map_or_else(|_| app.devices.get(device_id).is_none(), |id| id == device_id);
-                if gone {
-                    let e = Failure::new(ErrorCode::Unauthorized, "this device was removed on the computer");
-                    send(socket, &error(None, e)).await?;
-                    timeout(HANDSHAKE, socket.close(None)).await??;
-                    return Ok(());
                 }
             }
+            // Only wakes the loop, which then starts what is waiting.
+            _ = running.acquire(), if !waiting.is_empty() => {}
+            Some(message) = outgoing.recv() => send(socket, &message).await?,
             _ = ping.tick() => {
                 if heard.elapsed() > SILENCE {
                     anyhow::bail!("the device went silent");
@@ -431,15 +487,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn web_pages_are_refused_and_react_native_is_not() {
-        let allowed = |origin: Option<&str>| {
-            let mut request = Upgrade::builder().header("Host", "192.168.1.5:9797");
+    fn only_own_addresses_are_accepted() {
+        let own: SocketAddr = "192.168.1.5:9797".parse().unwrap();
+        let allowed = |host: &str, origin: Option<&str>| {
+            let mut request = Upgrade::builder().header("Host", host);
             if let Some(o) = origin {
                 request = request.header("Origin", o);
             }
-            refuse_browsers(&request.body(()).unwrap(), Response::new(())).is_ok()
+            check_origin(&request.body(()).unwrap(), Response::new(()), own).is_ok()
         };
-        assert!(allowed(None) && allowed(Some("https://192.168.1.5:9797")));
-        assert!(!allowed(Some("https://example.org")) && !allowed(Some("null")) && !allowed(Some("")));
+        let host = "192.168.1.5:9797";
+        assert!(allowed(host, None) && allowed(host, Some("https://192.168.1.5:9797")));
+        for origin in ["https://example.org", "http://192.168.1.5:9797", "null", ""] {
+            assert!(!allowed(host, Some(origin)), "{origin}");
+        }
+        // A name of somebody else that resolves to this computer.
+        assert!(!allowed("evil.example:9797", Some("https://evil.example:9797")));
+        assert!(!allowed("evil.example:9797", None) && !allowed("192.168.1.6:9797", None));
+    }
+
+    #[test]
+    fn own_names() {
+        let own = |host: &str| is_own(host, "192.168.1.5:9797".parse().unwrap(), "desk");
+        assert!(own("desk:9797") && own("Desk.local:9797") && own("desk.tail1234.ts.net:9797"));
+        for other in
+            ["desk", "desk:80", "desk.evil.example:9797", "deskts.net:9797", "localhost:9797", ":9797"]
+        {
+            assert!(!own(other), "{other}");
+        }
+        assert!(is_own("localhost:9797", "127.0.0.1:9797".parse().unwrap(), ""));
+        assert!(is_own("[::1]:9797", "[::1]:9797".parse().unwrap(), ""));
+        assert!(!is_own(":9797", "127.0.0.1:9797".parse().unwrap(), ""));
     }
 }

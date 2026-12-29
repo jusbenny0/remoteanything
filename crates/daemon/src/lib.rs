@@ -1,5 +1,6 @@
 //! The RemoteAnything agent.
 
+pub mod admission;
 pub mod app;
 pub mod audio;
 pub mod config;

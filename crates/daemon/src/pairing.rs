@@ -4,20 +4,30 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use remoteanything_protocol::local::PairingAsk;
+use remoteanything_protocol::message::PairMethod;
 use tokio::sync::{Notify, oneshot};
 
 use crate::files;
 
 pub const WINDOW: Duration = Duration::from_secs(120);
+/// For the code only: nobody can guess the secret in the QR code.
 const ATTEMPTS: u32 = 3;
 
+struct Ask {
+    shown: PairingAsk,
+    /// What the person has to type, for pairing by code.
+    code: String,
+    answer: oneshot::Sender<bool>,
+}
+
 struct Window {
+    method: PairMethod,
     secret: [u8; 16],
     expires: Instant,
     attempts_left: u32,
     /// Token of the connection being served.
     claimed: Option<u64>,
-    ask: Option<(PairingAsk, oneshot::Sender<bool>)>,
+    ask: Option<Ask>,
 }
 
 #[derive(Default)]
@@ -44,14 +54,26 @@ pub struct Pairing {
 #[derive(Debug, PartialEq, Eq)]
 pub enum Refusal {
     Closed,
+    /// The window was opened for the other method.
+    WrongMethod,
     Busy,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub enum Decision {
+    Accepted,
+    Refused,
+    WrongCode,
+    /// The device is not waiting any more.
+    Gone,
+}
+
 impl Pairing {
-    /// Opens a new window and returns the secret for the QR code.
-    pub fn open(&self) -> [u8; 16] {
+    /// Opens a new window for one method and returns the secret for the QR code.
+    pub fn open(&self, method: PairMethod) -> [u8; 16] {
         let secret = files::random();
         self.state.lock().unwrap().window = Some(Window {
+            method,
             secret,
             expires: Instant::now() + WINDOW,
             attempts_left: ATTEMPTS,
@@ -67,18 +89,30 @@ impl Pairing {
         self.changed.notify_waiters();
     }
 
-    /// Reserves the window for one connection and uses up one attempt.
-    pub fn claim(self: &Arc<Self>) -> Result<Claim, Refusal> {
+    /// The secret of the open window, if it accepts this method.
+    pub fn secret(&self, method: PairMethod) -> Result<[u8; 16], Refusal> {
+        match self.state.lock().unwrap().window() {
+            None => Err(Refusal::Closed),
+            Some(w) if w.method != method => Err(Refusal::WrongMethod),
+            Some(w) => Ok(w.secret),
+        }
+    }
+
+    /// Reserves the window for one connection. `secret` tells which window the
+    /// connection has dealt with so far. Pairing by code uses up one attempt.
+    pub fn claim(self: &Arc<Self>, secret: &[u8; 16]) -> Result<Claim, Refusal> {
         let mut state = self.state.lock().unwrap();
         state.next_token += 1;
         let token = state.next_token;
-        let window = state.window().ok_or(Refusal::Closed)?;
+        let window = state.window().filter(|w| w.secret == *secret).ok_or(Refusal::Closed)?;
         if window.claimed.is_some() {
             return Err(Refusal::Busy);
         }
-        window.attempts_left -= 1;
+        if window.method == PairMethod::Pin {
+            window.attempts_left -= 1;
+        }
         window.claimed = Some(token);
-        Ok(Claim { pairing: self.clone(), token, secret: window.secret })
+        Ok(Claim { pairing: self.clone(), token })
     }
 
     /// Next device that asks, or `None` once the window is closed.
@@ -90,8 +124,8 @@ impl Pairing {
             let expires = {
                 let mut state = self.state.lock().unwrap();
                 let window = state.window()?;
-                if let Some((ask, _)) = &window.ask {
-                    return Some(ask.clone());
+                if let Some(ask) = &window.ask {
+                    return Some(ask.shown.clone());
                 }
                 window.expires
             };
@@ -99,21 +133,27 @@ impl Pairing {
         }
     }
 
-    /// Answers the device that is asking. Accepting closes the window.
-    pub fn decide(&self, device_id: &str, accept: bool) -> bool {
+    /// Answers the device that is asking. When pairing by code, accepting
+    /// takes the code typed by the person who read it from the device.
+    pub fn decide(&self, device_id: &str, accept: bool, code: &str) -> Decision {
         let mut state = self.state.lock().unwrap();
-        let Some(window) = state.window() else { return false };
-        match window.ask.take_if(|(ask, _)| ask.device_id == device_id) {
-            None => false,
-            Some((_, answer)) => {
-                let delivered = answer.send(accept).is_ok();
-                if accept {
-                    state.window = None;
-                    self.changed.notify_waiters();
-                }
-                delivered
-            }
+        let Some(window) = state.window() else { return Decision::Gone };
+        let by_code = window.method == PairMethod::Pin;
+        let Some(ask) = window.ask.take_if(|a| a.shown.device_id == device_id) else { return Decision::Gone };
+        let decision = match accept {
+            false => Decision::Refused,
+            true if by_code && code != ask.code => Decision::WrongCode,
+            true => Decision::Accepted,
+        };
+        let accepted = decision == Decision::Accepted;
+        if ask.answer.send(accepted).is_err() {
+            return Decision::Gone;
         }
+        if accepted {
+            state.window = None;
+            self.changed.notify_waiters();
+        }
+        decision
     }
 }
 
@@ -121,18 +161,17 @@ impl Pairing {
 pub struct Claim {
     pairing: Arc<Pairing>,
     token: u64,
-    pub secret: [u8; 16],
 }
 
 impl Claim {
     /// Shows the request at the computer and waits for the answer.
-    pub async fn ask(&self, ask: PairingAsk) -> bool {
-        let (tx, rx) = oneshot::channel();
+    pub async fn ask(&self, shown: PairingAsk, code: String) -> bool {
+        let (answer, rx) = oneshot::channel();
         let expires = {
             let mut state = self.pairing.state.lock().unwrap();
             match state.window() {
                 Some(w) if w.claimed == Some(self.token) => {
-                    w.ask = Some((ask, tx));
+                    w.ask = Some(Ask { shown, code, answer });
                     w.expires
                 }
                 _ => return false,
@@ -163,14 +202,12 @@ impl Drop for Claim {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use remoteanything_protocol::message::PairMethod;
 
     fn ask() -> PairingAsk {
         PairingAsk {
             device_id: "d".into(),
             device_name: "Phone".into(),
             method: PairMethod::Pin,
-            code: "123456".into(),
             peer: "10.0.0.1".into(),
         }
     }
@@ -178,53 +215,64 @@ mod tests {
     #[tokio::test]
     async fn closed_unless_opened_and_only_one_at_a_time() {
         let p = Arc::new(Pairing::default());
-        assert_eq!(p.claim().err(), Some(Refusal::Closed));
+        assert_eq!(p.secret(PairMethod::Pin), Err(Refusal::Closed));
         assert_eq!(p.wait_for_ask().await, None);
-        p.open();
-        let first = p.claim().unwrap();
-        assert_eq!(p.claim().err(), Some(Refusal::Busy));
+        let s = p.open(PairMethod::Pin);
+        assert_eq!(p.secret(PairMethod::Qr), Err(Refusal::WrongMethod));
+        let first = p.claim(&s).unwrap();
+        assert_eq!(p.claim(&s).err(), Some(Refusal::Busy));
         drop(first);
-        assert!(p.claim().is_ok());
+        assert!(p.claim(&s).is_ok());
     }
 
     #[tokio::test]
-    async fn three_attempts_close_the_window() {
+    async fn three_attempts_by_code_close_the_window() {
         let p = Arc::new(Pairing::default());
-        p.open();
+        let s = p.open(PairMethod::Pin);
         for _ in 0..ATTEMPTS {
-            drop(p.claim().unwrap());
+            drop(p.claim(&s).unwrap());
         }
-        assert_eq!(p.claim().err(), Some(Refusal::Closed));
+        assert_eq!(p.claim(&s).err(), Some(Refusal::Closed));
+    }
+
+    /// Opens a window, lets a device ask and answers it.
+    async fn answer(method: PairMethod, accept: bool, code: &str) -> (Decision, bool, Arc<Pairing>) {
+        let p = Arc::new(Pairing::default());
+        let claim = p.claim(&p.open(method)).unwrap();
+        let host = async {
+            let ask = p.wait_for_ask().await.unwrap();
+            assert_eq!(p.decide("someone else", true, code), Decision::Gone);
+            p.decide(&ask.device_id, accept, code)
+        };
+        let (accepted, decision) = tokio::join!(claim.ask(ask(), "123456".into()), host);
+        (decision, accepted, p.clone())
     }
 
     #[tokio::test]
-    async fn accepting_answers_the_device_and_closes() {
-        let p = Arc::new(Pairing::default());
-        p.open();
-        let claim = p.claim().unwrap();
-        let host = {
-            let p = p.clone();
-            tokio::spawn(async move {
-                let ask = p.wait_for_ask().await.unwrap();
-                assert!(!p.decide("someone else", true));
-                p.decide(&ask.device_id, true)
-            })
-        };
-        assert!(claim.ask(ask()).await);
-        assert!(host.await.unwrap());
-        assert_eq!(p.claim().err(), Some(Refusal::Closed));
+    async fn the_code_has_to_be_typed() {
+        let (decision, accepted, p) = answer(PairMethod::Pin, true, "123456").await;
+        assert_eq!((decision, accepted), (Decision::Accepted, true));
+        assert_eq!(p.secret(PairMethod::Pin), Err(Refusal::Closed), "accepting closes the window");
+        for wrong in ["", "123457"] {
+            let (decision, accepted, _) = answer(PairMethod::Pin, true, wrong).await;
+            assert_eq!((decision, accepted), (Decision::WrongCode, false));
+        }
+        let (decision, accepted, _) = answer(PairMethod::Pin, false, "123456").await;
+        assert_eq!((decision, accepted), (Decision::Refused, false));
+        assert!(answer(PairMethod::Qr, true, "").await.1);
     }
 
     #[tokio::test]
     async fn a_new_window_does_not_inherit_the_old_request() {
         let p = Arc::new(Pairing::default());
-        p.open();
-        let old = p.claim().unwrap();
-        p.open();
-        assert!(!old.ask(ask()).await);
-        let fresh = p.claim().unwrap();
+        let first = p.open(PairMethod::Pin);
+        let old = p.claim(&first).unwrap();
+        let second = p.open(PairMethod::Pin);
+        assert!(!old.ask(ask(), "1".into()).await);
+        assert_eq!(p.claim(&first).err(), Some(Refusal::Closed));
+        let fresh = p.claim(&second).unwrap();
         drop(old);
-        assert_eq!(p.claim().err(), Some(Refusal::Busy));
+        assert_eq!(p.claim(&second).err(), Some(Refusal::Busy));
         drop(fresh);
     }
 }

@@ -7,14 +7,14 @@ use std::sync::Arc;
 use anyhow::{Context, Result};
 use remoteanything_protocol::handshake::PairingUri;
 use remoteanything_protocol::local::{AgentRequest, HostRequest, LocalReply};
-use remoteanything_protocol::message::Permission;
+use remoteanything_protocol::message::PairMethod;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
 use tokio::net::{UnixListener, UnixStream};
 
 use crate::app::{App, Caller};
 use crate::error::Failure;
 use crate::files::Dirs;
-use crate::pairing;
+use crate::pairing::{self, Decision};
 
 const MAX_LINE: u64 = 1024 * 1024;
 
@@ -78,7 +78,8 @@ async fn serve(app: Arc<App>, stream: UnixStream, role: Role) -> Result<()> {
     let (reader, mut writer) = stream.into_split();
     let mut reader = BufReader::new(reader);
     let mut opened = Opened(app.clone(), false);
-    let caller = app.caller("mcp".into(), Permission::ALL);
+    // Dropped at the end, which stops what is still in progress.
+    let connection = app.connect_assistant();
     loop {
         let mut line = String::new();
         (&mut reader).take(MAX_LINE).read_line(&mut line).await?;
@@ -92,7 +93,7 @@ async fn serve(app: Arc<App>, stream: UnixStream, role: Role) -> Result<()> {
                     Err(e) => Err(Failure::bad_request(e.to_string())),
                 },
                 Role::Agent => match serde_json::from_str(&line) {
-                    Ok(request) => agent(&app, &caller, request).await,
+                    Ok(request) => agent(&app, &connection.caller, request).await,
                     Err(e) => Err(Failure::bad_request(e.to_string())),
                 },
             }
@@ -106,29 +107,34 @@ async fn serve(app: Arc<App>, stream: UnixStream, role: Role) -> Result<()> {
         bytes.push(b'\n');
         writer.write_all(&bytes).await?;
     }
-    app.input.release(caller.owner).await;
     Ok(())
 }
 
 async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Result<LocalReply, Failure> {
     Ok(match request {
         HostRequest::Status => LocalReply::Status(app.status()),
-        HostRequest::PairOpen => {
-            let secret = app.pairing.open();
+        HostRequest::PairOpen { method } => {
+            let secret = app.pairing.open(method);
             opened.1 = true;
-            let uri =
-                PairingUri { fingerprint: app.identity.fingerprint, secret, addresses: app.addresses() };
-            LocalReply::PairingOpen { uri: uri.to_string(), seconds: pairing::WINDOW.as_secs() }
+            let addresses = app.addresses();
+            let uri = (method == PairMethod::Qr).then(|| {
+                let addresses = addresses.clone();
+                PairingUri { fingerprint: app.identity.fingerprint, secret, addresses }.to_string()
+            });
+            LocalReply::PairingOpen { uri, addresses, seconds: pairing::WINDOW.as_secs() }
         }
         HostRequest::PairWait => match app.pairing.wait_for_ask().await {
             Some(ask) => LocalReply::PairingAsk(ask),
             None => LocalReply::PairingClosed,
         },
-        HostRequest::PairDecide { device_id, accept } => {
-            if !app.pairing.decide(&device_id, accept) {
-                return Err(Failure::not_found("this device is not waiting any more"));
+        HostRequest::PairDecide { device_id, accept, code } => {
+            match app.pairing.decide(&device_id, accept, &code) {
+                Decision::Accepted | Decision::Refused => LocalReply::Done,
+                Decision::WrongCode => {
+                    return Err(Failure::bad_request("the code is different, the device was refused"));
+                }
+                Decision::Gone => return Err(Failure::not_found("this device is not waiting any more")),
             }
-            LocalReply::Done
         }
         HostRequest::PairClose => {
             app.pairing.close();
@@ -173,5 +179,10 @@ async fn agent(app: &Arc<App>, caller: &Caller, request: AgentRequest) -> Result
 }
 
 fn show(loaded: crate::remotes::Loaded) -> LocalReply {
-    LocalReply::Remote { toml: loaded.toml, hash: loaded.hash, approved: loaded.approved }
+    LocalReply::Remote {
+        toml: loaded.toml,
+        hash: loaded.hash,
+        approved: loaded.approved,
+        watched: loaded.watched,
+    }
 }

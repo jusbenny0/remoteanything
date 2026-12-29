@@ -14,12 +14,17 @@ use crate::remote::{Remote, RemoteSummary};
 pub enum HostRequest {
     Status,
     /// Opens the pairing window, replacing an earlier one.
-    PairOpen,
+    PairOpen {
+        method: PairMethod,
+    },
     /// Waits for a device to ask, or for the window to close.
     PairWait,
     PairDecide {
         device_id: String,
         accept: bool,
+        /// For `pin`: the digits the person read from the device and typed.
+        #[serde(default)]
+        code: String,
     },
     PairClose,
     Devices,
@@ -73,12 +78,25 @@ pub enum LocalReply {
     Done,
     Error(String),
     Status(Status),
-    PairingOpen { uri: String, seconds: u64 },
+    PairingOpen {
+        /// Contents of the QR code, only for `qr`.
+        uri: Option<String>,
+        addresses: Vec<String>,
+        seconds: u64,
+    },
     PairingAsk(PairingAsk),
     PairingClosed,
     Devices(Vec<Device>),
     Remotes(Vec<RemoteSummary>),
-    Remote { toml: String, hash: String, approved: bool },
+    Remote {
+        toml: String,
+        /// Hash of the definition and the watched files.
+        hash: String,
+        approved: bool,
+        /// Programs and scripts of the user that the remote runs. Changing
+        /// one withdraws the approval.
+        watched: Vec<String>,
+    },
     Run(RunReport),
     Log(Vec<LogEntry>),
 }
@@ -100,8 +118,8 @@ pub struct Status {
 pub struct PairingAsk {
     pub device_id: String,
     pub device_name: String,
+    /// For `pin` the code is left out on purpose: it has to be typed.
     pub method: PairMethod,
-    pub code: String,
     pub peer: String,
 }
 
