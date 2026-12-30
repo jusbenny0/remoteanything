@@ -54,6 +54,11 @@ relative to the other controls in the row.
 | `http` | `method`, `url`, optional `headers`, `body` | `http` |
 | `wait` | `ms`, up to 10000 | |
 
+A command or script is over when the program itself ends. What it leaves in the
+background goes on without a time limit, but for an application `launch` is
+better: its output does not depend on the agent, so it also survives a restart
+of the agent.
+
 Actions run in order and stop at the first failure. Unknown fields, undeclared
 permissions and undeclared hosts make the file invalid. HTTP redirects are not
 followed.

@@ -137,14 +137,9 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
             Some(ask) => LocalReply::PairingAsk(ask),
             None => LocalReply::PairingClosed,
         },
+        HostRequest::PairCheck { device_id, code } => decided(app.pairing.check(&device_id, &code))?,
         HostRequest::PairDecide { device_id, accept, code, sensitive } => {
-            match app.pairing.decide_with(&device_id, accept, &code, sensitive) {
-                Decision::Accepted | Decision::Refused => LocalReply::Done,
-                Decision::WrongCode => {
-                    return Err(Failure::bad_request("the code is different, the device was refused"));
-                }
-                Decision::Gone => return Err(Failure::not_found("this device is not waiting any more")),
-            }
+            decided(app.pairing.decide_with(&device_id, accept, &code, sensitive))?
         }
         HostRequest::PairClose => {
             app.pairing.close();
@@ -182,6 +177,14 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
         }
         HostRequest::Log { limit } => LocalReply::Log(app.log.tail(limit)),
     })
+}
+
+fn decided(decision: Decision) -> Result<LocalReply, Failure> {
+    match decision {
+        Decision::Accepted | Decision::Refused => Ok(LocalReply::Done),
+        Decision::WrongCode => Err(Failure::bad_request("the code is different, the device was refused")),
+        Decision::Gone => Err(Failure::not_found("this device is not waiting any more")),
+    }
 }
 
 async fn agent(app: &Arc<App>, caller: &Caller, request: AgentRequest) -> Result<LocalReply, Failure> {

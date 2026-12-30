@@ -134,6 +134,7 @@ pub async fn listen(app: Arc<App>) {
             asked = 0;
         }
         *app.listening.lock().unwrap() = active;
+        app.looked.notify_one();
         tokio::time::sleep(RESCAN).await;
     }
 }

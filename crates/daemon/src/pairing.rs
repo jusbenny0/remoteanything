@@ -134,6 +134,25 @@ impl Pairing {
         }
     }
 
+    /// Checks the typed code before anything else is asked. A wrong one refuses
+    /// the device at once, a right one still needs `decide_with`.
+    pub fn check(&self, device_id: &str, code: &str) -> Decision {
+        let mut state = self.state.lock().unwrap();
+        let right = state
+            .window()
+            .filter(|w| w.method == PairMethod::Pin)
+            .and_then(|w| w.ask.as_ref().filter(|a| a.shown.device_id == device_id).map(|a| a.code == code));
+        drop(state);
+        match right {
+            None => Decision::Gone,
+            Some(true) => Decision::Accepted,
+            Some(false) => match self.decide(device_id, false, "") {
+                Decision::Refused => Decision::WrongCode,
+                other => other,
+            },
+        }
+    }
+
     /// Answers the device that is asking. When pairing by code, accepting
     /// takes the code typed by the person who read it from the device.
     pub fn decide(&self, device_id: &str, accept: bool, code: &str) -> Decision {
@@ -268,6 +287,25 @@ mod tests {
         let (decision, accepted, _) = answer(PairMethod::Pin, false, "123456").await;
         assert_eq!((decision, accepted), (Decision::Refused, false));
         assert!(answer(PairMethod::Qr, true, "").await.1);
+    }
+
+    #[tokio::test]
+    async fn a_code_is_checked_before_more_questions() {
+        for (code, expected) in [("123456", Decision::Accepted), ("1", Decision::WrongCode)] {
+            let p = Arc::new(Pairing::default());
+            let claim = p.claim(&p.open(PairMethod::Pin)).unwrap();
+            let host = async {
+                let ask = p.wait_for_ask().await.unwrap();
+                assert_eq!(p.check(&ask.device_id, code), expected);
+                p.decide_with(&ask.device_id, true, code, true)
+            };
+            let (answer, decision) = tokio::join!(claim.ask(ask(), "123456".into()), host);
+            let right = expected == Decision::Accepted;
+            assert_eq!(
+                (answer, decision),
+                if right { (Some(true), expected) } else { (None, Decision::Gone) }
+            );
+        }
     }
 
     #[tokio::test]

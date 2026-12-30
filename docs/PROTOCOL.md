@@ -11,6 +11,8 @@ Types for TypeScript and other languages come from the JSON Schema in
 npx json-schema-to-typescript docs/protocol.schema.json > protocol.ts
 ```
 
+Fields without a value are left out, never `null`.
+
 After changing a message, regenerate it with `scripts/update-schema.sh`.
 
 ## Connection

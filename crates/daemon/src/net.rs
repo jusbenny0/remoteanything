@@ -79,8 +79,10 @@ pub fn listen_interfaces(places: &Places) -> std::io::Result<Vec<(String, IpAddr
 }
 
 /// Interfaces and addresses it could use at most, if every network was home.
-pub fn possible() -> Vec<(String, IpAddr)> {
-    listen_interfaces(&Places { everywhere: true, ..Places::default() }).unwrap_or_default()
+/// `chosen` are the `interfaces` of `config.toml`.
+pub fn possible(chosen: &[String]) -> Vec<(String, IpAddr)> {
+    let places = Places { interfaces: chosen, everywhere: true, ..Places::default() };
+    listen_interfaces(&places).unwrap_or_default()
 }
 
 /// Local network, then Tailscale, then loopback.
@@ -117,6 +119,11 @@ mod tests {
         ] {
             assert!(!auto(name, addr, physical), "{name} {addr}");
         }
+    }
+
+    #[test]
+    fn only_chosen_interfaces_are_possible() {
+        assert!(possible(&["surely-not-there".into()]).iter().all(|(_, ip)| ip.is_loopback()));
     }
 
     #[test]

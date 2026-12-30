@@ -215,3 +215,17 @@ async fn the_tailscale_name_gets_a_trusted_certificate() {
     assert!(tailscale::certify(&app, &forbidden).await.is_err());
     assert!(visit().await.is_err() && app.identity.trusted_name().is_none());
 }
+
+/// Until the networks have been looked at, "not connected" would be a guess
+/// that stays for ten minutes.
+#[tokio::test]
+async fn the_certificate_waits_for_the_first_look_at_tailscale() {
+    let pc = computer().await;
+    tokio::spawn(remoteanything_daemon::tailscale::keep_certificate(pc.app.clone()));
+    let problem = || pc.app.certificate_problem.lock().unwrap().clone();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(problem(), None);
+    pc.app.looked.notify_one();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(problem().as_deref(), Some("Tailscale is not connected"));
+}

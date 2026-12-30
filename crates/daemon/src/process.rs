@@ -1,6 +1,7 @@
 //! Runs programs with a time limit and bounded output.
 
 use std::process::Stdio;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -9,6 +10,8 @@ use tokio::process::Command;
 use crate::error::Failure;
 
 const MAX_OUTPUT: usize = 16 * 1024;
+/// How long the last output may take once the program has ended.
+const REST: Duration = Duration::from_millis(200);
 
 /// Kills everything the program started when dropped.
 struct Group(Option<rustix::process::Pid>);
@@ -52,20 +55,18 @@ async fn start(argv: &[&str], timeout: Duration, max: usize, value: Option<&str>
     if let Some(home) = std::env::var_os("HOME") {
         command.current_dir(home);
     }
-    let mut child = command.spawn().map_err(|e| match e.kind() {
-        std::io::ErrorKind::NotFound => Failure::unavailable(format!("{program} is not installed")),
-        _ => Failure::failed(format!("{program}: {e}")),
-    })?;
+    let mut child = command.spawn().map_err(|e| not_started(program, &e))?;
     let group = Group(child.id().and_then(|id| rustix::process::Pid::from_raw(id as i32)));
-    let (out, err) = (child.stdout.take().expect("piped"), child.stderr.take().expect("piped"));
-    let work = async { tokio::join!(read(out, max), read(err, MAX_OUTPUT), child.wait()) };
-    let Ok((out, err, status)) = tokio::time::timeout(timeout, work).await else {
+    let out = Reading::new(child.stdout.take().expect("piped"), max);
+    let err = Reading::new(child.stderr.take().expect("piped"), MAX_OUTPUT);
+    let Ok(status) = tokio::time::timeout(timeout, child.wait()).await else {
         drop(group);
         return Err(Failure::failed(format!("{program} was stopped after {} s", timeout.as_secs())));
     };
     // Finished by itself: whatever it left in the background may stay.
     std::mem::forget(group);
     let status = status?;
+    let (out, err) = tokio::join!(out.finish(), err.finish());
     if status.success() {
         Ok(out)
     } else {
@@ -74,13 +75,62 @@ async fn start(argv: &[&str], timeout: Duration, max: usize, value: Option<&str>
     }
 }
 
-/// Reads to the end but keeps only the beginning.
-async fn read(mut pipe: impl AsyncRead + Unpin, max: usize) -> String {
-    let (mut kept, mut buffer) = (Vec::new(), [0; 4096]);
-    while let Ok(n @ 1..) = pipe.read(&mut buffer).await {
-        kept.extend_from_slice(&buffer[..n.min(max - kept.len())]);
+/// Starts something that hands an application over and ends. The application
+/// inherits nothing that ends with this helper or with the agent.
+pub async fn hand_over(argv: &[&str], timeout: Duration) -> Result<(), Failure> {
+    let (program, args) = argv.split_first().ok_or_else(|| Failure::bad_request("no program given"))?;
+    let mut command = Command::new(program);
+    command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
+    // Only the helper itself, never its group: the application may be in it.
+    command.process_group(0).kill_on_drop(true);
+    if let Some(home) = std::env::var_os("HOME") {
+        command.current_dir(home);
     }
-    String::from_utf8_lossy(&kept).into_owned()
+    let mut child = command.spawn().map_err(|e| not_started(program, &e))?;
+    match tokio::time::timeout(timeout, child.wait()).await {
+        Ok(status) => match status? {
+            s if s.success() => Ok(()),
+            s => Err(Failure::failed(format!("{program} ended with {s}"))),
+        },
+        Err(_) => Err(Failure::failed(format!("{program} was stopped after {} s", timeout.as_secs()))),
+    }
+}
+
+fn not_started(program: &str, e: &std::io::Error) -> Failure {
+    match e.kind() {
+        std::io::ErrorKind::NotFound => Failure::unavailable(format!("{program} is not installed")),
+        _ => Failure::failed(format!("{program}: {e}")),
+    }
+}
+
+/// Reads a pipe to its end but keeps only the beginning. Programs left in the
+/// background have the pipe too: it is read as long as they do, because writing
+/// to a closed one would end them.
+struct Reading {
+    kept: Arc<Mutex<Vec<u8>>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Reading {
+    fn new(mut pipe: impl AsyncRead + Unpin + Send + 'static, max: usize) -> Reading {
+        let kept: Arc<Mutex<Vec<u8>>> = Arc::default();
+        let all = kept.clone();
+        let task = tokio::spawn(async move {
+            let mut buffer = [0; 4096];
+            while let Ok(n @ 1..) = pipe.read(&mut buffer).await {
+                let mut kept = all.lock().unwrap();
+                let room = max - kept.len();
+                kept.extend_from_slice(&buffer[..n.min(room)]);
+            }
+        });
+        Reading { kept, task }
+    }
+
+    async fn finish(self) -> String {
+        let _ = tokio::time::timeout(REST, self.task).await;
+        let kept = std::mem::take(&mut *self.kept.lock().unwrap());
+        String::from_utf8_lossy(&kept).into_owned()
+    }
 }
 
 #[cfg(test)]
@@ -97,6 +147,26 @@ mod tests {
         assert!(run(&["surely-not-installed"], LONG).await.is_err());
         let big = run(&["head", "-c", "100000", "/dev/zero"], LONG).await.unwrap();
         assert_eq!(big.len(), MAX_OUTPUT);
+    }
+
+    /// The program in the background keeps the pipes, and lives.
+    #[tokio::test]
+    async fn what_stays_in_the_background_lives() {
+        let dir = tempfile::tempdir().unwrap();
+        let mark = dir.path().join("alive");
+        // Writing would end it if nobody read any more.
+        let script = format!("(sleep 1; echo x; echo x >&2; touch {}) & echo started", mark.display());
+        let argv = ["sh", "-c", &script];
+        assert_eq!(run(&argv, Duration::from_millis(600)).await.unwrap(), "started\n");
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert!(mark.exists());
+        std::fs::remove_file(&mark).unwrap();
+        hand_over(&argv, Duration::from_millis(600)).await.unwrap();
+        tokio::time::sleep(Duration::from_millis(1500)).await;
+        assert!(mark.exists());
+        assert!(hand_over(&["false"], LONG).await.is_err());
+        let missing = hand_over(&["surely-not-installed"], LONG).await.unwrap_err();
+        assert_eq!(missing.code, remoteanything_protocol::message::ErrorCode::Unavailable);
     }
 
     #[tokio::test]
