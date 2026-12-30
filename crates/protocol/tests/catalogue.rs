@@ -75,6 +75,56 @@ fn check_controls(remote: &Remote) -> BTreeSet<Vec<String>> {
     controls
 }
 
+// Names of programs and words that are the same in Czech.
+const SAME_IN_CZECH: [&str; 28] = [
+    "Audacious",
+    "Big Picture",
+    "Dolphin",
+    "Enter",
+    "Evince",
+    "Gwenview",
+    "Jellyfin",
+    "JRiver Media Center",
+    "Kdenlive",
+    "Kodi",
+    "Konsole",
+    "Krita",
+    "LibreOffice Impress",
+    "LibreOffice Writer",
+    "OBS Studio",
+    "Plex Desktop",
+    "Plex Media Player",
+    "Prime Video",
+    "Rhythmbox",
+    "Spotify",
+    "Steam",
+    "Symbol",
+    "Telegram Desktop",
+    "Touchpad",
+    "VS Code",
+    "Video",
+    "YouTube",
+    "Zathura",
+];
+
+fn check_czech(remote: &Remote) {
+    let id = &remote.id;
+    let czech = remote.translations.get("cs").unwrap_or_else(|| panic!("{id}: no Czech"));
+    let texts = remote.texts();
+    for (text, translation) in czech {
+        assert!(texts.contains(text.as_str()), "{id}: {text:?} is not in the remote");
+        assert_ne!(text, translation, "{id}: leave out a text that stays the same");
+    }
+    for text in texts {
+        // Digits, F1, OK, VLC; cmus and mpv are written in lower case.
+        let sign = !text.contains(char::is_lowercase) || ["cmus", "mpv"].contains(&text);
+        assert!(
+            sign || SAME_IN_CZECH.contains(&text) || czech.contains_key(text),
+            "{id}: {text:?} has no Czech translation"
+        );
+    }
+}
+
 #[test]
 fn catalogue_is_valid_and_distinct() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -105,6 +155,7 @@ fn catalogue_is_valid_and_distinct() {
                 && text.contains("Live testing:"),
             "{id}: missing verification record"
         );
+        check_czech(&remote);
         if let Some(other) = layouts.insert(check_controls(&remote), id.clone()) {
             panic!("{id} duplicates the controls of {other}");
         }

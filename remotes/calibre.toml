@@ -57,3 +57,22 @@ more = true
 controls = [
   { type = "keyboard" },
 ]
+
+[translations.cs]
+"Calibre reader" = "Calibre: čtečka"
+"Read by screen or section in the e-book viewer." = "Čtení po obrazovkách nebo oddílech v prohlížeči knih."
+"Contents" = "Obsah"
+"Previous section" = "Předchozí oddíl"
+"Next section" = "Další oddíl"
+"Back" = "Zpět"
+"Forward" = "Vpřed"
+"Start" = "Začátek"
+"End" = "Konec"
+"Read aloud" = "Číst nahlas"
+"Bookmarks" = "Záložky"
+"Find" = "Najít"
+"Earlier" = "Předchozí nález"
+"Later" = "Další nález"
+"Smaller" = "Menší písmo"
+"Reset" = "Výchozí písmo"
+"Larger" = "Větší písmo"

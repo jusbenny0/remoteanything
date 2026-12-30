@@ -42,3 +42,17 @@ controls = [
   { type = "button", id = "pan-up", label = "Pan up", repeat = true, actions = [{ do = "keys", keys = "up" }] },
   { type = "button", id = "pan-down", label = "Pan down", repeat = true, actions = [{ do = "keys", keys = "down" }] },
 ]
+
+[translations.cs]
+"Inspect an image without editing it." = "Prohlížení obrázku beze změn."
+"Full screen" = "Celá obrazovka"
+"Docks" = "Panely"
+"Actual size" = "Skutečná velikost"
+"Fit" = "Přizpůsobit"
+"Zoom out" = "Oddálit"
+"Center" = "Na střed"
+"Zoom in" = "Přiblížit"
+"Pan left" = "Posun vlevo"
+"Pan right" = "Posun vpravo"
+"Pan up" = "Posun nahoru"
+"Pan down" = "Posun dolů"

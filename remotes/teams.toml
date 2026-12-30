@@ -30,3 +30,14 @@ controls = [
   { type = "button", id = "share-tray", label = "Share tray", actions = [{ do = "keys", keys = "ctrl+shift+e" }] },
   { type = "button", id = "toolbar", label = "Toolbar", actions = [{ do = "keys", keys = "ctrl+shift+space" }] },
 ]
+
+[translations.cs]
+"Teams web" = "Teams na webu"
+"Participate in a meeting in the focused Teams tab." = "Účast na schůzce v aktivní kartě Teams."
+"Hand" = "Ruka"
+"Speaker" = "Reproduktor"
+"Mute/unmute" = "Mikrofon"
+"Full screen" = "Celá obrazovka"
+"Chats" = "Chaty"
+"Share tray" = "Panel sdílení"
+"Toolbar" = "Panel nástrojů"

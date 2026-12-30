@@ -17,3 +17,11 @@ controls = [
   { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "super+pageup" }] },
   { type = "button", id = "next", label = "Next", width = 2, actions = [{ do = "keys", keys = "super+pagedown" }] },
 ]
+
+[translations.cs]
+"GNOME workspaces" = "GNOME: plochy"
+"Move between workspaces or send a window to another one." = "Přechází mezi plochami nebo na jinou pošle okno."
+"Move left" = "Přesunout vlevo"
+"Move right" = "Přesunout vpravo"
+"Previous" = "Předchozí"
+"Next" = "Další"

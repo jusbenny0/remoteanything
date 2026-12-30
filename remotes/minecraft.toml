@@ -34,3 +34,15 @@ controls = [
   { type = "button", id = "inventory", label = "Inventory", actions = [{ do = "keys", keys = "e" }] },
   { type = "touchpad", width = 3 },
 ]
+
+[translations.cs]
+"Minecraft movement" = "Minecraft: pohyb"
+"Hold to move with default keyboard controls in a focused game." = "Podrž pro pohyb. Výchozí ovládání klávesnicí, hra musí být aktivní."
+"Left" = "Doleva"
+"Forward" = "Dopředu"
+"Right" = "Doprava"
+"Back" = "Dozadu"
+"Jump" = "Skok"
+"Sprint" = "Běh"
+"Sneak" = "Plížení"
+"Inventory" = "Inventář"

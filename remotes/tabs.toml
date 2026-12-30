@@ -40,3 +40,14 @@ controls = [
   { type = "button", id = "address", label = "Address", actions = [{ do = "keys", keys = "ctrl+l" }] },
   { type = "keyboard" },
 ]
+
+[translations.cs]
+"Browser tabs" = "Karty prohlížeče"
+"Switch between tabs in Chrome or Firefox." = "Přepíná karty v Chromu nebo Firefoxu."
+"Full screen" = "Celá obrazovka"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"New" = "Nová"
+"Reopen" = "Obnovit zavřenou"
+"Close" = "Zavřít"
+"Address" = "Adresa"

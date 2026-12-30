@@ -49,3 +49,23 @@ controls = [
   { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "shift+n" }] },
   { type = "button", id = "info", label = "Info", actions = [{ do = "keys", keys = "i" }] },
 ]
+
+[translations.cs]
+"Stremio Web" = "Stremio na webu"
+"Watch video with the Stremio Web player in focus." = "Sledování videa v přehrávači Stremio Web, který musí být aktivní."
+"Subtitles" = "Titulky"
+"Full screen" = "Celá obrazovka"
+"Back" = "Zpět"
+"Play/pause" = "Přehrát/pauza"
+"Ahead" = "Vpřed"
+"Quieter" = "Tišeji"
+"Mute" = "Ztlumit"
+"Louder" = "Hlasitěji"
+"Audio" = "Zvuk"
+"Subtitle menu" = "Nabídka titulků"
+"Speed" = "Rychlost"
+"Slower" = "Pomaleji"
+"Faster" = "Rychleji"
+"Scale" = "Měřítko"
+"Next" = "Další"
+"Info" = "Informace"

@@ -26,3 +26,11 @@ more = true
 controls = [
   { type = "touchpad" },
 ]
+
+[translations.cs]
+"Anki review" = "Anki: opakování"
+"Reveal a card, then rate your answer. Space defaults to Good." = "Ukaž kartičku a pak ohodnoť odpověď. Mezerník znamená Dobré."
+"Again" = "Znovu"
+"Hard" = "Těžké"
+"Easy" = "Snadné"
+"Reveal / Good" = "Ukázat / Dobré"

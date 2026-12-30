@@ -34,3 +34,13 @@ controls = [
   { type = "button", id = "mirror-here", label = "Mirror here", actions = [{ do = "keys", keys = "alt+m" }] },
   { type = "touchpad", width = 3 },
 ]
+
+[translations.cs]
+"Check the canvas orientation without changing the artwork." = "Kontrola natočení plátna beze změny obrazu."
+"Rotate left" = "Otočit vlevo"
+"Reset" = "Zrušit otočení"
+"Rotate right" = "Otočit vpravo"
+"Mirror" = "Zrcadlit"
+"Zoom out" = "Oddálit"
+"Zoom in" = "Přiblížit"
+"Mirror here" = "Zrcadlit zde"

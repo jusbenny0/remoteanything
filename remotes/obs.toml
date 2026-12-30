@@ -64,3 +64,16 @@ controls = [
     { do = "command", argv = ["obs-cmd", "streaming", "start"], timeout_s = 5 },
   ] },
 ]
+
+[translations.cs]
+"Control recording, streaming and scenes via obs-cmd and OBS WebSocket v5." = "Ovládá nahrávání, vysílání a scény přes obs-cmd a OBS WebSocket v5."
+"Stop" = "Zastavit nahrávání"
+"Start" = "Začít nahrávat"
+"Pause/resume" = "Pauza/pokračovat"
+"Status" = "Stav"
+"Chapter" = "Kapitola"
+"Scene 1" = "Scéna 1"
+"Scene 2" = "Scéna 2"
+"Scene 3" = "Scéna 3"
+"Stop stream" = "Ukončit vysílání"
+"Start stream" = "Začít vysílat"

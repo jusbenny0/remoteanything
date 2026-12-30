@@ -45,3 +45,14 @@ controls = [
     { do = "command", argv = ["swaymsg", "workspace", "next_on_output"], timeout_s = 5 },
   ] },
 ]
+
+[translations.cs]
+"Sway workspaces" = "Sway: plochy"
+"Switch workspaces in the running Sway session." = "Přepíná plochy v běžící relaci Sway."
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Last used" = "Naposledy použitá"
+"Move back" = "Přesunout zpět"
+"Move ahead" = "Přesunout vpřed"
+"Local back" = "Předchozí na displeji"
+"Local next" = "Další na displeji"

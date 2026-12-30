@@ -33,3 +33,14 @@ controls = [
   { type = "button", id = "share", label = "Share", actions = [{ do = "keys", keys = "alt+s" }] },
   { type = "button", id = "pause-share", label = "Pause share", actions = [{ do = "keys", keys = "alt+t" }] },
 ]
+
+[translations.cs]
+"Zoom meeting" = "Zoom: schůzka"
+"Control your microphone, hand and camera in a Linux meeting." = "Mikrofon, ruka a kamera ve schůzce Zoom na Linuxu."
+"Camera" = "Kamera"
+"Hand" = "Ruka"
+"Mute/unmute" = "Mikrofon"
+"Participants" = "Účastníci"
+"Switch camera" = "Jiná kamera"
+"Share" = "Sdílet"
+"Pause share" = "Pozastavit sdílení"

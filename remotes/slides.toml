@@ -13,3 +13,9 @@ controls = [
   { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "left" }] },
   { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "right" }] },
 ]
+
+[translations.cs]
+"Slide clicker" = "Prezentér"
+"Advance a running show in PowerPoint for the web, Google Slides or Impress." = "Posouvá běžící prezentaci v PowerPointu na webu, Prezentacích Google nebo Impressu."
+"Previous" = "Předchozí"
+"Next" = "Další"

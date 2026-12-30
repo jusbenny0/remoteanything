@@ -33,3 +33,16 @@ controls = [
   { type = "button", id = "exif", label = "EXIF", actions = [{ do = "keys", keys = "e" }] },
   { type = "button", id = "pointer", label = "Pointer", actions = [{ do = "keys", keys = "o" }] },
 ]
+
+[translations.cs]
+"feh slideshow" = "feh: promítání"
+"Show images in a timed slideshow." = "Promítá obrázky po určité době."
+"Full screen" = "Celá obrazovka"
+"Play/pause" = "Přehrát/pauza"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Zoom out" = "Oddálit"
+"Fit" = "Přizpůsobit"
+"Zoom in" = "Přiblížit"
+"Names" = "Názvy"
+"Pointer" = "Ukazatel"

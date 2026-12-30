@@ -40,3 +40,19 @@ controls = [
   { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
   { type = "button", id = "settings", label = "Settings", actions = [{ do = "keys", keys = "h" }] },
 ]
+
+[translations.cs]
+"Vimeo review" = "Vimeo: kontrola videa"
+"Review a video frame by frame in the focused player." = "Prohlížení videa po snímcích v aktivním přehrávači."
+"Captions" = "Titulky"
+"Transcript" = "Přepis"
+"Frame back" = "Snímek zpět"
+"Play/pause" = "Přehrát/pauza"
+"Frame next" = "Další snímek"
+"Back" = "Zpět"
+"Ahead" = "Vpřed"
+"Quieter" = "Tišeji"
+"Mute" = "Ztlumit"
+"Louder" = "Hlasitěji"
+"Full screen" = "Celá obrazovka"
+"Settings" = "Nastavení"

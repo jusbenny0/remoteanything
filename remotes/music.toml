@@ -38,3 +38,14 @@ controls = [
   { type = "button", id = "mute", label = "Mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
   { type = "button", id = "stop", label = "Stop", actions = [{ do = "media", command = "stop" }] },
 ]
+
+[translations.cs]
+"Music" = "Hudba"
+"Control the active MPRIS session, including browser media." = "Ovládá to, co právě hraje, i v prohlížeči."
+"Previous" = "Předchozí"
+"Play/pause" = "Přehrát/pauza"
+"Next" = "Další"
+"Back 10s" = "Zpět 10 s"
+"Ahead 10s" = "Vpřed 10 s"
+"Mute" = "Ztlumit"
+"Stop" = "Zastavit"

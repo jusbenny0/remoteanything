@@ -34,3 +34,8 @@ controls = [
   { type = "button", id = "0", label = "0", width = 2, actions = [{ do = "keys", keys = "0" }] },
   { type = "button", id = "enter", label = "Enter", actions = [{ do = "keys", keys = "enter" }] },
 ]
+
+[translations.cs]
+"Digits" = "Číslice"
+"Type numbers into the focused field using the US number row." = "Píše čísla do aktivního pole horní řadou číslic americké klávesnice."
+"Erase" = "Smazat"

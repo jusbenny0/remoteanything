@@ -35,3 +35,7 @@ controls = [
   { type = "button", id = "f11", label = "F11", actions = [{ do = "keys", keys = "f11" }] },
   { type = "button", id = "f12", label = "F12", actions = [{ do = "keys", keys = "f12" }] },
 ]
+
+[translations.cs]
+"Function keys" = "Funkční klávesy"
+"Send the top row of a physical keyboard." = "Posílá horní řadu kláves skutečné klávesnice."

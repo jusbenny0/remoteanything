@@ -2870,6 +2870,16 @@
           "items": {
             "$ref": "#/$defs/Row"
           }
+        },
+        "translations": {
+          "description": "The name, the description and the labels in other languages.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
         }
       },
       "additionalProperties": false,
@@ -2958,6 +2968,16 @@
             "$ref": "#/$defs/Permission"
           },
           "uniqueItems": true
+        },
+        "translations": {
+          "description": "Of the name and the description.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
         }
       },
       "required": [
@@ -3843,6 +3863,16 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/ViewRow"
+          }
+        },
+        "translations": {
+          "description": "Of every text that this contains.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },

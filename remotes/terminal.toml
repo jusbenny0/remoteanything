@@ -41,3 +41,16 @@ more = true
 controls = [
   { type = "keyboard" },
 ]
+
+[translations.cs]
+"GNOME Terminal" = "Terminál GNOME"
+"Switch terminal tabs and expand the view." = "Přepíná karty terminálu a zvětší zobrazení."
+"New tab" = "Nová karta"
+"Full screen" = "Celá obrazovka"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Move left" = "Přesunout vlevo"
+"Move right" = "Přesunout vpravo"
+"Find" = "Najít"
+"Earlier" = "Předchozí nález"
+"Later" = "Další nález"

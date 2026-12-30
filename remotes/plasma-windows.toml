@@ -47,3 +47,17 @@ more = true
 controls = [
   { type = "button", id = "close-window", label = "Close window", actions = [{ do = "keys", keys = "alt+f4" }] },
 ]
+
+[translations.cs]
+"Plasma windows" = "Plasma: okna"
+"Switch windows and reveal the desktop with KWin." = "Přepíná okna a ukáže plochu přes KWin."
+"Desktop" = "Plocha"
+"Minimize" = "Minimalizovat"
+"Maximize/restore" = "Maximalizovat/obnovit"
+"Switch" = "Přepnout"
+"Tile left" = "Na levou půlku"
+"Tile right" = "Na pravou půlku"
+"Previous" = "Předchozí"
+"Focus left" = "Okno vlevo"
+"Focus right" = "Okno vpravo"
+"Close window" = "Zavřít okno"

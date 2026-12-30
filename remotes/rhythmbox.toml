@@ -48,3 +48,13 @@ controls = [
     { do = "media", command = "stop", player = "rhythmbox" },
   ] },
 ]
+
+[translations.cs]
+"Use the Rhythmbox MPRIS plugin to control the playing track." = "Ovládá přehrávanou skladbu přes plugin MPRIS v Rhythmboxu."
+"Previous" = "Předchozí"
+"Play/pause" = "Přehrát/pauza"
+"Next" = "Další"
+"Back 10s" = "Zpět 10 s"
+"Ahead 10s" = "Vpřed 10 s"
+"Mute" = "Ztlumit"
+"Stop" = "Zastavit"

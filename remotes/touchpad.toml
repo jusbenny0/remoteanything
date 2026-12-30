@@ -16,3 +16,6 @@ controls = [
 controls = [
   { type = "keyboard" },
 ]
+
+[translations.cs]
+"Move the pointer and click using the phone touch surface." = "Pohyb ukazatele a klikání dotykem na telefonu."

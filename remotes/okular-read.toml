@@ -34,3 +34,16 @@ controls = [
   { type = "button", id = "pause-scroll", label = "Pause scroll", actions = [{ do = "keys", keys = "shift" }] },
   { type = "button", id = "scroll-down", label = "Scroll down", actions = [{ do = "keys", keys = "shift+down" }] },
 ]
+
+[translations.cs]
+"Okular reading" = "Okular: čtení"
+"Turn pages or scroll a line at a time in normal view." = "Listuje stránkami nebo posouvá po řádcích v běžném zobrazení."
+"Line up" = "O řádek výš"
+"Line down" = "O řádek níž"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"First" = "První"
+"Last" = "Poslední"
+"Scroll up" = "Posouvat nahoru"
+"Pause scroll" = "Pozastavit posun"
+"Scroll down" = "Posouvat dolů"

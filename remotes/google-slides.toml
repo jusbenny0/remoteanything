@@ -41,3 +41,20 @@ controls = [
   { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
   { type = "button", id = "play-video", label = "Play video", actions = [{ do = "keys", keys = "k" }] },
 ]
+
+[translations.cs]
+"Google Slides" = "Prezentace Google"
+"Present in slideshow mode with a laser pointer." = "Promítání prezentace s laserovým ukazovátkem."
+"Pointer" = "Ukazovátko"
+"Black" = "Černá"
+"End" = "Ukončit"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"First" = "První"
+"Last" = "Poslední"
+"White" = "Bílá"
+"Notes" = "Poznámky"
+"Audience" = "Otázky publika"
+"Captions" = "Titulky"
+"Full screen" = "Celá obrazovka"
+"Play video" = "Přehrát video"

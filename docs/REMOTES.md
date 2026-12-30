@@ -162,6 +162,26 @@ starts. A source for a `list` prints one item per line, `value` or
 did, not what was printed; look with `REMOTEANYTHING_LOG=debug` on the computer. In an
 address, `.` and `..` are refused as a value.
 
+## Translations
+
+A remote can carry its name, description and labels in other languages. The
+table is the last thing in the file, its keys are the texts as they are written
+above it:
+
+```toml
+[translations.cs]
+"Lamp" = "Lampa"
+```
+
+The language is a code of two or three small letters. A text without a
+translation is shown as it is, and so is a label that somebody has changed and
+whose old key no longer fits. A remote without the table is never translated.
+What a `source` prints is not translated either. The same text has one
+translation in a file, but another file can translate it differently.
+
+The table is part of the file: changing it asks for approval again, and agents
+older than this field refuse a file that has it.
+
 ## Approval
 
 A remote runs only after a person approved it on the computer:

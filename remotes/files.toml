@@ -41,3 +41,13 @@ more = true
 controls = [
   { type = "keyboard" },
 ]
+
+[translations.cs]
+"Files" = "Soubory"
+"Browse folders in Dolphin or GNOME Files (Nautilus, left-to-right)." = "Prochází složky v Dolphinu nebo Souborech GNOME (Nautilus, psaní zleva doprava)."
+"Home" = "Domů"
+"Up" = "O úroveň výš"
+"Back" = "Zpět"
+"Forward" = "Vpřed"
+"Refresh" = "Obnovit"
+"Hidden files" = "Skryté soubory"

@@ -37,3 +37,13 @@ more = true
 controls = [
   { type = "button", id = "close-window", label = "Close window", actions = [{ do = "keys", keys = "alt+f4" }] },
 ]
+
+[translations.cs]
+"GNOME windows" = "GNOME: okna"
+"Switch applications or find a window in Activities." = "Přepíná aplikace nebo najde okno v Činnostech."
+"Apps" = "Aplikace"
+"Overview" = "Přehled"
+"Switch" = "Přepnout"
+"Previous" = "Předchozí"
+"Notifications" = "Oznámení"
+"Close window" = "Zavřít okno"

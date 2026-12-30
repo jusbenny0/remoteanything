@@ -28,3 +28,10 @@ more = true
 controls = [
   { type = "button", id = "hold-to-talk", label = "Hold to talk", hold = "f13" },
 ]
+
+[translations.cs]
+"Discord voice" = "Discord: hovor"
+"Configure the three Discord Desktop keybinds before using voice controls." = "Nejdřív v Discordu nastav tři klávesové zkratky pro hovor."
+"Deafen" = "Vypnout zvuk"
+"Mute/unmute" = "Mikrofon"
+"Hold to talk" = "Mluvit držením"

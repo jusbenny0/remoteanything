@@ -41,3 +41,15 @@ controls = [
   { type = "button", id = "navigator", label = "Navigator", actions = [{ do = "keys", keys = "ctrl+shift+f5" }] },
   { type = "keyboard" },
 ]
+
+[translations.cs]
+"Review a document page by page." = "Prohlížení dokumentu po stránkách."
+"First" = "První"
+"Last" = "Poslední"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Screen up" = "O obrazovku výš"
+"Screen down" = "O obrazovku níž"
+"Paragraph up" = "O odstavec výš"
+"Paragraph down" = "O odstavec níž"
+"Navigator" = "Navigátor"

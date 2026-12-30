@@ -94,6 +94,10 @@ unimported. See the [REST API](https://developers.home-assistant.io/docs/api/res
 [TellStick](https://www.home-assistant.io/integrations/tellstick/) and
 [Telldus Live](https://www.home-assistant.io/integrations/tellduslive/).
 
+**Czech.** Every file has its Czech texts in `[translations.cs]`, see
+[Translations](REMOTES.md#translations). A test fails when a text has no Czech
+one, or when a translation belongs to no text of the file.
+
 ## Verification
 
 Each file records references and a check date. Run

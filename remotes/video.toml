@@ -43,3 +43,15 @@ more = true
 controls = [
   { type = "now_playing" },
 ]
+
+[translations.cs]
+"Seek within the active MPRIS video and adjust system sound." = "Posouvá právě přehrávané video a mění hlasitost systému."
+"Mute" = "Ztlumit"
+"Back 10s" = "Zpět 10 s"
+"Play/pause" = "Přehrát/pauza"
+"Ahead 10s" = "Vpřed 10 s"
+"Back 1 min" = "Zpět 1 min"
+"Ahead 1 min" = "Vpřed 1 min"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Stop" = "Zastavit"

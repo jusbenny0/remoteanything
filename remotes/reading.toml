@@ -35,3 +35,15 @@ controls = [
   { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
   { type = "keyboard" },
 ]
+
+[translations.cs]
+"Web reading" = "Čtení webu"
+"Read a long page in Firefox." = "Čtení dlouhé stránky ve Firefoxu."
+"Top" = "Začátek"
+"Bottom" = "Konec"
+"Page up" = "O stránku výš"
+"Page down" = "O stránku níž"
+"Find" = "Najít"
+"Earlier" = "Předchozí nález"
+"Later" = "Další nález"
+"Full screen" = "Celá obrazovka"

@@ -49,3 +49,16 @@ controls = [
   { type = "button", id = "search", label = "Search", actions = [{ do = "keys", keys = "/" }] },
   { type = "keyboard" },
 ]
+
+[translations.cs]
+"Control video in the Plex app for Linux." = "Ovládá video v aplikaci Plex pro Linux."
+"Full screen" = "Celá obrazovka"
+"Back 10s" = "Zpět 10 s"
+"Play/pause" = "Přehrát/pauza"
+"Ahead 30s" = "Vpřed 30 s"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Back 10 min" = "Zpět 10 min"
+"Ahead 10 min" = "Vpřed 10 min"
+"Close player" = "Zavřít přehrávač"
+"Search" = "Hledat"

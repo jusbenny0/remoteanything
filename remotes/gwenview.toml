@@ -37,3 +37,14 @@ controls = [
   { type = "button", id = "location", label = "Location", actions = [{ do = "keys", keys = "f6" }] },
   { type = "keyboard" },
 ]
+
+[translations.cs]
+"Show photos from the current folder. Previous and Next work while the picture fits the window." = "Ukazuje fotky ze současné složky. Předchozí a Další fungují, když se obrázek vejde do okna."
+"Thumbnails" = "Miniatury"
+"Full screen" = "Celá obrazovka"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Browse" = "Procházet"
+"Parent" = "Nadřazená složka"
+"Sidebar" = "Postranní panel"
+"Location" = "Umístění"

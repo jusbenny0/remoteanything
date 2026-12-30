@@ -83,3 +83,28 @@ more = true
 controls = [
   { type = "now_playing", player = "vlc" },
 ]
+
+[translations.cs]
+"MPRIS transport for VLC. Keep VLC focused for volume, tracks and picture controls." = "Ovládá přehrávání ve VLC přes MPRIS. Pro hlasitost, stopy a obraz musí být VLC aktivní."
+"Quieter" = "Tišeji"
+"Full screen" = "Celá obrazovka"
+"Louder" = "Hlasitěji"
+"Back 10s" = "Zpět 10 s"
+"Play/pause" = "Přehrát/pauza"
+"Ahead 10s" = "Vpřed 10 s"
+"Previous" = "Předchozí"
+"Stop" = "Zastavit"
+"Next" = "Další"
+"Subtitles" = "Titulky"
+"Subtitle track" = "Stopa titulků"
+"Audio track" = "Zvuková stopa"
+"Slower" = "Pomaleji"
+"Normal" = "Normálně"
+"Faster" = "Rychleji"
+"Mute" = "Ztlumit"
+"Aspect" = "Poměr stran"
+"Frame" = "Další snímek"
+"Subs earlier" = "Titulky dříve"
+"Subs later" = "Titulky později"
+"Audio earlier" = "Zvuk dříve"
+"Audio later" = "Zvuk později"

@@ -52,3 +52,17 @@ more = true
 controls = [
   { type = "keyboard" },
 ]
+
+[translations.cs]
+"Switch terminal tabs and maximize a split pane. Watch prompt needs shell integration." = "Přepíná karty terminálu a zvětší rozdělený panel. Hlídání příkazové řádky potřebuje integraci shellu."
+"Maximize pane" = "Zvětšit panel"
+"Full screen" = "Celá obrazovka"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"New tab" = "Nová karta"
+"Reset size" = "Výchozí velikost"
+"Find" = "Najít"
+"Earlier" = "Předchozí nález"
+"Later" = "Další nález"
+"Watch prompt" = "Hlídat řádku"
+"Watch output" = "Hlídat výstup"

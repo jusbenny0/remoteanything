@@ -35,3 +35,11 @@ more = true
 controls = [
   { type = "button", id = "exit", label = "Exit", actions = [{ do = "keys", keys = "esc" }] },
 ]
+
+[translations.cs]
+"Okular presentation" = "Okular: prezentace"
+"Present the open PDF and step through it." = "Promítá otevřené PDF a prochází ho."
+"Present" = "Promítat"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Exit" = "Ukončit"

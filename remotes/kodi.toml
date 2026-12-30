@@ -65,3 +65,22 @@ controls = [
   { type = "button", id = "info", label = "Info", actions = [{ do = "keys", keys = "i" }] },
   { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "tab" }] },
 ]
+
+[translations.cs]
+"Move through Kodi, select, go back and control playback." = "Pohyb po Kodi, výběr, návrat a přehrávání."
+"Back" = "Zpět"
+"Up" = "Nahoru"
+"Play/pause" = "Přehrát/pauza"
+"Left" = "Vlevo"
+"Right" = "Vpravo"
+"Down" = "Dolů"
+"Subtitles" = "Titulky"
+"Stop" = "Zastavit"
+"Mute" = "Ztlumit"
+"Next subtitle" = "Další titulky"
+"Audio delay" = "Posun zvuku"
+"Rewind" = "Přetočit zpět"
+"Fast forward" = "Přetočit vpřed"
+"Playlist" = "Seznam přehrávání"
+"Info" = "Informace"
+"Full screen" = "Celá obrazovka"

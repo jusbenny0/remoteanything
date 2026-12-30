@@ -33,3 +33,12 @@ controls = [
     { do = "command", argv = ["brightnessctl", "-c", "backlight", "set", "+5%"], timeout_s = 5 },
   ] },
 ]
+
+[translations.cs]
+"Backlight" = "Podsvícení"
+"Set laptop display brightness with brightnessctl." = "Nastaví jas displeje notebooku přes brightnessctl."
+"Dim" = "Nízký"
+"Bright" = "Vysoký"
+"Medium" = "Střední"
+"Dimmer" = "Ztmavit"
+"Brighter" = "Zesvětlit"

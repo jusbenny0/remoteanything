@@ -42,3 +42,17 @@ controls = [
   { type = "button", id = "pointer-pen", label = "Pointer pen", actions = [{ do = "keys", keys = "p" }] },
   { type = "touchpad", width = 3 },
 ]
+
+[translations.cs]
+"Present slides and advance through effects." = "Promítá snímky a postupuje i po efektech."
+"Start" = "Začít"
+"Black" = "Černá"
+"End" = "Ukončit"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"First" = "První"
+"Last" = "Poslední"
+"White" = "Bílá"
+"Skip back" = "Celý snímek zpět"
+"Skip ahead" = "Celý snímek vpřed"
+"Pointer pen" = "Pero místo ukazatele"

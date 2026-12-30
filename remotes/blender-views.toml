@@ -43,3 +43,19 @@ controls = [
   { type = "button", id = "orbit-up", label = "Orbit up", repeat = true, actions = [{ do = "keys", keys = "8" }] },
   { type = "button", id = "orbit-down", label = "Orbit down", repeat = true, actions = [{ do = "keys", keys = "2" }] },
 ]
+
+[translations.cs]
+"Blender views" = "Blender: pohledy"
+"Enable Emulate Numpad and keep the pointer over the 3D viewport." = "Zapni Emulate Numpad a nech ukazatel nad 3D pohledem."
+"Front" = "Zepředu"
+"Right" = "Zprava"
+"Top" = "Shora"
+"Projection" = "Projekce"
+"Camera" = "Kamera"
+"Back" = "Zezadu"
+"Left" = "Zleva"
+"Bottom" = "Zespodu"
+"Orbit left" = "Otočit vlevo"
+"Orbit right" = "Otočit vpravo"
+"Orbit up" = "Otočit nahoru"
+"Orbit down" = "Otočit dolů"
