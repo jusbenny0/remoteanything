@@ -43,6 +43,11 @@ done >"$top/LICENSES-libraries.txt"
 
 tar -C /tmp --owner=0 --group=0 -czf "$out/$name.tar.gz" remoteanything
 cp install.sh "$out/"
+# What the agent reads to find a newer version, see crates/daemon/src/update.rs.
+printf '{"version": "%s", "sha256": "%s", "setup": %s}\n' \
+    "$("$top/bin/remoteanythingd" --version | cut -d ' ' -f 2)" \
+    "$(sha256sum <"$out/$name.tar.gz" | cut -c 1-64)" \
+    "$(sed -n 's/^level=//p' packaging/remoteanything-setup)" >"$out/$name.json"
 (cd "$out" && sha256sum "$name.tar.gz" >"$name.tar.gz.sha256")
 [ -z "${OWNER-}" ] || chown -R "$OWNER" "$out"
 ls -l "$out"
