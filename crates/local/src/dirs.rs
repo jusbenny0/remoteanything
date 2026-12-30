@@ -14,9 +14,6 @@ pub struct Dirs {
     pub state: PathBuf,
     /// Local sockets, and what is worth nothing after the end.
     pub runtime: PathBuf,
-    /// Differs from what others use, so its pipes need other names too.
-    #[cfg(windows)]
-    root: Option<PathBuf>,
 }
 
 impl Dirs {
@@ -46,12 +43,12 @@ impl Dirs {
     #[cfg(windows)]
     pub fn new(root: Option<&Path>) -> Result<Dirs> {
         let root = root.map(std::path::absolute).transpose()?;
-        let base = match &root {
-            Some(r) => r.clone(),
+        let base = match root {
+            Some(r) => r,
             None => PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA is not set")?)
                 .join("RemoteAnything"),
         };
-        Ok(Dirs { config: base.join("config"), state: base.join("state"), runtime: base.join("run"), root })
+        Ok(Dirs { config: base.join("config"), state: base.join("state"), runtime: base.join("run") })
     }
 
     /// Creates the directories, for this user only.
@@ -79,13 +76,8 @@ impl Dirs {
         self.socket("agent")
     }
 
-    #[cfg(unix)]
+    /// The socket itself, or on Windows a file with the name of the pipe.
     fn socket(&self, role: &str) -> PathBuf {
-        self.runtime.join(format!("{role}.sock"))
-    }
-
-    #[cfg(windows)]
-    fn socket(&self, role: &str) -> PathBuf {
-        sys::pipe(self.root.as_deref(), role)
+        self.runtime.join(format!("{role}.{}", if cfg!(windows) { "pipe" } else { "sock" }))
     }
 }

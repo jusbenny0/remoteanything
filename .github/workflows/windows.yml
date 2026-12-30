@@ -9,11 +9,19 @@ permissions:
   contents: read
 
 jobs:
+  # What does not depend on each other runs at the same time.
   test:
     runs-on: windows-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        packages: ["-p remoteanything-protocol -p remoteanything-local", "-p remoteanything-daemon"]
+    env:
+      # The cryptography of rustls needs an assembler, or this.
+      AWS_LC_SYS_PREBUILT_NASM: 1
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: cargo test -p remoteanything-protocol -p remoteanything-local
+      - run: cargo test --locked --no-fail-fast ${{ matrix.packages }}

@@ -217,6 +217,7 @@ fn expand(path: &str, home: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
     use super::*;
@@ -236,7 +237,18 @@ mod tests {
         (dir, folders)
     }
 
+    /// `mklink` makes both kinds, and only administrators may.
+    #[cfg(windows)]
+    fn symlink(to: &str, link: PathBuf) -> std::io::Result<()> {
+        if to == "../secret" {
+            std::os::windows::fs::symlink_file(r"..\secret", link)
+        } else {
+            std::os::windows::fs::symlink_dir(to, link)
+        }
+    }
+
     #[test]
+    #[cfg_attr(windows, ignore = "there are no files on Windows yet")]
     fn nothing_leads_outside() {
         let (dir, f) = folders();
         assert!(f.file("Shared/sub/c.txt").is_ok() && f.folder("Shared/sub").is_ok());
@@ -260,6 +272,7 @@ mod tests {
         }
         assert!(f.file("Shared/sub").is_err() && f.folder("Shared/b.txt").is_err());
         // A pipe would block, and is no file.
+        #[cfg(unix)]
         rustix::fs::mknodat(
             rustix::fs::CWD,
             dir.path().join("Shared/pipe"),
@@ -268,10 +281,11 @@ mod tests {
             0,
         )
         .unwrap();
-        assert!(f.file("Shared/pipe").is_err());
+        assert!(f.file("Shared/pipe").is_err(), "also where there is none");
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "there are no files on Windows yet")]
     fn lists_in_order_and_in_pages() {
         let (dir, f) = folders();
         let names = |f: &Folder| f.entries.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
@@ -293,12 +307,14 @@ mod tests {
 
     #[test]
     fn same_names_get_a_number() {
-        let list = ["/a/Films".to_string(), "/b/Films".into(), "relative".into()];
+        let root = if cfg!(windows) { "C:" } else { "" };
+        let list = [format!("{root}/a/Films"), format!("{root}/b/Films"), "relative".into()];
         let names: Vec<_> = Folders::new(Some(&list)).0.into_iter().map(|(n, _)| n).collect();
         assert_eq!(names, ["Films", "Films 2"]);
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "there are no files on Windows yet")]
     fn programs_are_recognised() {
         let (dir, f) = folders();
         let is = |name: &str, content: &[u8]| {

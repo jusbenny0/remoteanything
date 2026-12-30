@@ -26,6 +26,9 @@ pub enum Client {
     Directory(PathBuf),
 }
 
+/// Windows also goes elsewhere with these.
+const OTHER_WAYS: [char; 2] = ['\\', ':'];
+
 impl Client {
     fn file(&self, path: &str) -> Option<Bytes> {
         match self {
@@ -33,7 +36,9 @@ impl Client {
                 EMBEDDED.iter().find(|(name, _)| *name == path).map(|(_, bytes)| Bytes::from_static(bytes))
             }
             Client::Directory(root) => {
-                let plain = path.split('/').all(|part| !part.is_empty() && !part.starts_with('.'));
+                let plain = path
+                    .split('/')
+                    .all(|part| !part.is_empty() && !part.starts_with('.') && !part.contains(OTHER_WAYS));
                 std::fs::read(root.join(path)).ok().filter(|_| plain).map(Bytes::from)
             }
         }
@@ -330,6 +335,8 @@ mod tests {
             "/b.exe",
             "/sub",
             "/x.js",
+            "/sub\\..\\..\\secret.txt",
+            "/index.html::$DATA",
         ] {
             assert_eq!(status(bad), StatusCode::NOT_FOUND, "{bad}");
         }

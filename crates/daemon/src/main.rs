@@ -3,11 +3,13 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use clap::Parser;
+#[cfg(target_os = "linux")]
+use remoteanything_daemon::update;
 use remoteanything_daemon::{app::App, config::Config, files::Dirs, input, local, server, sys};
 
 /// The RemoteAnything agent. Pair a phone with `ractl pair`.
 #[derive(Parser)]
-#[command(version)]
+#[command(name = "remoteanythingd", version)]
 struct Args {
     /// Keep all files below this directory instead of the usual places.
     #[arg(long)]
@@ -25,6 +27,10 @@ struct Args {
     #[cfg(windows)]
     #[arg(long, value_name = "ID", hide = true)]
     use_output: Option<String>,
+    /// Finish an update that has begun.
+    #[cfg(target_os = "linux")]
+    #[arg(long, hide = true)]
+    finish_update: bool,
 }
 
 #[tokio::main]
@@ -38,9 +44,14 @@ async fn main() -> Result<()> {
         return Ok(sys::audio::switch_output(id)?);
     }
     let dirs = Dirs::new(args.root.as_deref())?;
+    #[cfg(target_os = "linux")]
+    if args.finish_update {
+        return update::finish(&dirs).await;
+    }
     let mut config = Config::load(&dirs.config)?;
     config.port = args.port.unwrap_or(config.port);
     config.web = args.web;
+    config.root = args.root;
     config.power_dry_run |= args.power_dry_run;
 
     let input = input::desktop(config.layouts.clone());
@@ -53,6 +64,7 @@ async fn main() -> Result<()> {
     let end = sys::end()?;
     tokio::select! {
         () = server::listen(app.clone()) => {}
+        () = app.updates.watch() => {}
         () = end => {}
     }
     app.desk.close().await;
