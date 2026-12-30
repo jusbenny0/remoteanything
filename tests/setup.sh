@@ -19,12 +19,14 @@ stub nmcli <<'END'
 #!/bin/sh
 home=11111111-aaaa cafe=22222222-bbbb open=33333333-cccc
 case "$*" in
-    "--get-values connection.uuid connection show Home") echo $home ;;
+    "--get-values connection.uuid connection show Home" | \
+    "--get-values connection.uuid connection show $home") echo $home ;;
+    *"connection.zone connection show uuid $home") cat "$REMOTEANYTHING_ETC/zone" 2>/dev/null ;;
     "--get-values connection.uuid connection show Cafe") echo $open ;;
     *"connection.type connection show uuid"*) echo 802-11-wireless ;;
     *"key-mgmt connection show uuid $home") echo wpa-psk ;;
     *"connection.id connection show uuid $home") echo Home ;;
-    "connection modify"*) echo "$*" >>"$CALLS" ;;
+    "connection modify uuid $home connection.zone "*) echo "$*" >>"$CALLS"; echo "$6" >"$REMOTEANYTHING_ETC/zone" ;;
 esac
 END
 stub sudo <<'END'
@@ -38,7 +40,9 @@ END
 stub firewall-cmd <<'END'
 #!/bin/sh
 echo "$*" >>"$CALLS"
-case "$*" in --get-zone-of-interface=*) exit 1 ;; --get-default-zone) echo public; exit ;; *--permanent*) ;; *) exit 0 ;; esac
+case "$*" in
+    --get-zone-of-interface=home0) cat "$REMOTEANYTHING_ETC/zone" 2>/dev/null; exit ;;
+    --get-zone-of-interface=*) exit 1 ;; --get-default-zone) echo public; exit ;; *--permanent*) ;; *) exit 0 ;; esac
 n=$#
 while [ $n -gt 0 ]; do
     a=$1; shift; n=$((n - 1))
@@ -48,6 +52,7 @@ exec unshare -r firewall-offline-cmd --system-config "$REMOTEANYTHING_ETC/firewa
 END
 export XDG_CONFIG_HOME="$work/config"
 export PATH="$work/bin:$PATH" CALLS="$work/calls" REMOTEANYTHING_ETC="$work/etc"
+export REMOTEANYTHING_ZONES="$work/vendor"
 setup() { sh "$here/packaging/remoteanything-setup" "$@" </dev/null; }
 
 echo "DefaultZone=public" >"$work/etc/firewalld/firewalld.conf"
@@ -59,6 +64,24 @@ cat >"$work/etc/firewalld/zones/public.xml" <<'END'
   <port port="9512" protocol="tcp"/>
 </zone>
 END
+
+state() { setup --port "${2:-9797}" --check "$1" | cut -d ' ' -f 1; }
+zone() { mkdir -p "$work/vendor"; echo "<zone>$1</zone>" >"$work/vendor/trial.xml"; echo trial >"$work/etc/zone"; }
+mdns='<service name="mdns"/>'
+zone "$mdns<port port=\"9700-9800\" protocol=\"tcp\"/>"
+check "a range opens the port" '[ "$(state home0) $(state home0 9801)" = "open closed" ]'
+zone '<port protocol="tcp" port="1025-65535"/><port protocol="udp" port="1025-65535"/>'
+check "the zone of Fedora Workstation is open" '[ "$(state home0)" = open ]'
+zone '<port port="9797" protocol="tcp"/><port port="5353" protocol="tcp"/>'
+check "without mDNS the computer is hidden" '[ "$(state home0)" = hidden ]'
+zone "$mdns<port port=\"9797\" protocol=\"udp\"/>"
+check "UDP does not count" '[ "$(state home0)" = closed ]'
+zone "$mdns<rule><source address=\"100.64.0.0/10\"/><port port=\"9797\" protocol=\"tcp\"/><accept/></rule>"
+check "a rule for Tailscale does not open it at home" '[ "$(state home0)" = closed ]'
+echo '<zone target="ACCEPT"></zone>' >"$work/vendor/trial.xml"
+check "a zone that accepts everything is open" '[ "$(state home0)" = open ]'
+check "then the setup leaves the firewall alone" '! setup --print --home Home --no-tailscale | grep -q firewall-cmd'
+rm -r "$work/vendor" "$work/etc/zone"
 
 out=$(setup --print --no-tailscale)
 check "without a chosen network nothing is opened" '! echo "$out" | grep -q firewall-cmd'
@@ -94,6 +117,22 @@ if command -v firewall-offline-cmd >/dev/null && unshare -r true 2>/dev/null; th
         check "a second run has nothing to do" 'setup | grep -q "^Nothing to do"'
     fi
 
+    check "the check agrees" '[ "$(state home0)" = open ] && [ "$(state home0 9000)" = closed ]'
+    check "the setup notes what it opened" '[ "$(cut -d " " -f 1 "$work/etc/remoteanything.port")" = 9797 ]'
+
+    mv "$work/etc/zone" "$work/etc/zone-before"
+    check "a network chosen earlier is opened when that did not happen" 'setup --print | grep -q "^nmcli connection modify uuid 11111111-aaaa"'
+    mv "$work/etc/zone-before" "$work/etc/zone"
+
+    # On Fedora only root can look into /etc/firewalld.
+    chmod a-rx "$work/etc/firewalld/zones"
+    check "without a look inside, the check agrees too" '[ "$(state home0)" = open ] && [ "$(state home0 9000)" = unseen ]'
+    check "and there is nothing to do" 'setup --no-tailscale | grep -q "^Nothing to do"'
+    out=$(setup --print --port 9000 --no-tailscale)
+    check "a new port is opened and the previous one closed" 'echo "$out" | grep -q -- "--add-port=9000/tcp" && echo "$out" | grep -q -- "--remove-port=9797/tcp"'
+    check "only in the zone of the home network" '! echo "$out" | grep -E -- "--zone=public --add-"'
+    chmod u+rx "$work/etc/firewalld/zones"
+
     mkdir -p "$work/config/remoteanything"
     echo "port = 9000" >"$work/config/remoteanything/config.toml"
     : >"$CALLS"
@@ -117,6 +156,10 @@ fi
 rm -f "$work/etc/remoteanything.port"
 touch "$work/etc/no-firewalld"; echo "ENABLED=yes" >"$work/etc/ufw/ufw.conf"
 check "ufw is opened on the Tailscale interface only" '! setup --print --home Home | grep "^ufw allow" | grep -v "in on tailscale0"'
+echo 9001 >"$work/etc/remoteanything.port"
+check "ufw cannot be read, so the check says so" '[ "$(state home0) $(state tailscale0)" = "unseen unseen" ]'
+echo "9797 tailscale" >"$work/etc/remoteanything.port"
+check "ufw is not opened twice" '[ "$(state tailscale0)" = open ] && ! setup --print | grep -q "^ufw"'
 echo 9001 >"$work/etc/remoteanything.port"
 check "ufw closes the previous port" 'setup --print | grep -q "^ufw delete allow in on tailscale0 to any port 9001 proto tcp"'
 exit $failed

@@ -1,6 +1,6 @@
 //! Finds out why a phone cannot reach or control this computer.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::io::ErrorKind;
 use std::net::{IpAddr, SocketAddr};
 use std::path::Path;
@@ -128,9 +128,15 @@ pub fn computer(status: Option<&Status>, port: u16, chosen: &[String]) -> Vec<Fi
         }
     }
     found.push(tailscale());
-    // Where the agent does not listen, the firewall may stay closed.
-    let local = status.is_none_or(|s| s.local_problem.is_none());
-    found.extend(firewall(port, local, chosen));
+    let listening: Option<Vec<SocketAddr>> =
+        status.map(|s| s.listening.iter().filter_map(|a| a.parse().ok()).collect());
+    let interfaces = net::possible(chosen)
+        .into_iter()
+        .filter(|(_, ip)| !ip.is_loopback())
+        .filter(|(_, ip)| listening.as_ref().is_none_or(|all| all.iter().any(|a| a.ip() == *ip)))
+        .map(|(name, _)| name)
+        .collect();
+    found.extend(firewall(port, &interfaces, chosen));
     if status.is_some() && output(&["systemctl", "--user", "is-enabled", "remoteanything"]).is_none() {
         found.push(note("the agent does not start at login", &["systemctl --user enable remoteanything"]));
     }
@@ -164,110 +170,70 @@ fn tailscale() -> Finding {
     }
 }
 
-fn firewall(port: u16, local: bool, chosen: &[String]) -> Vec<Finding> {
-    let active = |unit| output(&["systemctl", "is-active", unit]).is_some();
-    let mut found = Vec::new();
-    if active("firewalld") {
-        found.extend(firewalld(port, local, chosen));
-    }
-    if std::fs::read_to_string("/etc/ufw/ufw.conf").is_ok_and(|t| t.lines().any(|l| l == "ENABLED=yes")) {
-        // Its rules are readable by the administrator only.
-        found.push(note(
-            "the firewall ufw is on; the setup lets phones in over Tailscale, see docs/SETUP.md for home networks",
-            &["remoteanything-setup"],
-        ));
-    }
-    if found.is_empty() {
-        let other = ["nftables", "iptables"].into_iter().find(|u| active(u));
-        found.push(match other {
-            Some(u) => note(format!("{u} rules are active; TCP port {port} must be allowed in them"), &[]),
-            None => ok("no firewall found"),
-        });
-    }
-    found
-}
-
-/// Zone of each interface from `firewall-cmd --get-active-zones`: lines without
-/// indentation are zones, the others tell their interfaces.
-fn interface_zones(active: &str) -> BTreeMap<String, String> {
-    let (mut zones, mut zone) = (BTreeMap::new(), "");
-    for line in active.lines() {
-        if let Some(interfaces) = line.trim().strip_prefix("interfaces:") {
-            zones.extend(interfaces.split_whitespace().map(|i| (i.to_string(), zone.to_string())));
-        } else if !line.starts_with(char::is_whitespace) {
-            zone = line.split_whitespace().next().unwrap_or_default();
-        }
-    }
-    zones
-}
-
-/// Checks the saved configuration, which is readable without a password.
-fn firewalld(port: u16, local: bool, chosen: &[String]) -> Vec<Finding> {
-    let default = std::fs::read_to_string("/etc/firewalld/firewalld.conf")
+/// Asks `remoteanything-setup`, so that both always agree. `interfaces` are
+/// those the agent listens on; elsewhere the firewall may stay closed.
+fn firewall(port: u16, interfaces: &BTreeSet<String>, chosen: &[String]) -> Vec<Finding> {
+    let setup = std::env::current_exe()
+        .map(|exe| exe.with_file_name("remoteanything-setup"))
         .ok()
-        .and_then(|t| t.lines().find_map(|l| l.strip_prefix("DefaultZone=").map(|z| z.trim().to_string())))
-        .unwrap_or_else(|| "public".into());
-    let zones = interface_zones(&output(&["firewall-cmd", "--get-active-zones"]).unwrap_or_default());
-    let interfaces: BTreeSet<String> = net::possible(chosen)
-        .into_iter()
-        .filter(|(_, ip)| !ip.is_loopback() && (local || net::is_tailscale(*ip)))
-        .map(|(name, _)| name)
-        .collect();
-    let setup = match port {
-        remoteanything_protocol::DEFAULT_PORT => "remoteanything-setup".to_string(),
-        _ => format!("remoteanything-setup --port {port}"),
-    };
-    let mut found = Vec::new();
-    for interface in interfaces {
-        let zone = zones.get(&interface).unwrap_or(&default);
-        let xml = ["/etc/firewalld/zones", "/usr/lib/firewalld/zones"]
-            .iter()
-            .find_map(|d| std::fs::read_to_string(format!("{d}/{zone}.xml")).ok())
-            .unwrap_or_default();
-        let tailscale = interface.starts_with("tailscale");
-        if zone_allows(&xml, "tcp", port, tailscale) {
-            found.push(ok(format!("the firewall lets phones in on {interface} (firewalld zone {zone})")));
-        } else if tailscale {
-            let text = format!("the firewall blocks phones coming over Tailscale (firewalld zone {zone})");
-            found.push(problem(text, &[&setup]));
-            continue;
-        } else {
-            found.push(problem(
-                format!("the firewall blocks phones on {interface} (firewalld zone {zone}). At home, choose this network in the setup; elsewhere leave it blocked"),
-                &[&setup],
-            ));
-            continue;
-        }
-        if !tailscale && !zone_allows(&xml, "udp", 5353, false) && !xml.contains(r#"<service name="mdns"/>"#)
-        {
-            let text =
-                format!("firewalld zone {zone} hides the computer from the automatic search on {interface}");
-            found.push(note(text, &[&setup]));
-        }
+        .filter(|path| path.is_file())
+        .map_or("remoteanything-setup".into(), |path| path.display().to_string());
+    let port_text = port.to_string();
+    let mut argv = vec![setup.as_str(), "--port", &port_text, "--check"];
+    argv.extend(interfaces.iter().map(String::as_str));
+    if interfaces.is_empty() {
+        return vec![];
     }
-    found
+    let Some(states) = output(&argv) else {
+        return vec![note("the firewall was not checked, remoteanything-setup is missing or failed", &[])];
+    };
+    let found: Vec<Finding> = states
+        .lines()
+        .filter_map(|line| {
+            let mut words = line.split_whitespace();
+            Some(firewall_state(port, words.next()?, words.next()?, words.next()?, chosen))
+        })
+        .collect();
+    if !found.is_empty() {
+        return found;
+    }
+    let other =
+        ["nftables", "iptables"].into_iter().find(|u| output(&["systemctl", "is-active", u]).is_some());
+    vec![match other {
+        Some(u) => note(format!("{u} rules are active; TCP port {port} must be allowed in them"), &[]),
+        None => ok("no firewall found"),
+    }]
 }
 
-/// Whether a zone file opens a port for everyone, or at least for Tailscale.
-fn zone_allows(xml: &str, protocol: &str, port: u16, tailscale: bool) -> bool {
-    let (mut in_rule, mut from_tailscale) = (false, false);
-    xml.split('<').any(|tag| {
-        let value = |name: &str| tag.split(&format!(" {name}=\"")).nth(1)?.split('"').next();
-        match tag.split([' ', '>', '/']).find(|s| !s.is_empty()) {
-            Some("rule") => (in_rule, from_tailscale) = (!tag.starts_with('/'), false),
-            Some("source") => from_tailscale = value("address") == Some("100.64.0.0/10"),
-            Some("zone") if value("target") == Some("ACCEPT") => return true,
-            Some("port") if !in_rule || tailscale && from_tailscale => {
-                let (Some(range), Some(p)) = (value("port"), value("protocol")) else { return false };
-                let (from, to) = range.split_once('-').unwrap_or((range, range));
-                return p == protocol
-                    && from.parse::<u16>().is_ok_and(|f| f <= port)
-                    && to.parse::<u16>().is_ok_and(|t| port <= t);
-            }
-            _ => {}
-        }
-        false
-    })
+/// One line of `remoteanything-setup --check`.
+fn firewall_state(port: u16, state: &str, interface: &str, zone: &str, chosen: &[String]) -> Finding {
+    let place = if zone == "ufw" { "ufw".to_string() } else { format!("firewalld zone {zone}") };
+    if state == "open" {
+        return ok(format!("the firewall lets phones in on {interface} ({place})"));
+    }
+    let mut text = match state {
+        "hidden" => format!("{place} hides the computer from the automatic search on {interface}"),
+        "closed" => format!("the firewall blocks phones on {interface} ({place})"),
+        _ => format!(
+            "the setup has not opened the firewall on {interface} ({place}); only the administrator can see whether something else did"
+        ),
+    };
+    if interface.starts_with("tailscale") {
+        return problem(text, &["remoteanything-setup"]);
+    }
+    if zone == "ufw" {
+        text += ". docs/SETUP.md has the rule for a home network";
+        return note(text, &[]);
+    }
+    if chosen.iter().any(|c| c == interface) {
+        text += &format!(". It was chosen in config.toml, so open TCP port {port} for it yourself");
+        return note(text, &[]);
+    }
+    let name = output(&["nmcli", "--get-values", "GENERAL.CONNECTION", "device", "show", interface]);
+    let name = name.filter(|n| !n.is_empty()).unwrap_or_else(|| "NAME".into()).replace('\'', r"'\''");
+    text += ". Open it only at home";
+    let fix = format!("remoteanything-setup --home '{name}'");
+    if state == "hidden" { note(text, &[&fix]) } else { problem(text, &[&fix]) }
 }
 
 /// Checks from another computer why `address` cannot be reached.
@@ -342,31 +308,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn reads_firewalld_zones() {
-        let zone = r#"<?xml version="1.0"?><zone>
-            <service name="ssh"/>
-            <port port="9512" protocol="tcp"/>
-            <port port="9700-9800" protocol="udp"/>
-            <rule family="ipv4"><source address="100.64.0.0/10"/><port port="8787" protocol="tcp"/><accept/></rule>
-            <port port="1-20" protocol="tcp"/>
-        </zone>"#;
-        for tailscale in [false, true] {
-            let allows = |protocol, port| zone_allows(zone, protocol, port, tailscale);
-            assert!(allows("tcp", 9512) && allows("udp", 9797) && allows("tcp", 20) && !allows("tcp", 9797));
-            // Opened for Tailscale only.
-            assert_eq!(allows("tcp", 8787), tailscale);
+    fn says_what_to_do_about_the_firewall() {
+        let state = |state, interface, zone| firewall_state(9797, state, interface, zone, &["br0".into()]);
+        assert!(matches!(state("open", "wlan0", "remoteanything").level, Level::Ok));
+        for unknown in ["closed", "unseen"] {
+            let found = state(unknown, "none0", "public");
+            assert!(matches!(found.level, Level::Problem));
+            assert_eq!(found.fix, ["remoteanything-setup --home 'NAME'"]);
+            assert_eq!(state(unknown, "tailscale0", "public").fix, ["remoteanything-setup"]);
         }
-        assert!(zone_allows(r#"<zone target="ACCEPT">"#, "tcp", 1, false));
-        assert!(!zone_allows("", "tcp", 1, true));
-    }
-
-    #[test]
-    fn reads_the_zone_of_each_interface() {
-        let zones =
-            interface_zones("docker\n  interfaces: docker0 br-1\npublic (default)\n  interfaces: wlan0\n");
-        assert_eq!(zones["br-1"], "docker");
-        assert_eq!(zones["wlan0"], "public");
-        assert_eq!(zones.len(), 3);
+        assert!(!state("unseen", "none0", "public").text.contains("blocks"));
+        // Nothing the setup could do.
+        assert!(
+            state("closed", "br0", "public").fix.is_empty() && state("unseen", "none0", "ufw").fix.is_empty()
+        );
     }
 
     #[test]

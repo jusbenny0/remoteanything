@@ -55,7 +55,8 @@ listens only there too, so this also holds without a firewall:
 
 The port is the one in `config.toml`. After changing it, run
 `remoteanything-setup` again: it opens the new port and closes the previous
-one, which it remembers in `/etc/remoteanything.port`.
+one, which it remembers in `/etc/remoteanything.port`. A network whose zone
+already lets phones in is left as it is.
 
 Later changes to the old zone are not copied. Creating the zone reloads
 firewalld, which drops rules that were set only until the next start.
@@ -136,8 +137,10 @@ end and whatever it was typing or running stops at once.
 running, no access to `/dev/uinput`, port taken, firewall, Tailscale off or not
 signed in, no network. `ractl doctor --connect HOST` on another computer tells
 apart a firewall, a different network, Tailscale being off and an agent that is
-not running. firewalld is judged by its saved configuration; the rules of ufw
-and nftables cannot be read without the administrator.
+not running. About the firewall it asks `remoteanything-setup --check`, so
+the two never disagree. Where only root can read the configuration, as on Fedora
+or with ufw, they go by what the setup noted in `/etc/remoteanything.port`, and
+say so when that is not enough.
 
 ## Network
 
