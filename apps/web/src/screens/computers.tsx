@@ -5,6 +5,7 @@ import { link, session } from "../state/link.ts";
 import { say } from "../state/notice.ts";
 import { open } from "../state/route.ts";
 import { useText } from "../state/text.ts";
+import { useStatus } from "../state/update.ts";
 import { useValue } from "../state/value.ts";
 import { useAnswer } from "../tools/answer.ts";
 import { Icon } from "../ui/icon.tsx";
@@ -30,6 +31,7 @@ function WithWake() {
 function List({ wakes }: { wakes?: Wakes }) {
   const text = useText();
   const { is } = useValue(link);
+  const status = useStatus();
   const known = useValue(neighbours);
   const [isOpen, setOpen] = useState<string | null>(null);
   const [isAdding, setAdding] = useState(false);
@@ -46,7 +48,7 @@ function List({ wakes }: { wakes?: Wakes }) {
       <ul class="list">
         <Row
           name={session.computer?.name ?? text.computer}
-          note={is === "ready" ? text.connected : text.notConnected}
+          note={status}
           picture={
             <span class={is === "ready" ? "list-check" : "list-picture"}>
               <Icon name={is === "ready" ? "check" : "computer"} />

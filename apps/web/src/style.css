@@ -1042,6 +1042,49 @@ label.list-main > input {
   background: var(--key-down);
 }
 
+/* As far from the edge as the signs around it. */
+.home-newer {
+  min-height: var(--target);
+  margin-bottom: 8px;
+  padding: 0 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  color: var(--ink-2);
+  text-align: left;
+}
+
+.home-newer .icon {
+  width: 32px;
+  justify-content: center;
+}
+
+.home-newer .icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.version .button.main {
+  background: var(--accent);
+}
+
+/* The name of a program stays whole. */
+.version code {
+  font-size: min(0.9375rem, 7.5vw);
+}
+
+.version-failed {
+  color: var(--danger);
+}
+
+.version-allow {
+  padding: 12px 0;
+}
+
+.version-allow > * + * {
+  margin-top: 8px;
+}
+
 .home-state {
   width: 32px;
   display: grid;

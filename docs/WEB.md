@@ -189,6 +189,21 @@ would be a key for everybody who sees it. So the phone is paired again, which
 is one scan and one yes. A fixed address in the router avoids that, the Tailscale
 name does too and also works away from home.
 
+## Updating the computer
+
+After every login the client asks `update.get`. A newer version is one line on the
+first page; the settings have the button. While `installing` is there it asks
+again every 1.5 seconds. The agent does not tell how far it is, so the page says that it
+downloads until the connection ends, and then that it installs. For two minutes
+a computer that is away because of this is not called unreachable.
+
+If the version differs from the one that the page met first, the page loads itself
+again, whoever has updated the computer. It waits with that while the person is
+somewhere where something could get lost, such as the keyboard, and does not do
+it at all where the key is only in memory. After coming back as the old version the
+agent tells the reason only some seconds later, so the client waits 20 seconds
+for `failed` before it says that the update was interrupted.
+
 ## In the Android app
 
 The Android app puts `remoteAnythingApp` into the page of the paired
