@@ -135,6 +135,9 @@ pub enum LocalReply {
         allowed: Option<bool>,
         /// `on` as it is, or would be if they were allowed.
         remotes: Vec<CatalogueEntry>,
+        /// Files used instead of one that comes with the agent.
+        #[serde(default)]
+        replaced: Vec<String>,
     },
     Run(RunReport),
     Log(Vec<LogEntry>),

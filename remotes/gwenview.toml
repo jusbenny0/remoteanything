@@ -9,6 +9,7 @@ id = "gwenview"
 name = "Gwenview"
 description = "Show photos from the current folder. Previous and Next work while the picture fits the window."
 apps = ["org.kde.gwenview"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

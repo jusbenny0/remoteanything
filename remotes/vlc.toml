@@ -8,15 +8,16 @@
 format = 1
 id = "vlc"
 name = "VLC"
-description = "MPRIS transport for VLC. Keep VLC focused for volume, tracks and picture controls."
+description = "Play, seek and change the volume, tracks and picture."
 apps = ["org.videolan.VLC", "vlc"]
+focus = true
 permissions = ["input", "media"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "keys", keys = "ctrl+down" }] },
+  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "volume", set = { delta = -0.05 }, player = "vlc" }] },
   { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
-  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "ctrl+up" }] },
+  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "volume", set = { delta = 0.05 }, player = "vlc" }] },
 ]
 
 [[rows]]
@@ -85,7 +86,7 @@ controls = [
 ]
 
 [translations.cs]
-"MPRIS transport for VLC. Keep VLC focused for volume, tracks and picture controls." = "Ovládá přehrávání ve VLC přes MPRIS. Pro hlasitost, stopy a obraz musí být VLC aktivní."
+"Play, seek and change the volume, tracks and picture." = "Přehrává, posouvá a mění hlasitost, stopy a obraz."
 "Quieter" = "Tišeji"
 "Full screen" = "Celá obrazovka"
 "Louder" = "Hlasitěji"

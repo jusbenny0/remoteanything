@@ -8,6 +8,7 @@ id = "vscode"
 name = "VS Code"
 description = "Review navigation history on Linux."
 apps = ["com.visualstudio.code", "code", "com.microsoft.VSCode"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

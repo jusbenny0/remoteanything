@@ -3,7 +3,7 @@
 # Sleep or hibernation disconnects the phone and depends on system support. No one-tap reboot or shutdown.
 format = 1
 id = "power"
-name = "Power"
+name = "Lock and sleep"
 description = "Lock the desktop, suspend or hibernate."
 permissions = ["power"]
 
@@ -20,7 +20,7 @@ controls = [
 ]
 
 [translations.cs]
-"Power" = "Napájení"
+"Lock and sleep" = "Zámek a spánek"
 "Lock the desktop, suspend or hibernate." = "Zamkne plochu, uspí nebo hibernuje počítač."
 "Suspend" = "Uspat"
 "Lock" = "Zamknout"

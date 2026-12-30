@@ -17,13 +17,16 @@ use crate::app::{App, Caller, missing};
 use crate::apps::{self, Applications};
 use crate::error::Failure;
 use crate::remotes::Loaded;
-use crate::windows::{Window, Windows};
+use crate::windows::{Report, Window, Windows, belongs};
 use crate::{audio, brightness};
 
 /// Shortest time between two events of one topic.
 const PACE: Duration = Duration::from_millis(100);
 /// How long the list of applications is good enough for naming windows.
 const FRESH: Duration = Duration::from_secs(60);
+
+/// How long a window may take to come to the front.
+const IN_FRONT: Duration = Duration::from_secs(2);
 
 /// More windows than this are left out, and longer titles are cut.
 const MAX_WINDOWS: usize = 300;
@@ -84,13 +87,39 @@ impl Known {
 
 /// ID of the installed application that owns a window.
 fn owner<'a>(window: &'a Window, known: &'a Applications) -> Option<&'a str> {
-    if known.contains_key(&window.app) {
-        return Some(&window.app);
+    owner_of(window.names(), known)
+}
+
+fn owner_of<'a>(window: [&'a str; 2], known: &'a Applications) -> Option<&'a str> {
+    if known.contains_key(window[0]) {
+        return Some(window[0]);
     }
-    let fits = |(id, app): &(&String, &apps::Application)| {
-        window.belongs_to(id) || window.belongs_to(&app.window_class)
-    };
+    let fits =
+        |(id, app): &(&String, &apps::Application)| belongs(window, id) || belongs(window, &app.window_class);
     known.iter().find(fits).map(|(id, _)| id.as_str())
+}
+
+/// The window to bring to the front before keys for these applications are
+/// pressed, or `None` if one of theirs is there.
+fn target<'a>(
+    now: &'a Windows,
+    apps: &BTreeSet<String>,
+    known: &Applications,
+) -> Result<Option<&'a Window>, Failure> {
+    let theirs = |names: [&str; 2]| {
+        let owner = owner_of(names, known);
+        apps.iter().any(|app| belongs(names, app) || owner.is_some_and(|id| belongs([id, ""], app)))
+    };
+    if now.front.as_ref().is_some_and(|front| theirs(front.names())) {
+        return Ok(None);
+    }
+    // The last used one is the first.
+    let window = now.windows.iter().find(|w| theirs(w.names()));
+    let missing = || {
+        let names = apps.iter().map(String::as_str).collect::<Vec<_>>().join(" or ");
+        Failure::not_found(format!("no window of {names} is open, so nothing was pressed"))
+    };
+    window.map(Some).ok_or_else(missing)
 }
 
 fn describe(window: &Window, known: &Applications, secret: &str) -> computer::Window {
@@ -147,6 +176,24 @@ impl App {
             Some(w) => self.desk.control(&w.id, computer::WindowAction::Focus).await,
             None if caller.permissions.contains(&Permission::Launch) => apps::launch(app).await,
             None => Err(missing(Permission::Launch)),
+        }
+    }
+
+    /// Makes sure that the next keys go to one of these applications. A desktop
+    /// that does not tell about windows leaves that to the person.
+    pub async fn aim(&self, apps: &BTreeSet<String>) -> Result<(), Failure> {
+        if !self.desk.is_offered().await {
+            return Ok(());
+        }
+        let mut reports = self.desk.watch().await?;
+        let known = self.known.get().await;
+        let now = reports.borrow().clone().map_err(Failure::unavailable)?;
+        let Some(window) = target(&now, apps, &known)? else { return Ok(()) };
+        self.desk.control(&window.id, computer::WindowAction::Focus).await?;
+        let there = |r: &Report| r.as_ref().is_ok_and(|now| matches!(target(now, apps, &known), Ok(None)));
+        match tokio::time::timeout(IN_FRONT, reports.wait_for(there)).await {
+            Ok(Ok(_)) => Ok(()),
+            _ => Err(Failure::failed("the window did not come to the front, so nothing was pressed")),
         }
     }
 
@@ -292,6 +339,117 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_go_to_the_program_they_are_for() {
+        let window = |app: &str| Window {
+            id: app.into(),
+            title: String::new(),
+            app: app.into(),
+            window_class: String::new(),
+            active: false,
+            minimized: false,
+            maximized: false,
+            fullscreen: false,
+            desktops: Vec::new(),
+        };
+        let mut now = Windows { windows: vec![window("editor"), window("VLC")], ..Windows::default() };
+        let class = apps::Application {
+            name: "VLC".into(),
+            description: String::new(),
+            icon: String::new(),
+            window_class: "Strange".into(),
+            listed: true,
+        };
+        let known = [("vlc".to_string(), class)].into();
+        let front = |app: &str| Some(crate::windows::Front { app: app.into(), window_class: String::new() });
+        let (vlc, other) = ([String::from("vlc")].into(), [String::from("mpv")].into());
+        assert_eq!(target(&now, &vlc, &known).unwrap().unwrap().id, "VLC");
+        now.front = front("editor");
+        assert_eq!(target(&now, &vlc, &known).unwrap().unwrap().id, "VLC");
+        assert!(target(&now, &other, &known).is_err());
+        // Also a window that no list has, by the class its application declares.
+        now.front = front("strange");
+        assert!(target(&now, &vlc, &known).unwrap().is_none());
+        // Snap, whether the window or only its application says so.
+        now.windows.push(window("vlc_vlc"));
+        now.windows.remove(1);
+        now.front = None;
+        assert_eq!(target(&now, &vlc, &known).unwrap().unwrap().id, "vlc_vlc");
+        let known = [("mpv_mpv".to_string(), known["vlc"].clone())].into();
+        now.front = front("strange");
+        assert!(target(&now, &other, &known).unwrap().is_none());
+    }
+
+    /// Remembers which keys went down.
+    struct Keys(Arc<std::sync::Mutex<Vec<u16>>>);
+
+    impl crate::input::Sink for Keys {
+        fn emit(&mut self, frame: &[crate::input::Event]) -> std::io::Result<()> {
+            let down = frame.iter().filter_map(|event| match event {
+                crate::input::Event::Key(code, true) => Some(*code),
+                _ => None,
+            });
+            self.0.lock().unwrap().extend(down);
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_button_looks_for_its_program_before_it_presses() {
+        use crate::input::{Engine, InputHandle, Pace, layouts::Fixed, typing::LayoutName};
+        let dir = tempfile::tempdir().unwrap();
+        let pressed = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let keys = pressed.clone();
+        let input = InputHandle::start(Box::new(move || {
+            let pace = Pace { key: Duration::ZERO, layout: Duration::ZERO };
+            let us = Fixed(vec![LayoutName::parse("us")]);
+            Ok(Engine::new(Box::new(Keys(keys.clone())), Box::new(us), pace))
+        }));
+        let dirs = crate::files::Dirs::new(Some(dir.path())).unwrap();
+        let mut app = App::new(&dirs, crate::config::Config::default(), input).unwrap();
+        let caller = Caller {
+            owner: 1,
+            name: "Phone".into(),
+            device: "phone".into(),
+            permissions: [Permission::Input].into(),
+            gone: Default::default(),
+            secret: [0; 32],
+        };
+        for (id, focus) in [("aimed", true), ("anywhere", false)] {
+            let toml = format!(
+                r#"
+                format = 1
+                id = "{id}"
+                name = "Editor"
+                apps = ["some.editor"]
+                focus = {focus}
+                permissions = ["input"]
+                [[rows]]
+                controls = [
+                  {{ type = "button", id = "key", label = "K", actions = [{{ do = "keys", keys = "f5" }}] }},
+                  {{ type = "button", id = "text", label = "T", actions = [{{ do = "text", text = "a" }}] }},
+                ]"#
+            );
+            let loaded = app.remotes.import(&toml).unwrap();
+            app.remotes.approve(id, &loaded.hash).unwrap();
+        }
+        let front = |app: &str| Windows {
+            front: Some(crate::windows::Front { app: app.into(), window_class: String::new() }),
+            ..Windows::default()
+        };
+        app.desk.pretend(front("other"));
+        for control in ["key", "text"] {
+            let e = app.run(&caller, "aimed", control, None).await.unwrap_err();
+            assert_eq!(e.code, remoteanything_protocol::message::ErrorCode::NotFound);
+            assert!(pressed.lock().unwrap().is_empty(), "{control}");
+        }
+        app.run(&caller, "anywhere", "key", None).await.unwrap();
+        app.desk.pretend(front("some.editor"));
+        app.run(&caller, "aimed", "key", None).await.unwrap();
+        app.run(&caller, "aimed", "text", None).await.unwrap();
+        assert_eq!(*pressed.lock().unwrap(), [63, 63, 30]);
+    }
 
     #[tokio::test]
     async fn only_the_newest_state_waits() {

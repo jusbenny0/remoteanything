@@ -11,11 +11,13 @@ use remoteanything_daemon::app::App;
 use remoteanything_daemon::config::{Announce, Config};
 use remoteanything_daemon::files::{Dirs, random};
 use remoteanything_daemon::input::InputHandle;
+use remoteanything_daemon::media::Target;
 use remoteanything_daemon::pairing::Decision;
 use remoteanything_daemon::server;
 use remoteanything_protocol::computer::{Repeat, Window, WindowAction, Windows};
 use remoteanything_protocol::message::{
     ErrorCode, PairMethod, Player, PlayerChange, PowerAction, Reply, Request, ServerMessage, Topic,
+    VolumeChange,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use zbus::zvariant::{ObjectPath, Value};
@@ -143,6 +145,26 @@ async fn windows() {
     phone.request(control(&one, WindowAction::Fullscreen)).await.unwrap();
     phone.request(control(&one, WindowAction::Minimize)).await.unwrap();
     until(&mut phone, "One", |w| w.is_some_and(|w| w.minimized && !w.active)).await;
+
+    // Keys for a program wait until it is in front, and stay away without it.
+    let app_id = |app: &str| [app.to_string()].into();
+    let own = now.windows[0].app.clone().unwrap();
+    phone.request(control(&two, WindowAction::Minimize)).await.unwrap();
+    until(&mut phone, "Two", |w| w.is_some_and(|w| w.minimized && !w.active)).await;
+    assert_eq!(app.aim(&app_id("some.editor")).await.unwrap_err().code, ErrorCode::NotFound);
+    assert!(list(&mut phone).await.windows.iter().all(|w| !w.active));
+    app.aim(&app_id(&own)).await.unwrap();
+    let front = list(&mut phone).await.windows.iter().find(|w| w.active).unwrap().id.clone();
+    app.aim(&app_id(&own)).await.unwrap();
+    assert!(list(&mut phone).await.windows.iter().all(|w| w.active == (w.id == front)));
+    let toml = "format = 1\nid = \"editor\"\nname = \"Editor\"\napps = [\"some.editor\"]\nfocus = true\n\
+                permissions = [\"input\"]\n[[rows]]\ncontrols = [{ type = \"button\", id = \"k\", label = \"K\", \
+                actions = [{ do = \"keys\", keys = \"a\" }] }]";
+    let loaded = app.remotes.import(toml).unwrap();
+    app.remotes.approve("editor", &loaded.hash).unwrap();
+    let run = Request::RemotesRun { remote: "editor".into(), control: "k".into(), value: None };
+    let e = phone.request(run).await.unwrap_err();
+    assert_eq!(e.downcast::<Refused>().unwrap().code, ErrorCode::NotFound);
 
     let desktop = now.desktops.iter().find(|d| d.active).unwrap().id.clone();
     phone.request(Request::DesktopsSwitch { desktop }).await.unwrap();
@@ -347,6 +369,14 @@ async fn players() {
     phone.request(set(PlayerChange { position_ms: Some(60_000), ..Default::default() })).await.unwrap();
     while now.position_ms != Some(60_000) {
         now = next().await.remove(0);
+    }
+
+    for (delta, volume) in [(0.5, 0.75), (0.5, 1.0), (-0.25, 0.75)] {
+        let set = VolumeChange { delta: Some(delta), ..Default::default() };
+        app.media.volume(Target::App("fake"), &set).await.unwrap();
+        while now.volume != Some(volume) {
+            now = next().await.remove(0);
+        }
     }
 
     let Reply::Players(players) = phone.request(Request::MediaPlayers).await.unwrap() else { panic!() };

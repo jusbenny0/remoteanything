@@ -7,6 +7,7 @@ id = "zoom"
 name = "Zoom meeting"
 description = "Control your microphone, hand and camera in a Linux meeting."
 apps = ["us.zoom.Zoom", "Zoom", "zoom"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

@@ -10,6 +10,7 @@ id = "discord"
 name = "Discord voice"
 description = "Configure the three Discord Desktop keybinds before using voice controls."
 apps = ["com.discordapp.Discord", "discord"]
+focus = true
 permissions = ["input", "audio"]
 
 [[rows]]

@@ -6,6 +6,7 @@ id = "impress"
 name = "LibreOffice Impress"
 description = "Present slides and advance through effects."
 apps = ["org.libreoffice.LibreOffice", "libreoffice-impress"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

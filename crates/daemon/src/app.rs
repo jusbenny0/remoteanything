@@ -696,14 +696,18 @@ impl App {
         control: &str,
         value: Option<&Value>,
     ) -> Result<RunReport, Failure> {
-        let control = self.control(caller, remote, control, value).await?;
+        let (control, apps) = self.control(caller, remote, control, value).await?;
         let (actions, value) = control.actions_with(value).map_err(Failure::bad_request)?;
         let mut report = RunReport::default();
         for action in &actions {
-            let output = self
-                .act(caller, action, value.as_deref())
-                .await
-                .map_err(|e| Failure::new(e.code, format!("step {}: {e}", report.steps + 1)))?;
+            let step = async {
+                if let (Some(apps), Action::Keys { .. } | Action::Text { .. }) = (&apps, action) {
+                    self.aim(apps).await?;
+                }
+                self.act(caller, action, value.as_deref()).await
+            };
+            let output =
+                step.await.map_err(|e| Failure::new(e.code, format!("step {}: {e}", report.steps + 1)))?;
             report.steps += 1;
             let room = MAX_OUTPUT - report.output.len();
             report.output.push_str(&output[..output.floor_char_boundary(room)]);
@@ -727,7 +731,10 @@ impl App {
             Action::MediaSeek { offset_ms, player } => {
                 self.media.seek(player.as_deref().map(Target::App), *offset_ms).await.map(nothing)
             }
-            Action::Volume { set } => audio::change(set).await.map(|_| String::new()),
+            Action::Volume { set, player: Some(player) } => {
+                self.media.volume(Target::App(player), set).await.map(nothing)
+            }
+            Action::Volume { set, player: None } => audio::change(set).await.map(|_| String::new()),
             Action::Power { action } => {
                 power::run(*action, self.config.power_dry_run).await.map(|_| String::new())
             }

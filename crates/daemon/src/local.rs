@@ -186,7 +186,12 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
 }
 
 fn catalogue(app: &App) -> LocalReply {
-    LocalReply::Catalogue { allowed: app.remotes.ready_allowed(), remotes: app.remotes.catalogue() }
+    let remotes = &app.remotes;
+    LocalReply::Catalogue {
+        allowed: remotes.ready_allowed(),
+        remotes: remotes.catalogue(),
+        replaced: remotes.replaced(),
+    }
 }
 
 fn decided(decision: Decision) -> Result<LocalReply, Failure> {

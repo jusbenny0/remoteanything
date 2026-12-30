@@ -125,6 +125,70 @@ fn check_czech(remote: &Remote) {
     }
 }
 
+/// Screens of the client that stand in one list with the remotes, or next to it.
+const SCREENS: [&str; 24] = [
+    "Applications",
+    "Windows",
+    "Screen",
+    "Running programs",
+    "Files",
+    "Clipboard",
+    "Sound",
+    "Power",
+    "Mouse",
+    "Keyboard",
+    "Media",
+    "Remotes",
+    "Aplikace",
+    "Okna",
+    "Obrazovka",
+    "Spuštěné programy",
+    "Soubory",
+    "Schránka",
+    "Zvuk",
+    "Napájení",
+    "Myš",
+    "Klávesnice",
+    "Média",
+    "Ovladače",
+];
+
+/// Keys for any window, or for a page that cannot be told from others in a browser.
+const KEYS_ANYWHERE: [&str; 18] = [
+    "digits",
+    "function-keys",
+    "google-slides",
+    "jriver",
+    "magnifier",
+    "minecraft",
+    "netflix-disney",
+    "plasma-desktops",
+    "plasma-windows",
+    "prime-video",
+    "projector",
+    "slides",
+    "stremio",
+    "teams",
+    "vimeo",
+    "windows",
+    "workspaces",
+    "youtube",
+];
+
+// Keys for one program must not end up in another.
+fn check_focus(remote: &Remote) {
+    let id = remote.id.as_str();
+    let mut actions = remote.controls().flat_map(Control::actions);
+    let presses = actions.any(|a| matches!(a, Action::Keys { .. } | Action::Text { .. }));
+    let anywhere = KEYS_ANYWHERE.contains(&id);
+    assert_eq!(remote.focus, presses && !anywhere, "{id}: focus = true belongs to keys for one program");
+    for control in remote.controls().filter(|_| remote.focus) {
+        // The phone presses these itself, whatever is in front.
+        let Control::Button { hold: Some(key), .. } = control else { continue };
+        assert_eq!(key, "f13", "{id}: a held key does not wait for the window");
+    }
+}
+
 /// Where a button lies in the first rows, from 0 to 1.
 fn sides(remote: &Remote, wanted: &str) -> Option<(f32, f32)> {
     remote.rows.iter().filter(|row| !row.more).find_map(|row| {
@@ -158,6 +222,7 @@ fn catalogue_is_valid_and_distinct() {
     let mut ids = BTreeSet::new();
     let mut names = BTreeSet::new();
     let mut layouts = BTreeMap::new();
+    let mut czech_names = BTreeSet::new();
 
     for entry in fs::read_dir(root.join("remotes")).unwrap() {
         let path = entry.unwrap().path();
@@ -173,7 +238,13 @@ fn catalogue_is_valid_and_distinct() {
             !root.join("examples/remotes").join(format!("{id}.toml")).exists(),
             "{id}: importing this remote would overwrite a shipped example"
         );
-        assert!(names.insert(remote.name.trim().to_lowercase()), "{id}: duplicate name");
+        check_focus(&remote);
+        let name = remote.name.as_str();
+        let czech = remote.translations.get("cs").and_then(|cs| cs.get(name)).map_or(name, String::as_str);
+        for (name, names) in [(name, &mut names), (czech, &mut czech_names)] {
+            assert!(names.insert(name.to_lowercase()), "{id}: duplicate name {name:?}");
+            assert!(!SCREENS.contains(&name), "{id}: a screen of the phone is also called {name:?}");
+        }
         assert!(
             text.lines().any(|line| line.starts_with("# https://"))
                 && text.starts_with("# Checked ")

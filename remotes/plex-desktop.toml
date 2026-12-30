@@ -9,6 +9,7 @@ id = "plex-desktop"
 name = "Plex Desktop"
 description = "Control video in the Plex app for Linux."
 apps = ["tv.plex.PlexDesktop"]
+focus = true
 permissions = ["input", "audio"]
 
 [[rows]]

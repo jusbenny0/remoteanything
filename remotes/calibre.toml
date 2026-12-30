@@ -6,7 +6,8 @@ format = 1
 id = "calibre"
 name = "Calibre reader"
 description = "Read by screen or section in the e-book viewer."
-apps = ["com.calibre_ebook.calibre", "ebook-viewer"]
+apps = ["com.calibre_ebook.calibre", "calibre-ebook-viewer", "ebook-viewer"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

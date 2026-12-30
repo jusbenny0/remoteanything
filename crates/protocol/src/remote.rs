@@ -37,6 +37,10 @@ pub struct Remote {
     /// window classes. It is offered first while one of them is in use.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub apps: BTreeSet<String>,
+    /// Keys and text are meant for `apps`: one of their windows comes to the
+    /// front first, and without one nothing is pressed.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub focus: bool,
     /// Everything the actions below need. Undeclared use is an error.
     #[serde(default)]
     pub permissions: BTreeSet<Permission>,
@@ -221,6 +225,9 @@ pub enum Action {
     },
     Volume {
         set: VolumeChange,
+        /// Of this player itself instead of the computer, without `mute`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<String>,
     },
     Power {
         action: PowerAction,
@@ -542,13 +549,19 @@ pub struct CatalogueEntry {
     /// remote is for is installed.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub missing_programs: BTreeSet<String>,
+    /// A person approved or disabled it at the computer, so devices cannot
+    /// turn it off or on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub decided: bool,
 }
 
 impl Action {
     pub fn permission(&self) -> Option<Permission> {
         Some(match self {
             Action::Keys { .. } | Action::Text { .. } => Permission::Input,
-            Action::Media { .. } | Action::MediaSeek { .. } => Permission::Media,
+            Action::Media { .. } | Action::MediaSeek { .. } | Action::Volume { player: Some(_), .. } => {
+                Permission::Media
+            }
             Action::Volume { .. } => Permission::Audio,
             Action::Power { .. } => Permission::Power,
             Action::Launch { .. } => Permission::Launch,
@@ -570,12 +583,17 @@ impl Action {
             {
                 Err("offset_ms must be nonzero and fit in MPRIS microseconds".into())
             }
-            Action::Media { player: Some(id), .. } | Action::MediaSeek { player: Some(id), .. }
+            Action::Media { player: Some(id), .. }
+            | Action::MediaSeek { player: Some(id), .. }
+            | Action::Volume { player: Some(id), .. }
                 if id.trim().is_empty() =>
             {
                 Err("empty player ID".into())
             }
-            Action::Volume { set } => set.validate(),
+            Action::Volume { set, player: Some(_) } if set.mute.is_some() => {
+                Err("a player cannot be muted".into())
+            }
+            Action::Volume { set, .. } => set.validate(),
             Action::Launch { app } | Action::Focus { app } => app_id(app),
             Action::Command { argv, .. } if argv.first().is_none_or(|a| a.is_empty()) => {
                 Err("command has no program".into())
@@ -816,6 +834,9 @@ impl Remote {
         }
         if !valid_id(&self.id) {
             return Err(format!("id {:?} must consist of lowercase letters, digits and dashes", self.id));
+        }
+        if self.focus && self.apps.is_empty() {
+            return Err("focus needs apps".into());
         }
         if self.name.trim().is_empty() || self.name.chars().count() > 80 {
             return Err("name must have 1 to 80 characters".into());
@@ -1304,6 +1325,18 @@ mod tests {
         {
             assert!(url_host(bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn the_volume_of_a_player_is_its_own() {
+        let volume = |set: &str| {
+            toml::from_str::<Action>(&format!("do = \"volume\"\nset = {{ {set} }}\nplayer = \"vlc\""))
+        };
+        let quieter = volume("delta = -0.05").unwrap();
+        assert!(
+            quieter.validate(&BTreeSet::new()).is_ok() && quieter.permission() == Some(Permission::Media)
+        );
+        assert!(volume("mute = \"toggle\"").unwrap().validate(&BTreeSet::new()).is_err());
     }
 
     #[test]

@@ -7,6 +7,7 @@ id = "anki"
 name = "Anki review"
 description = "Reveal a card, then rate your answer. Space defaults to Good."
 apps = ["net.ankiweb.Anki", "anki"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

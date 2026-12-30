@@ -7,6 +7,7 @@ id = "navigation"
 name = "Navigation"
 description = "Navigate Kodi menus. More includes the Kodi sidebar and queue."
 apps = ["kodi", "tv.kodi.Kodi"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

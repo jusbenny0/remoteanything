@@ -12,7 +12,8 @@ under **+**, each with a switch. Nothing has to be copied or approved one by one
 - **On request** are those that repeat what the phone has anyway (volume,
   power, touchpad), second ones for the same program, and those that need
   settings in the program, see [below](#how-the-controls-work). The phone shows
-  apart those whose program is missing.
+  apart those that cannot work here: the program, the desktop they are for or a
+  device such as an optical drive is missing.
 - **Only on the computer** are the four templates under Home. They need your
   addresses and names first, see [your own version](#your-own-version).
 
@@ -27,6 +28,8 @@ ractl catalogue on       # shows the list and asks
 ractl catalogue off      # phones see only what you approved one by one
 ractl disable vlc        # turns one off, ractl approve vlc turns it on
 ```
+
+What you disable or approve this way, phones cannot change.
 
 After `off`, or a no to the question, every remote needs its own
 [approval](REMOTES.md#approval), these too: `ractl approve vlc`.
@@ -46,6 +49,7 @@ ractl import vlc.toml    # after editing; shows it and asks
 A file with the ID of a ready-made remote takes its place. It needs approval as
 any file, updates never touch it, and the phone cannot turn it on or off. Delete
 it from `~/.config/remoteanything/remotes` to get the original back.
+`ractl remotes` lists such files, also copies that an older version left there.
 
 ## Choose a remote
 
@@ -53,7 +57,7 @@ it from `~/.config/remoteanything/remotes` to get the original back.
 | --- | --- |
 | Pointer and keys | [Touchpad](../remotes/touchpad.toml), [Navigation](../remotes/navigation.toml), [Digits](../remotes/digits.toml), [Function keys](../remotes/function-keys.toml) |
 | Desktop and displays | [Plasma windows](../remotes/plasma-windows.toml), [Plasma desktops](../remotes/plasma-desktops.toml), [GNOME windows](../remotes/windows.toml), [GNOME workspaces](../remotes/workspaces.toml), [Sway workspaces](../remotes/sway.toml), [Projector](../remotes/projector.toml), [GNOME magnifier](../remotes/magnifier.toml), [X11 display](../remotes/monitor.toml), [Backlight](../remotes/brightness.toml) |
-| Computer | [Power](../remotes/power.toml), [System load](../remotes/performance.toml), [Disc tray](../remotes/disc.toml), [KDE launcher](../remotes/kde-launcher.toml), [Files](../remotes/files.toml), [GNOME Terminal](../remotes/terminal.toml), [Konsole](../remotes/konsole.toml), [Steam](../remotes/steam.toml), [Minecraft movement](../remotes/minecraft.toml) |
+| Computer | [Lock and sleep](../remotes/power.toml), [System load](../remotes/performance.toml), [Disc tray](../remotes/disc.toml), [KDE launcher](../remotes/kde-launcher.toml), [File manager](../remotes/files.toml), [GNOME Terminal](../remotes/terminal.toml), [Konsole](../remotes/konsole.toml), [Steam](../remotes/steam.toml), [Minecraft movement](../remotes/minecraft.toml) |
 | Presentations | [Slide clicker](../remotes/slides.toml), [LibreOffice Impress](../remotes/impress.toml), [Google Slides](../remotes/google-slides.toml), [Okular presentation](../remotes/okular.toml) |
 | Browser | [Browser](../remotes/browser.toml), [Browser tabs](../remotes/tabs.toml), [Web reading](../remotes/reading.toml) |
 | Reading and study | [Okular reading](../remotes/okular-read.toml), [Evince](../remotes/evince.toml), [Calibre reader](../remotes/calibre.toml), [Zathura](../remotes/zathura.toml), [LibreOffice Writer](../remotes/writer.toml), [Anki review](../remotes/anki.toml) |
@@ -74,7 +78,14 @@ VLC starts with volume, full screen, play/pause and two ten-second jumps.
 Expand it for playlist, subtitles, audio tracks, playback speed, sync and
 frame controls.
 
-**Focused apps.** Keys always go to the focused window. Application IDs are
+**One program.** On Plasma, a remote for one program brings its window to the
+front before it presses a key, and presses nothing when the program is not
+running. Other desktops do not tell about windows, and a web page cannot be told
+from others in a browser: YouTube, Netflix and Disney+, Prime Video, Vimeo,
+Stremio Web, Teams web, Google Slides and the slide clicker. These, Minecraft
+and JRiver Media Center have to be focused first.
+
+**Focused apps.** There, keys always go to the focused window. Application IDs are
 suggestion hints. They cannot select a tab or focus an app. Focus a web
 video before using its keys. Use the documented default keymap. Digits
 and signs work in every layout of the computer, see [INPUT.md](INPUT.md#typing-text).
@@ -87,9 +98,10 @@ by the surrounding terminal or browser window.
 Music and Video prefer a playing session, then a paused one. App-specific
 remotes select only matching players. Check `media.players` if a player is
 missing. Enable its MPRIS integration where needed. MPD needs a running
-[mpd-mpris bridge](https://github.com/natsukagami/mpd-mpris). A volume slider
-always adjusts system output. Key-based volume controls affect the focused
-app. Seeking, stop and track navigation depend on the stream.
+[mpd-mpris](https://github.com/natsukagami/mpd-mpris) or
+[mpDris2](https://github.com/eonpatapon/mpDris2). A volume slider always adjusts
+system output. In VLC, Louder and Quieter change its own volume
+over MPRIS, in others with their keys. Seeking, stop and track navigation depend on the stream.
 
 **Browser sessions.** Both [Firefox on Linux](https://support.mozilla.org/en-US/kb/control-audio-or-video-playback-your-keyboard)
 and [Chromium with D-Bus](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/components/system_media_controls/linux/README.md)
@@ -184,7 +196,7 @@ listing. Several apps share one set of controls.
 | DVBViewer EN | Navigate live TV. No native Linux DVBViewer controls verified. | — | No Linux target |
 | Edge | Edge for Linux. Shared history, search, address and tab actions. | [Browser](../remotes/browser.toml) | Remote |
 | EyeTV | Watch TV in the Mac client. No Linux EyeTV target verified. | — | No Linux target |
-| File Manager | Keys for the focused file manager. The phone also browses, downloads and uploads files itself. | [Files](../remotes/files.toml) | Covered by |
+| File Manager | Keys for the focused file manager. The phone also browses, downloads and uploads files itself. | [File manager](../remotes/files.toml) | Covered by |
 | Firefox | Browse, switch tabs, enter addresses and search within a page. | [Browser](../remotes/browser.toml), [Browser tabs](../remotes/tabs.toml), [Web reading](../remotes/reading.toml) | Remote |
 | foobar2000 | Play music in foobar2000. No native Linux command interface verified. | — | No Linux target |
 | GOM Player | Watch videos in GOM Player. No native Linux bindings verified. | — | No Linux target |
@@ -246,7 +258,7 @@ listing. Several apps share one set of controls.
 | Porthole | Route Mac audio to AirPlay speakers. No Porthole Linux target. | — | No Linux target |
 | PotPlayer | Control PotPlayer. No native Linux keymap verified. | — | No Linux target |
 | Powder Player | Generic transport if Powder Player exports MPRIS. Client integration unverified. | [Video](../remotes/video.toml) | Covered by |
-| Power | Lock, suspend or hibernate. The phone also has restart, shutdown, a timer and Wake on LAN. | [Power](../remotes/power.toml) | Remote |
+| Power | Lock, suspend or hibernate. The phone also has restart, shutdown, a timer and Wake on LAN. | [Lock and sleep](../remotes/power.toml) | Remote |
 | PowerPoint Advanced | PowerPoint web navigation or present an imported deck in Impress. No presenter preview. | [Slide clicker](../remotes/slides.toml), [LibreOffice Impress](../remotes/impress.toml) | Covered by |
 | PowerPoint Basic | Previous and next in a running PowerPoint web show. | [Slide clicker](../remotes/slides.toml) | Remote |
 | Pyxel Edit-H | Use pointer and keyboard for the horizontal Pyxel Edit workspace. No verified tool palette. | [Touchpad](../remotes/touchpad.toml) | Covered by |

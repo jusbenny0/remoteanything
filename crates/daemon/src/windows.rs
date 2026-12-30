@@ -47,6 +47,18 @@ pub struct Windows {
     pub desktops: Vec<Desktop>,
     #[serde(default)]
     pub monitors: Vec<Monitor>,
+    /// What gets the keys. It may be a window that is in no list, such as a
+    /// running presentation.
+    #[serde(default)]
+    pub front: Option<Front>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
+pub struct Front {
+    #[serde(default)]
+    pub app: String,
+    #[serde(default)]
+    pub window_class: String,
 }
 
 /// The last report, or why there is none.
@@ -65,6 +77,9 @@ pub struct Desk {
     attached: Mutex<Option<Attached>>,
     report: watch::Sender<Report>,
     done: watch::Sender<(u64, bool)>,
+    /// Without KWin, the report is what a test says.
+    #[cfg(test)]
+    pretends: bool,
 }
 
 /// Receives what the scripts send. Only KWin may.
@@ -104,11 +119,23 @@ impl Desk {
             attached: Mutex::default(),
             report: watch::Sender::new(Err("KWin has not answered yet".into())),
             done: watch::Sender::default(),
+            #[cfg(test)]
+            pretends: false,
         }
+    }
+
+    #[cfg(test)]
+    pub fn pretend(&mut self, windows: Windows) {
+        self.pretends = true;
+        let _ = self.report.send_replace(Ok(Arc::new(windows)));
     }
 
     /// The windows now, and every change after that.
     pub async fn watch(&self) -> Result<watch::Receiver<Report>, Failure> {
+        #[cfg(test)]
+        if self.pretends {
+            return Ok(self.report.subscribe());
+        }
         drop(self.attach().await?);
         Ok(self.report.subscribe())
     }
@@ -122,6 +149,27 @@ impl Desk {
     /// The last report, without asking or waiting.
     pub fn last(&self) -> Report {
         self.report.borrow().clone()
+    }
+
+    /// Whether this desktop can tell about its windows at all.
+    pub async fn is_offered(&self) -> bool {
+        #[cfg(test)]
+        if self.pretends {
+            return true;
+        }
+        if self.attached.lock().await.as_ref().is_some_and(|a| !a.alive.is_finished()) {
+            return true;
+        }
+        let owner = async {
+            let bus = zbus::Connection::session().await?;
+            zbus::fdo::DBusProxy::new(&bus)
+                .await?
+                .name_has_owner(KWIN.try_into()?)
+                .await
+                .map_err(zbus::Error::from)
+        };
+        // Whoever does not answer in time may still be there.
+        !matches!(tokio::time::timeout(PATIENCE, owner).await, Ok(Ok(false)))
     }
 
     async fn attach(&self) -> Result<tokio::sync::MutexGuard<'_, Option<Attached>>, Failure> {
@@ -251,11 +299,30 @@ async fn proxy<'a>(bus: &zbus::Connection, path: &str, interface: &str) -> Resul
     zbus::Proxy::new(bus, KWIN, path.to_string(), interface.to_string()).await.map_err(Failure::unavailable)
 }
 
+/// Whether an application, named by its desktop file ID or window class, owns
+/// a window that says this about itself.
+pub fn belongs(own: [&str; 2], app: &str) -> bool {
+    !app.is_empty() && own.iter().any(|own| own.eq_ignore_ascii_case(app) || is_snap_of(own, app))
+}
+
+/// Snap calls Firefox `firefox_firefox`.
+pub fn is_snap_of(id: &str, app: &str) -> bool {
+    id.split_once('_').is_some_and(|(snap, name)| snap == name && name.eq_ignore_ascii_case(app))
+}
+
 impl Window {
-    /// Whether an application, named by its desktop file ID or window class,
-    /// owns this window.
+    pub fn names(&self) -> [&str; 2] {
+        [&self.app, &self.window_class]
+    }
+
     pub fn belongs_to(&self, app: &str) -> bool {
-        !app.is_empty() && [&self.app, &self.window_class].iter().any(|own| own.eq_ignore_ascii_case(app))
+        belongs(self.names(), app)
+    }
+}
+
+impl Front {
+    pub fn names(&self) -> [&str; 2] {
+        [&self.app, &self.window_class]
     }
 }
 

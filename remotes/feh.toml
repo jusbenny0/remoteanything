@@ -4,6 +4,8 @@ format = 1
 id = "feh"
 name = "feh slideshow"
 description = "Show images in a timed slideshow."
+apps = ["feh"]
+focus = true
 permissions = ["input"]
 
 [[rows]]
