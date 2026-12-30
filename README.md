@@ -17,8 +17,8 @@ RemoteAnything turns your phone into a remote control for your computer.
 - **The computer itself.** Start programs, switch windows, send files both ways,
   copy text between the two, see the screen, lock it or shut it down.
 
-It is free and open source. There is no account and no paid version. Nothing is
-installed on the phone: it opens a page that your computer serves.
+It is free and open source. There is no account and no paid version. Nothing
+has to be installed on the phone: it opens a page that your computer serves.
 
 ## Install
 
@@ -46,7 +46,7 @@ is a new version and installs it if you agree. To remove everything, run
 | Linux with another desktop | Partly, and not tried much. Switching windows, logging out and noticing which program you use need Plasma. Typing needs [one setting](docs/SETUP.md#settings). |
 | Windows 10 and 11 | New, with [an installer](docs/SETUP.md#windows). |
 | macOS | No. |
-| Android phone | Yes, in the browser. So far only first tries. An [app](docs/ANDROID.md) is in the source, but not ready to download. |
+| Android phone | Yes, in the browser. So far only first tries. There is also an [app](docs/ANDROID.md) for Android 10 and newer. |
 | iPhone | Not tried. Safari may refuse the connection without [a certificate from Tailscale](docs/TAILSCALE.md#without-the-browser-warning). |
 
 The ready-made programs need a 64-bit Intel or AMD computer with Fedora, Arch,

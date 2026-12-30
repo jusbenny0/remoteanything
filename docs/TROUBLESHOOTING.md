@@ -73,6 +73,9 @@ certificate for the page and refuse it for the connection. Safari on iPhones is 
 to do this; we have not tried it. The
 [certificate from Tailscale](TAILSCALE.md#without-the-browser-warning) should help.
 
+The [Android app](ANDROID.md) does not show this warning. It accepts only the
+certificate from the code you scanned.
+
 What the certificate protects against, and what not, is in
 [WEB.md](WEB.md#certificates-what-protects-against-what).
 
