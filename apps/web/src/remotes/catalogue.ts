@@ -1,4 +1,4 @@
-import type { Remote, RemoteSummary } from "../protocol/messages.ts";
+import type { RemoteSummary, View } from "../protocol/messages.ts";
 import { computer } from "../state/link.ts";
 import { sayWhy } from "../state/notice.ts";
 import { read, write } from "../state/storage.ts";
@@ -26,11 +26,11 @@ export function toggleFavourite(id: string): void {
   write("favourites", favourites.get());
 }
 
-const definitions = new Map<string, Remote>();
+const definitions = new Map<string, View>();
 
-export const lastKnown = (id: string): Remote | null => definitions.get(id) ?? null;
+export const lastKnown = (id: string): View | null => definitions.get(id) ?? null;
 
-export async function load(id: string): Promise<Remote | null> {
+export async function load(id: string): Promise<View | null> {
   const remote = await computer()?.ask({ type: "remotes.get", remote: id }, "remote");
   if (remote) definitions.set(id, remote);
   return remote ?? null;

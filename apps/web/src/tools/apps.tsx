@@ -11,17 +11,19 @@ export function Apps() {
   const [query, setQuery] = useState("");
   if (!apps) return null;
   const found = apps
-    .filter((app) => matches(query, app.name, app.description))
+    .filter((app) => matches(query, app.name, app.description, app.id))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const start = async (id: string, name: string) => {
-    if (await act({ type: "apps.start", app: id })) say((text) => text.starts(name));
+  const start = (id: string, name: string) => {
+    // The computer answers once the application runs, which can take a while.
+    say((text) => text.starts(name));
+    void act({ type: "apps.start", app: id });
   };
   return (
     <div class="list-page">
       <Search value={query} onChange={setQuery} />
       <ul class="list">
         {found.map(({ id, name, icon_url: icon }) => (
-          <Row key={id} name={name} picture={<Picture url={icon} instead="app" />} onPress={() => void start(id, name)} />
+          <Row key={id} name={name} picture={<Picture url={icon} instead="app" />} onPress={() => start(id, name)} />
         ))}
       </ul>
       {found.length === 0 && <p class="nothing">{text.nothingFound}</p>}

@@ -11,6 +11,7 @@ import type { WebSocket } from "ws";
 import { WebSocketServer } from "ws";
 import * as handshake from "../../src/protocol/handshake.ts";
 import type { ErrorCode, Permission, Reply, Request, ServerMessage, Topic } from "../../src/protocol/messages.ts";
+import { PROTOCOL } from "../../src/protocol/messages.ts";
 import { REMOTES } from "./remotes.ts";
 import { World } from "./world.ts";
 
@@ -56,7 +57,7 @@ export class Agent {
   accept: (deviceName: string) => Promise<boolean> = async () => true;
   /** Milliseconds before a request is looked at, to imitate a slow network. */
   delay = 0;
-  protocol = 1;
+  protocol = PROTOCOL;
   serverId = "stand-in";
   permissions = ALL;
 

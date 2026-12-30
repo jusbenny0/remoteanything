@@ -12,6 +12,8 @@ const OPEN_TIMEOUT = 5_000;
 const ANSWER_TIMEOUT = 15_000;
 /** Bytes waiting in the browser above which movements are added up instead of queued. */
 const CONGESTED = 1_024;
+/** Bytes of one message that the computer accepts. */
+const LONGEST = 64 * 1024;
 
 /** The connection ended before the answer came. */
 export class Disconnected extends Error {
@@ -20,6 +22,9 @@ export class Disconnected extends Error {
     this.name = "Disconnected";
   }
 }
+
+/** The computer would end the connection instead of reading it. */
+export class TooLong extends Error {}
 
 interface Waiting {
   resolve(data: unknown): void;
@@ -169,6 +174,8 @@ export class Connection {
   #ask(request: Request, timeout: number): Promise<unknown> {
     if (!this.isOpen) return Promise.reject(new Disconnected());
     const id = ++this.#lastId;
+    const message = JSON.stringify({ id, ...request });
+    if (new TextEncoder().encode(message).length > LONGEST) return Promise.reject(new TooLong());
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         this.#requests.delete(id);
@@ -182,7 +189,7 @@ export class Connection {
         };
       this.#requests.set(id, { resolve: settle(resolve), reject: settle(reject) });
       this.#flush();
-      this.#socket.send(JSON.stringify({ id, ...request }));
+      this.#socket.send(message);
     });
   }
 

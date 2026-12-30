@@ -11,7 +11,8 @@ import type { Transfer } from "./transfer.ts";
 import { download, upload } from "./transfer.ts";
 import { sizeOf } from "./units.ts";
 
-type Entry = ReplyOf<"folder">["entries"][number];
+type Folder = ReplyOf<"folder">;
+type Entry = Folder["entries"][number];
 
 /** A folder that the computer shares. Back leads out of it like out of any page. */
 export function Files({ path }: { path: string }) {
@@ -19,7 +20,20 @@ export function Files({ path }: { path: string }) {
   const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [folder, refresh] = useAnswer({ type: "files.list", path, hidden }, "folder");
+  /** Entries after the first answer, which is all that most folders need. */
+  const [rest, setRest] = useState<{ after: Folder; entries: Entry[]; next: string | null } | null>(null);
   if (!folder) return null;
+  const added = rest?.after === folder ? rest : null;
+  const entries = [...folder.entries, ...(added?.entries ?? [])];
+  const next = added ? added.next : folder.next;
+  const more = async (after: string) => {
+    try {
+      const page = await computer()?.ask({ type: "files.list", path, hidden, after }, "folder");
+      if (page) setRest({ after: folder, entries: [...(added?.entries ?? []), ...page.entries], next: page.next ?? null });
+    } catch (error) {
+      sayWhy(error);
+    }
+  };
   const inside = (name: string) => (path ? `${path}/${name}` : name);
   const enter = (to: string) =>
     visit(to ? `own/files/${to.split("/").map(encodeURIComponent).join("/")}` : "own/files");
@@ -39,7 +53,7 @@ export function Files({ path }: { path: string }) {
               onPress={() => enter(above.join("/"))}
             />
           )}
-          {folder.entries.map((entry) => {
+          {entries.map((entry) => {
             const isOpen = open === entry.name;
             const isFile = entry.kind === "file";
             return (
@@ -72,8 +86,12 @@ export function Files({ path }: { path: string }) {
             );
           })}
         </ul>
-        {folder.entries.length === 0 && <p class="nothing">{path ? text.folderEmpty : text.noFolders}</p>}
-        {folder.truncated && <p class="nothing">{text.folderLong}</p>}
+        {entries.length === 0 && <p class="nothing">{path ? text.folderEmpty : text.noFolders}</p>}
+        {next && (
+          <button type="button" class="link" onClick={() => void more(next)}>
+            {text.more}
+          </button>
+        )}
         {path && (
           <button type="button" class="link" onClick={() => setHidden(!hidden)}>
             {hidden ? text.hideHidden : text.showHidden}

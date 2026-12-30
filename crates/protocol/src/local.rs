@@ -16,6 +16,9 @@ pub enum HostRequest {
     /// Opens the pairing window, replacing an earlier one.
     PairOpen {
         method: PairMethod,
+        /// Address or own name for the code, else the most useful one.
+        #[serde(default)]
+        address: Option<String>,
     },
     /// Waits for a device to ask, or for the window to close.
     PairWait,
@@ -25,11 +28,20 @@ pub enum HostRequest {
         /// For `pin`: the digits the person read from the device and typed.
         #[serde(default)]
         code: String,
+        /// Also allow what a new device does not get by itself.
+        #[serde(default)]
+        sensitive: bool,
     },
     PairClose,
     Devices,
     Revoke {
         device_id: String,
+    },
+    /// Gives permissions to a device or takes them away.
+    Permit {
+        device_id: String,
+        permissions: Vec<Permission>,
+        allowed: bool,
     },
     Remotes,
     RemoteShow {
@@ -81,7 +93,11 @@ pub enum LocalReply {
     PairingOpen {
         /// Contents of the QR code, only for `qr`.
         uri: Option<String>,
-        addresses: Vec<String>,
+        /// `host:port` that the code leads to.
+        address: String,
+        /// Where else the computer can be reached.
+        others: Vec<String>,
+        fingerprint: String,
         seconds: u64,
     },
     PairingAsk(PairingAsk),

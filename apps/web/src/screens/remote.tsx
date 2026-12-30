@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { Remote as Definition, Row } from "../protocol/messages.ts";
+import type { ErrorCode, View, ViewRow } from "../protocol/messages.ts";
 import { Refused } from "../protocol/messages.ts";
 import { lastKnown, load } from "../remotes/catalogue.ts";
 import type { Panel } from "../remotes/controls.tsx";
@@ -11,28 +11,41 @@ import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { Icon } from "../ui/icon.tsx";
 
+const ASK_AGAIN = 3_000;
+
 /** A row that waits until it is wanted. The generated types learn about it with the protocol. */
-const isExtra = (row: Row & { more?: boolean }) => row.more === true;
+const isExtra = (row: ViewRow & { more?: boolean }) => row.more === true;
 
 /** One remote from its definition: the last row is the closest to the thumb. */
 export function Remote({ id }: { id: string }) {
   const text = useText();
   const { is } = useValue(link);
-  const [remote, setRemote] = useState<Definition | null>(lastKnown(id));
-  const [missing, setMissing] = useState(false);
+  const [remote, setRemote] = useState<View | null>(lastKnown(id));
+  /** Why there is nothing to show. */
+  const [refused, setRefused] = useState<ErrorCode | null>(null);
   const [output, setOutput] = useState("");
   const [whole, setWhole] = useState(false);
   const state = useTopic("state", id);
 
   useEffect(() => {
     if (is !== "ready") return;
-    load(id).then(
-      (loaded) => loaded && setRemote(loaded),
-      (error) => {
-        if (error instanceof Refused && error.code === "not_found") setMissing(true);
-        else sayWhy(error);
-      },
-    );
+    let again: ReturnType<typeof setTimeout> | undefined;
+    const ask = () =>
+      load(id).then(
+        (loaded) => {
+          setRefused(null);
+          if (loaded) setRemote(loaded);
+        },
+        (error) => {
+          const code = error instanceof Refused ? error.code : null;
+          if (code !== "not_found" && code !== "not_approved") return sayWhy(error);
+          setRefused(code);
+          // Somebody may be approving it right now.
+          if (code === "not_approved") again = setTimeout(ask, ASK_AGAIN);
+        },
+      );
+    void ask();
+    return () => clearTimeout(again);
   }, [id, is]);
 
   const panel = useMemo<Panel>(
@@ -51,7 +64,17 @@ export function Remote({ id }: { id: string }) {
     [id, state],
   );
 
-  if (missing) return <p class="nothing">{text.remoteGone}</p>;
+  if (refused === "not_found") return <p class="nothing">{text.remoteGone}</p>;
+  if (refused) {
+    return (
+      <div class="nothing">
+        <p>{text.approveFirst}</p>
+        <p>
+          <code>ractl approve {id}</code>
+        </p>
+      </div>
+    );
+  }
   if (!remote) return null;
   return (
     <div class="remote">
@@ -99,7 +122,7 @@ function Handle({ whole, pull }: { whole: boolean; pull(whole: boolean): void })
   );
 }
 
-function RowView({ row, panel }: { row: Row; panel: Panel }) {
+function RowView({ row, panel }: { row: ViewRow; panel: Panel }) {
   return (
     <div class={`remote-row ${heightOf(row)}`}>
       {row.controls.map((control, index) => (
@@ -112,7 +135,7 @@ function RowView({ row, panel }: { row: Row; panel: Panel }) {
 }
 
 /** A touchpad and a picture take the room that is left, text only what it needs, keys share the rest. */
-function heightOf(row: Row): "open" | "buttons" | "text" {
+function heightOf(row: ViewRow): "open" | "buttons" | "text" {
   const types = row.controls.map((control) => control.type);
   if (types.some((type) => type === "touchpad" || type === "now_playing")) return "open";
   return types.some((type) => ["button", "toggle", "keyboard", "list"].includes(type)) ? "buttons" : "text";

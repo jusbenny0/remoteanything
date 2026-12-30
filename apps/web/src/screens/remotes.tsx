@@ -34,6 +34,7 @@ export function Remotes() {
     id: `own:${tool}`,
     name: nameOf(tool, text),
     description: text.toolWords[tool],
+    ready: true,
     note: !isAllowed(tool) && text.notAllowed,
     to: `own/${tool}` as const,
   }));
@@ -41,7 +42,7 @@ export function Remotes() {
     id,
     name,
     description,
-    note: !approved && text.waitsForApproval,
+    ready: approved,
     to: `remote/${id}` as const,
   }));
   const all = [...own, ...written];
@@ -49,8 +50,9 @@ export function Remotes() {
     all.filter((entry) => matches(query, entry.name, entry.description)),
     favourite,
   );
-  const fitting = query ? [] : found.filter((remote) => active?.remotes?.includes(remote.id));
-  const rest = found.filter((remote) => !fitting.includes(remote));
+  const fitting = query ? [] : found.filter((entry) => entry.ready && active?.remotes?.includes(entry.id));
+  const rest = found.filter((entry) => !fitting.includes(entry));
+  const waiting = rest.filter(({ ready }) => !ready);
   return (
     <div class="list-page">
       {all.length >= SEARCH_FROM && <Search value={query} onChange={setQuery} />}
@@ -60,7 +62,13 @@ export function Remotes() {
           <List entries={fitting} />
         </section>
       )}
-      <List entries={rest} />
+      <List entries={rest.filter(({ ready }) => ready)} />
+      {waiting.length > 0 && (
+        <section aria-label={text.waitsForApproval}>
+          <h2 class="list-head">{text.waitsForApproval}</h2>
+          <List entries={waiting} />
+        </section>
+      )}
       {found.length === 0 && is === "ready" && <p class="nothing">{query ? text.nothingFound : text.noRemotes}</p>}
     </div>
   );

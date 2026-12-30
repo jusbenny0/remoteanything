@@ -27,8 +27,8 @@ export function Power() {
   if (newer && !state) return null;
   const actions = ORDER.filter((action) => (state?.actions ?? ALWAYS).includes(action));
   const run = async (action: Action) => {
-    const later = delay ? { after_s: delay * 60 } : {};
-    if (!(await act({ type: "power", action, ...later }))) return;
+    const request: Request = delay ? { type: "power.schedule", action, after_s: delay * 60 } : { type: "power", action };
+    if (!(await act(request))) return;
     if (!newer) say((text) => text.powerActions[action]);
     if (delay) setDelay(0);
   };

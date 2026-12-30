@@ -17,7 +17,8 @@ struct Ask {
     shown: PairingAsk,
     /// What the person has to type, for pairing by code.
     code: String,
-    answer: oneshot::Sender<bool>,
+    /// Whether it also gets the sensitive permissions, or `None` for a refusal.
+    answer: oneshot::Sender<Option<bool>>,
 }
 
 struct Window {
@@ -136,6 +137,11 @@ impl Pairing {
     /// Answers the device that is asking. When pairing by code, accepting
     /// takes the code typed by the person who read it from the device.
     pub fn decide(&self, device_id: &str, accept: bool, code: &str) -> Decision {
+        self.decide_with(device_id, accept, code, false)
+    }
+
+    /// The same, and `sensitive` also allows files, the clipboard and the screen.
+    pub fn decide_with(&self, device_id: &str, accept: bool, code: &str, sensitive: bool) -> Decision {
         let mut state = self.state.lock().unwrap();
         let Some(window) = state.window() else { return Decision::Gone };
         let by_code = window.method == PairMethod::Pin;
@@ -146,7 +152,7 @@ impl Pairing {
             true => Decision::Accepted,
         };
         let accepted = decision == Decision::Accepted;
-        if ask.answer.send(accepted).is_err() {
+        if ask.answer.send(accepted.then_some(sensitive)).is_err() {
             return Decision::Gone;
         }
         if accepted {
@@ -164,8 +170,9 @@ pub struct Claim {
 }
 
 impl Claim {
-    /// Shows the request at the computer and waits for the answer.
-    pub async fn ask(&self, shown: PairingAsk, code: String) -> bool {
+    /// Shows the request at the computer and waits for the answer: `None` if it
+    /// is refused, else whether sensitive permissions are given too.
+    pub async fn ask(&self, shown: PairingAsk, code: String) -> Option<bool> {
         let (answer, rx) = oneshot::channel();
         let expires = {
             let mut state = self.pairing.state.lock().unwrap();
@@ -174,11 +181,11 @@ impl Claim {
                     w.ask = Some(Ask { shown, code, answer });
                     w.expires
                 }
-                _ => return false,
+                _ => return None,
             }
         };
         self.pairing.changed.notify_waiters();
-        matches!(tokio::time::timeout_at(expires.into(), rx).await, Ok(Ok(true)))
+        tokio::time::timeout_at(expires.into(), rx).await.ok()?.ok()?
     }
 }
 
@@ -245,7 +252,7 @@ mod tests {
             p.decide(&ask.device_id, accept, code)
         };
         let (accepted, decision) = tokio::join!(claim.ask(ask(), "123456".into()), host);
-        (decision, accepted, p.clone())
+        (decision, accepted.is_some(), p.clone())
     }
 
     #[tokio::test]
@@ -268,7 +275,7 @@ mod tests {
         let first = p.open(PairMethod::Pin);
         let old = p.claim(&first).unwrap();
         let second = p.open(PairMethod::Pin);
-        assert!(!old.ask(ask(), "1".into()).await);
+        assert!(old.ask(ask(), "1".into()).await.is_none());
         assert_eq!(p.claim(&first).err(), Some(Refusal::Closed));
         let fresh = p.claim(&second).unwrap();
         drop(old);

@@ -10,10 +10,10 @@ use remoteanything_client::text::{log_line, preview, visible};
 use remoteanything_client::{Client, Refused, host::Local};
 use remoteanything_daemon::config::Config;
 use remoteanything_daemon::files::{self, Dirs};
-use remoteanything_protocol::handshake::{PairingUri, decode, encode};
-use remoteanything_protocol::local::{HostRequest, LocalReply};
+use remoteanything_protocol::handshake::{Hash, PairingUri, decode, encode};
+use remoteanything_protocol::local::{Device, HostRequest, LocalReply};
 use remoteanything_protocol::message::{
-    Button, MediaCommand, PairMethod, PowerAction, Press, Reply, Request, VolumeChange,
+    Button, MediaCommand, PairMethod, Permission, PowerAction, Press, Reply, Request, VolumeChange,
 };
 use remoteanything_protocol::remote::RemoteSummary;
 use remoteanything_protocol::{DEFAULT_PORT, SERVICE_TYPE};
@@ -37,6 +37,9 @@ enum Commands {
         /// Pair a device that cannot scan, by typing the code it shows.
         #[arg(long)]
         pin: bool,
+        /// Open this address or name instead of the first one in the home network.
+        #[arg(long, value_name = "HOST")]
+        address: Option<String>,
     },
     /// Find out why something does not work.
     Doctor {
@@ -46,6 +49,18 @@ enum Commands {
     },
     /// List paired devices.
     Devices,
+    /// Allow a device more, for example `files`, `clipboard` or `screen`.
+    Allow {
+        device: String,
+        #[arg(required = true)]
+        permissions: Vec<Permission>,
+    },
+    /// Take permissions away from a device.
+    Deny {
+        device: String,
+        #[arg(required = true)]
+        permissions: Vec<Permission>,
+    },
     /// Remove a paired device and end its connections.
     Revoke { device: String },
     /// List remotes and whether they are approved.
@@ -160,15 +175,14 @@ async fn run(cli: Cli) -> Result<()> {
     };
     let mut agent = Local::connect(&dirs.host_socket()).await?;
     match command {
-        Commands::Pair { pin } => pair(&mut agent, pin).await?,
+        Commands::Pair { pin, address } => pair(&mut agent, pin, address).await?,
         Commands::Devices => {
             if let LocalReply::Devices(devices) = agent.call(&HostRequest::Devices).await? {
-                for d in devices {
-                    let permissions: Vec<&str> = d.permissions.iter().map(|p| p.name()).collect();
-                    println!("{}  {}  ({})", d.id, visible(&d.name, false), permissions.join(", "));
-                }
+                devices.iter().for_each(print_device);
             }
         }
+        Commands::Allow { device, permissions } => permit(&mut agent, device, permissions, true).await?,
+        Commands::Deny { device, permissions } => permit(&mut agent, device, permissions, false).await?,
         Commands::Revoke { device } => {
             agent.call(&HostRequest::Revoke { device_id: device }).await?;
             println!("removed");
@@ -231,10 +245,10 @@ fn question(text: &str) -> Result<String> {
     Ok(answer.trim().to_string())
 }
 
-async fn pair(agent: &mut Local, by_code: bool) -> Result<()> {
+async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Result<()> {
     let method = if by_code { PairMethod::Pin } else { PairMethod::Qr };
-    let reply = agent.call(&HostRequest::PairOpen { method }).await?;
-    let LocalReply::PairingOpen { uri, addresses, seconds } = reply else {
+    let reply = agent.call(&HostRequest::PairOpen { method, address }).await?;
+    let LocalReply::PairingOpen { uri, address, others, fingerprint, seconds } = reply else {
         bail!("unexpected answer from the agent");
     };
     if let Some(uri) = uri {
@@ -244,17 +258,24 @@ async fn pair(agent: &mut Local, by_code: bool) -> Result<()> {
         for line in picture.lines() {
             println!("\x1b[107;30m{line}\x1b[0m");
         }
-        println!("{uri}\n\nScan the code with the RemoteAnything app within {seconds} seconds.");
+        println!("{uri}\n\nScan the code with the camera of the phone within {seconds} seconds.");
     } else {
-        println!("Choose this computer on the device within {seconds} seconds: {}", addresses.join(" "));
+        println!("Open https://{address} on the device within {seconds} seconds.");
     }
+    if !others.is_empty() {
+        println!("Other addresses, chosen with --address: {}", others.join(" "));
+    }
+    let fingerprint: Hash = decode(&fingerprint).map_err(anyhow::Error::msg)?;
+    println!(
+        "\nThe browser warns once, because this computer made its certificate itself. Continue only if\n\
+         the details of the certificate show this SHA-256 fingerprint:\n{}",
+        readable(&fingerprint)
+    );
     let LocalReply::PairingAsk(ask) = agent.call(&HostRequest::PairWait).await? else {
         bail!("no device paired in time, run `ractl pair` again");
     };
     println!("\n\"{}\" from {} wants to control this computer.", visible(&ask.device_name, false), ask.peer);
-    println!(
-        "It will be able to control this computer and to run approved remotes, but not to see files, the clipboard or the screen."
-    );
+    println!("It will be able to control this computer and to run approved remotes.");
     let (accept, code) = match ask.method {
         PairMethod::Qr => (confirm("Allow?")?, String::new()),
         PairMethod::Pin => {
@@ -263,9 +284,34 @@ async fn pair(agent: &mut Local, by_code: bool) -> Result<()> {
             (!code.is_empty(), code)
         }
     };
-    agent.call(&HostRequest::PairDecide { device_id: ask.device_id, accept, code }).await?;
+    let sensitive = accept && confirm("Also allow it to see your files, the clipboard and the screen?")?;
+    agent.call(&HostRequest::PairDecide { device_id: ask.device_id, accept, code, sensitive }).await?;
     println!("{}", if accept { "paired" } else { "refused" });
     Ok(())
+}
+
+/// As browsers show it.
+fn readable(fingerprint: &Hash) -> String {
+    fingerprint.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":")
+}
+
+async fn permit(
+    agent: &mut Local,
+    device_id: String,
+    permissions: Vec<Permission>,
+    allowed: bool,
+) -> Result<()> {
+    let id = device_id.clone();
+    let reply = agent.call(&HostRequest::Permit { device_id, permissions, allowed }).await?;
+    if let LocalReply::Devices(devices) = reply {
+        devices.iter().filter(|d| d.id == id).for_each(print_device);
+    }
+    Ok(())
+}
+
+fn print_device(d: &Device) {
+    let permissions: Vec<&str> = d.permissions.iter().map(|p| p.name()).collect();
+    println!("{}  {}  ({})", d.id, visible(&d.name, false), permissions.join(", "));
 }
 
 async fn review(agent: &mut Local, reply: LocalReply) -> Result<()> {
@@ -398,9 +444,7 @@ async fn client(args: ClientArgs) -> Result<()> {
                 VolumeChange { level: Some(number), ..Default::default() }
             })
         }
-        ClientCommands::Power { action, really } => {
-            Request::Power { action, dry_run: really == Really::No, after_s: None }
-        }
+        ClientCommands::Power { action, really } => Request::Power { action, dry_run: really == Really::No },
         ClientCommands::Remotes => Request::RemotesList,
         ClientCommands::Run { remote, control } => Request::RemotesRun { remote, control, value: None },
     };
@@ -442,7 +486,7 @@ async fn connect_any(addresses: &[String], pin: Option<[u8; 32]>) -> Result<Clie
 
 async fn client_pair(key: &SigningKey, target: &str, name: &str) -> Result<Computer> {
     let (addresses, pin, secret) = match target.parse::<PairingUri>() {
-        Ok(uri) => (uri.addresses, Some(uri.fingerprint), Some(uri.secret)),
+        Ok(uri) => (vec![uri.address], Some(uri.fingerprint), Some(uri.secret)),
         Err(_) => (vec![with_port(target)], None, None),
     };
     let mut c = connect_any(&addresses, pin).await?;

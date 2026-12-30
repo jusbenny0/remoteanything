@@ -7,11 +7,12 @@ import { useValue } from "../state/value.ts";
 /**
  * Asks when the component appears, after every reconnection, and again every
  * `every` milliseconds while the page is seen. The second value asks at once.
+ * With `keep` the last answer stays until the one to a new question comes.
  */
 export function useAnswer<K extends ReplyKey>(
   request: Request,
   key: K,
-  every = 0,
+  { every = 0, keep = false } = {},
 ): [ReplyOf<K> | null, () => Promise<void>] {
   const { is } = useValue(link);
   const [answer, setAnswer] = useState<{ to: string; data: ReplyOf<K> } | null>(null);
@@ -37,7 +38,7 @@ export function useAnswer<K extends ReplyKey>(
     return () => clearInterval(timer);
   }, [ask, is, every]);
 
-  return [answer?.to === question ? answer.data : null, ask];
+  return [answer && (keep || answer.to === question) ? answer.data : null, ask];
 }
 
 /** Does something on the computer and tells when it did not work. */

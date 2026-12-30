@@ -35,7 +35,6 @@ test("times read like on a player", () => {
 });
 
 test("a switch understands what programs print", () => {
-  assert.deepEqual(["on\n", "Yes", "1", true, "off", 0].map((v) => isOn(v)), [true, true, true, true, false, false]);
-  assert.equal(isOn("playing", "playing"), true);
+  assert.deepEqual([true, false, "on"].map(isOn), [true, false, false]);
   assert.equal(isOn(undefined), null);
 });

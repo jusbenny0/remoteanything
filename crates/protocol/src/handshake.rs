@@ -104,30 +104,29 @@ pub fn same(a: &Hash, b: &Hash) -> bool {
 pub struct PairingUri {
     pub fingerprint: Hash,
     pub secret: [u8; 16],
-    /// `host:port`, most useful first.
-    pub addresses: Vec<String>,
+    /// `host:port`.
+    pub address: String,
 }
 
-const URI_PREFIX: &str = "remoteanything://pair?";
-
 impl std::fmt::Display for PairingUri {
+    /// The part after `#` stays in the browser.
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{URI_PREFIX}v=1&fp={}&s={}", encode(&self.fingerprint), encode(&self.secret))?;
-        self.addresses.iter().try_for_each(|a| write!(f, "&a={a}"))
+        let (address, fp, secret) = (&self.address, encode(&self.fingerprint), encode(&self.secret));
+        write!(f, "https://{address}/#pair?v=1&fp={fp}&s={secret}")
     }
 }
 
 impl std::str::FromStr for PairingUri {
     type Err = String;
     fn from_str(s: &str) -> Result<Self, String> {
-        let query = s.trim().strip_prefix(URI_PREFIX).ok_or("not a RemoteAnything pairing link")?;
-        let (mut version, mut fp, mut secret, mut addresses) = (None, None, None, Vec::new());
+        let parts = s.trim().strip_prefix("https://").and_then(|s| s.split_once("/#pair?"));
+        let (address, query) = parts.ok_or("not a RemoteAnything pairing link")?;
+        let (mut version, mut fp, mut secret) = (None, None, None);
         for (k, v) in query.split('&').filter_map(|p| p.split_once('=')) {
             match k {
                 "v" => version = Some(v),
                 "fp" => fp = Some(decode(v)?),
                 "s" => secret = Some(decode(v)?),
-                "a" => addresses.push(v.to_string()),
                 _ => {}
             }
         }
@@ -137,7 +136,7 @@ impl std::str::FromStr for PairingUri {
         Ok(PairingUri {
             fingerprint: fp.ok_or("pairing link has no fingerprint")?,
             secret: secret.ok_or("pairing link has no secret")?,
-            addresses,
+            address: address.to_string(),
         })
     }
 }
@@ -185,14 +184,17 @@ mod tests {
 
     #[test]
     fn pairing_uri_round_trip() {
-        let uri = PairingUri {
-            fingerprint: [7; 32],
-            secret: [8; 16],
-            addresses: vec!["192.168.1.5:9797".into(), "[fd7a::1]:9797".into()],
-        };
-        assert_eq!(uri.to_string().parse::<PairingUri>().unwrap(), uri);
-        assert!("https://example.org".parse::<PairingUri>().is_err());
-        assert!("remoteanything://pair?v=2&fp=a&s=b".parse::<PairingUri>().is_err());
-        assert!("remoteanything://pair?v=1&fp=AAAA&s=AAAA".parse::<PairingUri>().is_err());
+        for address in ["192.168.1.5:9797", "[fd7a::1]:9797", "desk.local:9797"] {
+            let uri = PairingUri { fingerprint: [7; 32], secret: [8; 16], address: address.into() };
+            assert_eq!(uri.to_string().parse::<PairingUri>().unwrap(), uri);
+        }
+        for bad in [
+            "https://example.org",
+            "http://a/#pair?v=1",
+            "https://a/#pair?v=2&fp=a&s=b",
+            "https://a/#pair?v=1&fp=AAAA&s=AAAA",
+        ] {
+            assert!(bad.parse::<PairingUri>().is_err(), "{bad}");
+        }
     }
 }

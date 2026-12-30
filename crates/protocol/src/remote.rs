@@ -378,6 +378,108 @@ impl HttpMethod {
     }
 }
 
+/// What a client needs to show a remote. What the controls do, and where their
+/// values come from, stays on the computer: it may contain scripts and passwords.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct View {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub apps: BTreeSet<String>,
+    pub permissions: BTreeSet<Permission>,
+    pub rows: Vec<ViewRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct ViewRow {
+    pub controls: Vec<Face>,
+}
+
+/// A control as it is shown. The fields mean the same as in the file.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Face {
+    Button {
+        id: String,
+        label: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        icon: Option<String>,
+        width: u8,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        repeat: bool,
+        /// Use `key.event` with this key, not `remotes.run`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hold: Option<String>,
+    },
+    Toggle {
+        id: String,
+        label: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        icon: Option<String>,
+        width: u8,
+        /// The topic `state` tells whether it is on, as true or false.
+        /// Otherwise nobody knows.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        has_state: bool,
+    },
+    Slider {
+        id: String,
+        label: String,
+        width: u8,
+        min: f64,
+        max: f64,
+        step: f64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        has_state: bool,
+    },
+    List {
+        id: String,
+        label: String,
+        width: u8,
+        /// Empty if they come with the topic `state`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        items: Vec<Item>,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        has_state: bool,
+    },
+    Field {
+        id: String,
+        label: String,
+        width: u8,
+    },
+    Value {
+        id: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        label: String,
+        width: u8,
+    },
+    NowPlaying {
+        width: u8,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<String>,
+    },
+    Keyboard {
+        width: u8,
+    },
+    Label {
+        text: String,
+        width: u8,
+    },
+    Touchpad {
+        width: u8,
+    },
+    Volume {
+        width: u8,
+    },
+}
+
 /// One line of the list of remotes.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -555,6 +657,19 @@ impl Remote {
         }
     }
 
+    pub fn view(&self) -> View {
+        let row = |r: &Row| ViewRow { controls: r.controls.iter().map(Control::face).collect() };
+        View {
+            id: self.id.clone(),
+            name: self.name.clone(),
+            description: self.description.clone(),
+            icon: self.icon.clone(),
+            apps: self.apps.clone(),
+            permissions: self.permissions.clone(),
+            rows: self.rows.iter().map(row).collect(),
+        }
+    }
+
     pub fn validate(&self) -> Result<(), String> {
         if self.format != FORMAT_VERSION {
             return Err(format!("format {} is not supported, expected {FORMAT_VERSION}", self.format));
@@ -624,6 +739,69 @@ impl Control {
             | Control::Label { width, .. }
             | Control::Touchpad { width }
             | Control::Volume { width } => *width,
+        }
+    }
+
+    fn face(&self) -> Face {
+        // No `..` here: whoever adds a field decides whether clients see it.
+        match self.clone() {
+            Control::Button { id, label, icon, width, actions: _, repeat, hold } => {
+                Face::Button { id, label, icon, width, repeat, hold }
+            }
+            Control::Toggle { id, label, icon, width, state, on_when: _, on: _, off: _ } => {
+                Face::Toggle { id, label, icon, width, has_state: state.is_some() }
+            }
+            Control::Slider { id, label, width, min, max, step, state, actions: _ } => {
+                Face::Slider { id, label, width, min, max, step, has_state: state.is_some() }
+            }
+            Control::List { id, label, width, items, source: _, state, actions: _ } => {
+                Face::List { id, label, width, items, has_state: state.is_some() }
+            }
+            Control::Field { id, label, width, actions: _ } => Face::Field { id, label, width },
+            Control::Value { id, label, width, state: _ } => Face::Value { id, label, width },
+            Control::NowPlaying { width, player } => Face::NowPlaying { width, player },
+            Control::Keyboard { width } => Face::Keyboard { width },
+            Control::Label { text, width } => Face::Label { text, width },
+            Control::Touchpad { width } => Face::Touchpad { width },
+            Control::Volume { width } => Face::Volume { width },
+        }
+    }
+
+    /// Whether `remotes.run` and links may use it with this value. `items` are
+    /// those last read from the `source` of a list.
+    pub fn accepts(&self, value: Option<&Value>, items: &[Item]) -> Result<(), String> {
+        match (self, value) {
+            (Control::Button { hold: Some(_), .. }, _) => {
+                Err("this button holds a key, use key.event down and up".into())
+            }
+            (Control::Button { .. }, None) | (Control::Toggle { .. }, Some(Value::Bool(_))) => Ok(()),
+            (Control::Button { .. }, Some(_)) => Err("a button takes no value".into()),
+            (Control::Toggle { .. }, _) => Err("a toggle needs true or false".into()),
+            (Control::Slider { min, max, step, .. }, Some(Value::Number(n))) => {
+                let steps = (n - min) / step;
+                // The largest value is allowed even if no step ends there.
+                let fits = n == max || (steps - steps.round()).abs() < 1e-6;
+                if (*min..=*max).contains(n) && fits {
+                    return Ok(());
+                }
+                Err(format!("the value must be between {min} and {max} in steps of {step}"))
+            }
+            (Control::Slider { .. }, _) => Err("a slider needs a number".into()),
+            (Control::List { items: own, .. }, Some(Value::Text(text))) => {
+                if own.iter().chain(items).any(|item| item.value == *text) {
+                    return Ok(());
+                }
+                Err("this is not in the list".into())
+            }
+            (Control::List { .. }, _) => Err("a list needs the value of an item".into()),
+            (Control::Field { .. }, Some(Value::Text(text))) => {
+                if text.chars().count() > crate::MAX_TEXT_CHARS || text.chars().any(char::is_control) {
+                    return Err("the text is too long or has more than one line".into());
+                }
+                Ok(())
+            }
+            (Control::Field { .. }, _) => Err("a field needs a text".into()),
+            _ => Err("nothing happens when this is used".into()),
         }
     }
 
@@ -793,6 +971,68 @@ mod tests {
             with(&format!("{permission:?}"), control).unwrap();
             assert!(with("", control).is_err(), "{control}");
         }
+    }
+
+    #[test]
+    fn a_view_shows_no_actions() {
+        let secret =
+            r#"{ do = "http", method = "GET", url = "http://h/SECRET", headers = { a = "SECRET" } }"#;
+        let ask = r#"{ from = "http", url = "http://h/SECRET", headers = { a = "SECRET" } }"#;
+        let text = format!(
+            r#"format = 1
+            id = "x"
+            name = "X"
+            permissions = ["http", "command"]
+            http_hosts = ["h"]
+            [[rows]]
+            controls = [
+              {{ type = "button", id = "a", label = "A", repeat = true, actions = [{secret}] }},
+              {{ type = "toggle", id = "b", label = "B", state = {ask}, on_when = "SECRET", on = [{secret}], off = [{secret}] }},
+              {{ type = "slider", id = "c", label = "C", min = 0, max = 1, step = 0.1, actions = [{secret}] }},
+              {{ type = "list", id = "d", label = "D", source = {ask}, state = {ask}, actions = [{secret}] }},
+              {{ type = "field", id = "e", label = "E", actions = [{{ do = "script", interpreter = "sh", source = "SECRET" }}] }},
+              {{ type = "value", id = "f", label = "F", state = {ask} }},
+            ]"#
+        );
+        let remote = Remote::from_toml(&text).unwrap();
+        let view = serde_json::to_value(remote.view()).unwrap();
+        assert!(!view.to_string().contains("SECRET") && view.get("http_hosts").is_none(), "{view}");
+        let controls = view["rows"][0]["controls"].as_array().unwrap();
+        assert_eq!(controls.len(), 6);
+        assert_eq!(controls[1]["has_state"], true);
+        assert_eq!(serde_json::from_value::<View>(view).unwrap(), remote.view());
+    }
+
+    #[test]
+    fn values_have_to_fit_the_control() {
+        let act = r#"actions = [{ do = "command", argv = ["a"] }]"#;
+        let on = r#"[{ do = "command", argv = ["a"] }]"#;
+        let remote = with(
+            r#""command", "input""#,
+            &format!(
+                r#"{{ type = "button", id = "b", label = "B", {act} }},
+                {{ type = "button", id = "h", label = "H", hold = "w" }},
+                {{ type = "toggle", id = "t", label = "T", on = {on}, off = {on} }},
+                {{ type = "slider", id = "s", label = "S", min = 0, max = 1, step = 0.3, {act} }},
+                {{ type = "list", id = "l", label = "L", items = [{{ value = "1", label = "One" }}], {act} }},
+                {{ type = "field", id = "f", label = "F", {act} }},
+                {{ type = "keyboard" }}"#
+            ),
+        )
+        .unwrap();
+        let read = [Item { value: "2".into(), label: "Two".into() }];
+        let ok = |i: usize, value: Option<Value>| {
+            remote.controls().nth(i).unwrap().accepts(value.as_ref(), &read).is_ok()
+        };
+        let number = |n| Some(Value::Number(n));
+        let text = |t: &str| Some(Value::Text(t.into()));
+        assert!(ok(0, None) && !ok(0, number(1.0)) && !ok(1, None));
+        assert!(ok(2, Some(Value::Bool(true))) && !ok(2, None) && !ok(2, text("on")));
+        assert!(ok(3, number(0.0)) && ok(3, number(0.6)) && ok(3, number(1.0)));
+        assert!(!ok(3, number(0.5)) && !ok(3, number(1.2)) && !ok(3, number(f64::NAN)) && !ok(3, None));
+        assert!(ok(4, text("1")) && ok(4, text("2")) && !ok(4, text("3")) && !ok(4, number(1.0)));
+        assert!(ok(5, text("hello")) && !ok(5, text("a\nb")) && !ok(5, text(&"a".repeat(5000))));
+        assert!(!ok(6, None));
     }
 
     #[test]

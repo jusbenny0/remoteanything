@@ -69,9 +69,10 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await page.getByRole("searchbox").fill("ctec");
       assert.deepEqual(await names(), ["Čtečka"]);
       await page.getByRole("searchbox").fill("rec");
-      await page.getByRole("button", { name: "Recording Not approved yet" }).click();
-      await button("Record").click();
-      await page.getByText("Allow this remote on the computer first.").waitFor();
+      await page.getByRole("button", { name: "Recording", exact: true }).click();
+      await page.getByText("ractl approve later").waitFor();
+      phone.agent.world.unapproved = [];
+      await button("Record").waitFor();
     });
 
     test("a remote opens from the list, Back returns, and a reload stays in it", async () => {

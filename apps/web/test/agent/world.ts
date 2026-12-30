@@ -1,4 +1,4 @@
-import type { Active, Player, Remote, RemoteState, Reply, Request, Topic, Volume } from "../../src/protocol/messages.ts";
+import type { Active, Player,  RemoteState, Reply, Request, Topic, View, Volume } from "../../src/protocol/messages.ts";
 import { Failure } from "./agent.ts";
 import { Computer } from "./computer.ts";
 
@@ -30,15 +30,15 @@ export class World {
     },
   ];
   active: Active = { remotes: [] };
-  remotes: Remote[];
+  remotes: View[];
   /** Remotes that nobody approved. */
   unapproved = ["later"];
   states: Record<string, RemoteState["values"]> = {
-    lamp: { warmth: "21.5 °C", level: 60, scene: "work", power: "on" },
+    lamp: { warmth: "21.5 °C", level: 60, scene: "work", power: true },
   };
   output = "";
 
-  constructor(remotes: Remote[]) {
+  constructor(remotes: View[]) {
     this.remotes = remotes;
   }
 
@@ -118,6 +118,7 @@ export class World {
           })),
         };
       case "remotes.get":
+        if (this.unapproved.includes(request.remote)) throw new Failure("not_approved");
         return { remote: this.#remote(request.remote) };
       case "remotes.run": {
         const { id } = this.#remote(request.remote);
@@ -131,7 +132,7 @@ export class World {
     }
   }
 
-  #remote(id: string): Remote {
+  #remote(id: string): View {
     const remote = this.remotes.find((remote) => remote.id === id);
     if (!remote) throw new Failure("not_found");
     return remote;

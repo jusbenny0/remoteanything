@@ -49,6 +49,7 @@ export class Computer {
     ],
   };
   processes: ReplyOf<"processes"> = {
+    found: 4,
     cpu: 0.23,
     memory_used: 6.2e9,
     memory_total: 16.4e9,
@@ -73,6 +74,8 @@ export class Computer {
     "Downloads/Trip to the lake": [{ name: "map 1.png", kind: "file", size: 1_830_000, modified: day(1) }],
   };
   contents: Record<string, string> = { "Downloads/timetable.pdf": "%PDF" };
+  /** Entries in one answer. */
+  page = 500;
   clipboard: ReplyOf<"clipboard"> = { text: "Meet at the station at 8:05" };
   audio: ReplyOf<"audio"> = {
     outputs: [
@@ -118,7 +121,12 @@ export class Computer {
         for (const desktop of this.windows.desktops) desktop.active = desktop.id === request.desktop;
         return null;
       case "processes.list":
-        return { processes: this.processes };
+        return {
+          processes: {
+            ...this.processes,
+            processes: this.processes.processes.filter(({ name }) => name.includes(request.search ?? "")),
+          },
+        };
       case "processes.end":
         this.ended.push({ process: request.process, force: request.force ?? false });
         this.processes.processes = this.processes.processes.filter(({ id }) => id !== request.process);
@@ -128,7 +136,10 @@ export class Computer {
         const entries = this.folders[path];
         if (!entries) throw new Failure("not_found");
         const secret: Entry[] = request.hidden ? [{ name: ".hidden", kind: "file", size: 1, modified: day(1) }] : [];
-        return { folder: { path, entries: [...entries, ...secret] } };
+        const all = [...entries, ...secret];
+        const from = request.after ? all.findIndex(({ name }) => name === request.after) + 1 : 0;
+        const page = all.slice(from, from + this.page);
+        return { folder: { path, entries: page, next: from + this.page < all.length ? page.at(-1)!.name : null } };
       }
       case "files.open":
         this.opened.push(request.path);
@@ -162,9 +173,11 @@ export class Computer {
       case "power.get":
         return { power_state: this.power };
       case "power":
-        if (request.after_s) this.power = { ...this.power, scheduled: { action: request.action, in_s: request.after_s } };
-        else this.done.push(request.action);
+        this.done.push(request.action);
         return { power: { action: request.action, allowed: "yes", performed: true } };
+      case "power.schedule":
+        this.power = { ...this.power, scheduled: { action: request.action, in_s: request.after_s } };
+        return { power_state: this.power };
       case "power.cancel":
         this.power = { ...this.power, scheduled: null };
         return null;

@@ -45,7 +45,7 @@ relative to the other controls in the row.
 | `keys` | `keys`, for example `ctrl+l` | `input` |
 | `text` | `text` | `input` |
 | `media` | `command`, as in the protocol; optional `player`¹: beginning of its ID, such as `vlc` | `media` |
-| `focus`¹ | `app`: brings its window to the front or starts it | `windows` |
+| `focus` | `app`: brings its last used window to the front, or starts it if the device has `launch` too | `windows` |
 | `volume` | `set = { level, delta, mute }` | `audio` |
 | `power` | `action` | `power` |
 | `launch` | `app`: desktop file ID such as `org.kde.dolphin` | `launch` |
@@ -73,6 +73,14 @@ number, the `value` of the item, or the text. `{value}` stands for it in
 A `script` finds it in the environment variable `VALUE`, never in its source.
 Other places and other controls do not replace anything. A value cannot choose
 the program: `{value}` in the first argument is not replaced.
+
+The computer checks a value before it is used, whoever sends it: `true` or
+`false`, a number between `min` and `max` on a `step`, an item of the list, one
+line of at most 4096 characters. That does not make every text safe for every
+program: as an argument of its own, `--output=/home/…` is an option for many of
+them. Write `argv = ["program", "--", "{value}"]` if the program knows `--`, or
+check the text in a script. The same holds for programs that read an argument as
+code, such as `sh -c` or `ssh`.
 
 `state` and `source` say where a shown value comes from:
 
@@ -114,7 +122,8 @@ ractl log
 
 The approval belongs to the exact content. Whoever changes the file, in an
 editor or through MCP, switches the remote off until it is approved again. A
-phone also needs every permission the remote declares.
+phone also needs every permission the remote declares. Phones see how an
+approved remote looks, never its actions, sources and headers.
 
 The approval also covers the user's own files that a `command` runs: the
 program itself, executable arguments and arguments after an interpreter such as

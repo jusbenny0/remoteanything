@@ -1,4 +1,4 @@
-# RemoteAnything protocol, version 1
+# RemoteAnything protocol, version 2
 
 One JSON object per WebSocket **text** frame, over TLS. Everything a client
 needs (phone, web, MCP, tests) is here; the Rust types are in
@@ -18,7 +18,7 @@ After changing a message, regenerate it with `scripts/update-schema.sh`.
 | | |
 |---|---|
 | URL | `wss://<address>:9797/` |
-| Discovery | only in networks the person allowed: DNS-SD `_remoteanything._tcp`, TXT `v=1`, `id=<server id>`, `fp=<certificate fingerprint>` |
+| Discovery | only in networks the person allowed: DNS-SD `_remoteanything._tcp`, TXT `v=2`, `id=<server id>`, `fp=<certificate fingerprint>` |
 | Messages | from the client up to 64 KiB, from the server up to 1 MiB, UTF-8 JSON; binary frames are an error |
 | Keep-alive | WebSocket ping from the server after 15 s of silence; a client silent for 45 s is disconnected. While it holds a key or button down, the server pings every second and disconnects after 5 s, which releases everything |
 | `Host` header | the address used, or the computer's own name; anything else is refused |
@@ -68,13 +68,17 @@ Receivers ignore unknown fields. Unknown message types are `bad_request`.
 The first server message is
 
 ```json
-{"type": "hello", "protocol": 1, "server_id": "…", "server_name": "desk", "fingerprint": "…", "nonce": "…"}
+{"type": "hello", "protocol": 2, "server_id": "…", "server_name": "desk", "fingerprint": "…", "nonce": "…"}
 ```
 
 `protocol` is the version the server speaks; `pair.request` and `auth` repeat
-the version of the client. A mismatch gives `unsupported_protocol`. New
-optional fields and message types do not change the number; anything that
-breaks an old client does. `nonce` is fresh for every connection.
+the version of the client. A mismatch gives `unsupported_protocol`, and both
+sides say which of them has to be updated. New optional fields, message types,
+features and permissions do not change the number, so clients ignore names of
+these that they do not know. Anything that breaks an old client changes it, and
+so does a new field that an old server must not ignore, unless the message type
+is new too. Labels such as `remoteanything/1 pair` below are fixed texts, not
+the version. `nonce` is fresh for every connection.
 `fingerprint` is only for web pages, which cannot see the certificate. A client
 that can see it must use what it saw and ignore this field: a relay would lie.
 
@@ -127,7 +131,7 @@ After `pair.done`, continue with `auth` on the same connection.
 ## Authentication
 
 ```json
-{"type": "auth", "protocol": 1, "device_id": "…", "signature": "…"}
+{"type": "auth", "protocol": 2, "device_id": "…", "signature": "…"}
 ```
 
 `signature` is Ed25519 over `H("remoteanything/1 auth", fingerprint, nonce, device_id)`
@@ -138,15 +142,18 @@ with the nonce from `hello`. The answer is
 ```
 
 `permissions` are those of the device, `features` the groups of requests from the
-table below that work on this computer. A client shows only what is in both. A
+table of newer requests that work on this computer. A client shows a request of
+that table if its group is in `features` **and** the device has the permission
+in its last column; the two have different names, for example `apps` and
+`launch`. The requests of the first table work with empty `features` too. A
 request outside of `features` is answered with `unavailable`. When the person
 changes the permissions of a device, its connections are closed; it connects
 again and learns the new ones.
 
 Before this, everything except `pair.*` and `auth` is `unauthorized` and ends
 the connection. Connections that neither pair nor authenticate are closed after
-10 seconds. One address may have 8 such connections, all addresses together
-24, with 8 more places for addresses where a paired device was seen since the
+10 seconds. One address may have 16 such connections, all addresses together
+48, with 16 more places for addresses where a paired device was seen since the
 agent started. An authenticated device may have 8 connections. Five failures from one address within a minute block it for a
 minute (`rate_limited`). When a device is removed or a connection ends, its
 waiting requests are dropped, running ones are stopped and held keys released.
@@ -173,7 +180,7 @@ cannot, they stay with the address they were opened from.
 | `volume.set` | `level` 0 to 1, or `delta` -1 to 1; `mute`: `on` `off` `toggle` | `volume` | `audio` |
 | `power` | `action`: `lock` `suspend` `hibernate` `reboot` `power_off`; `dry_run` | `power` | `power` |
 | `remotes.list` | | `remotes` | |
-| `remotes.get` | `remote` | `remote` | |
+| `remotes.get` | `remote`, approved | `remote`: how it looks, without what it does | |
 | `remotes.run` | `remote`, `control` | `run` | everything the remote declares |
 
 ### Newer requests
@@ -191,11 +198,11 @@ fields are in the schema.
 | | `windows.active` | | `active` | `windows` |
 | | `windows.control` | `window`, `action`: `focus` `close` `minimize` `maximize` `fullscreen` | | `windows` |
 | | `desktops.switch` | `desktop` | | `windows` |
-| `files` | `files.list` | `path`, `hidden` | `folder` | `files` |
+| `files` | `files.list` | `path`, `hidden`, `after` | `folder` | `files` |
 | | `files.open` | `path` | | `files` |
-| | `files.download` | `path` | `transfer` | `files` |
+| | `files.download` | `path`, `version` | `transfer` | `files` |
 | | `files.upload` | `folder`, `name`, `size` | `transfer` | `files` |
-| `processes` | `processes.list` | | `processes` | `processes` |
+| `processes` | `processes.list` | `search` | `processes` | `processes` |
 | | `processes.end` | `process`, `force` | | `processes` |
 | `clipboard` | `clipboard.get` | | `clipboard` | `clipboard` |
 | | `clipboard.set` | `text` | | `clipboard` |
@@ -204,33 +211,55 @@ fields are in the schema.
 | | `audio.set` | `sound`, then as `volume.set` | `audio` | `audio` |
 | | `audio.output` | `sound` | `audio` | `audio` |
 | `power` | `power.get` | | `power_state` | `power` |
-| | `power` | also `log_out`, `screen_off`, and `after_s` up to 86400 | `power` | `power` |
+| | `power` | also `log_out`, `screen_off` | `power` | `power` |
+| | `power.schedule` | `action`, `after_s` 1 to 86400 | `power_state` | `power` |
 | | `power.cancel` | | | `power` |
 | | `brightness.set` | `level` or `delta` | `power_state` | `power` |
 | `controls` | `remotes.run` | also `value` | `run` | everything the remote declares |
-| `edit` | `remotes.save` | `remote`, complete | | `edit` |
+| `edit` | `remotes.draft` | `remote` | `draft` | `edit` |
+| | `remotes.save` | `remote`, complete | | `edit` |
 | | `remotes.remove` | `remote` | | `edit` |
 | `screen` | `screen.monitors` | | `monitors` | `screen` |
 | | `screen.start` | `monitor`, `max_width`, `quality` 1 to 100 | `screen` | `screen` |
 | | `screen.stop` | | | `screen` |
-| | `pointer.move_to` | `monitor`, `x`, `y`, both 0 to 1 | | `input` |
+| `point` | `pointer.move_to` | `monitor`, `x`, `y`, both 0 to 1 | | `input` |
 | `wake` | `wake.list` | | `wake` | `wake` |
 | | `wake.add` | `name`, `mac` | `wake` | `wake` |
 | | `wake.remove` | `machine` | `wake` | `wake` |
 | | `wake.send` | `machine` | | `wake` |
 | `links` | `links.list` | | `links` | `links` |
-| | `links.create` | `name`, `remote`, `control`, `value` | `link` with `url` | `links` |
+| | `links.create` | `name`, `remote`, `control`, `value`, `valid_s` 60 to 31536000 | `link` with `url` | `links` |
 | | `links.remove` | `link` | | `links` |
 
 IDs (`window`, `sound`, `process`, `monitor`, …) come from the list before and
 mean nothing else. A stale one gives `not_found`.
 
 **Permissions.** `files`, `clipboard` and `screen` are sensitive: a new device
-does not get them, a person allows them on the computer. The others come with
-pairing. Devices paired before a permission existed do not have it.
+does not get them, a person allows them on the computer, never the device
+itself. The others come with pairing. Devices paired before a permission existed
+do not have it.
 
-**Events.** `watch` replaces what the connection watched before; an empty list
-ends it. Every topic is reported at once and then whenever it changes:
+What this protects is the direct way: without `files` no message lists a
+folder, without `screen` none carries a picture. It is no wall around a device
+that has `input` or runs approved commands. Whoever types can open a terminal
+and act as the person who is logged in. Pair only devices of people you would
+let sit at the computer.
+
+**Remotes.** A device sees remotes, not their insides: commands, scripts,
+addresses, headers and passwords in them never leave the computer. `remotes.get`
+answers `not_approved` until a person has approved the remote. `remotes.save`
+only makes a new remote or replaces a draft of the same device that nobody has
+approved or changed, and only such a draft is returned by `remotes.draft`.
+Buttons with `hold` are not run: the client sends `key.event` with that key,
+`down` and `up`. For `repeat` it sends `remotes.run` again after the answer to
+the one before, at most ten times a second. The computer checks every value
+again: type, range and step of a slider, membership in a list, one line of at
+most 4096 characters for a field.
+
+**Events.** `watch` works for the topics whose group works: `active` and
+`windows` with `windows`, `players` with `player`, `volume` and `audio` with
+`audio`, `power` with `power`, `state` with `controls`. It replaces what the
+connection watched before; an empty list ends it. Every topic is reported at once and then whenever it changes:
 
 ```json
 {"id": 1, "type": "watch", "topics": ["active", "volume"]}
@@ -240,42 +269,94 @@ ends it. Every topic is reported at once and then whenever it changes:
 `data` has the shape of a result: `active`, `windows`, `players`, `volume`,
 `audio`, `power_state` for `power`, `state` for `state`. Quick changes are
 reported together, at most ten times a second, and the last one always arrives.
-A topic without permission is `forbidden` and nothing changes. Position of a
+With an `id`, a `result` confirms that the topics are watched now; events may
+come before it. After connecting again a client has to `watch` again. On a slow
+connection only the newest state of each topic is kept, and answers go first. A topic without permission is `forbidden` and nothing changes. Position of a
 player: reported when it jumps, not while it runs.
 
+**Size of messages.** The limits at the top count the encoded JSON. A client
+measures what it is about to send, tells the person when a text or a remote is
+too long and never shortens it by itself: a longer message ends the connection.
+A remote in a file may have 256 KiB; one that does not fit into a message can
+only be edited on the computer. `clipboard.get` answers `too_long` instead of
+the text above 512 KiB. A list of files has at most 500 entries, then `next`
+says how to get the following ones; a list of processes 200, the rest is found
+with `search`.
+
 **Large data** goes over HTTPS on the same port, never through messages. The
-client gets a `url` (`icon_url`, `art_url`) in an answer, a path that begins
-with `/t/` and works as long as the connection that got it, so it must not be
-stored. Wrong or stale ones are 404.
+client gets a `url` in an answer, a path that begins with `/t/`. Whoever has it
+can use it, there is no other proof of who asks. So it is made of a random
+secret, stands for one thing, must not be stored or passed on, and stops
+working with the connection that got it. Wrong or old ones are 404. Failures are
+JSON `{"code": "…", "message": "…"}` with the codes below. Except for icons and
+pictures of players, answers carry `Cache-Control: no-store`, and a service
+worker must not keep them either.
 
-- *Icons and pictures of players:* `GET`, usable in `<img>`.
-- *Download:* `GET`, with `Content-Disposition: attachment` and `Range`. A
-  transfer that has started goes on if only the connection is lost, and stops
-  if the device is removed or loses the permission.
+- *Icons and pictures of players* (`icon_url`, `art_url`): `GET`, usable in
+  `<img>`, as long as the connection lasts.
+- *Download:* one `GET`, started within a minute, with `Content-Disposition:
+  attachment`. The computer keeps the file open that it checked, so replacing it
+  meanwhile changes nothing. To go on after an interruption, ask
+  `files.download` again with the same `version` and send the new address a
+  `Range`. If the file is a different one now, the answer is `failed`.
 - *Upload:* one `PUT` with exactly `size` bytes, started within a minute. The
-  file appears under its name once it is complete; an incomplete one is
-  deleted. An existing name is refused already by `files.upload`.
-- *Screen:* `GET <url>?after=<number>` answers with a JPEG newer than that
-  number, whose own number is in the header `X-Frame`; start with 0. If nothing
-  changes for 10 seconds, the answer is 204 and the client asks again. One
-  request at a time, so a slow phone gets fewer pictures instead of late ones.
-  The person may have to allow it in a dialog on the computer first;
-  `screen.start` waits for that up to a minute.
+  answer 201 says that the file is complete and has its name; only then it is
+  visible. If the answer is lost, look with `files.list`. An incomplete upload is
+  deleted and starts from the beginning. An existing name is refused by
+  `files.upload`, and again at the end if it has appeared meanwhile.
+- *Both:* two at a time for each device, others get 429. A transfer without
+  progress for 30 seconds ends. An upload is refused if it would leave less than
+  1 GiB free. If only the connection is lost, a transfer that has started goes
+  on; nothing new starts with an old address. If the device is removed or loses
+  `files`, it stops at once.
+- *Screen:* `GET <url>?after=<number>` with the header `X-Key: <key>` from the
+  same answer, so an address alone shows nothing. The answer is a JPEG newer than
+  that number, whose own number is in the header `X-Frame`; start with 0. If
+  nothing changes for 10 seconds, the answer is 204 and the client asks again.
+  One request at a time, so a slow phone gets fewer pictures instead of late
+  ones. With 100 ms to the computer and back that is less than 10 pictures a
+  second; a client that measures more than 300 ms from asking to showing starts
+  again with a smaller `max_width` or `quality`.
 
-Failures are JSON `{"code": "…", "message": "…"}` with the codes below.
+**Screen.** Besides the permission, the desktop may ask the person in a dialog
+of its own; `screen.start` waits for that up to a minute. As long as a picture is
+sent, the computer shows it and offers to stop it. It ends at once with
+`screen.stop`, the connection, the permission or when the session is locked.
+Pointer messages do not wait for pictures. A tap on the picture is
+`pointer.move_to` followed by `pointer.button`, which keep their order. The
+position needs a desktop that takes absolute positions, so it has a feature of
+its own, `point`. Without it the picture is only for looking, and the pointer is
+moved as with a touchpad.
+
+**Clipboard.** Nothing is ever read by itself, only for a `clipboard.get`, and
+not while the session is locked.
 
 **Files.** Paths start with the name of an allowed folder, `Downloads/a/b.pdf`,
-and are never absolute. `..`, and symbolic links that lead out of the folder,
-are `not_found`. Which folders are allowed is set on the computer. `files.open`
-refuses programs, scripts and `.desktop` files.
+and are never absolute. Which folders are allowed is set on the computer.
+Nothing outside of them is reachable: `..` and symbolic links are `not_found`,
+also if one appears between the check and the use. The `name` of an upload is a
+single name. `files.open` refuses programs, scripts and `.desktop` files.
 
-**Links.** `links.create` returns a path `/run/<secret>`, once; the computer
-stores only its hash. `POST` to it presses the button, without pairing. Whoever
-knows the link can do that and nothing else, until it is removed or the device
-that made it is. Opening it in a browser (`GET`) does nothing but show a page
-with the name of the button, which then sends the `POST`: programs that preview
-links must not press anything. The remote must stay approved and the device has
-to have the permissions it needs.
+**Links.** `links.create` returns `/#run?s=<secret>`, once; the computer stores
+only its hash. Behind the address of the computer this is a link for a shortcut,
+an NFC tag or another person. Whoever has it can use that one control with that
+one value until `valid_until`, and nothing else, without pairing. The part after
+`#` stays in the browser, so the secret appears in no log on the way.
+
+Opening it shows the web client with the name of the button, which has to be
+pressed: programs that preview links, and pages that open one, must not start
+anything. `POST /run` with the JSON `{"secret": "…"}` answers `{"name": "…",
+"valid_until": …}`; with `"press": true` it presses. The answer to that tells
+whether it worked, never what a command printed. A shortcut on a phone may send
+the same without showing a page.
+
+The link belongs to the version of the remote that was approved when it was
+made, to the value, and to the device that made it. If the remote changes, is
+switched off, or the device is removed or loses a permission that the remote
+needs, the link stops working for good, also if the change is taken back. The
+answer is then 404, as for a wrong secret, and wrong ones count as failed
+attempts. The list shows `broken` and when a link was last used, and the log
+has an entry for every press.
 
 ### Details
 

@@ -1,28 +1,29 @@
-import type { Control, Remote } from "../../src/protocol/messages.ts";
+import type { Face, View } from "../../src/protocol/messages.ts";
 
-const press = (id: string, label: string, more: Partial<Extract<Control, { type: "button" }>> = {}): Control => ({
+type Loose<T = Face> = T extends Face ? Omit<T, "width"> & { width?: number } : never;
+
+const press = (id: string, label: string, more: Partial<Extract<Face, { type: "button" }>> = {}): Face => ({
   type: "button",
   id,
   label,
-  actions: [{ do: "keys", keys: "a" }],
+  width: 1,
   ...more,
 });
-const remote = (id: string, name: string, ...rows: Control[][]): Remote => ({
-  format: 1,
+const remote = (id: string, name: string, ...rows: Loose[][]): View => ({
   id,
   name,
   permissions: ["input"],
-  rows: rows.map((controls) => ({ controls })),
+  rows: rows.map((controls) => ({ controls: controls.map((control) => ({ width: 1, ...control }) as Face) })),
 });
 
 /** Adds a row at the top that is shown only when it is asked for. */
-const withExtra = (to: Remote, controls: Control[]): Remote => ({
+const withExtra = (to: View, controls: Face[]): View => ({
   ...to,
   rows: [Object.assign({ controls }, { more: true }), ...to.rows],
 });
 
 /** Remotes with every kind of control, and enough of them for a search. */
-export const REMOTES: Remote[] = [
+export const REMOTES: View[] = [
   {
     ...remote(
       "slides",
@@ -47,8 +48,8 @@ export const REMOTES: Remote[] = [
   remote(
     "lamp",
     "Study lamp",
-    [{ type: "value", id: "warmth", label: "Room", state: { from: "command", argv: ["x"] } }],
-    [{ type: "slider", id: "level", label: "Brightness", min: 0, max: 100, actions: [] }],
+    [{ type: "value", id: "warmth", label: "Room" }],
+    [{ type: "slider", id: "level", label: "Brightness", min: 0, max: 100, step: 1 }],
     [
       {
         type: "list",
@@ -59,17 +60,16 @@ export const REMOTES: Remote[] = [
           { value: "film", label: "Film" },
           { value: "night", label: "Night" },
         ],
-        actions: [],
       },
     ],
-    [{ type: "toggle", id: "power", label: "Lamp", on: [], off: [] }],
+    [{ type: "toggle", id: "power", label: "Lamp" }],
   ),
   remote(
     "browser",
     "Browser",
     [{ type: "touchpad" }],
     [press("back", "Back"), press("reload", "Reload"), press("forward", "Forward")],
-    [{ type: "field", id: "search", label: "Search the web", actions: [] }],
+    [{ type: "field", id: "search", label: "Search the web" }],
     [press("close", "Close tab"), press("new", "New tab"), { type: "keyboard" }],
   ),
   remote("game", "Racing game", [press("left", "Left", { hold: "left" }), press("right", "Right", { hold: "right" })]),

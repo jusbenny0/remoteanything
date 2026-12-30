@@ -1,6 +1,5 @@
 import { useState } from "preact/hooks";
 import type { ReplyOf } from "../protocol/messages.ts";
-import { matches } from "../remotes/catalogue.ts";
 import { useText } from "../state/text.ts";
 import { Row, Search } from "../ui/list.tsx";
 import { act, useAnswer } from "./answer.ts";
@@ -11,14 +10,18 @@ const EVERY = 2_000;
 
 export function Tasks() {
   const text = useText();
-  const [now, refresh] = useAnswer({ type: "processes.list" }, "processes", EVERY);
   const [query, setQuery] = useState("");
+  const [now, refresh] = useAnswer(
+    { type: "processes.list", ...(query && { search: query }) },
+    "processes",
+    { every: EVERY, keep: true },
+  );
   const [by, setBy] = useState<"cpu" | "memory">("cpu");
   /** While one is open the list stands still, so that nothing slips under the finger. */
   const [open, setOpen] = useState<{ id: string; list: Known } | null>(null);
   const known = open?.list ?? now;
   if (!known) return null;
-  const found = known.processes.filter(({ name }) => matches(query, name)).sort((a, b) => b[by] - a[by]);
+  const found = [...known.processes].sort((a, b) => b[by] - a[by]);
   const end = async (process: string, force: boolean) => {
     setOpen(null);
     await act({ type: "processes.end", process, force });

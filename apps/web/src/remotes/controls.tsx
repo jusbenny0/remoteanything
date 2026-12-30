@@ -4,7 +4,7 @@ import { NowPlaying } from "../media/now-playing.tsx";
 import { usePlayer } from "../media/players.ts";
 import { Volume } from "../media/volume.tsx";
 import { Touchpad } from "../pointer/touchpad.tsx";
-import type { Control, RemoteState, Value } from "../protocol/messages.ts";
+import type { Face, RemoteState, Value } from "../protocol/messages.ts";
 import { computer } from "../state/link.ts";
 import { whileHeld } from "../state/letgo.ts";
 import { go } from "../state/route.ts";
@@ -15,7 +15,7 @@ import { Slider } from "../ui/slider.tsx";
 import { iconFor } from "./icons.ts";
 import { isOn } from "./value.ts";
 
-type Of<T extends Control["type"]> = Extract<Control, { type: T }>;
+type Of<T extends Face["type"]> = Extract<Face, { type: T }>;
 
 export interface Panel {
   /** Performs a control; `null` while the computer is away. */
@@ -24,12 +24,13 @@ export interface Panel {
 }
 
 const FIRST_REPEAT = 420;
-const REPEAT = 90;
+/** The computer takes at most ten in a second. */
+const REPEAT = 100;
 /** Up to so many items are shown at once, more of them as a menu. */
 const CHOICES = 4;
 
 /** Draws any control. Everything it knows comes from the definition. */
-export function ControlView({ of, panel }: { of: Control; panel: Panel }) {
+export function ControlView({ of, panel }: { of: Face; panel: Panel }) {
   switch (of.type) {
     case "button":
       return of.hold ? <HoldButton of={of} hold={of.hold} /> : <Button of={of} panel={panel} />;
@@ -43,7 +44,7 @@ export function ControlView({ of, panel }: { of: Control; panel: Panel }) {
             value={Number(panel.state?.values[of.id] ?? of.min)}
             min={of.min}
             max={of.max}
-            step={of.step ?? 1}
+            step={of.step}
             onSlide={(value) => panel.run(of.id, value)}
           />
         </Labelled>
@@ -74,7 +75,7 @@ export function ControlView({ of, panel }: { of: Control; panel: Panel }) {
   }
 }
 
-function Face({ icon, label }: { icon?: string | null | undefined; label: string }) {
+function Sign({ icon, label }: { icon?: string | null | undefined; label: string }) {
   const name = iconFor(icon);
   return name ? <Icon name={name} /> : <span>{label}</span>;
 }
@@ -117,7 +118,7 @@ function Button({ of, panel }: { of: Of<"button">; panel: Panel }) {
       onContextMenu={(event) => event.preventDefault()}
       onClick={(event) => (!of.repeat || event.detail === 0) && void press()}
     >
-      <Face icon={of.icon} label={of.label} />
+      <Sign icon={of.icon} label={of.label} />
     </button>
   );
 }
@@ -137,13 +138,13 @@ function HoldButton({ of, hold }: { of: Of<"button">; hold: string }) {
       onContextMenu={(event) => event.preventDefault()}
       onClick={(event) => event.detail === 0 && computer()?.tell({ type: "key.event", key: hold, action: "click" })}
     >
-      <Face icon={of.icon} label={of.label} />
+      <Sign icon={of.icon} label={of.label} />
     </button>
   );
 }
 
 function Toggle({ of, panel }: { of: Of<"toggle">; panel: Panel }) {
-  const known = isOn(panel.state?.values[of.id], of.on_when);
+  const known = isOn(panel.state?.values[of.id]);
   // Without a state the last press is all that is known.
   const [guess, setGuess] = useState<boolean | null>(null);
   useEffect(() => setGuess(null), [panel.state]);
@@ -160,7 +161,7 @@ function Toggle({ of, panel }: { of: Of<"toggle">; panel: Panel }) {
         void panel.run(of.id, !on);
       }}
     >
-      <Face icon={of.icon} label={of.label} />
+      <Sign icon={of.icon} label={of.label} />
     </button>
   );
 }

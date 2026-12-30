@@ -1,8 +1,4 @@
 import type { Value } from "../protocol/messages.ts";
 
-/** Whether a value read from the computer means that a switch is on. */
-export function isOn(value: Value | undefined, onWhen?: string | null): boolean | null {
-  if (value === undefined) return null;
-  if (onWhen != null) return String(value).trim() === onWhen;
-  return ["true", "on", "yes", "1"].includes(String(value).trim().toLowerCase());
-}
+/** Whether a switch is on. `null` if the computer does not know. */
+export const isOn = (value: Value | undefined): boolean | null => (value === undefined ? null : value === true);

@@ -9,6 +9,7 @@ export function ClipboardTool() {
   const [clipboard, refresh] = useAnswer({ type: "clipboard.get" }, "clipboard");
   const [draft, setDraft] = useState<string | null>(null);
   if (!clipboard) return null;
+  const empty = clipboard.too_long ? text.clipboardLong : text.clipboardEmpty;
   const shown = draft ?? clipboard.text ?? "";
   const send = async () => {
     if (!(await act({ type: "clipboard.set", text: shown }))) return;
@@ -21,7 +22,7 @@ export function ClipboardTool() {
       <textarea
         class="clipboard"
         aria-label={text.tools.clipboard}
-        placeholder={text.clipboardEmpty}
+        placeholder={empty}
         value={shown}
         onInput={(event) => setDraft(event.currentTarget.value)}
       />

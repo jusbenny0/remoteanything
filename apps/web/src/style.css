@@ -846,7 +846,8 @@ button {
   font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.2;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  hyphens: auto;
 }
 
 .control .icon svg {

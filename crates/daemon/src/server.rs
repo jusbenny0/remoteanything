@@ -1,12 +1,18 @@
 //! WebSocket connections: TLS, pairing, authentication, then requests.
 
 use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::convert::Infallible;
 use std::net::{IpAddr, SocketAddr};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use ed25519_dalek::{Signature, VerifyingKey};
 use futures_util::{FutureExt, SinkExt, StreamExt};
+use hyper::server::conn::http1;
+use hyper::service::service_fn;
+use hyper::upgrade::Upgraded;
+use hyper::{StatusCode, header};
+use hyper_util::rt::{TokioIo, TokioTimer};
 use remoteanything_protocol::handshake::{self, Nonce, Transcript, decode, encode};
 use remoteanything_protocol::local::{Device, PairingAsk};
 use remoteanything_protocol::message::{
@@ -15,26 +21,31 @@ use remoteanything_protocol::message::{
 use remoteanything_protocol::{MAX_MESSAGE_BYTES, PROTOCOL_VERSION};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, mpsc};
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{Instant, MissedTickBehavior, timeout, timeout_at};
 use tokio_rustls::TlsAcceptor;
-use tokio_rustls::server::TlsStream;
 use tokio_tungstenite::WebSocketStream;
-use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request as Upgrade, Response};
-use tokio_tungstenite::tungstenite::http::StatusCode;
-use tokio_tungstenite::tungstenite::protocol::{Message, WebSocketConfig};
+use tokio_tungstenite::tungstenite::handshake::server::{Request as Upgrade, create_response};
+use tokio_tungstenite::tungstenite::protocol::{Message, Role, WebSocketConfig};
 
+use crate::admission::Ticket;
 use crate::app::{self, App, Caller};
 use crate::config::Announce;
 use crate::discovery::{self, Discovery, HomeNetworks};
 use crate::error::Failure;
 use crate::pairing::Refusal;
 use crate::text::brief;
-use crate::{files, net};
+use crate::{files, net, web};
 
-type Socket = WebSocketStream<TlsStream<TcpStream>>;
+type Socket = WebSocketStream<TokioIo<Upgraded>>;
 
 const HANDSHAKE: Duration = Duration::from_secs(10);
+/// Longest silence of a connection that is not a WebSocket.
+const IDLE: Duration = Duration::from_secs(5);
+/// Longest life of a connection that only loads the client.
+const PAGES: Duration = Duration::from_secs(60);
+/// First byte of every TLS connection, never one of plain HTTP.
+const TLS_HANDSHAKE: u8 = 0x16;
 const TICK: Duration = Duration::from_secs(1);
 /// Ticks between pings, and ticks without any sign of life that end a connection.
 const PING_EVERY: u32 = 15;
@@ -136,18 +147,69 @@ pub async fn serve(app: Arc<App>, stream: TcpStream, peer: IpAddr) -> anyhow::Re
     let ticket = app.admission.enter(peer).map_err(anyhow::Error::msg)?;
     stream.set_nodelay(true)?;
     let own = stream.local_addr()?;
-    let deadline = Instant::now() + HANDSHAKE;
-    let tls = timeout_at(deadline, TlsAcceptor::from(app.identity.tls.clone()).accept(stream)).await??;
-    let config = WebSocketConfig::default()
-        .max_message_size(Some(MAX_MESSAGE_BYTES))
-        .max_frame_size(Some(MAX_MESSAGE_BYTES));
-    let upgrade = tokio_tungstenite::accept_hdr_async_with_config(
-        tls,
-        |request: &Upgrade, response| check_origin(request, response, own),
-        Some(config),
-    );
-    let mut socket = timeout_at(deadline, upgrade).await??;
+    let mut first = [0];
+    timeout(IDLE, stream.peek(&mut first)).await??;
+    if first[0] != TLS_HANDSHAKE {
+        let redirect = service_fn(|request| async move { web::redirect(&request, own) });
+        return Ok(timeout(PAGES, http().keep_alive(false).serve_connection(TokioIo::new(stream), redirect))
+            .await??);
+    }
+    let tls = timeout(HANDSHAKE, TlsAcceptor::from(app.identity.tls.clone()).accept(stream)).await??;
+    // Goes with the WebSocket if this becomes one, and ends with the pages otherwise.
+    let ticket = Mutex::new(Some(ticket));
+    let service = service_fn(|request| answer_http(&app, request, own, peer, &ticket));
+    Ok(timeout(PAGES, http().serve_connection(TokioIo::new(tls), service).with_upgrades()).await??)
+}
 
+fn http() -> http1::Builder {
+    let mut builder = http1::Builder::new();
+    // Also the longest pause between two requests.
+    builder.timer(TokioTimer::new()).header_read_timeout(IDLE).max_buf_size(16 * 1024);
+    builder
+}
+
+async fn answer_http(
+    app: &Arc<App>,
+    mut request: web::Request,
+    own: SocketAddr,
+    peer: IpAddr,
+    ticket: &Mutex<Option<Ticket>>,
+) -> Result<web::Response, Infallible> {
+    if !web::is_allowed(request.headers(), own) {
+        return Ok(web::foreign());
+    }
+    if let Some(path) = request.uri().path().strip_prefix("/t/") {
+        return Ok(app.private(request.method(), path).await);
+    }
+    if request.uri().path() != "/" || !request.headers().contains_key(header::UPGRADE) {
+        return Ok(app.web.serve(request.method(), request.uri(), request.headers()));
+    }
+    let mut upgrade = Upgrade::new(());
+    *upgrade.method_mut() = request.method().clone();
+    *upgrade.version_mut() = request.version();
+    *upgrade.headers_mut() = request.headers().clone();
+    let Ok(response) = create_response(&upgrade) else {
+        return Ok(web::plain(StatusCode::BAD_REQUEST, "this is not a WebSocket request"));
+    };
+    let Some(ticket) = ticket.lock().unwrap().take() else {
+        return Ok(web::plain(StatusCode::BAD_REQUEST, "this connection is already a WebSocket"));
+    };
+    let (app, upgraded) = (app.clone(), hyper::upgrade::on(&mut request));
+    tokio::spawn(async move {
+        let Ok(Ok(stream)) = timeout(HANDSHAKE, upgraded).await else { return };
+        let config = WebSocketConfig::default()
+            .max_message_size(Some(MAX_MESSAGE_BYTES))
+            .max_frame_size(Some(MAX_MESSAGE_BYTES));
+        let socket = Socket::from_raw_socket(TokioIo::new(stream), Role::Server, Some(config)).await;
+        if let Err(e) = talk(app, socket, peer, ticket).await {
+            tracing::debug!("{peer}: {}", brief(&e.to_string()));
+        }
+    });
+    Ok(response.map(|()| Default::default()))
+}
+
+/// A WebSocket from the greeting to the end.
+async fn talk(app: Arc<App>, mut socket: Socket, peer: IpAddr, ticket: Ticket) -> anyhow::Result<()> {
     let nonce: Nonce = files::random();
     let hello = ServerMessage::Hello {
         protocol: PROTOCOL_VERSION,
@@ -191,6 +253,8 @@ pub async fn serve(app: Arc<App>, stream: TcpStream, peer: IpAddr) -> anyhow::Re
     tracing::info!("{name} disconnected");
     match result {
         Some(result) => result,
+        // Only the permissions have changed; it connects again and learns them.
+        None if app.devices.get(&caller.device).is_some() => Ok(socket.close(None).await?),
         None => {
             let removed = Failure::new(ErrorCode::Unauthorized, "this device was removed on the computer");
             farewell(&mut socket, removed).await
@@ -207,42 +271,6 @@ async fn farewell(socket: &mut Socket, failure: Failure) -> anyhow::Result<()> {
         Ok(())
     })
     .await?
-}
-
-/// Browsers always send `Origin`, and no web page may use one as a bridge.
-/// React Native sends the address it connects to, which is fine if that is
-/// really this computer and not a name that somebody pointed here.
-#[allow(clippy::result_large_err)] // The signature is given by tungstenite.
-fn check_origin(request: &Upgrade, response: Response, own: SocketAddr) -> Result<Response, ErrorResponse> {
-    let header = |name| request.headers().get(name).map(|v| v.to_str().unwrap_or("?"));
-    let host = header("host").unwrap_or_default();
-    let same_origin = header("origin").is_none_or(|o| o.strip_prefix("https://") == Some(host));
-    if same_origin && is_own(host, own, &host_name()) {
-        return Ok(response);
-    }
-    let mut refusal = ErrorResponse::new(Some("this is not an address of this computer".into()));
-    *refusal.status_mut() = StatusCode::FORBIDDEN;
-    Err(refusal)
-}
-
-fn host_name() -> String {
-    std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default().trim().to_lowercase()
-}
-
-/// Whether `host:port` names the address this connection arrived at: the
-/// address itself, the host name, or that name from mDNS or Tailscale.
-fn is_own(host: &str, own: SocketAddr, name: &str) -> bool {
-    if let Ok(address) = host.parse::<SocketAddr>() {
-        return address.ip() == own.ip().to_canonical() && address.port() == own.port();
-    }
-    let Some((called, port)) = host.rsplit_once(':') else { return false };
-    let called = called.to_lowercase();
-    let rest = called.strip_prefix(name).filter(|_| !name.is_empty());
-    port.parse() == Ok(own.port())
-        && (called == "localhost" && own.ip().is_loopback()
-            || rest.is_some_and(|r| {
-                r.is_empty() || r == ".local" || r.starts_with('.') && r.ends_with(".ts.net")
-            }))
 }
 
 enum Rejected {
@@ -369,10 +397,10 @@ async fn pair(app: &App, socket: &mut Socket, request: Request, peer: IpAddr) ->
         // The device went away, or talks although it has to wait.
         _ = next_request(socket, Instant::now() + crate::pairing::WINDOW * 2) => return Err(Rejected::Gone),
     };
-    if !accepted {
+    let Some(sensitive) = accepted else {
         return Err(guess(ErrorCode::PairingRejected, "pairing was not accepted on the computer"));
-    }
-    let permissions = Permission::usual();
+    };
+    let permissions = if sensitive { Permission::ALL.to_vec() } else { Permission::usual() };
     let device = Device {
         id: id.clone(),
         name: device_name,
@@ -442,12 +470,29 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
     // A late tick must not count the time this loop was busy as silence.
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut silent = 0;
+    // What the device watches; replaced as a whole.
+    let watching = Arc::new(tokio::sync::Mutex::new(JoinSet::new()));
     loop {
         while !waiting.is_empty()
             && let Ok(slot) = running.clone().try_acquire_owned()
             && let Some((Envelope { id, request }, size)) = waiting.pop_front()
         {
             waiting_bytes -= size;
+            if let Request::Watch { topics, .. } = request {
+                let (app, caller, answers) = (app.clone(), caller.clone(), answers.clone());
+                let watching = watching.clone();
+                tokio::spawn(async move {
+                    // Held until the answer, so that the last request wins.
+                    let mut watching = watching.lock().await;
+                    let outcome = app.observe(&caller, topics, answers.clone()).await;
+                    let outcome = outcome.map(|new| *watching = new).map(|()| Reply::Empty);
+                    if let Some(m) = answer(id, outcome) {
+                        let _ = answers.send(m).await;
+                    }
+                    drop(slot);
+                });
+                continue;
+            }
             let work = app.handle(caller, id, request);
             let answers = answers.clone();
             tokio::spawn(async move {
@@ -536,43 +581,4 @@ fn answer(id: Option<u64>, outcome: Result<Reply, Failure>) -> Option<ServerMess
 
 fn error(id: Option<u64>, e: Failure) -> ServerMessage {
     ServerMessage::Error { id, code: e.code, message: e.message }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn only_own_addresses_are_accepted() {
-        let own: SocketAddr = "192.168.1.5:9797".parse().unwrap();
-        let allowed = |host: &str, origin: Option<&str>| {
-            let mut request = Upgrade::builder().header("Host", host);
-            if let Some(o) = origin {
-                request = request.header("Origin", o);
-            }
-            check_origin(&request.body(()).unwrap(), Response::new(()), own).is_ok()
-        };
-        let host = "192.168.1.5:9797";
-        assert!(allowed(host, None) && allowed(host, Some("https://192.168.1.5:9797")));
-        for origin in ["https://example.org", "http://192.168.1.5:9797", "null", ""] {
-            assert!(!allowed(host, Some(origin)), "{origin}");
-        }
-        // A name of somebody else that resolves to this computer.
-        assert!(!allowed("evil.example:9797", Some("https://evil.example:9797")));
-        assert!(!allowed("evil.example:9797", None) && !allowed("192.168.1.6:9797", None));
-    }
-
-    #[test]
-    fn own_names() {
-        let own = |host: &str| is_own(host, "192.168.1.5:9797".parse().unwrap(), "desk");
-        assert!(own("desk:9797") && own("Desk.local:9797") && own("desk.tail1234.ts.net:9797"));
-        for other in
-            ["desk", "desk:80", "desk.evil.example:9797", "deskts.net:9797", "localhost:9797", ":9797"]
-        {
-            assert!(!own(other), "{other}");
-        }
-        assert!(is_own("localhost:9797", "127.0.0.1:9797".parse().unwrap(), ""));
-        assert!(is_own("[::1]:9797", "[::1]:9797".parse().unwrap(), ""));
-        assert!(!is_own(":9797", "127.0.0.1:9797".parse().unwrap(), ""));
-    }
 }

@@ -2,7 +2,7 @@ import type { Envelope1, ErrorCode, Reply, ServerMessage } from "./schema.ts";
 
 export type * from "./schema.ts";
 
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 export type Request = Envelope1;
 export type RequestType = Request["type"];

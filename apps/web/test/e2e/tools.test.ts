@@ -93,6 +93,19 @@ for (const engine of ["chromium", "firefox"] as const) {
       await button(/^.hidden/).waitFor();
     });
 
+    test("a long folder comes in parts, a long text stays here", async () => {
+      computer().page = 2;
+      await phone.pair("#own/files/Downloads");
+      await button("Show more").click();
+      await button(/^a recording/).waitFor();
+      assert.equal(await button("Show more").count(), 0);
+
+      await phone.page.goto(`${phone.address}/#own/clipboard`);
+      await phone.page.getByRole("textbox", { name: "Clipboard" }).fill("ř".repeat(40_000));
+      await button("Send to the computer").click();
+      await phone.page.getByText("The text is too long to be sent.").waitFor();
+    });
+
     test("the clipboard goes both ways", async () => {
       if (engine === "chromium") await phone.page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
       await phone.pair("#own/clipboard");

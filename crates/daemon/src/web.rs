@@ -1,0 +1,282 @@
+//! Answers HTTP: the files of the web client, and the way into a WebSocket.
+//! What a page may and may not do is described in `docs/WEB.md`.
+
+use std::convert::Infallible;
+use std::net::SocketAddr;
+use std::path::PathBuf;
+
+use http_body_util::Full;
+use hyper::body::Bytes;
+use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
+use hyper::{Method, StatusCode, Uri};
+use sha2::{Digest, Sha256};
+
+pub type Request = hyper::Request<hyper::body::Incoming>;
+pub type Response = hyper::Response<Full<Bytes>>;
+
+/// Files of the client by path, without a leading slash.
+const EMBEDDED: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/web.rs"));
+
+/// The client that is served.
+pub enum Client {
+    Embedded,
+    /// Read again for every request, for work on the client.
+    Directory(PathBuf),
+}
+
+impl Client {
+    fn file(&self, path: &str) -> Option<Bytes> {
+        match self {
+            Client::Embedded => {
+                EMBEDDED.iter().find(|(name, _)| *name == path).map(|(_, bytes)| Bytes::from_static(bytes))
+            }
+            Client::Directory(root) => {
+                let plain = path.split('/').all(|part| !part.is_empty() && !part.starts_with('.'));
+                std::fs::read(root.join(path)).ok().filter(|_| plain).map(Bytes::from)
+            }
+        }
+    }
+
+    /// Answers a request for a page. The host has been checked before.
+    pub fn serve(&self, method: &Method, uri: &Uri, headers: &HeaderMap) -> Response {
+        if method != Method::GET && method != Method::HEAD {
+            let mut refused = plain(StatusCode::METHOD_NOT_ALLOWED, "only GET works here");
+            refused.headers_mut().insert(header::ALLOW, HeaderValue::from_static("GET, HEAD"));
+            return refused;
+        }
+        let path = uri.path().trim_start_matches('/');
+        let path = if path.is_empty() { "index.html" } else { path };
+        let kind = path.rsplit_once('.').and_then(|(_, ending)| content_type(ending));
+        let (Some(kind), Some(bytes)) = (kind, self.file(path)) else {
+            return plain(StatusCode::NOT_FOUND, "there is nothing here");
+        };
+        let tag = Sha256::digest(&bytes)[..12].iter().map(|b| format!("{b:02x}")).collect::<String>();
+        let tag = format!("\"{tag}\"");
+        let known = headers.get(header::IF_NONE_MATCH).is_some_and(|sent| sent == tag.as_str());
+        let mut response = if known {
+            let mut unchanged = Response::default();
+            *unchanged.status_mut() = StatusCode::NOT_MODIFIED;
+            unchanged
+        } else {
+            // hyper leaves out the body for HEAD.
+            Response::new(Full::new(bytes))
+        };
+        let own = response.headers_mut();
+        own.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
+        own.insert(header::ETAG, HeaderValue::from_str(&tag).expect("hexadecimal"));
+        protect(own, headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or_default());
+        response
+    }
+}
+
+fn content_type(ending: &str) -> Option<&'static str> {
+    Some(match ending {
+        "html" => "text/html; charset=utf-8",
+        "js" => "text/javascript; charset=utf-8",
+        "css" => "text/css; charset=utf-8",
+        "json" => "application/json",
+        "webmanifest" => "application/manifest+json",
+        "svg" => "image/svg+xml",
+        "png" => "image/png",
+        "woff2" => "font/woff2",
+        "txt" => "text/plain; charset=utf-8",
+        _ => return None,
+    })
+}
+
+fn protect(headers: &mut HeaderMap, host: &str) {
+    let policy = format!(
+        "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' blob: data:; \
+         font-src 'self'; media-src 'self' blob:; connect-src 'self' wss://{host}; manifest-src 'self'; \
+         worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    );
+    if let Ok(policy) = HeaderValue::from_str(&policy) {
+        headers.insert(header::CONTENT_SECURITY_POLICY, policy);
+    }
+    for (name, value) in [
+        ("cache-control", "no-cache"),
+        ("x-content-type-options", "nosniff"),
+        ("referrer-policy", "no-referrer"),
+        ("cross-origin-opener-policy", "same-origin"),
+        ("cross-origin-resource-policy", "same-origin"),
+        (
+            "permissions-policy",
+            "accelerometer=(self), gyroscope=(self), microphone=(self), camera=(self), \
+             clipboard-read=(self), clipboard-write=(self)",
+        ),
+    ] {
+        headers.insert(HeaderName::from_static(name), HeaderValue::from_static(value));
+    }
+}
+
+/// A short answer for people, without anything of the client.
+pub fn plain(status: StatusCode, text: &'static str) -> Response {
+    let mut response = Response::new(Full::from(text));
+    *response.status_mut() = status;
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
+    headers.insert(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff"));
+    response
+}
+
+/// A picture for `<img>`. Should somebody open one directly, a script in an SVG
+/// still does nothing.
+pub fn picture(kind: &'static str, bytes: Vec<u8>) -> Response {
+    let mut response = Response::new(Full::from(bytes));
+    for (name, value) in [
+        ("content-type", kind),
+        ("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+        ("cache-control", "private, max-age=86400"),
+        ("x-content-type-options", "nosniff"),
+        ("cross-origin-resource-policy", "same-origin"),
+        ("referrer-policy", "no-referrer"),
+    ] {
+        response.headers_mut().insert(HeaderName::from_static(name), HeaderValue::from_static(value));
+    }
+    response
+}
+
+/// For requests without encryption, which browsers send if a person types only
+/// the address. Nothing else is ever answered there.
+pub fn redirect(request: &Request, own: SocketAddr) -> Result<Response, Infallible> {
+    let Some(host) = own_host(request.headers(), own) else {
+        return Ok(foreign());
+    };
+    let path = request.uri().path_and_query().map_or("/", |p| p.as_str());
+    let mut response = plain(StatusCode::PERMANENT_REDIRECT, "use https");
+    match HeaderValue::from_str(&format!("https://{host}{path}")) {
+        Ok(target) => drop(response.headers_mut().insert(header::LOCATION, target)),
+        Err(_) => return Ok(foreign()),
+    }
+    // Remembered for good, it would outlive a change of the port or computer.
+    response.headers_mut().insert(header::CACHE_CONTROL, HeaderValue::from_static("no-store"));
+    Ok(response)
+}
+
+pub fn foreign() -> Response {
+    plain(StatusCode::FORBIDDEN, "this is not an address of this computer")
+}
+
+/// The `Host` header, if it names this computer.
+pub fn own_host(headers: &HeaderMap, own: SocketAddr) -> Option<&str> {
+    let mut hosts = headers.get_all(header::HOST).iter();
+    let host = hosts.next()?.to_str().ok()?;
+    (hosts.next().is_none() && is_own(host, own, &host_name())).then_some(host)
+}
+
+/// Browsers send `Origin` with every WebSocket, and no page but the own client
+/// may use one as a bridge. The same goes for names that somebody pointed here.
+pub fn is_allowed(headers: &HeaderMap, own: SocketAddr) -> bool {
+    let Some(host) = own_host(headers, own) else { return false };
+    let mut origins = headers.get_all(header::ORIGIN).iter();
+    origins.all(|o| o.to_str().ok().and_then(|o| o.strip_prefix("https://")) == Some(host))
+}
+
+fn host_name() -> String {
+    std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default().trim().to_lowercase()
+}
+
+/// Whether `host:port` names the address this connection arrived at: the
+/// address itself, the host name, or that name from mDNS or Tailscale.
+pub fn is_own_name(host: &str, own: SocketAddr) -> bool {
+    is_own(host, own, &host_name())
+}
+
+fn is_own(host: &str, own: SocketAddr, name: &str) -> bool {
+    if let Ok(address) = host.parse::<SocketAddr>() {
+        return address.ip() == own.ip().to_canonical() && address.port() == own.port();
+    }
+    let Some((called, port)) = host.rsplit_once(':') else { return false };
+    let called = called.to_lowercase();
+    let rest = called.strip_prefix(name).filter(|_| !name.is_empty());
+    let label = |c: char| c.is_ascii_alphanumeric() || ".-_".contains(c);
+    port.parse() == Ok(own.port())
+        && called.chars().all(label)
+        && (called == "localhost" && own.ip().is_loopback()
+            || rest.is_some_and(|r| {
+                r.is_empty() || r == ".local" || r.starts_with('.') && r.ends_with(".ts.net")
+            }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn headers(list: &[(&'static str, &str)]) -> HeaderMap {
+        list.iter().map(|(k, v)| (HeaderName::from_static(k), v.parse().unwrap())).collect()
+    }
+
+    #[test]
+    fn only_own_addresses_are_accepted() {
+        let own: SocketAddr = "192.168.1.5:9797".parse().unwrap();
+        let allowed = |host: &str, origin: Option<&str>| {
+            let origin = origin.map(|o| ("origin", o));
+            is_allowed(&headers(&[&[("host", host)][..], origin.as_slice()].concat()), own)
+        };
+        let host = "192.168.1.5:9797";
+        assert!(allowed(host, None) && allowed(host, Some("https://192.168.1.5:9797")));
+        for origin in ["https://example.org", "http://192.168.1.5:9797", "https://192.168.1.5", "null", ""] {
+            assert!(!allowed(host, Some(origin)), "{origin}");
+        }
+        // A name of somebody else that resolves to this computer.
+        assert!(!allowed("evil.example:9797", Some("https://evil.example:9797")));
+        assert!(!allowed("evil.example:9797", None) && !allowed("192.168.1.6:9797", None));
+        assert!(!is_allowed(&headers(&[]), own));
+        let mut twice = headers(&[("host", host), ("origin", "https://192.168.1.5:9797")]);
+        twice.append(header::ORIGIN, HeaderValue::from_static("https://example.org"));
+        assert!(!is_allowed(&twice, own));
+        twice = headers(&[("host", host)]);
+        twice.append(header::HOST, HeaderValue::from_static("evil.example:9797"));
+        assert!(!is_allowed(&twice, own));
+    }
+
+    #[test]
+    fn own_names() {
+        let own = |host: &str| is_own(host, "192.168.1.5:9797".parse().unwrap(), "desk");
+        assert!(own("desk:9797") && own("Desk.local:9797") && own("desk.tail1234.ts.net:9797"));
+        for other in [
+            "desk",
+            "desk:80",
+            "desk.evil.example:9797",
+            "deskts.net:9797",
+            "localhost:9797",
+            ":9797",
+            // Would otherwise get into the header of the policy.
+            "desk.; script-src *;.ts.net:9797",
+        ] {
+            assert!(!own(other), "{other}");
+        }
+        assert!(is_own("localhost:9797", "127.0.0.1:9797".parse().unwrap(), ""));
+        assert!(is_own("[::1]:9797", "[::1]:9797".parse().unwrap(), ""));
+        assert!(!is_own(":9797", "127.0.0.1:9797".parse().unwrap(), ""));
+    }
+
+    #[test]
+    fn a_directory_gives_only_its_own_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("dist");
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        for file in ["secret.txt", "dist/index.html", "dist/sub/a.js", "dist/.hidden.txt", "dist/b.exe"] {
+            std::fs::write(dir.path().join(file), file).unwrap();
+        }
+        let client = Client::Directory(root);
+        let status = |path: &str| {
+            client.serve(&Method::GET, &path.parse().unwrap(), &headers(&[("host", "desk:1")])).status()
+        };
+        for good in ["/", "/index.html", "/sub/a.js"] {
+            assert_eq!(status(good), StatusCode::OK, "{good}");
+        }
+        for bad in [
+            "/../secret.txt",
+            "/%2e%2e/secret.txt",
+            "/sub/../../secret.txt",
+            "/.hidden.txt",
+            "/b.exe",
+            "/sub",
+            "/x.js",
+        ] {
+            assert_eq!(status(bad), StatusCode::NOT_FOUND, "{bad}");
+        }
+        assert_eq!(status(&format!("//{}", dir.path().join("secret.txt").display())), StatusCode::NOT_FOUND);
+    }
+}

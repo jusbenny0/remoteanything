@@ -17,17 +17,19 @@ interface Data {
 interface Source {
   key: string;
   permission: Permission | null;
-  /** Group in `features`, or `null` if every agent has it. */
-  feature: string | null;
+  /** Group in `features` that reports it. */
+  feature: string;
   /** How to ask an agent that does not report changes. */
   ask: Request | null;
+  /** Whether it can be asked without that group too. */
+  always?: true;
 }
 
 const SOURCES: Record<Topic, Source> = {
   active: { key: "active", permission: "windows", feature: "windows", ask: { type: "windows.active" } },
   windows: { key: "windows", permission: "windows", feature: "windows", ask: { type: "windows.list" } },
-  players: { key: "players", permission: "media", feature: null, ask: { type: "media.players" } },
-  volume: { key: "volume", permission: "audio", feature: null, ask: { type: "volume.get" } },
+  players: { key: "players", permission: "media", feature: "player", always: true, ask: { type: "media.players" } },
+  volume: { key: "volume", permission: "audio", feature: "audio", always: true, ask: { type: "volume.get" } },
   audio: { key: "audio", permission: "audio", feature: "audio", ask: { type: "audio.list" } },
   power: { key: "power_state", permission: "power", feature: "power", ask: { type: "power.get" } },
   state: { key: "state", permission: null, feature: "controls", ask: null },
@@ -99,16 +101,17 @@ class Feed {
     const connection = this.#connection;
     if (!connection) return;
     const topics = [...this.#wanted.keys()].filter((topic) => {
-      const { permission, feature } = SOURCES[topic];
-      return (!permission || session.allows(permission)) && (!feature || session.has(feature));
+      const { permission, feature, always } = SOURCES[topic];
+      return (!permission || session.allows(permission)) && (always || session.has(feature));
     });
+    const reported = topics.filter((topic) => session.has("watch") && session.has(SOURCES[topic].feature));
+    const asked = topics.filter((topic) => !reported.includes(topic));
     if (session.has("watch")) {
-      const remote = topics.includes("state") ? { remote: this.#remote } : {};
-      connection.do({ type: "watch", topics, ...remote }).catch(() => {});
-      return;
+      const remote = reported.includes("state") ? { remote: this.#remote } : {};
+      connection.do({ type: "watch", topics: reported, ...remote }).catch(() => {});
     }
     const ask = () => {
-      for (const topic of topics) {
+      for (const topic of asked) {
         const { ask, key } = SOURCES[topic];
         if (!ask) continue;
         connection.askAny(ask).then(
@@ -117,7 +120,7 @@ class Feed {
         );
       }
     };
-    if (topics.length === 0) return;
+    if (asked.length === 0) return;
     ask();
     this.#timer = setInterval(ask, ASK_EVERY);
   }

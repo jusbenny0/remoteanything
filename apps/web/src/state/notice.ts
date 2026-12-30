@@ -1,3 +1,4 @@
+import { TooLong } from "../link/connection.ts";
 import { Refused } from "../protocol/messages.ts";
 import type { Text } from "./text.ts";
 import { Value } from "./value.ts";
@@ -16,6 +17,7 @@ export function say(line: (text: Text) => string): void {
 
 /** Tells why a request failed. A lost connection is shown elsewhere. */
 export function sayWhy(error: unknown): void {
+  if (error instanceof TooLong) return say((text) => text.tooLong);
   if (!(error instanceof Refused)) return;
   const { code, message } = error;
   say((text) => text.errors[code] ?? `${text.failed} ${message}`);
