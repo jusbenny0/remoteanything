@@ -52,9 +52,14 @@ fn files_belong_to_the_user_only() {
     std::fs::write(dirs.state.join("key"), "secret").unwrap();
     for path in [&dirs.config, &dirs.state, &dirs.runtime, &dirs.state.join("key")] {
         let script = format!("(Get-Acl -LiteralPath '{}').Sddl", path.display());
-        let out = std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).output();
-        let text = String::from_utf8(out.unwrap().stdout).unwrap();
-        let list = text.trim().split_once("D:").unwrap().1.to_string();
+        // That of a newer PowerShell around the test would hide Get-Acl.
+        let out = std::process::Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .env_remove("PSModulePath")
+            .output()
+            .unwrap();
+        let text = String::from_utf8_lossy(&out.stdout).into_owned();
+        let list = text.trim().split_once("D:").unwrap_or_else(|| panic!("{out:?}")).1;
         let user = remoteanything_local::user().unwrap();
         let known = |who: &str| who == "SY" || who == user || who == "LA";
         let entries: Vec<&str> = list.split(['(', ')']).filter(|e| e.starts_with("A;")).collect();

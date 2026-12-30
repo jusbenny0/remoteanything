@@ -1400,6 +1400,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ureq",
+ "windows",
  "xkbcommon",
  "zbus",
 ]

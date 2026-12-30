@@ -16,7 +16,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -30,6 +29,7 @@ use crate::devices::Devices;
 use crate::error::Failure;
 use crate::files;
 use crate::ready::{self, Ready};
+use crate::sys::programs::{home, is_executable, is_path, is_replaceable, program, stamp_of};
 
 const MAX_BYTES: u64 = 256 * 1024;
 /// Remotes that one device, or all assistants together, can have saved.
@@ -99,22 +99,10 @@ pub fn on_path(name: &str) -> bool {
     program(name, &std::env::var_os("PATH").unwrap_or_default()).is_some()
 }
 
-/// The file that is started for a name. Those that cannot be run are passed over.
-fn program(name: &str, search: &OsStr) -> Option<PathBuf> {
-    std::env::split_paths(search)
-        .map(|dir| home().join(dir).join(name))
-        .find(|file| file.is_file() && rustix::fs::access(file, rustix::fs::Access::EXEC_OK).is_ok())
-}
-
-/// Commands run there.
-fn home() -> PathBuf {
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-}
-
 /// Advisory only.
 pub fn missing_programs(remote: &Remote) -> BTreeSet<String> {
     let names = remote.commands().filter_map(|argv| argv.first());
-    names.filter(|name| !name.contains('/') && !on_path(name)).cloned().collect()
+    names.filter(|name| !is_path(name) && !on_path(name)).cloned().collect()
 }
 
 /// Files run by commands that this user, and so any program of the
@@ -125,7 +113,7 @@ fn watched(remote: &Remote, search: &OsStr) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for argv in remote.commands() {
         for (i, word) in argv.iter().enumerate() {
-            let path = if i == 0 && !word.contains('/') {
+            let path = if i == 0 && !is_path(word) {
                 program(word, search)
             } else {
                 Some(home.join(word)).filter(|p| p.is_file())
@@ -135,7 +123,7 @@ fn watched(remote: &Remote, search: &OsStr) -> Vec<PathBuf> {
             }
         }
     }
-    found.retain(|p| std::fs::metadata(p).is_ok_and(|m| m.uid() != 0 || m.mode() & 0o022 != 0));
+    found.retain(|p| is_replaceable(p));
     found.sort();
     found.dedup();
     found
@@ -150,19 +138,15 @@ fn is_script(before: &[String], path: &Path) -> bool {
         // Without a version, as in `python3.14`.
         INTERPRETERS.contains(&name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.'))
     });
-    interpreted || std::fs::metadata(path).is_ok_and(|m| m.mode() & 0o111 != 0)
+    interpreted || is_executable(path)
 }
 
 /// Stands for the content of a file. Large ones are judged by size and times,
 /// because this is computed at every use.
 fn stamp(path: &Path) -> String {
-    match std::fs::metadata(path) {
-        Ok(m) if m.len() > 4 * 1024 * 1024 => {
-            format!("{} {} {}.{}", m.len(), m.ino(), m.ctime(), m.ctime_nsec())
-        }
-        Ok(_) => std::fs::read(path).map(|b| hash(&b)).unwrap_or_default(),
-        Err(_) => String::new(),
-    }
+    let is_large = std::fs::metadata(path).is_ok_and(|m| m.len() > 4 * 1024 * 1024);
+    let quick = is_large.then(|| stamp_of(path)).flatten();
+    quick.unwrap_or_else(|| std::fs::read(path).map(|b| hash(&b)).unwrap_or_default())
 }
 
 impl Remotes {

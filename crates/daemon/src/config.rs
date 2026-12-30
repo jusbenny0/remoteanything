@@ -62,7 +62,7 @@ pub struct Config {
 
 impl Default for Config {
     fn default() -> Self {
-        let host = std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default();
+        let host = crate::sys::host_name();
         let host = host.trim();
         Config {
             name: if host.is_empty() { "computer" } else { host }.to_string(),

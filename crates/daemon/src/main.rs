@@ -3,8 +3,7 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use clap::Parser;
-use remoteanything_daemon::{app::App, config::Config, files::Dirs, input, local, server};
-use tokio::signal::unix::{SignalKind, signal};
+use remoteanything_daemon::{app::App, config::Config, files::Dirs, input, local, server, sys};
 
 /// The RemoteAnything agent. Pair a phone with `ractl pair`.
 #[derive(Parser)]
@@ -43,11 +42,10 @@ async fn main() -> Result<()> {
     let app = Arc::new(App::new(&dirs, config, input)?);
     local::start(app.clone(), &dirs).await?;
 
-    let (mut term, mut int) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
+    let end = sys::end()?;
     tokio::select! {
         () = server::listen(app.clone()) => {}
-        _ = term.recv() => {}
-        _ = int.recv() => {}
+        () = end => {}
     }
     app.desk.close().await;
     for socket in [dirs.host_socket(), dirs.agent_socket()] {

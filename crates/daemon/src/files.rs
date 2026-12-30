@@ -1,20 +1,20 @@
 //! How the daemon writes its files.
 
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::Path;
 
 use anyhow::{Context, Result};
 pub use remoteanything_local::Dirs;
 
+use crate::sys::private;
+
 /// Replaces a file in one step, readable by the owner only.
 pub fn write_private(path: &Path, content: &[u8]) -> Result<()> {
     let tmp = path.with_extension("tmp");
     let _ = std::fs::remove_file(&tmp);
-    let mut file = std::fs::OpenOptions::new()
+    let mut file = private()
         .write(true)
         .create_new(true)
-        .mode(0o600)
         .open(&tmp)
         .with_context(|| format!("cannot write {}", tmp.display()))?;
     file.write_all(content)?;

@@ -5,24 +5,14 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt};
-use tokio::process::Command;
 
 use crate::error::Failure;
+use crate::sys::process::{Group, separate, started, text};
+use crate::sys::programs::home;
 
 const MAX_OUTPUT: usize = 16 * 1024;
 /// How long the last output may take once the program has ended.
 const REST: Duration = Duration::from_millis(200);
-
-/// Kills everything the program started when dropped.
-struct Group(Option<rustix::process::Pid>);
-
-impl Drop for Group {
-    fn drop(&mut self) {
-        if let Some(pid) = self.0 {
-            let _ = rustix::process::kill_process_group(pid, rustix::process::Signal::KILL);
-        }
-    }
-}
 
 /// Runs `argv` without a shell and returns what it printed.
 pub async fn run(argv: &[&str], timeout: Duration) -> Result<String, Failure> {
@@ -41,22 +31,15 @@ pub async fn run_with(argv: &[&str], timeout: Duration, value: Option<&str>) -> 
 
 async fn start(argv: &[&str], timeout: Duration, max: usize, value: Option<&str>) -> Result<String, Failure> {
     let (program, args) = argv.split_first().ok_or_else(|| Failure::bad_request("no program given"))?;
-    let mut command = Command::new(program);
-    command
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .process_group(0)
-        .kill_on_drop(true);
+    let mut command = started(program);
+    command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
+    separate(&mut command);
     if let Some(value) = value {
         command.env("VALUE", value);
     }
-    if let Some(home) = std::env::var_os("HOME") {
-        command.current_dir(home);
-    }
+    command.current_dir(home());
     let mut child = command.spawn().map_err(|e| not_started(program, &e))?;
-    let group = Group(child.id().and_then(|id| rustix::process::Pid::from_raw(id as i32)));
+    let group = Group::of(&child);
     let out = Reading::new(child.stdout.take().expect("piped"), max);
     let err = Reading::new(child.stderr.take().expect("piped"), MAX_OUTPUT);
     let Ok(status) = tokio::time::timeout(timeout, child.wait()).await else {
@@ -64,7 +47,7 @@ async fn start(argv: &[&str], timeout: Duration, max: usize, value: Option<&str>
         return Err(Failure::failed(format!("{program} was stopped after {} s", timeout.as_secs())));
     };
     // Finished by itself: whatever it left in the background may stay.
-    std::mem::forget(group);
+    group.leave();
     let status = status?;
     let (out, err) = tokio::join!(out.finish(), err.finish());
     if status.success() {
@@ -79,13 +62,12 @@ async fn start(argv: &[&str], timeout: Duration, max: usize, value: Option<&str>
 /// inherits nothing that ends with this helper or with the agent.
 pub async fn hand_over(argv: &[&str], timeout: Duration) -> Result<(), Failure> {
     let (program, args) = argv.split_first().ok_or_else(|| Failure::bad_request("no program given"))?;
-    let mut command = Command::new(program);
+    let mut command = started(program);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null());
     // Only the helper itself, never its group: the application may be in it.
-    command.process_group(0).kill_on_drop(true);
-    if let Some(home) = std::env::var_os("HOME") {
-        command.current_dir(home);
-    }
+    command.kill_on_drop(true);
+    separate(&mut command);
+    command.current_dir(home());
     let mut child = command.spawn().map_err(|e| not_started(program, &e))?;
     match tokio::time::timeout(timeout, child.wait()).await {
         Ok(status) => match status? {
@@ -129,7 +111,7 @@ impl Reading {
     async fn finish(self) -> String {
         let _ = tokio::time::timeout(REST, self.task).await;
         let kept = std::mem::take(&mut *self.kept.lock().unwrap());
-        String::from_utf8_lossy(&kept).into_owned()
+        text(&kept)
     }
 }
 
