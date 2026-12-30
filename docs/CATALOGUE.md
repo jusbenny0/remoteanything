@@ -39,6 +39,11 @@ later versions, so an update brings improved remotes by itself. If a remote
 starts a program that belongs to you and not to the system, for example
 `obs-cmd` in your home directory, it stays off until you approve that remote.
 
+What you approved one by one stays approved after an update, and links to these
+remotes keep working, unless the update changes
+[what the remote does](REMOTES.md#approval). Then approve it and make the links
+again.
+
 ## Your own version
 
 ```sh
