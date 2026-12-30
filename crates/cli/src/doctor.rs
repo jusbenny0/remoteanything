@@ -12,6 +12,8 @@ use remoteanything_daemon::sys::layouts::Plasma;
 use remoteanything_daemon::{home, input, net};
 use remoteanything_protocol::local::Status;
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Level {
     Ok,
     /// Works, but something is limited.
@@ -19,23 +21,26 @@ pub enum Level {
     Problem,
 }
 
+#[derive(serde::Serialize)]
 pub struct Finding {
     pub level: Level,
+    /// Names what was found, for programs that say it in other words.
+    pub key: &'static str,
     pub text: String,
     /// Commands that solve it.
     pub fix: Vec<String>,
 }
 
-fn ok(text: impl Into<String>) -> Finding {
-    Finding { level: Level::Ok, text: text.into(), fix: vec![] }
+fn ok(key: &'static str, text: impl Into<String>) -> Finding {
+    Finding { level: Level::Ok, key, text: text.into(), fix: vec![] }
 }
 
-fn note(text: impl Into<String>, fix: &[&str]) -> Finding {
-    Finding { level: Level::Note, text: text.into(), fix: fix.iter().map(|s| s.to_string()).collect() }
+fn note(key: &'static str, text: impl Into<String>, fix: &[&str]) -> Finding {
+    Finding { level: Level::Note, key, text: text.into(), fix: fix.iter().map(|s| s.to_string()).collect() }
 }
 
-fn problem(text: impl Into<String>, fix: &[&str]) -> Finding {
-    Finding { level: Level::Problem, ..note(text, fix) }
+fn problem(key: &'static str, text: impl Into<String>, fix: &[&str]) -> Finding {
+    Finding { level: Level::Problem, ..note(key, text, fix) }
 }
 
 /// Output of a command, `None` if it is missing or fails.
@@ -60,8 +65,11 @@ fn installed(program: &str) -> bool {
 pub fn computer(status: Option<&Status>, port: u16, chosen: &[String]) -> Vec<Finding> {
     let mut found = Vec::new();
     match status {
-        Some(s) => found.push(ok(format!("the agent {} is running as {:?}", s.version, s.server_name))),
+        Some(s) => {
+            found.push(ok("agent", format!("the agent {} is running as {:?}", s.version, s.server_name)))
+        }
         None => found.push(problem(
+            "agent_off",
             "the agent is not running",
             &["systemctl --user enable --now remoteanything", "journalctl --user -u remoteanything -n 20"],
         )),
@@ -70,15 +78,22 @@ pub fn computer(status: Option<&Status>, port: u16, chosen: &[String]) -> Vec<Fi
     found.push(match Plasma::default().read() {
         Ok((layouts, _)) => {
             let names: Vec<String> = layouts.iter().map(|l| format!("{} {}", l.layout, l.variant)).collect();
-            ok(format!("keyboard layouts: {}", names.iter().map(|n| n.trim()).collect::<Vec<_>>().join(", ")))
+            ok(
+                "layouts",
+                format!(
+                    "keyboard layouts: {}",
+                    names.iter().map(|n| n.trim()).collect::<Vec<_>>().join(", ")
+                ),
+            )
         }
         Err(_) => note(
+            "layouts_unknown",
             "this desktop does not tell its keyboard layouts; text needs `layouts` in config.toml",
             &["echo 'layouts = [\"us\"]' >> ~/.config/remoteanything/config.toml"],
         ),
     });
     if !installed("wpctl") {
-        found.push(problem("volume needs wpctl, which belongs to WirePlumber", &[]));
+        found.push(problem("wpctl", "volume needs wpctl, which belongs to WirePlumber", &[]));
     }
 
     let addresses = net::sorted(&net::possible(chosen));
@@ -87,13 +102,20 @@ pub fn computer(status: Option<&Status>, port: u16, chosen: &[String]) -> Vec<Fi
     let tailscale_only = addresses.iter().any(|ip| net::is_tailscale(*ip));
     if local.is_empty() && !chosen.is_empty() {
         let text = format!("no local network address on {}, chosen in config.toml", chosen.join(", "));
-        found.push(if tailscale_only { note(text, &[]) } else { problem(text, &[]) });
+        found.push(if tailscale_only {
+            note("no_network", text, &[])
+        } else {
+            problem("no_network", text, &[])
+        });
     } else if local.is_empty() {
-        found
-            .push(problem("this computer has no local network address, connect it to Wi-Fi or a cable", &[]));
+        found.push(problem(
+            "no_network",
+            "this computer has no local network address, connect it to Wi-Fi or a cable",
+            &[],
+        ));
     } else {
         let list: Vec<String> = local.iter().map(|ip| ip.to_string()).collect();
-        found.push(ok(format!("local network: {}", list.join(", "))));
+        found.push(ok("network", format!("local network: {}", list.join(", "))));
     }
     if let Some(s) = status {
         let listening: Vec<IpAddr> =
@@ -107,6 +129,7 @@ pub fn computer(status: Option<&Status>, port: u16, chosen: &[String]) -> Vec<Fi
         found.extend(closed(&s.closed, port, net::kernel_problem()));
         if let Some(p) = &s.certificate_problem {
             found.push(note(
+                "certificate",
                 format!("browsers warn at the Tailscale name: {p}"),
                 &[
                     "https://login.tailscale.com/admin/dns   # HTTPS Certificates",
@@ -116,6 +139,7 @@ pub fn computer(status: Option<&Status>, port: u16, chosen: &[String]) -> Vec<Fi
         }
         if let Some(p) = s.discovery_problem.as_ref().filter(|_| s.local_problem.is_none()) {
             found.push(note(
+                "discovery",
                 format!("phones have to scan the QR code, they do not find the computer by themselves: {p}"),
                 &["remoteanything-setup --home NAME   # at home, with a name from: nmcli connection show"],
             ));
@@ -128,7 +152,7 @@ pub fn computer(status: Option<&Status>, port: u16, chosen: &[String]) -> Vec<Fi
             let text = format!(
                 "{name} has an address in the subnet of your home network, but its network is not chosen as home. If it is the same network, phones are refused when their connection arrives there; choose it too"
             );
-            note(text, &["remoteanything-setup --home NAME   # with a name from: nmcli connection show"])
+            note("beside_home", text, &["remoteanything-setup --home NAME   # with a name from: nmcli connection show"])
         }));
     }
     found.push(tailscale());
@@ -142,7 +166,11 @@ pub fn computer(status: Option<&Status>, port: u16, chosen: &[String]) -> Vec<Fi
         .collect();
     found.extend(firewall(port, &interfaces, chosen));
     if status.is_some() && output(&["systemctl", "--user", "is-enabled", "remoteanything"]).is_none() {
-        found.push(note("the agent does not start at login", &["systemctl --user enable remoteanything"]));
+        found.push(note(
+            "autostart",
+            "the agent does not start at login",
+            &["systemctl --user enable remoteanything"],
+        ));
     }
     found
 }
@@ -152,17 +180,17 @@ fn home_problem(why: &str, reachable: bool) -> Finding {
     let text = format!("phones in the local network cannot connect: {why}");
     let fix = ["remoteanything-setup   # at home, it asks which network that is"];
     let on_purpose = [home::NONE_CHOSEN, home::ANOTHER].contains(&why);
-    if on_purpose || reachable { note(text, &fix) } else { problem(text, &fix) }
+    if on_purpose || reachable { note("home_off", text, &fix) } else { problem("home_off", text, &fix) }
 }
 
 /// Addresses in chosen networks where the agent cannot listen.
 fn closed(addresses: &[IpAddr], port: u16, kernel: Option<String>) -> Vec<Finding> {
     if let Some(p) = kernel {
-        return vec![problem(format!("the agent is reachable only from this computer: {p}"), &[])];
+        return vec![problem("kernel", format!("the agent is reachable only from this computer: {p}"), &[])];
     }
     let one = |ip| {
         let text = format!("the agent cannot listen on {ip}, another program may use port {port}");
-        problem(text, &[&format!("ss -ltnp 'sport = :{port}'")])
+        problem("port_taken", text, &[&format!("ss -ltnp 'sport = :{port}'")])
     };
     addresses.iter().map(one).collect()
 }
@@ -170,27 +198,36 @@ fn closed(addresses: &[IpAddr], port: u16, kernel: Option<String>) -> Vec<Findin
 fn permission() -> Finding {
     const RULE: &str = "/etc/udev/rules.d/60-remoteanything.rules";
     match input::problem() {
-        None => ok("mouse and keyboard: allowed"),
+        None => ok("input", "mouse and keyboard: allowed"),
         Some(p) if Path::new(RULE).exists() => problem(
+            "input_waits",
             format!("{p}. The rule is installed but not active yet"),
             &["sudo modprobe uinput && sudo udevadm control --reload && sudo udevadm trigger /dev/uinput"],
         ),
-        Some(p) => problem(p, &["remoteanything-setup"]),
+        Some(p) => problem("input_off", p, &["remoteanything-setup"]),
     }
 }
 
 fn tailscale() -> Finding {
     if !installed("tailscale") {
-        return note("Tailscale is not installed; the computer is reachable on the local network only", &[]);
+        return note(
+            "tailscale_missing",
+            "Tailscale is not installed; the computer is reachable on the local network only",
+            &[],
+        );
     }
     let state = output(&["tailscale", "status", "--json"])
         .and_then(|t| serde_json::from_str::<serde_json::Value>(&t).ok())
         .and_then(|v| v["BackendState"].as_str().map(String::from));
     match state.as_deref() {
-        Some("Running") => ok("Tailscale is connected"),
-        Some("NeedsLogin") => note("Tailscale is not signed in", &["sudo tailscale up"]),
-        Some("Stopped") => note("Tailscale is turned off", &["sudo tailscale up"]),
-        _ => note("the Tailscale service is not running", &["sudo systemctl enable --now tailscaled"]),
+        Some("Running") => ok("tailscale", "Tailscale is connected"),
+        Some("NeedsLogin") => note("tailscale_login", "Tailscale is not signed in", &["sudo tailscale up"]),
+        Some("Stopped") => note("tailscale_off", "Tailscale is turned off", &["sudo tailscale up"]),
+        _ => note(
+            "tailscale_service",
+            "the Tailscale service is not running",
+            &["sudo systemctl enable --now tailscaled"],
+        ),
     }
 }
 
@@ -209,7 +246,11 @@ fn firewall(port: u16, interfaces: &BTreeSet<String>, chosen: &[String]) -> Vec<
         return vec![];
     }
     let Some(states) = output(&argv) else {
-        return vec![note("the firewall was not checked, remoteanything-setup is missing or failed", &[])];
+        return vec![note(
+            "firewall_unknown",
+            "the firewall was not checked, remoteanything-setup is missing or failed",
+            &[],
+        )];
     };
     let found: Vec<Finding> = states
         .lines()
@@ -224,8 +265,12 @@ fn firewall(port: u16, interfaces: &BTreeSet<String>, chosen: &[String]) -> Vec<
     let other =
         ["nftables", "iptables"].into_iter().find(|u| output(&["systemctl", "is-active", u]).is_some());
     vec![match other {
-        Some(u) => note(format!("{u} rules are active; TCP port {port} must be allowed in them"), &[]),
-        None => ok("no firewall found"),
+        Some(u) => note(
+            "firewall_other",
+            format!("{u} rules are active; TCP port {port} must be allowed in them"),
+            &[],
+        ),
+        None => ok("firewall_none", "no firewall found"),
     }]
 }
 
@@ -237,32 +282,36 @@ fn firewall_state(port: u16, state: &str, interface: &str, zone: &str, chosen: &
         let text = format!(
             "the setup opened the firewall for phones on {interface} ({place}); only the administrator can see whether that still holds. If they cannot connect, run it again"
         );
-        return note(text, &["remoteanything-setup"]);
+        return note("firewall_opened", text, &["remoteanything-setup"]);
     }
     if state == "refused" {
         let text = "the firewall stays closed for Tailscale, as chosen with --no-tailscale; remoteanything-setup --tailscale would open it";
-        return note(text, &[]);
+        return note("firewall_refused", text, &[]);
     }
     let text = format!(
         "the setup has not opened the firewall on {interface} ({place}); only the administrator can see whether something else did"
     );
     if interface.starts_with("tailscale") {
-        return problem(text, &["remoteanything-setup"]);
+        return problem("firewall_shut", text, &["remoteanything-setup"]);
     }
     if chosen.iter().any(|c| c == interface) {
         let text = format!("{text}. It was chosen in config.toml, so open TCP port {port} for it yourself");
-        return note(text, &[]);
+        return note("firewall_own", text, &[]);
     }
     let name = output(&["nmcli", "--get-values", "GENERAL.CONNECTION", "device", "show", interface]);
     let name = name.filter(|n| !n.is_empty()).unwrap_or_else(|| "NAME".into()).replace('\'', r"'\''");
-    problem(format!("{text}. Open it only at home"), &[&format!("remoteanything-setup --home '{name}'")])
+    problem(
+        "firewall_shut",
+        format!("{text}. Open it only at home"),
+        &[&format!("remoteanything-setup --home '{name}'")],
+    )
 }
 
 /// Checks from another computer why `address` cannot be reached.
 pub async fn reach(address: &str) -> Finding {
     let target = match tokio::net::lookup_host(address).await.ok().and_then(|mut a| a.next()) {
         Some(t) => t,
-        None => return problem(format!("{address} is not an address in the form host:port"), &[]),
+        None => return problem("reach", format!("{address} is not an address in the form host:port"), &[]),
     };
     let attempt = tokio::net::TcpStream::connect(target);
     match tokio::time::timeout(Duration::from_secs(4), attempt).await {
@@ -270,11 +319,16 @@ pub async fn reach(address: &str) -> Finding {
             Ok(c) => {
                 let name = c.server_name.clone();
                 c.close().await;
-                ok(format!("{address} answers as {name:?}"))
+                ok("reach", format!("{address} answers as {name:?}"))
             }
-            Err(e) => problem(format!("something else than RemoteAnything answers on {address}: {e:#}"), &[]),
+            Err(e) => problem(
+                "reach",
+                format!("something else than RemoteAnything answers on {address}: {e:#}"),
+                &[],
+            ),
         },
         Ok(Err(e)) if e.kind() == ErrorKind::ConnectionRefused => problem(
+            "reach",
             format!("{target} is reachable, but the agent is not running there or uses another port"),
             &["ractl doctor   # on that computer"],
         ),
@@ -284,17 +338,19 @@ pub async fn reach(address: &str) -> Finding {
             if net::is_tailscale(target.ip()) {
                 return if tail {
                     problem(
+                        "reach",
                         format!(
                             "{target} does not answer over Tailscale: that computer is off, disconnected from Tailscale, or its firewall blocks it"
                         ),
                         &["tailscale ping <computer>"],
                     )
                 } else {
-                    problem("Tailscale is off on this device", &["sudo tailscale up"])
+                    problem("reach", "Tailscale is off on this device", &["sudo tailscale up"])
                 };
             }
             if !own.iter().any(|ip| same_network(*ip, target.ip())) {
                 return problem(
+                    "reach",
                     format!(
                         "{target} is in a different network than this device; join the same Wi-Fi or use Tailscale"
                     ),
@@ -302,10 +358,13 @@ pub async fn reach(address: &str) -> Finding {
                 );
             }
             match result {
-                Ok(Err(e)) if e.kind() != ErrorKind::TimedOut => {
-                    problem(format!("{target} cannot be reached, the computer is probably off: {e}"), &[])
-                }
+                Ok(Err(e)) if e.kind() != ErrorKind::TimedOut => problem(
+                    "reach",
+                    format!("{target} cannot be reached, the computer is probably off: {e}"),
+                    &[],
+                ),
                 _ => problem(
+                    "reach",
                     format!(
                         "{target} is in this network but ignores the connection: its firewall blocks it, or the Wi-Fi separates devices from each other"
                     ),

@@ -56,6 +56,59 @@ const words = {
     needNetwork: "Phones cannot connect in this network.",
     needFirewall: "The firewall may keep phones out.",
     fix: "Set up",
+    network: "Network",
+    networkWhere: "Where phones may connect",
+    others: (n) => `Other known networks (${n})`,
+    everywhere: "All private networks",
+    everywhereWhy: "Also in a café or hotel anyone in the same network can reach this computer. The firewall still lets in only the networks chosen above.",
+    interfaces: "config.toml names interfaces, so the networks above do not count.",
+    tailscale: "Tailscale",
+    tailscaleMissing: "It is not installed. With it phones connect from anywhere.",
+    tailscaleLogin: "It is installed, but not signed in.",
+    tailscaleOff: "It is turned off.",
+    tailscaleRunning: (address) => `Running, address ${address}`,
+    guide: "Guide",
+    port: "Port",
+    portWhy: "After a change, phones have to be paired again.",
+    search: "Phones find this computer by its name",
+    listening: "It listens on",
+    nowhere: "Nowhere, only this computer itself.",
+    check: "Check",
+    save: "Save",
+    changeNetworkOff: (name) => `“${name}”: phones no longer connect there.`,
+    changeNetworkOn: (name) => `“${name}”: phones may connect there.`,
+    changeNetworkLater: (name) => `“${name}”: the firewall is set up when you are connected there.`,
+    changeTailscaleOff: "Phones no longer connect through Tailscale.",
+    changeTailscaleOn: "Phones may connect through Tailscale.",
+    changeRestart: "RemoteAnything starts again, connected phones are cut off for a moment.",
+    passwordMaybe: "If the firewall runs, the system asks for the administrator password.",
+    repair: "Fix",
+    allGood: "Everything is in order.",
+    findings: {
+      agent_off: "RemoteAnything is not running, so no phone can connect. Start it.",
+      autostart: "RemoteAnything does not start when you log in. Starting it here turns that on.",
+      layouts_unknown: "This desktop does not tell its keyboard layout. If letters come out wrong, write layouts into config.toml.",
+      wpctl: "The volume cannot be controlled. Install WirePlumber.",
+      no_network: "This computer is in no local network. Connect it to Wi-Fi or a cable.",
+      home_off: "This network is not chosen as home, so phones in it cannot connect. Choose it above if you are at home.",
+      kernel: "The system does not let RemoteAnything listen for other devices.",
+      port_taken: "Another program may use the port. End it, or choose another port above.",
+      certificate: "The browser of the phone warns at the Tailscale name. Turn on HTTPS certificates in the settings of Tailscale.",
+      discovery: "Phones do not find this computer by its name now. The QR code still works.",
+      beside_home: "Another connection leads into the same subnet as your home network. If it is the same network, choose it above too.",
+      input_waits: "Access to the mouse and keyboard is prepared, but does not hold yet. Restart the computer.",
+      input_off: "The mouse and keyboard cannot be controlled. Allow it.",
+      tailscale_missing: "Tailscale is not installed. That is fine if phones connect only at home.",
+      tailscale_login: "Tailscale is not signed in. Sign in, or connect phones only at home.",
+      tailscale_off: "Tailscale is turned off. Turn it on, or connect phones only at home.",
+      tailscale_service: "The service of Tailscale is not running. Start Tailscale.",
+      firewall_unknown: "The firewall could not be checked.",
+      firewall_other: "Another firewall is active. Let in the port above there.",
+      firewall_opened: "The firewall was opened by the setup. If phones still cannot connect, set it up again.",
+      firewall_refused: "The firewall stays closed for Tailscale, as you chose.",
+      firewall_shut: "The firewall may keep phones out. Open it.",
+      firewall_own: "The interface is chosen in config.toml, so open the port for it in the firewall yourself.",
+    },
     failed: "That did not work",
     gone: "This window has ended",
     goneWhy: "Open RemoteAnything again from the menu of applications. Phones stay connected.",
@@ -114,6 +167,59 @@ const words = {
     needNetwork: "V téhle síti se telefon nepřipojí.",
     needFirewall: "Firewall možná telefony nepustí.",
     fix: "Nastavit",
+    network: "Síť",
+    networkWhere: "Kde se smí telefon připojit",
+    others: (n) => `Další známé sítě (${n})`,
+    everywhere: "Všechny soukromé sítě",
+    everywhereWhy: "K počítači se pak dostane i kdokoli ve stejné síti v kavárně nebo hotelu. Firewall dál pouští jen sítě vybrané výš.",
+    interfaces: "V config.toml jsou vybraná rozhraní, sítě výš proto neplatí.",
+    tailscale: "Tailscale",
+    tailscaleMissing: "Není nainstalovaný. Telefon se s ním připojí odkudkoli.",
+    tailscaleLogin: "Je nainstalovaný, ale nepřihlášený.",
+    tailscaleOff: "Je vypnutý.",
+    tailscaleRunning: (address) => `Běží, adresa ${address}`,
+    guide: "Návod",
+    port: "Port",
+    portWhy: "Po změně bude potřeba telefony spárovat znovu.",
+    search: "Telefony najdou počítač podle jména",
+    listening: "Kde počítač poslouchá",
+    nowhere: "Nikde, jen sám pro sebe.",
+    check: "Zkontrolovat",
+    save: "Uložit",
+    changeNetworkOff: (name) => `„${name}“: telefony se tam už nepřipojí.`,
+    changeNetworkOn: (name) => `„${name}“: telefony se tam smějí připojit.`,
+    changeNetworkLater: (name) => `„${name}“: firewall se nastaví, až v ní budeš připojený.`,
+    changeTailscaleOff: "Přes Tailscale se telefony už nepřipojí.",
+    changeTailscaleOn: "Přes Tailscale se telefony smějí připojit.",
+    changeRestart: "RemoteAnything se spustí znovu, připojené telefony se na chvíli odpojí.",
+    passwordMaybe: "Když běží firewall, systém se zeptá na heslo správce.",
+    repair: "Opravit",
+    allGood: "Všechno je v pořádku.",
+    findings: {
+      agent_off: "RemoteAnything neběží, takže se žádný telefon nepřipojí. Spusť ho.",
+      autostart: "RemoteAnything se nespouští po přihlášení. Spuštěním tady se to zapne.",
+      layouts_unknown: "Tahle plocha neřekne, jaké má rozložení klávesnice. Když se píšou jiná písmena, doplň layouts do config.toml.",
+      wpctl: "Hlasitost nejde ovládat. Nainstaluj WirePlumber.",
+      no_network: "Počítač není v žádné místní síti. Připoj ho k Wi-Fi nebo kabelem.",
+      home_off: "Tahle síť není vybraná jako domácí, telefony se v ní nepřipojí. Jestli jsi doma, vyber ji výš.",
+      kernel: "Systém nedovolí RemoteAnything poslouchat pro jiná zařízení.",
+      port_taken: "Port možná používá jiný program. Ukonči ho, nebo výš zvol jiný port.",
+      certificate: "Prohlížeč telefonu varuje u jména v Tailscale. V nastavení Tailscale zapni certifikáty HTTPS.",
+      discovery: "Telefony teď počítač podle jména nenajdou. QR kód funguje dál.",
+      beside_home: "Do stejné podsítě jako domácí síť vede ještě jiné připojení. Jestli je to tatáž síť, vyber ji výš taky.",
+      input_waits: "Přístup k myši a klávesnici je připravený, ale ještě neplatí. Restartuj počítač.",
+      input_off: "Myš a klávesnice nejdou ovládat. Povol to.",
+      tailscale_missing: "Tailscale není nainstalovaný. Nevadí to, když se telefony připojují jen doma.",
+      tailscale_login: "Tailscale není přihlášený. Přihlas ho, nebo telefony připojuj jen doma.",
+      tailscale_off: "Tailscale je vypnutý. Zapni ho, nebo telefony připojuj jen doma.",
+      tailscale_service: "Služba Tailscale neběží. Spusť Tailscale.",
+      firewall_unknown: "Firewall se nepodařilo zkontrolovat.",
+      firewall_other: "Běží jiný firewall. Povol v něm port uvedený výš.",
+      firewall_opened: "Firewall je otevřený od instalace. Když se telefony přesto nepřipojí, nastav ho znovu.",
+      firewall_refused: "Firewall zůstává pro Tailscale zavřený, jak jsi zvolil.",
+      firewall_shut: "Firewall možná telefony nepustí. Otevři ho.",
+      firewall_own: "Rozhraní je vybrané v config.toml, port pro něj ve firewallu otevři sám.",
+    },
     failed: "Nepovedlo se to",
     gone: "Tohle okno skončilo",
     goneWhy: "Otevři RemoteAnything znovu z nabídky aplikací. Telefony zůstávají připojené.",
@@ -141,8 +247,23 @@ const button = (text, onclick, kind = "") => el("button", { type: "button", clas
 const actions = (...buttons) => el("div", { className: "actions" }, ...buttons);
 
 function choice(id, text, note, checked = false, disabled = false) {
-  const input = el("input", { type: "checkbox", id, checked, disabled });
+  const input = el("input", { type: "checkbox", id, defaultChecked: checked, checked, disabled });
   return el("label", { className: "row" }, el("span", {}, text, note && el("small", {}, note)), input);
+}
+
+/** Problems first; what is in order is only summed up. */
+function findings(found) {
+  const wrong = [...found.filter((f) => f.level === "problem"), ...found.filter((f) => f.level === "note")];
+  const repair = { agent_off: "start", autostart: "start", input_off: "open_setup", firewall_shut: "open_setup", firewall_opened: "open_setup" };
+  const row = (f) =>
+    el(
+      "li",
+      { className: "row" },
+      el("span", { className: f.level === "problem" ? "problem" : "" }, t.findings[f.key] ?? f.text),
+      repair[f.key] && button(repair[f.key] === "start" ? t.start : t.repair, () => send({ do: repair[f.key] })),
+    );
+  const good = !wrong.some((f) => f.level === "problem");
+  return el("div", { role: "status" }, good && el("p", {}, t.allGood), wrong.length > 0 && el("ul", { className: "group" }, ...wrong.map(row)));
 }
 
 const picked = (id) => document.getElementById(id)?.checked ?? false;
@@ -248,6 +369,87 @@ const views = {
     ];
   },
 
+  network: ({ network: n, busy }) => {
+    const { settings: s, plan } = n;
+    const row = (one) => choice(`net-${one.id}`, one.name, t[one.kind], one.chosen, one.kind === "open" && !one.chosen);
+    const all = plan ? [...plan.networks, ...plan.away] : [];
+    // Those that count are in sight, the rest of a long list is not.
+    const first = plan ? [...plan.networks, ...plan.away.filter((one) => one.chosen)] : [];
+    const rest = plan ? plan.away.filter((one) => !one.chosen) : [];
+    const port = el("input", { id: "port", type: "number", min: 1024, max: 65535, value: s.port, defaultValue: s.port });
+    const changes = el("ul", { className: "group" });
+    const password = el("p", { className: "quiet" }, t.passwordMaybe);
+    const save = button(busy ? t.waiting : t.save, () => send(wanted()), "main");
+    const box = el("section", {}, el("p", { className: "quiet" }, t.changes), changes, password, actions(save));
+
+    const changed = () => all.filter((one) => picked(`net-${one.id}`) !== one.chosen);
+    const wanted = () => ({
+      do: "save_network",
+      port: Number(port.value),
+      everywhere: picked("everywhere"),
+      search: picked("search"),
+      tailscale: plan ? picked("tailscale") : true,
+      home: changed().filter((one) => !one.chosen).map((one) => one.id),
+      forget: changed().filter((one) => one.chosen).map((one) => one.id),
+    });
+    const show = () => {
+      const w = wanted();
+      const lines = [];
+      for (const one of changed()) {
+        if (one.chosen) lines.push(t.changeNetworkOff(one.name));
+        else if (plan.firewall && one.subnets.length === 0) lines.push(t.changeNetworkOn(one.name), t.changeNetworkLater(one.name));
+        else lines.push(t.changeNetworkOn(one.name), plan.firewall && t.changeFirewall(w.port, one.subnets.join(", ")));
+      }
+      if (plan && w.tailscale !== plan.allowed) lines.push(w.tailscale ? t.changeTailscaleOn : t.changeTailscaleOff);
+      const system = lines.length > 0 || w.port !== s.port;
+      if (w.port !== s.port) lines.push(`${t.port}: ${s.port} → ${w.port}. ${t.portWhy}`);
+      if (w.everywhere !== s.everywhere) lines.push(`${t.everywhere}: ${w.everywhere ? "✓" : "✕"}`);
+      if (w.search !== s.search) lines.push(`${t.search}: ${w.search ? "✓" : "✕"}`);
+      if (w.port !== s.port || w.everywhere !== s.everywhere || w.search !== s.search) lines.push(t.changeRestart);
+      changes.replaceChildren(...lines.filter(Boolean).map((text) => el("li", { className: "row" }, el("span", {}, text))));
+      box.hidden = lines.length === 0;
+      password.hidden = !(system && plan?.firewall);
+      save.disabled = busy || !port.checkValidity() || port.value === "";
+    };
+    setTimeout(show);
+
+    const state = { missing: t.tailscaleMissing, login: t.tailscaleLogin, off: t.tailscaleOff, running: t.tailscaleRunning(n.tailscale.address ?? "") }[n.tailscale.state];
+    const guide = n.tailscale.state !== "running" && el("div", { className: "row" }, el("a", { href: "https://tailscale.com/kb/1017/install", target: "_blank", rel: "noopener noreferrer" }, `${t.guide}: ${t.tailscale}`));
+    const check = button(busy ? t.waiting : t.check, () => send({ do: "check" }));
+    check.disabled = busy;
+    return [
+      heading(t.network),
+      plan && el("h2", {}, t.networkWhere),
+      el(
+        "div",
+        { className: "group", oninput: show },
+        ...first.map(row),
+        rest.length > 0 && el("details", { className: "more" }, el("summary", {}, t.others(rest.length)), ...rest.map(row)),
+        choice("everywhere", t.everywhere, t.everywhereWhy, s.everywhere),
+      ),
+      s.interfaces && el("p", { className: "quiet" }, t.interfaces),
+      el(
+        "div",
+        { className: "group", oninput: show },
+        plan ? choice("tailscale", t.tailscale, state, plan.allowed) : el("div", { className: "row" }, el("span", {}, t.tailscale, el("small", {}, state))),
+        guide,
+      ),
+      el(
+        "div",
+        { className: "group", oninput: show },
+        plan && el("label", { className: "row" }, el("span", {}, t.port), port),
+        choice("search", t.search, null, s.search),
+      ),
+      box,
+      el("h2", {}, t.listening),
+      n.listening.length > 0
+        ? el("ul", { className: "group" }, ...n.listening.map((a) => el("li", { className: "row" }, el("span", {}, a))))
+        : el("p", { className: "quiet" }, t.nowhere),
+      n.findings && findings(n.findings),
+      actions(check, button(t.back, () => send({ do: "cancel" }))),
+    ];
+  },
+
   stopped: ({ busy }) => {
     const go = button(t.start, () => send({ do: "start" }), "main");
     go.disabled = busy;
@@ -267,7 +469,7 @@ const views = {
       el("div", {}, heading(computer), el("p", { className: "quiet" }, t.running)),
       problem && el("div", { className: "group" }, el("div", { className: "row" }, el("span", {}, problem), button(t.fix, () => send({ do: "open_setup" })))),
       devices.length > 0 ? el("ul", { className: "group", "aria-label": t.phones }, ...devices.map(row)) : el("p", {}, t.none),
-      actions(button(t.pair, () => send({ do: "pair" }), "main")),
+      actions(button(t.pair, () => send({ do: "pair" }), "main"), button(t.network, () => send({ do: "open_network" }))),
     ];
   },
 };
@@ -291,6 +493,7 @@ function confirm(device) {
 function kind(state) {
   if (state.pairing) return state.pairing.step;
   if (state.setup) return "setup";
+  if (state.network) return "network";
   return state.running ? "home" : "stopped";
 }
 
@@ -305,16 +508,16 @@ function render(state) {
   if (what === shown.what) return;
   const same = shown.kind === view;
   // What a person has set or opened, and where they are, stays.
-  const kept = same ? [...main.querySelectorAll("input")].map((i) => [i.id, i.checked]) : [];
+  const kept = same ? [...main.querySelectorAll("input")].filter((i) => i.checked !== i.defaultChecked || i.value !== i.defaultValue).map((i) => [i.id, i.checked, i.value]) : [];
   const buttons = () => [...main.querySelectorAll("button, summary, input")];
   const focus = same ? buttons().indexOf(document.activeElement) : -1;
   const opened = same && main.querySelector("details")?.open;
   shown = { kind: view, what };
   const problem = state.error && el("p", { className: "problem", role: "alert" }, `${t.failed}: ${state.error}`);
   main.replaceChildren(...[problem, ...views[view](state)].filter(Boolean));
-  for (const [id, checked] of kept) {
+  for (const [id, checked, value] of kept) {
     const input = document.getElementById(id);
-    if (input && !input.disabled) input.checked = checked;
+    if (input && !input.disabled) [input.checked, input.value] = [checked, value];
   }
   if (opened && main.querySelector("details")) main.querySelector("details").open = true;
   if (!same) {

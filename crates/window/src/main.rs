@@ -11,6 +11,7 @@ mod icon;
 mod only;
 mod owner;
 mod server;
+mod settings;
 mod setup;
 mod system;
 mod tray;
@@ -79,5 +80,5 @@ async fn run(args: Args) -> Result<()> {
         return tray::run(dirs, args.root).await;
     }
     let open = if args.print { browser::print } else { browser::open };
-    window::run(dirs, args.pair, open).await
+    window::run(dirs, args.root, args.pair, open).await
 }

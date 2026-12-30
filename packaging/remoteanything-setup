@@ -4,13 +4,13 @@
 # root can see the rules of a firewall, so with one it asks in every run, also
 # when it then finds nothing to change.
 #
-#   remoteanything-setup [--home CONNECTION]... [--no-tailscale | --tailscale] [--print] [--port PORT]
+#   remoteanything-setup [--home CONNECTION]... [--forget UUID]... [--no-tailscale | --tailscale] [--print] [--port PORT]
 #   remoteanything-setup --remove [--print]
 #   remoteanything-setup --check INTERFACE...
 #   remoteanything-setup --plan
 #
 # --home names a NetworkManager connection (name or UUID) that phones may use.
-# Without it, a terminal asks. In no other network the agent listens; it reads
+# --forget takes one off the list again. Without them, a terminal asks. In no other network the agent listens; it reads
 # the choice from home-networks next to config.toml.
 #
 # The firewall gets a rule for the port of the agent (that of config.toml unless
@@ -18,7 +18,8 @@
 # that network is. Rules that are not wanted any more are deleted, but only those
 # noted as made by this script. --remove deletes all of them and the access to
 # /dev/uinput. It ends with 3 and prints the commands if some belong to a firewall
-# that is off. --no-tailscale is remembered until --tailscale. --print only shows
+# that is off. --no-tailscale is remembered until --tailscale, the agent follows it
+# too. --print only shows
 # the commands.
 #
 # --check changes nothing and prints a line for each interface, for `ractl doctor`:
@@ -46,7 +47,7 @@ etc=${REMOTEANYTHING_ETC:-/etc} # tests use another configuration
 case $etc in *[!A-Za-z0-9/._-]*) fail "unexpected characters in REMOTEANYTHING_ETC" ;; esac
 uinput=${REMOTEANYTHING_UINPUT:-/dev/uinput}
 
-print=no port=config homes= tailscale= check= remove=no plan=no graphical=no
+print=no port=config homes= forget= tailscale= check= remove=no plan=no graphical=no
 while [ $# -gt 0 ]; do
     case $1 in
         --print) print=yes ;;
@@ -58,6 +59,10 @@ while [ $# -gt 0 ]; do
         --remove) remove=yes ;;
         --port) [ $# -gt 1 ] || usage; port=$2; shift ;;
         --home) [ $# -gt 1 ] || usage; homes="$homes$2$newline"; shift ;;
+        --forget)
+            [ $# -gt 1 ] || usage
+            case $2 in '' | *[!0-9a-f-]*) fail "--forget needs a UUID" ;; esac
+            forget="$forget$2$newline"; shift ;;
         *) usage ;;
     esac
     shift
@@ -80,6 +85,15 @@ case $port in '' | 0* | *[!0-9]* | ??????*) fail "the port must be a number from
 # there before, so it is never deleted. Of "saved" only the rule in force was, not
 # the permanent one. The last line is "done" unless a run stopped halfway.
 ledger=$etc/remoteanything.firewall
+
+# The list without the networks that are to be forgotten.
+kept() {
+    while read -r line; do
+        case "$newline$forget" in *"$newline${line%% *}$newline"*) ;; *) printf '%s\n' "$line" ;; esac
+    done <<END
+$(cat "$chosen" 2>/dev/null)
+END
+}
 
 if [ -z "$tailscale" ]; then
     tailscale=yes
@@ -182,7 +196,7 @@ fi
 if [ "$plan" = yes ]; then
     state=ok
     [ -w "$uinput" ] || state=missing
-    printf 'input\t%s\nfirewall\t%s\nport\t%s\n' $state $firewall "$port"
+    printf 'input\t%s\nfirewall\t%s\nport\t%s\nallowed\t%s\n' $state $firewall "$port" $tailscale
     if [ "$firewall" != none ] && [ -e /sys/class/net/tailscale0 ]; then
         look_at tailscale0
         [ $state != unknown ] || printf 'tailscale\tyes\n'
@@ -197,6 +211,17 @@ if [ "$plan" = yes ]; then
         printf 'network\t%s\t%s\t%s\t%s\t%s\t%s\n' "$uuid" $kind $known $state \
             "$(networks "$interface" | tr '\n' ' ' | sed 's/ $//')" "$(setting connection.id "$uuid" | tr -d '\t')"
     done
+    # The others it knows, without what only a connection tells.
+    here=$(active_networks)
+    nmcli --terse --escape no --fields UUID,TYPE,NAME connection show 2>/dev/null |
+        sed -nE 's/^([0-9a-f-]+):(802-3-ethernet|802-11-wireless):(.*)$/\1 \2 \3/p' |
+        while read -r uuid kind name; do
+            case "$newline$here$newline" in *"$newline$uuid$newline"*) continue ;; esac
+            known=-
+            ! grep -q "^$uuid" "$chosen" 2>/dev/null || known=chosen
+            case $kind in *wireless) kind=wifi ;; *) kind=cable ;; esac
+            printf 'away\t%s\t%s\t%s\t%s\n' "$uuid" $kind $known "$name"
+        done
     exit 0
 fi
 
@@ -240,7 +265,7 @@ home_networks() {
 $homes
 END
     # The firewall also has to fit those chosen earlier.
-    homes="$homes$(cut -d ' ' -f 1 "$chosen" 2>/dev/null | grep -v '^#' || true)"
+    homes="$homes$(kept | cut -d ' ' -f 1 | grep -v '^#' || true)"
 }
 
 # Runs as the person, also when this was called with sudo.
@@ -451,14 +476,21 @@ if [ -e "$etc/remoteanything.port" ] || [ -e "$etc/remoteanything.opened" ]; the
     echo "\"Early versions\" in docs/SETUP.md says how to undo it."
 fi
 
+later=
 # The list for the agent, and whether Tailscale is refused.
 if [ "$remove" = no ]; then
     old=$(cat "$chosen" 2>/dev/null || true)
-    new=$(printf '%s\n' "$old" "$remember" | grep -vx -e '# no tailscale' -e '' || true)
+    new=$(printf '%s\n' "$(kept)" "$remember" | grep -vx -e '# no tailscale' -e '' || true)
     [ "$tailscale" = yes ] || new="${new:+$new$newline}# no tailscale"
     [ "$graphical" = no ] || [ -n "$new" ] || new="# no home network"
     if [ "$new" != "$(printf '%s\n' "$old" | grep -v '^$' || true)" ]; then
-        if [ "$print" = yes ]; then printf '\nIn %s:\n\n%s\n' "$chosen" "$new"; else save_homes "$new"; fi
+        if [ "$print" = yes ]; then
+            printf '\nIn %s:\n\n%s\n' "$chosen" "$new"
+        elif [ "$graphical" = no ] || [ -z "$commands" ]; then
+            save_homes "$new"
+        else
+            later=$new # Whoever closes the question for the password wants nothing changed.
+        fi
     fi
 fi
 # Says so after everything else, and that it is not done.
@@ -492,7 +524,7 @@ elif [ "$graphical" = yes ]; then
     # Read from the pipe, or the question for the password would show all of it.
     printf '%s' "$commands" | pkexec sh -euc 'eval "$(cat)"' remoteanything-setup || code=$?
     case $code in
-        0) ;;
+        0) [ -z "$later" ] || save_homes "$later" ;;
         126 | 127) fail "without the administrator password the system stays as it was" ;;
         *) fail "the system part stopped with error $code" ;;
     esac

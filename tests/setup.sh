@@ -143,6 +143,7 @@ check "the plan names the networks and their subnets" 'echo "$plan" | grep -qx "
 check "and those that cannot be chosen" 'echo "$plan" | grep -q "^network	33333333-cccc	open	-	unknown		"'
 check "nothing but networks" '[ "$(echo "$plan" | grep -c ^network)" = 2 ]'
 check "what is missing, and the port" 'echo "$plan" | grep -qx "input	\(ok\|missing\)" && echo "$plan" | grep -qx "firewall	firewalld" && echo "$plan" | grep -qx "port	9797"'
+check "whether Tailscale is wanted" 'echo "$plan" | grep -qx "allowed	yes"'
 check "the plan writes nothing" '[ ! -e "$work/config/remoteanything/home-networks" ]'
 }
 
@@ -192,6 +193,11 @@ fd00:1::/64 9797"
         check "with it the same is done as in the terminal" 'run --graphical --no-tailscale; exactly "$home"'
         check "the question for the password stays short" '[ "$(wc -c <"$REMOTEANYTHING_ETC/pkexec")" -lt 80 ]'
         check "the plan knows what was opened" 'setup --plan | grep -q "^network	11111111-aaaa	wifi	chosen	opened	"'
+        : >"$REMOTEANYTHING_ETC/refused"
+        check "without the password no network is forgotten either" '! run --graphical --forget 11111111-aaaa --no-tailscale 2>/dev/null; exactly "$home" && has "$work/config/remoteanything/home-networks" 11111111-aaaa'
+        rm "$REMOTEANYTHING_ETC/refused"
+        check "a forgotten network is closed and leaves the list" 'run --graphical --forget 11111111-aaaa --no-tailscale; exactly "" && ! has "$work/config/remoteanything/home-networks" 11111111-aaaa'
+        check "only a UUID can be forgotten" '! setup --print --forget "Home;id" 2>/dev/null'
         fresh; echo no >"$REMOTEANYTHING_ETC/no-firewalld"
         check "nobody is asked twice who chose nothing" 'run --graphical; has "$work/config/remoteanything/home-networks" "^# no home network"'
         if [ $tailscale = yes ]; then

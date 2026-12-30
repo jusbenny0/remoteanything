@@ -31,7 +31,11 @@ pub struct Plan {
     /// The firewall gets a rule for Tailscale.
     pub tailscale: bool,
     pub port: u16,
+    /// The person lets phones in through Tailscale.
+    pub allowed: bool,
     pub networks: Vec<Network>,
+    /// Networks that are not connected now.
+    pub away: Vec<Network>,
 }
 
 impl Plan {
@@ -50,6 +54,15 @@ fn read(text: &str) -> Plan {
             ["input", state] => plan.input = state == "missing",
             ["firewall", kind] => (plan.firewall, plan.search) = (kind != "none", kind == "firewalld"),
             ["tailscale", state] => plan.tailscale = state == "yes",
+            ["allowed", state] => plan.allowed = state == "yes",
+            ["away", id, kind, chosen, name] => plan.away.push(Network {
+                id: id.into(),
+                name: visible(name, false),
+                kind: kind.into(),
+                chosen: chosen == "chosen",
+                ready: false,
+                subnets: vec![],
+            }),
             ["port", port] => plan.port = port.parse().unwrap_or_default(),
             ["network", id, kind, chosen, ready, subnets, name] => plan.networks.push(Network {
                 id: id.into(),
@@ -91,12 +104,8 @@ mod linux {
         output.status.success().then(|| super::read(&String::from_utf8_lossy(&output.stdout)))
     }
 
-    pub async fn apply(networks: &[String]) -> Result<()> {
-        let mut arguments = vec!["--graphical"];
-        for network in networks {
-            arguments.extend(["--home", network]);
-        }
-        let output = run(&arguments).await?;
+    pub async fn apply(arguments: &[&str]) -> Result<()> {
+        let output = run(&[&["--graphical"], arguments].concat()).await?;
         if output.status.success() {
             return Ok(());
         }
@@ -115,7 +124,7 @@ pub async fn plan() -> Option<Plan> {
 }
 
 #[cfg(not(target_os = "linux"))]
-pub async fn apply(_networks: &[String]) -> Result<()> {
+pub async fn apply(_arguments: &[&str]) -> Result<()> {
     Ok(())
 }
 
@@ -127,11 +136,13 @@ mod tests {
     fn reads_the_plan() {
         let text = "input\tmissing\nfirewall\tfirewalld\ntailscale\tno\nport\t9797\nnew\tthing\n\
             network\t11-aa\twifi\tchosen\topened\t192.168.1.0/24 fd00:1::/64\tHome \u{202e}5 GHz\n\
+            allowed\tyes\naway\t33-cc\twifi\tchosen\tOffice: 2\n\
             network\t22-bb\topen\t-\tunknown\t\tCafe\n";
         let plan = read(text);
         assert!(plan.input && plan.firewall && plan.search && !plan.tailscale && plan.port == 9797);
         assert_eq!(plan.networks[0].subnets, ["192.168.1.0/24", "fd00:1::/64"]);
         assert_eq!(plan.networks[0].name, "Home \\u{202e}5 GHz");
+        assert!(plan.allowed && plan.away[0].chosen && plan.away[0].name == "Office: 2");
         assert!(plan.networks[0].chosen && plan.networks[0].ready && !plan.is_shut());
         assert!(!plan.networks[1].chosen && plan.networks[1].subnets.is_empty());
         assert!(read(&text.replace("opened", "unknown")).is_shut());
