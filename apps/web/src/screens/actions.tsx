@@ -3,7 +3,7 @@ import type { Action } from "../actions/actions.ts";
 import { actions, add, perform, pressesOf, remove } from "../actions/actions.ts";
 import { canWriteTag, copy, writeTag } from "../actions/share.ts";
 import type { Link, View } from "../protocol/messages.ts";
-import { lastKnown, load, matches, remotes, sort } from "../remotes/catalogue.ts";
+import { lastKnown, load, matches, refresh, remotes, sort } from "../remotes/catalogue.ts";
 import { act } from "../state/act.ts";
 import { computer, link, session } from "../state/link.ts";
 import { say, sayWhy } from "../state/notice.ts";
@@ -110,7 +110,10 @@ function Links() {
 
 function AddFrom() {
   const known = useValue(remotes);
+  const { is } = useValue(link);
   const [query, setQuery] = useState("");
+  // Some may have been allowed since the list was read.
+  useEffect(() => void refresh(), [is]);
   const ready = known.filter(({ approved, name, description }) => approved && matches(query, name, description));
   return (
     <div class="list-page">

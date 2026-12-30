@@ -48,6 +48,14 @@ for (const engine of ["chromium", "firefox"] as const) {
       await page.getByText("Buttons you add here").waitFor();
     });
 
+    test("a remote that was allowed meanwhile can be chosen", async () => {
+      await phone.pair("#actions");
+      phone.agent.world.unapproved = [];
+      await button("Add").click();
+      await button("Recording").click();
+      await button("Record").waitFor();
+    });
+
     test("a link presses one button without pairing, until it is removed", async () => {
       await phone.pair("#actions");
       const { page } = phone;

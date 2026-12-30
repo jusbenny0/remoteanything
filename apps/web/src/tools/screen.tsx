@@ -122,10 +122,12 @@ function Picture({ stream, monitor, again }: { stream: Stream | null; monitor: s
     if (!stream) return setState("starting");
     const show = () => {
       const { picture } = stream;
+      const paper = canvas.current;
+      // One may still arrive while this makes room for the keyboard.
+      if (!paper) return;
       setState(stream.state);
       if (stream.state === "stopped" && stream.error) sayWhy(stream.error);
       if (!picture) return;
-      const paper = canvas.current!;
       if (paper.width !== picture.width || paper.height !== picture.height) {
         paper.width = picture.width;
         paper.height = picture.height;

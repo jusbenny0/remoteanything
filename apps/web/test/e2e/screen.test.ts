@@ -91,6 +91,19 @@ for (const engine of ["chromium", "firefox"] as const) {
       assert.equal(phone.agent.log.filter((r) => r.type === "screen.start").length, 1);
     });
 
+    test("a moving picture goes on while the keyboard opens and closes", async () => {
+      await phone.pair("#own/screen");
+      await canvas().waitFor();
+      const moving = setInterval(() => computer().frame++, 15);
+      for (let time = 0; time < 12; time++) {
+        await phone.page.locator(".tool-foot").getByRole("button", { name: "Keyboard" }).click();
+        await button("Close").click();
+      }
+      clearInterval(moving);
+      await canvas().waitFor();
+      assert.equal(phone.agent.log.filter((r) => r.type === "screen.start").length, 1);
+    });
+
     if (engine === "firefox") return;
 
     test("fingers click, drag, scroll and bring closer", async () => {
