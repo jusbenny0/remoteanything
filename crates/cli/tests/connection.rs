@@ -760,3 +760,19 @@ async fn a_device_sees_remotes_without_their_actions() {
     raw(&mut c, r#"{"id": 900, "type": "power.schedule", "action": "power_off", "after_s": 86401}"#).await;
     assert_eq!(code(c.receive().await.unwrap_err()), ErrorCode::BadRequest);
 }
+
+#[tokio::test]
+async fn processes_are_listed_and_ended() {
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+    let list = Request::ProcessesList { search: "sleep".into() };
+    let Reply::Processes(found) = phone.request(list).await.unwrap() else { panic!() };
+    let process = found.processes.iter().find(|p| p.pid == child.id()).unwrap().id.clone();
+    phone.request(Request::ProcessesEnd { process: process.clone(), force: false }).await.unwrap();
+    assert!(!child.wait().unwrap().success());
+    let again = phone.request(Request::ProcessesEnd { process, force: true }).await.unwrap_err();
+    assert_eq!(code(again), ErrorCode::NotFound);
+    let log = pc.app.log.tail(2);
+    assert!(log.iter().all(|e| e.target == "processes/end") && log[0].ok && !log[1].ok);
+}

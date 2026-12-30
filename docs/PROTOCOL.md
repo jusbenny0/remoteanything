@@ -346,6 +346,13 @@ the file with the application the desktop uses for it. That application gets a
 path, so for `files.open` alone, a program that already runs as the same user
 could still replace the file between the check and the use.
 
+**Processes.** Only names are sent, never command lines, which may contain
+passwords. `cpu` is measured for 0.3 seconds, so the answer takes that long.
+`memory` leaves out what is shared with other programs. Threads of the kernel are
+missing. `can_end` is false for programs of other users, for the agent and what
+it runs in, and for the desktop itself: ending that would end the session.
+`processes.end` asks the program to end; the next list says whether it did.
+
 **Links.** `links.create` returns `/#run?s=<secret>`, once; the computer stores
 only its hash. Behind the address of the computer this is a link for a shortcut,
 an NFC tag or another person. Whoever has it can use that one control with that

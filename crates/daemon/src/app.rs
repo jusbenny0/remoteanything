@@ -34,12 +34,12 @@ use crate::runlog::RunLog;
 use crate::tailscale::Tailscale;
 use crate::transfer::{Activity, Transfers};
 use crate::windows::Desk;
-use crate::{apps, audio, power, process, web};
+use crate::{apps, audio, power, process, processes, web};
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
 /// Groups of requests that already work, as named in `docs/PROTOCOL.md`.
-pub const FEATURES: &[&str] = &["apps", "files", "watch", "windows"];
+pub const FEATURES: &[&str] = &["apps", "files", "processes", "watch", "windows"];
 const MAX_OUTPUT: usize = 16 * 1024;
 const MAX_ICON: u64 = 512 * 1024;
 
@@ -446,6 +446,14 @@ impl App {
                 self.record(&caller, "files/upload".into(), Instant::now(), &outcome);
                 Reply::Transfer(result?)
             }
+            Request::ProcessesList { search } => Reply::Processes(processes::list(&search).await?),
+            Request::ProcessesEnd { process, force } => {
+                let started = Instant::now();
+                let result = processes::end(&process, force);
+                self.record(&caller, "processes/end".into(), started, &result);
+                result?;
+                Reply::Empty
+            }
             Request::WindowsList => {
                 let now = self.desk.now().await?;
                 Reply::Windows(self.windows(&caller, &now).await)
@@ -505,8 +513,6 @@ impl App {
             | Request::RemotesDraft { .. }
             | Request::RemotesSave { .. }
             | Request::RemotesRemove { .. }
-            | Request::ProcessesList { .. }
-            | Request::ProcessesEnd { .. }
             | Request::ClipboardGet
             | Request::ClipboardSet { .. }
             | Request::MediaSet { .. }
