@@ -55,9 +55,8 @@ impl Desk {
     /// Whether this desktop can tell about its windows at all.
     pub async fn is_offered(&self) -> bool {
         #[cfg(test)]
-        if self.pretends {
-            return true;
-        }
+        return self.pretends;
+        #[cfg(not(test))]
         false
     }
 

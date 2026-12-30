@@ -6,8 +6,11 @@ use tokio::process::{Child, Command};
 pub struct Group(Option<rustix::process::Pid>);
 
 impl Group {
-    pub fn of(child: &Child) -> Group {
-        Group(child.id().and_then(|id| rustix::process::Pid::from_raw(id as i32)))
+    pub fn spawn(command: &mut Command) -> std::io::Result<(Child, Group)> {
+        separate(command);
+        let child = command.spawn()?;
+        let group = Group(child.id().and_then(|id| rustix::process::Pid::from_raw(id as i32)));
+        Ok((child, group))
     }
 
     /// Lets everything live.

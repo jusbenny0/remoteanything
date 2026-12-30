@@ -977,7 +977,32 @@ mod tests {
         assert!(r.get("projector").unwrap().approved, "one yes covers later versions");
     }
 
-    // Windows has a test of its own next to `program`.
+    #[cfg(windows)]
+    #[test]
+    fn the_program_that_would_run_is_the_one_watched() {
+        let dir = tempfile::tempdir().unwrap();
+        let [first, second] = ["first", "second"].map(|d| dir.path().join(d));
+        for d in [&first, &second] {
+            std::fs::create_dir(d).unwrap();
+        }
+        // Not a program, so it does not run.
+        std::fs::write(first.join("tool.txt"), "1").unwrap();
+        let own = second.join("tool.exe");
+        std::fs::write(&own, "1").unwrap();
+        let toml = TOML.replace("[[rows]]", "permissions = [\"command\"]\n[[rows]]").replace(
+            r#"{ type = "label", text = "hi" }"#,
+            r#"{ type = "button", id = "a", label = "A", actions = [{ do = "command", argv = ["tool"] }] }"#,
+        );
+        let remote = Remote::from_toml(&toml).unwrap();
+        let search = std::env::join_paths([&first, &second]).unwrap();
+        assert_eq!(watched(&remote, &search), std::slice::from_ref(&own));
+        let before = stamp(&own);
+        std::fs::write(&own, "2").unwrap();
+        assert_ne!(stamp(&own), before);
+        std::fs::write(first.join("tool.exe"), "3").unwrap();
+        assert_eq!(watched(&remote, &search), [first.join("tool.exe")]);
+    }
+
     #[cfg(unix)]
     #[test]
     fn the_program_that_would_run_is_the_one_watched() {
@@ -997,7 +1022,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "every file counts as a program on Windows so far")]
     fn changing_a_script_withdraws_the_approval() {
         let dir = tempfile::tempdir().unwrap();
         let r = store(dir.path());
