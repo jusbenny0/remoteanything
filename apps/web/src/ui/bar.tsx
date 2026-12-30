@@ -1,5 +1,5 @@
 import { actions } from "../actions/actions.ts";
-import { remotes } from "../remotes/catalogue.ts";
+import { favourites, remotes } from "../remotes/catalogue.ts";
 import { findReady, ready } from "../remotes/ready.ts";
 import { inLanguage } from "../remotes/words.ts";
 import { openDraft } from "../editor/draft.ts";
@@ -19,7 +19,6 @@ import { Star } from "./star.tsx";
 /** Failures in a row before it is worth a word; a short gap heals by itself. */
 const PATIENCE = 2;
 
-/** The surface of the mouse stays empty, everything else says what it is. */
 function titleOf(here: Place, text: Text): string | null {
   const own = partsOf(here);
   if (own) return own.path.split("/").at(-1) || (isTool(own.tool) ? nameOf(own.tool, text) : null);
@@ -31,7 +30,7 @@ function titleOf(here: Place, text: Text): string | null {
   }
   if (section === "actions") return id === "add" ? text.add : ((id && actions.get()[Number(id)]?.name) || text.actions);
   if (section === "edit") return text.editRemote;
-  return section === "mouse" ? null : text[section as "keyboard" | "media" | "remotes" | "computers"];
+  return text[section as "mouse" | "keyboard" | "media" | "remotes" | "computers"];
 }
 
 async function add(): Promise<void> {
@@ -53,11 +52,22 @@ function About({ here, name }: { here: Place; name: string }) {
         <Star id={`own:${own.tool}`} name={name} />
       </div>
     ) : null;
+  if (here === "mouse" || here === "keyboard" || here === "media") return <Missed id={`own:${here}`} name={name} />;
   const id = here.startsWith("remote/") ? here.slice("remote/".length) : "";
   if (!remotes.get().find((remote) => remote.id === id)?.approved) return null;
   return (
     <div class="bar-more">
       {canEdit() && <Edit id={id} />}
+      <Star id={id} name={name} />
+    </div>
+  );
+}
+
+/** They are favourites from the beginning. Who took one out can put it back here. */
+function Missed({ id, name }: { id: string; name: string }) {
+  if (useValue(favourites).includes(id)) return null;
+  return (
+    <div class="bar-more">
       <Star id={id} name={name} />
     </div>
   );
@@ -94,12 +104,13 @@ export function Bar() {
   const lost = state.is === "connecting" && state.attempts >= PATIENCE;
   return (
     <header class="bar">
-      <button type="button" class="round menu-button" aria-label={text.menu} onClick={() => open("menu")}>
-        <Icon name="list" />
-      </button>
-      {parentOf(here) && (
+      {parentOf(here) ? (
         <button type="button" class="round" aria-label={text.back} onClick={leave}>
           <Icon name="left" />
+        </button>
+      ) : (
+        <button type="button" class="round menu-button" aria-label={text.menu} onClick={() => open("menu")}>
+          <Icon name="list" />
         </button>
       )}
       {title && !lost && !problem && <h1 class="bar-title">{title}</h1>}

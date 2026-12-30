@@ -9,7 +9,9 @@ export interface Settings {
   scrollSpeed: number;
   /** The page follows the fingers, as on the phone itself. */
   naturalScroll: boolean;
-  mouseButtons: boolean;
+  clickButtons: boolean;
+  /** Media and volume above the surface of the mouse. */
+  mediaRow: boolean;
   vibration: boolean;
   /** A button that moves the pointer with the phone itself. */
   airMouse: boolean;
@@ -24,7 +26,8 @@ const DEFAULTS: Settings = {
   pointerSpeed: 1.4,
   scrollSpeed: 1,
   naturalScroll: true,
-  mouseButtons: true,
+  clickButtons: false,
+  mediaRow: true,
   vibration: true,
   airMouse: false,
   stayAwake: false,

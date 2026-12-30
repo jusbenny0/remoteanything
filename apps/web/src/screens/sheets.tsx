@@ -138,7 +138,7 @@ function SettingsSheet() {
       <Slider name="pointerSpeed" label={text.pointerSpeed} />
       <Slider name="scrollSpeed" label={text.scrollSpeed} />
       <Switch name="naturalScroll" label={text.naturalScroll} />
-      <Switch name="mouseButtons" label={text.mouseButtons} />
+      <Switch name="clickButtons" label={text.mouseButtons} />
       {"vibrate" in navigator && <Switch name="vibration" label={text.vibration} />}
       {canPoint && <AirSwitch />}
       {canStayAwake && <Switch name="stayAwake" label={text.stayAwake} />}
@@ -184,7 +184,7 @@ function Slider({ name, label }: { name: "pointerSpeed" | "scrollSpeed"; label: 
   );
 }
 
-function Switch({ name, label }: { name: "naturalScroll" | "mouseButtons" | "vibration" | "stayAwake"; label: string }) {
+function Switch({ name, label }: { name: "naturalScroll" | "clickButtons" | "vibration" | "stayAwake"; label: string }) {
   const value = useValue(settings)[name];
   return (
     <label class="row">

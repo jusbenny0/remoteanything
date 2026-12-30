@@ -7,7 +7,7 @@ import { Touchpad } from "../pointer/touchpad.tsx";
 import type { Face, RemoteState, Value } from "../protocol/messages.ts";
 import { computer } from "../state/link.ts";
 import { useHold } from "../state/letgo.ts";
-import { go } from "../state/route.ts";
+import { visit } from "../state/route.ts";
 import { useText } from "../state/text.ts";
 import { tick } from "../ui/feel.ts";
 import { Icon } from "../ui/icon.tsx";
@@ -221,7 +221,7 @@ function Shown({ of, panel }: { of: Of<"value">; panel: Panel }) {
 function OpenKeyboard() {
   const text = useText();
   return (
-    <button type="button" class="control" aria-label={text.keyboard} onClick={() => go("keyboard")}>
+    <button type="button" class="control" aria-label={text.keyboard} onClick={() => visit("keyboard")}>
       <Icon name="keyboard" />
     </button>
   );

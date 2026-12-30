@@ -1,14 +1,17 @@
 :root {
   color-scheme: light;
-  --ground: #e4e5e7;
+  --ground: #f1f1f4;
   --panel: #fff;
-  --key: #fbfbfc;
-  --key-down: #cfd1d5;
+  --key: #fff;
+  --key-down: #dcdde2;
+  --soft: #ebecef;
+  --search: #e2e3e8;
   --ink: #17181a;
   --ink-2: #595c62;
   --line: #d2d4d8;
   --track: #c3c6cb;
-  --accent: #b53a08;
+  --accent: #1f60b8;
+  --strip: #1f60b8;
   --on-accent: #fff;
   --danger: #b3101f;
   --finger: rgb(0 0 0 / 0.1);
@@ -27,19 +30,26 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ground: #131416;
-  --panel: #202225;
+  --ground: #0f1012;
+  --panel: #1c1d20;
   --key: #2e3034;
   --key-down: #494c52;
+  --soft: #2a2c30;
+  --search: #232528;
   --ink: #f2f3f4;
   --ink-2: #a3a6ac;
   --line: #36383d;
   --track: #44474d;
-  --accent: #ff7a3d;
-  --on-accent: #1d0a00;
+  --accent: #7fb2f5;
+  --strip: #1b4c8f;
+  --on-accent: #06182f;
   --danger: #ff6961;
   --finger: rgb(255 255 255 / 0.13);
   --shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+}
+
+:root[data-plain]:not([data-theme="dark"]) {
+  --ground: #fff;
 }
 
 *,
@@ -136,7 +146,7 @@ button {
   font-weight: 600;
 }
 
-/* The stage: bar, screen, dock */
+/* The stage: bar and screen */
 
 .stage {
   flex: 1;
@@ -148,7 +158,7 @@ button {
 
 .bar {
   flex: none;
-  min-height: var(--target);
+  min-height: 56px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -193,67 +203,6 @@ button {
   flex-direction: column;
 }
 
-.dock {
-  flex: none;
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--gap);
-  width: 100%;
-  max-width: 480px;
-  margin: 0 auto;
-  padding: var(--gap) var(--edge) var(--edge);
-}
-
-.dock-places {
-  flex: 1;
-  display: flex;
-  padding: 4px;
-  border-radius: 30px;
-  background: var(--panel);
-  box-shadow: var(--shadow);
-}
-
-.dock-place {
-  flex: 1;
-  height: 52px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  border-radius: 26px;
-  font-size: min(0.75rem, 4vmin);
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.dock-place[aria-current] {
-  color: var(--accent);
-}
-
-.dock-place:active {
-  background: var(--key-down);
-}
-
-.dock-mouse {
-  flex: none;
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--ink);
-  color: var(--ground);
-}
-
-.dock-mouse[aria-current] {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.dock-mouse:active {
-  transform: scale(0.94);
-}
-
 /* Mouse */
 
 .mouse {
@@ -261,6 +210,86 @@ button {
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.mouse-surface {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.mouse-hint {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 0 24px;
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+  text-align: center;
+  pointer-events: none;
+}
+
+.mouse-media {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  width: calc(100% - 2 * var(--edge));
+  max-width: 480px;
+  margin: 4px auto 0;
+}
+
+.mouse-media:empty {
+  display: none;
+}
+
+.mouse-media button {
+  flex: 1;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--soft);
+}
+
+.mouse-media .icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.mouse-media button:active {
+  background: var(--key-down);
+}
+
+.mouse-media [aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.mouse-foot {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  padding: 8px var(--edge) 16px;
+}
+
+.mouse-way {
+  width: 56px;
+  height: var(--target);
+  display: grid;
+  place-items: center;
+  border-radius: 24px;
+}
+
+.mouse-way:active {
+  background: var(--key-down);
+}
+
+.mouse-way[aria-pressed="true"] {
+  color: var(--accent);
 }
 
 .touchpad {
@@ -759,6 +788,146 @@ button {
 
 .star {
   color: var(--ink-2);
+}
+
+/* The first page */
+
+.home {
+  padding-bottom: 24px;
+}
+
+.home-search {
+  position: relative;
+}
+
+.home-search > .icon {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+.home-search .search {
+  margin: 0;
+  padding-left: 48px;
+  border-radius: 24px;
+  background: var(--search);
+}
+
+.home-search .search::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.card {
+  border-radius: 20px;
+  background: var(--panel);
+}
+
+.home-computer {
+  width: 100%;
+  min-height: 60px;
+  margin: 16px 0 8px;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.home-computer .list-text {
+  flex: 1;
+}
+
+.home-computer small {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.home-computer > .icon {
+  color: var(--ink-2);
+}
+
+.home-computer:active {
+  background: var(--key-down);
+}
+
+.home-state {
+  width: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+}
+
+.home-state.on {
+  color: var(--accent);
+}
+
+.home .list-head {
+  font-weight: 500;
+  padding: 16px 16px 8px;
+}
+
+.home .list {
+  overflow: hidden;
+}
+
+.home .list li {
+  position: relative;
+  flex-wrap: nowrap;
+  border: 0;
+}
+
+/* The line begins where the names do. */
+.home .list li + li::before {
+  content: "";
+  position: absolute;
+  inset: 0 16px auto 64px;
+  border-top: 1px solid var(--soft);
+}
+
+.home .list-main {
+  flex: 1;
+  min-height: 60px;
+  gap: 16px;
+  padding: 8px 16px;
+  font-size: 1rem;
+}
+
+.home .list-main small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 0.8125rem;
+  line-height: 1.35;
+}
+
+.home .star {
+  flex: none;
+  margin: 0 8px 0 -12px;
+  color: var(--accent);
+}
+
+.home .star svg {
+  width: 18px;
+  height: 18px;
+}
+
+.disc {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+}
+
+.disc svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* What every computer can do */
@@ -1349,17 +1518,16 @@ button {
   flex: none;
   width: 264px;
   border-right: 1px solid var(--line);
-  padding: 8px;
 }
 
 .menu-drawer {
-  width: min(304px, 84vw);
+  width: min(304px, 80vw);
   max-width: none;
   height: 100dvh;
   max-height: none;
   margin: 0;
   border: 0;
-  padding: calc(8px + env(safe-area-inset-top)) 8px 8px calc(8px + env(safe-area-inset-left));
+  padding: 0;
 }
 
 .menu-computer,
@@ -1368,17 +1536,28 @@ button {
   min-height: 52px;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 8px 12px;
-  border-radius: 10px;
+  gap: 24px;
+  padding: 8px 20px;
   text-align: left;
 }
 
+/* As wide as the drawer, and up to the edge of the screen. */
 .menu-computer {
-  min-height: 64px;
-  margin-bottom: 8px;
-  font-weight: 650;
+  min-height: calc(64px + env(safe-area-inset-top));
+  padding-top: calc(8px + env(safe-area-inset-top));
+  background: var(--strip);
+  color: #fff;
   font-size: 1.125rem;
+  font-weight: 600;
+}
+
+.menu-computer:focus-visible,
+.menu-entry:focus-visible {
+  outline-offset: -4px;
+}
+
+.menu-computer:focus-visible {
+  outline-color: #fff;
 }
 
 .menu-computer-name {
@@ -1387,39 +1566,29 @@ button {
   overflow-wrap: anywhere;
 }
 
-.menu-computer > svg {
+.menu-entries {
+  padding: 8px 0;
+}
+
+.menu-entry {
+  font-weight: 500;
+}
+
+.menu-entry .icon {
   color: var(--ink-2);
 }
 
-.menu-computer small {
-  display: block;
-  font-size: 0.875rem;
-  font-weight: 400;
-  color: var(--ink-2);
-}
-
-.menu-computer:active,
 .menu-entry[aria-current] {
+  background: var(--soft);
+}
+
+.menu-entry[aria-current],
+.menu-entry[aria-current] .icon {
   color: var(--accent);
-  font-weight: 600;
 }
 
 .menu-entry:active {
-  background: var(--ground);
-}
-
-.lamp {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  margin: 0 7px;
-  border-radius: 50%;
-  border: 2px solid var(--ink-2);
-}
-
-.lamp.on {
-  border: 0;
-  background: var(--accent);
+  background: var(--key-down);
 }
 
 .menu-edge {
@@ -1672,8 +1841,7 @@ code {
   }
 
   .menu-button,
-  .menu-edge,
-  .dock {
+  .menu-edge {
     display: none;
   }
 
@@ -1707,9 +1875,9 @@ code {
   }
 }
 
-/* A phone on its side has no height to give away: the dock stands at the right. */
+/* A phone on its side has no height to give away. */
 @media (max-height: 480px) {
-  /* The dock takes width from the keys, and some fonts are wide. */
+  /* Some fonts are wide. */
   .full .key.word {
     font-size: min(0.8125rem, 1.3vw);
   }
@@ -1717,15 +1885,11 @@ code {
   .stage {
     position: relative;
     display: grid;
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   }
 
   .screen {
     grid-area: 2 / 1;
-  }
-
-  .dock {
-    grid-area: 1 / 2 / 3 / 3;
   }
 
   .stage.tall .screen {
@@ -1752,22 +1916,6 @@ code {
     max-width: none;
     clip-path: inset(50%);
     white-space: nowrap;
-  }
-
-  .dock {
-    flex-direction: column;
-    align-items: center;
-    width: auto;
-    margin: 0;
-    padding: var(--edge) var(--edge) var(--edge) var(--gap);
-  }
-
-  .dock-places {
-    flex-direction: column;
-  }
-
-  .dock-place {
-    width: 68px;
   }
 
   .mouse-buttons {
@@ -1817,12 +1965,5 @@ code {
   .media > .now > .now-picture {
     grid-area: 1 / 1 / span 5;
     align-self: center;
-  }
-}
-
-/* The keyboard of the phone is open on a phone on its side. */
-@media (max-height: 260px) {
-  .dock {
-    display: none;
   }
 }

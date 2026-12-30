@@ -1,28 +1,33 @@
 import { useEffect, useState } from "preact/hooks";
 import { favourites, matches, refresh, remotes, sort } from "../remotes/catalogue.ts";
+import { lookOf } from "../remotes/look.ts";
 import { isFromHere } from "../remotes/own.ts";
 import { inLanguage } from "../remotes/words.ts";
 import { useTopic } from "../state/feed.ts";
-import { link } from "../state/link.ts";
+import { link, session } from "../state/link.ts";
 import type { Place } from "../state/route.ts";
-import { visit } from "../state/route.ts";
+import { go, visit } from "../state/route.ts";
 import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { nameOf, offered } from "../tools/tools.ts";
+import { Icon } from "../ui/icon.tsx";
 import { Row, Search } from "../ui/list.tsx";
 import { Star } from "../ui/star.tsx";
 
-/** Below this a search is slower than looking. */
-const SEARCH_FROM = 8;
-
 interface Entry {
   id: string;
+  icon?: string | null | undefined;
   name: string;
-  note?: string | false;
+  /** What it is for, or what it lacks. */
+  note: string;
+  /** Other words by which people look for it. */
+  words?: string;
+  ready: boolean;
+  waits?: boolean;
   to: Place;
 }
 
-/** One plain list. What fits the application in use on the computer comes first. */
+/** The first page: everything that this device can be. */
 export function Remotes() {
   const text = useText();
   const { is } = useValue(link);
@@ -32,62 +37,91 @@ export function Remotes() {
   const [query, setQuery] = useState("");
   useEffect(() => void refresh(), [is]);
 
-  const own = offered().map((tool) => ({
-    id: `own:${tool}`,
-    name: nameOf(tool, text),
-    description: text.toolWords[tool],
-    ready: true,
-    to: `own/${tool}` as const,
-  }));
-  const written = known.map((remote) => ({
-    id: remote.id,
-    name: inLanguage(remote, language(), remote.name),
-    description: inLanguage(remote, language(), remote.description ?? ""),
-    original: `${remote.name} ${remote.description ?? ""}`,
-    ready: remote.approved && !remote.missing_programs?.length,
-    waits: !remote.approved && (remote.own || isFromHere(remote.id)),
-    note: remote.approved ? !!remote.missing_programs?.length && text.programMissing : text.notAllowed,
-    to: `remote/${remote.id}` as const,
-  }));
-  const all: (Entry & { description: string; original?: string; ready: boolean; waits?: boolean })[] = [...own, ...written];
+  const basic = (["mouse", "keyboard", "media"] as const).map(
+    (place): Entry => ({ id: `own:${place}`, name: text[place], note: text.about[place], ready: true, to: place }),
+  );
+  const own = offered().map(
+    (tool): Entry => ({
+      id: `own:${tool}`,
+      name: nameOf(tool, text),
+      note: text.about[tool],
+      words: text.toolWords[tool],
+      ready: true,
+      to: `own/${tool}`,
+    }),
+  );
+  const written = known.map((remote): Entry => {
+    const about = inLanguage(remote, language(), remote.description ?? "");
+    const lacks = !!remote.missing_programs?.length;
+    return {
+      id: remote.id,
+      icon: remote.icon,
+      name: inLanguage(remote, language(), remote.name),
+      note: !remote.approved ? text.notAllowed : lacks ? text.programMissing : about,
+      words: `${remote.name} ${remote.description ?? ""} ${about}`,
+      ready: remote.approved && !lacks,
+      waits: !remote.approved && (remote.own || isFromHere(remote.id)),
+      to: `remote/${remote.id}`,
+    };
+  });
   const found = sort(
     // What cannot be used yet is there for those who look for it.
-    all.filter((entry) => (query ? matches(query, entry.name, entry.description, entry.original) : entry.ready || entry.waits)),
+    [...basic, ...own, ...written].filter((entry) =>
+      query ? matches(query, entry.name, entry.note, entry.words) : entry.ready || entry.waits,
+    ),
     favourite,
   );
-  const fitting = query ? [] : found.filter((entry) => entry.ready && active?.remotes?.includes(entry.id));
-  const rest = found.filter((entry) => !fitting.includes(entry));
-  const starred = query ? [] : rest.filter(({ id, ready }) => ready && favourite.includes(id));
+  const starred = query ? [] : found.filter(({ id, ready }) => ready && favourite.includes(id));
+  const rest = found.filter((entry) => !starred.includes(entry));
+  // What belongs to the application in use on the computer comes first.
+  const fits = ({ id, ready }: Entry) => !query && ready && !!active?.remotes?.includes(id);
   return (
-    <div class="list-page">
-      {all.length >= SEARCH_FROM && <Search value={query} onChange={setQuery} />}
-      {fitting.length > 0 && (
-        <section aria-label={text.inUse}>
-          <h2 class="list-head">{active?.window?.app_name ?? text.inUse}</h2>
-          <List entries={fitting} />
-        </section>
+    <div class="list-page home">
+      <div class="home-search">
+        <Icon name="search" />
+        <Search value={query} label={text.searchRemotes} onChange={setQuery} />
+      </div>
+      {!query && (
+        <button type="button" class="card home-computer" onClick={() => go("computers")}>
+          <span class={is === "ready" ? "home-state on" : "home-state"}>
+            <Icon name={is === "ready" ? "check" : "computer"} />
+          </span>
+          <span class="list-text">
+            <span>{session.computer?.name ?? text.computer}</span>
+            <small>{is === "ready" ? text.connected : text.notConnected}</small>
+          </span>
+          <Icon name="caretUpDown" />
+        </button>
       )}
-      {starred.length > 0 && (
-        <section aria-label={text.favourites}>
-          <h2 class="list-head">{text.favourites}</h2>
-          <List entries={starred} />
-        </section>
-      )}
-      <List entries={rest.filter((entry) => !starred.includes(entry))} apart={fitting.length + starred.length > 0} />
-      {found.length === 0 && is === "ready" && <p class="nothing">{query ? text.nothingFound : text.noRemotes}</p>}
+      <List head={text.favourites} entries={starred} />
+      <List head={query ? undefined : text.allRemotes} entries={[...rest.filter(fits), ...rest.filter((entry) => !fits(entry))]} />
+      {found.length === 0 && <p class="nothing">{text.nothingFound}</p>}
     </div>
   );
 }
 
-function List({ entries, apart = false }: { entries: Entry[]; apart?: boolean }) {
+function List({ head, entries }: { head?: string | undefined; entries: Entry[] }) {
   const favourite = useValue(favourites);
+  if (!entries.length) return null;
   return (
-    <ul class={apart ? "list apart" : "list"}>
-      {entries.map(({ id, name, note, to }) => (
-        <Row key={id} name={name} note={note} onPress={() => visit(to)}>
-          {!note && favourite.includes(id) && <Star id={id} name={name} />}
-        </Row>
-      ))}
-    </ul>
+    <section aria-label={head}>
+      {head && <h2 class="list-head">{head}</h2>}
+      <ul class="list card">
+        {entries.map(({ id, icon, name, note, ready, to }) => (
+          <Row key={id} name={name} note={note} picture={<Disc id={id} icon={icon} />} onPress={() => visit(to)}>
+            {ready && favourite.includes(id) && <Star id={id} name={name} />}
+          </Row>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function Disc({ id, icon }: { id: string; icon: string | null | undefined }) {
+  const look = lookOf(id, icon);
+  return (
+    <span class="disc" style={{ background: look.colour }}>
+      <Icon name={look.icon} />
+    </span>
   );
 }

@@ -7,13 +7,10 @@ export type Place = Tab | `actions/${string}` | `edit/${string}` | "remotes/read
 export type Overlay = "menu" | "computer" | "settings" | "pick" | "add";
 
 /** Where the person is. It lives in the fragment, so that a bookmark can open it. */
-export const place = new Value<Place>(parse(location.hash) ?? parse(read<string>("place") ?? "") ?? "mouse");
+export const place = new Value<Place>(parse(location.hash) ?? parse(read<string>("place") ?? "") ?? "remotes");
 
 /** What lies above it. It has its own history entry, so that Back closes it. */
 export const overlay = new Value<Overlay | null>(null);
-
-/** Where the mouse button leads when it is pressed on the mouse. */
-let beforeMouse: Place = "keyboard";
 
 function parse(fragment: string): Place | null {
   const name = fragment.replace(/^#/, "");
@@ -38,16 +35,17 @@ export function partsOf(place: Place): { tool: string; path: string } | null {
 /** Where the place that is open was come to from. */
 let origin: Place | undefined;
 
-/** The place in the menu that something belongs to. Media leads to the sound as well. */
+/** The place in the menu that something belongs to. */
 export const sectionOf = (place: Place): Tab =>
-  place === "own/sound" && origin === "media" ? "media" : /^(remote|own|edit)\b/.test(place) ? "remotes" : (place.replace(/\/.*/, "") as Tab);
+  /^(mouse|keyboard|media|remote|own|edit)\b/.test(place) ? "remotes" : (place.replace(/\/.*/, "") as Tab);
 
-/** Where the arrow beside the title leads. */
+/** Where the arrow beside the title leads. The keyboard can be opened from the mouse, and the sound from media. */
 export function parentOf(place: Place): Place | null {
   if (/^edit\/|^actions\/add\//.test(place)) return place.replace(/^(edit|actions\/add)\/.*/, "$1") as Place;
   // Out of a folder into the one around it.
   if (/^own\/files\/./.test(place)) return place.replace(/\/[^/]+$/, "") as Place;
-  const section = sectionOf(place);
+  if (place === "keyboard" && origin && /^(mouse$|remote\/)/.test(origin)) return origin;
+  const section = place === "own/sound" && origin === "media" ? "media" : sectionOf(place);
   return section === place ? null : section;
 }
 
@@ -59,7 +57,7 @@ export function leave(): void {
   else go(to);
 }
 
-/** Goes to one of the places in the dock. They do not pile up behind Back. */
+/** Goes to one of the places in the menu. They do not pile up behind Back. */
 export function go(to: Place): void {
   const from = (history.state as { from?: Place } | null)?.from;
   history.replaceState(from && from === parentOf(to) ? { from } : null, "", `#${to}`);
@@ -74,12 +72,6 @@ export function visit(to: Place): void {
 
 /** Returns from what `visit` opened. */
 export const back = (steps = 1): void => history.go(-steps);
-
-export function goToMouse(): void {
-  if (place.get() === "mouse") return go(beforeMouse);
-  beforeMouse = place.get();
-  go("mouse");
-}
 
 export function open(name: Overlay): void {
   // A place that is chosen in it takes its entry, and has been come to from here.
