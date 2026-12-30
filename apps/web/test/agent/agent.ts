@@ -67,6 +67,8 @@ export class Agent {
   protocol = PROTOCOL;
   serverId = "stand-in";
   permissions = ALL;
+  /** Where else it can be reached. */
+  addresses: string[] = [];
 
   #secret: Uint8Array | null = null;
   #typed: Promise<string> | null = null;
@@ -275,7 +277,7 @@ export class Agent {
             throw new Failure("unauthorized");
           }
           device = known;
-          return { type: "auth.ok", device_id: request.device_id, permissions: known.permissions, addresses: [], features: this.features };
+          return { type: "auth.ok", device_id: request.device_id, permissions: known.permissions, addresses: this.addresses, features: this.features };
         }
       }
       if (!device) throw new Failure("unauthorized");

@@ -6,6 +6,7 @@ import type { Link, RemoteSummary, View } from "../protocol/messages.ts";
 import { lastKnown, load, matches, refresh, remotes, sort } from "../remotes/catalogue.ts";
 import { inLanguage, translated } from "../remotes/words.ts";
 import { act } from "../state/act.ts";
+import { reachable } from "../state/app.ts";
 import { computer, link, session } from "../state/link.ts";
 import { say, sayWhy } from "../state/notice.ts";
 import { back, visit } from "../state/route.ts";
@@ -196,7 +197,7 @@ function One({ action }: { action: Action }) {
         { type: "links.create", name, remote, control, valid_s: days * DAY, ...(value !== undefined && { value }) },
         "link",
       );
-      if (given?.url?.startsWith("/#run?")) setUrl(location.origin + given.url);
+      if (given?.url?.startsWith("/#run?")) setUrl(`https://${reachable()[0]}${given.url}`);
     } catch (error) {
       sayWhy(error);
     }
