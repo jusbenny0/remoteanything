@@ -17,6 +17,7 @@ import { Remotes } from "./screens/remotes.tsx";
 import { parseRun, Run } from "./screens/run.tsx";
 import { Settings } from "./screens/settings.tsx";
 import { Sheets } from "./screens/sheets.tsx";
+import { followAddresses } from "./state/app.ts";
 import { startDevice } from "./state/device.ts";
 import { feed } from "./state/feed.ts";
 import { link, session, startSession } from "./state/link.ts";
@@ -100,6 +101,7 @@ async function begin(): Promise<void> {
   feed.start();
   startDevice();
   startVolumeKeys();
+  followAddresses();
   session.subscribe(() => void (session.state.is === "ready" && refresh()));
   render(<App />, document.body);
   if (invitation) void session.pair(invitation);

@@ -9,7 +9,7 @@ interface FakeApp {
 }
 
 /** The Android app is imitated: it hears what the page wants and passes the buttons on. */
-describe("the volume buttons of the phone", () => {
+describe("the page in the Android app", () => {
   let browser: Browser;
   let phone: Phone;
   before(async () => {
@@ -33,7 +33,8 @@ describe("the volume buttons of the phone", () => {
   const wanted = (wanted: boolean) =>
     phone.page.waitForFunction((wanted) => {
       const { heard } = (globalThis as unknown as { remoteAnythingApp: FakeApp }).remoteAnythingApp;
-      return heard.length > 0 && JSON.parse(heard.at(-1)!).wanted === wanted;
+      const last = heard.map((message) => JSON.parse(message)).findLast(({ type }) => type === "volume-keys");
+      return last?.wanted === wanted;
     }, wanted);
   const press = (way: number, held = false) =>
     phone.page.evaluate((data) => {
@@ -41,7 +42,7 @@ describe("the volume buttons of the phone", () => {
     }, JSON.stringify({ type: "volume-key", way, held }));
   const near = (level: number) => () => Math.abs(phone.agent.world.volume.level - level) < 0.001;
 
-  test("change the volume of the computer and show it for a moment", async () => {
+  test("the volume buttons change the volume of the computer and show it for a moment", async () => {
     await inApp();
     await phone.pair();
     await wanted(true);
@@ -54,7 +55,7 @@ describe("the volume buttons of the phone", () => {
     await phone.asked(near(0.4), "quieter");
   });
 
-  test("belong to the phone when they are switched off or the computer is away", async () => {
+  test("the volume buttons belong to the phone when they are switched off or the computer is away", async () => {
     await inApp();
     await phone.pair("#settings");
     await wanted(true);
@@ -67,7 +68,7 @@ describe("the volume buttons of the phone", () => {
     await wanted(false);
   });
 
-  test("belong to the phone when this device may not change the volume", async () => {
+  test("the volume buttons belong to the phone when this device may not change the volume", async () => {
     phone.agent.permissions = phone.agent.permissions.filter((name) => name !== "audio");
     await inApp();
     await phone.pair();
@@ -75,7 +76,17 @@ describe("the volume buttons of the phone", () => {
     await wanted(false);
   });
 
-  test("are not offered in a browser", async () => {
+  test("the app learns where else the computer can be reached", async () => {
+    phone.agent.addresses = ["192.0.2.5:9797", "100.64.0.7:9797"];
+    await inApp();
+    await phone.pair();
+    await wanted(true);
+    const heard = await phone.page.evaluate(() => (globalThis as unknown as { remoteAnythingApp: FakeApp }).remoteAnythingApp.heard);
+    const told = heard.map((message) => JSON.parse(message)).find(({ type }) => type === "addresses");
+    assert.deepEqual(told.list, phone.agent.addresses);
+  });
+
+  test("the volume buttons are not offered in a browser", async () => {
     await phone.pair("#settings");
     await phone.page.getByRole("switch", { name: "Vibration" }).waitFor();
     assert.equal(await phone.page.getByRole("switch", { name: /Volume buttons/ }).count(), 0);

@@ -40,7 +40,10 @@ Port 9797 answers three things:
 
 `Host` has to be exactly the address the connection arrived at, or on a Tailscale
 address the full name that the local Tailscale service gives this computer, with
-the port, for all three. Short names and `desk.local` are refused: a network or a
+the port, for all three. One more name is right everywhere,
+`<server id>.remoteanything.internal` without a port: the Android app opens the
+page by it and finds the way itself, so that one origin, with its key, serves all
+addresses. No name server knows it, and browsers cannot use it. Short names and `desk.local` are refused: a network or a
 neighbour decides who that is. `Origin`, if sent, has to be `https://` plus that
 same `Host`, never `null`. Nothing sends CORS headers.
 
@@ -190,11 +193,13 @@ name does too and also works away from home.
 
 The Android app puts `remoteAnythingApp` into the page of the paired
 computer, with `postMessage` and `onmessage`, and names in `remoteAnythingAppHas`
-what it can do. Messages are JSON texts. With `volume-keys`:
+what it can do. Messages are JSON texts. `volume-key` and `volume-keys` need the
+ability `volume-keys`:
 
 | | |
 |---|---|
 | page | `{"type": "volume-keys", "wanted": true}` while it is connected, may change the volume and the setting is on, else `false` |
+| page | `{"type": "addresses", "list": ["192.0.2.5:9797"]}` after every login, with `auth.ok.addresses` |
 | app | `{"type": "volume-key", "way": 1, "held": false}` for a button on the side of the phone, `-1` for quieter, `held` for its repetitions |
 
 Without that message the buttons change the volume of the phone, as with an

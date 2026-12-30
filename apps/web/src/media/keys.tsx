@@ -1,4 +1,5 @@
 import type { ReplyOf } from "../protocol/messages.ts";
+import { app, appHas, tellApp } from "../state/app.ts";
 import { feed } from "../state/feed.ts";
 import { computer, session } from "../state/link.ts";
 import { sayWhy } from "../state/notice.ts";
@@ -9,18 +10,8 @@ import { percent } from "../tools/units.ts";
 import { Icon } from "../ui/icon.tsx";
 import { Presses } from "./presses.ts";
 
-/** What the Android app puts into the page, see docs/WEB.md. */
-interface App {
-  postMessage(message: string): void;
-  onmessage: ((event: { data: string }) => void) | null;
-}
-const { remoteAnythingApp: app, remoteAnythingAppHas: has } = globalThis as {
-  remoteAnythingApp?: App;
-  remoteAnythingAppHas?: readonly string[];
-};
-
 /** Only the app gives away the buttons on the side of the phone. */
-export const hasVolumeKeys = app !== undefined && has?.includes("volume-keys") === true;
+export const hasVolumeKeys = appHas("volume-keys");
 
 const loudness = new Value<ReplyOf<"volume"> | null>(null);
 const STAYS = 1_500;
@@ -53,7 +44,7 @@ export function startVolumeKeys(): void {
     const wanted = settings.get().volumeKeys && session.state.is === "ready" && session.allows("audio");
     if (wanted === told) return;
     told = wanted;
-    app.postMessage(JSON.stringify({ type: "volume-keys", wanted }));
+    tellApp({ type: "volume-keys", wanted });
   };
   settings.subscribe(tell);
   session.subscribe(tell);
