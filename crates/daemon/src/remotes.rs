@@ -7,9 +7,11 @@
 //!
 //! The remotes in `ready.rs` come with the program. One approval covers them
 //! all, but only as they are there: a file with the same ID takes its place and
-//! needs its own approval.
+//! needs its own approval. Devices can turn them on and off, except those that
+//! a person approved or disabled at the computer.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::OsStr;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -44,7 +46,7 @@ pub struct Remotes {
     dir: PathBuf,
     path: PathBuf,
     approvals: Mutex<Approvals>,
-    ready: Ready,
+    pub(crate) ready: Ready,
 }
 
 /// A remote as read from disk or from the program, together with the state of its approval.
@@ -53,6 +55,8 @@ pub struct Loaded {
     pub toml: String,
     pub hash: String,
     pub approved: bool,
+    /// It would be approved if its application was installed.
+    pub paused: bool,
     /// Files outside the definition that the hash covers.
     pub watched: Vec<String>,
     /// Exactly as it comes with the program.
@@ -65,10 +69,19 @@ fn hash(bytes: &[u8]) -> String {
 
 /// Whether the agent could start this program. It never tries.
 pub fn on_path(name: &str) -> bool {
-    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|dir| {
-        let file = dir.join(name);
-        file.is_file() && rustix::fs::access(&file, rustix::fs::Access::EXEC_OK).is_ok()
-    })
+    program(name, &std::env::var_os("PATH").unwrap_or_default()).is_some()
+}
+
+/// The file that is started for a name. Those that cannot be run are passed over.
+fn program(name: &str, search: &OsStr) -> Option<PathBuf> {
+    std::env::split_paths(search)
+        .map(|dir| home().join(dir).join(name))
+        .find(|file| file.is_file() && rustix::fs::access(file, rustix::fs::Access::EXEC_OK).is_ok())
+}
+
+/// Commands run there.
+fn home() -> PathBuf {
+    PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
 }
 
 /// Advisory only.
@@ -80,15 +93,13 @@ pub fn missing_programs(remote: &Remote) -> BTreeSet<String> {
 /// Files run by commands that this user, and so any program of the
 /// user, could replace. System programs are left out: they change with every
 /// update and only the administrator can do that.
-fn watched(remote: &Remote) -> Vec<PathBuf> {
-    let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
-    let search = std::env::var_os("PATH").unwrap_or_default();
+fn watched(remote: &Remote, search: &OsStr) -> Vec<PathBuf> {
+    let home = home();
     let mut found = Vec::new();
     for argv in remote.commands() {
         for (i, word) in argv.iter().enumerate() {
-            // Commands run in the home directory.
             let path = if i == 0 && !word.contains('/') {
-                std::env::split_paths(&search).map(|d| d.join(word)).find(|p| p.is_file())
+                program(word, search)
             } else {
                 Some(home.join(word)).filter(|p| p.is_file())
             };
@@ -162,7 +173,7 @@ impl Remotes {
             return Err(Failure::failed(format!("{id}.toml contains a remote called {:?}", remote.id)));
         }
         let mut content = hash(toml.as_bytes());
-        let watched = watched(&remote);
+        let watched = watched(&remote, &std::env::var_os("PATH").unwrap_or_default());
         for path in &watched {
             content += &format!("\n{:?} {}", path, stamp(path));
         }
@@ -170,15 +181,11 @@ impl Remotes {
         let watched: Vec<String> = watched.iter().map(|p| p.display().to_string()).collect();
         let ready = ready::find(id).is_some_and(|r| r.toml == toml);
         let by_hash = self.approvals.lock().unwrap().approved.get(id) == Some(&hash);
-        let approved = match ready {
-            true if self.ready.is_off(id) => false,
-            // What a program of the user does, only the user can approve.
-            true => {
-                by_hash || watched.is_empty() && self.ready.allowed() == Some(true) && self.ready.is_on(id)
-            }
-            false => by_hash,
-        };
-        Ok(Loaded { remote, toml, hash, approved, watched, ready })
+        let off = ready && self.ready.is_off(id);
+        // What a program of the user does, only the user can approve.
+        let allowed = ready && !off && watched.is_empty() && self.ready.allowed() == Some(true);
+        let approved = !off && by_hash || allowed && self.ready.is_on(id);
+        Ok(Loaded { remote, toml, hash, approved, paused: allowed && !approved, watched, ready })
     }
 
     pub fn list(&self) -> Vec<RemoteSummary> {
@@ -241,8 +248,26 @@ impl Remotes {
                     translations: summary.translations,
                     on,
                     missing_programs,
+                    decided: self.is_decided(&l.remote.id),
                 }
             })
+            .collect()
+    }
+
+    /// Whether a person at the computer approved or disabled it, so that no
+    /// device can change that.
+    fn is_decided(&self, id: &str) -> bool {
+        self.ready.is_locked(id) || self.approvals.lock().unwrap().approved.contains_key(id)
+    }
+
+    /// Files used instead of a remote that comes with the program, so newer
+    /// versions of it do not show. Templates are meant to be used that way.
+    pub fn replaced(&self) -> Vec<String> {
+        let usable = ready::ids().filter(|id| !ready::is_template(id));
+        let paths = usable.map(|id| (id, self.dir.join(format!("{id}.toml"))));
+        paths
+            .filter(|(id, path)| path.exists() && !self.get(id).is_ok_and(|l| l.ready))
+            .map(|(_, path)| path.display().to_string())
             .collect()
     }
 
@@ -261,8 +286,22 @@ impl Remotes {
             let text = format!("the computer has its own version of the remote {id:?}");
             return Err(Failure::new(ErrorCode::Forbidden, text));
         }
-        let approved = || self.approvals.lock().unwrap().approved.get(id) == Some(&loaded.hash);
-        if on && !loaded.watched.is_empty() && !approved() {
+        // Kept until the end, so that nobody decides at the computer in between.
+        let approvals = self.approvals.lock().unwrap();
+        let approved = approvals.approved.get(id);
+        if on && self.ready.is_locked(id) {
+            let text = format!(
+                "remote {id:?} was turned off on the computer; allow it there with `ractl approve {id}`"
+            );
+            return Err(Failure::new(ErrorCode::NotApproved, text));
+        }
+        if !on && approved.is_some() {
+            let text = format!(
+                "remote {id:?} was approved on the computer; turn it off there with `ractl disable {id}`"
+            );
+            return Err(Failure::new(ErrorCode::Forbidden, text));
+        }
+        if on && !loaded.watched.is_empty() && approved != Some(&loaded.hash) {
             let text = format!(
                 "remote {id:?} runs {}, which any program of the user can change; allow it on the \
                  computer with `ractl approve {id}`",
@@ -390,7 +429,8 @@ impl Remotes {
         if loaded.hash != seen {
             return Err(Failure::failed("the remote has changed meanwhile, look at it again"));
         }
-        self.change(&mut self.approvals.lock().unwrap(), |a| {
+        let mut approvals = self.approvals.lock().unwrap();
+        self.change(&mut approvals, |a| {
             a.drafts.remove(id);
             a.authors.remove(id);
             a.approved.insert(id.to_string(), loaded.hash);
@@ -399,10 +439,12 @@ impl Remotes {
     }
 
     pub fn disable(&self, id: &str) -> Result<(), Failure> {
-        if self.get(id)?.ready {
-            self.ready.turn(id, false)?;
+        let ready = self.get(id)?.ready;
+        let mut approvals = self.approvals.lock().unwrap();
+        if ready {
+            self.ready.lock(id)?;
         }
-        self.change(&mut self.approvals.lock().unwrap(), |a| {
+        self.change(&mut approvals, |a| {
             a.drafts.remove(id);
             a.authors.remove(id);
             a.approved.remove(id);
@@ -574,18 +616,27 @@ mod tests {
 
         r.allow_ready(true).unwrap();
         assert!(!get(&r).approved, "it was turned off");
-        r.turn("projector", true).unwrap();
-        assert_eq!(listed(&store(dir.path())), Some(true));
-        r.disable("projector").unwrap();
-        assert!(!get(&store(dir.path())).approved);
+        let decided = |r: &Remotes| r.catalogue().into_iter().find(|e| e.id == "projector").unwrap().decided;
+        let r = store(dir.path());
+        assert!(decided(&r) && r.turn("projector", true).unwrap_err().code == ErrorCode::NotApproved);
+        r.turn("projector", false).unwrap();
+        assert!(r.turn("projector", true).is_err() && !get(&r).approved);
         r.approve("projector", &get(&r).hash).unwrap();
-        assert!(get(&r).approved);
+        assert!(decided(&r) && r.turn("projector", false).unwrap_err().code == ErrorCode::Forbidden);
+        r.turn("projector", true).unwrap();
+        assert!(get(&store(dir.path())).approved);
+        // What only devices touched is theirs.
+        r.turn("digits", true).unwrap();
+        r.turn("digits", false).unwrap();
+        r.turn("digits", true).unwrap();
+        assert!(r.catalogue().iter().any(|e| e.id == "digits" && e.on && !e.decided));
 
         // An unchanged copy would only miss later versions.
         let toml = get(&r).toml;
         assert!(r.import(&toml).unwrap().ready && !dir.path().join("projector.toml").exists());
         let mine = r.import(&toml.replace("Projector", "Mine")).unwrap();
         assert!(!mine.ready && !mine.approved);
+        assert_eq!(r.replaced(), [dir.path().join("projector.toml").display().to_string()]);
         assert_eq!(listed(&r), Some(false));
         r.approve("projector", &mine.hash).unwrap();
         r.allow_ready(false).unwrap();
@@ -603,6 +654,23 @@ mod tests {
         r.allow_ready(true).unwrap();
         r.turn("projector", true).unwrap();
         assert!(r.get("projector").unwrap().approved, "one yes covers later versions");
+    }
+
+    #[test]
+    fn the_program_that_would_run_is_the_one_watched() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let dir = tempfile::tempdir().unwrap();
+        let [first, second] = ["first", "second"].map(|d| dir.path().join(d));
+        for d in [&first, &second] {
+            std::fs::create_dir(d).unwrap();
+        }
+        symlink("/etc/passwd", first.join("uptime")).unwrap();
+        let own = second.join("uptime");
+        std::fs::write(&own, "#!/bin/sh").unwrap();
+        std::fs::set_permissions(&own, PermissionsExt::from_mode(0o755)).unwrap();
+        let remote = &ready::find("performance").unwrap().remote;
+        let found = watched(remote, &std::env::join_paths([&first, &second]).unwrap());
+        assert_eq!(found, [own]);
     }
 
     #[test]

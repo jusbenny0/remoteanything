@@ -208,6 +208,15 @@ async fn run(cli: Cli) -> Result<()> {
             if let LocalReply::Remotes(remotes) = agent.call(&HostRequest::Remotes).await? {
                 print_remotes(&remotes);
             }
+            if let LocalReply::Catalogue { replaced, .. } = agent.call(&HostRequest::Catalogue).await?
+                && !replaced.is_empty()
+            {
+                println!(
+                    "\nThese files are used instead of the remotes that come with the program, so its newer\n\
+                     versions do not show. Unless you changed them, delete them:"
+                );
+                replaced.iter().for_each(|path| println!("  rm '{}'", visible(path, false)));
+            }
         }
         Commands::Show { remote } => {
             if let LocalReply::Remote { toml, .. } = agent.call(&HostRequest::RemoteShow { remote }).await? {
@@ -272,7 +281,7 @@ fn question(text: &str) -> Result<String> {
 
 async fn catalogue(agent: &mut Local) -> Result<(Option<bool>, Vec<CatalogueEntry>)> {
     match agent.call(&HostRequest::Catalogue).await? {
-        LocalReply::Catalogue { allowed, remotes } => Ok((allowed, remotes)),
+        LocalReply::Catalogue { allowed, remotes, .. } => Ok((allowed, remotes)),
         _ => bail!("unexpected answer from the agent"),
     }
 }

@@ -115,6 +115,8 @@ struct State {
     /// Turned on or off by somebody. The others follow what is installed.
     on: BTreeSet<String>,
     off: BTreeSet<String>,
+    /// Those of `off` that a person turned off at the computer.
+    locked: BTreeSet<String>,
 }
 
 pub struct Ready {
@@ -159,6 +161,11 @@ impl Ready {
         self.state.lock().unwrap().off.contains(id)
     }
 
+    /// Whether only a person at the computer can turn it on.
+    pub fn is_locked(&self, id: &str) -> bool {
+        self.state.lock().unwrap().locked.contains(id)
+    }
+
     /// Whether it is on, provided that the person allows these remotes.
     pub fn is_on(&self, id: &str) -> bool {
         let state = self.state.lock().unwrap().clone();
@@ -171,7 +178,26 @@ impl Ready {
             let (to, from) = if on { (&mut s.on, &mut s.off) } else { (&mut s.off, &mut s.on) };
             from.remove(id);
             to.insert(id.to_string());
+            if on {
+                s.locked.remove(id);
+            }
         })
+    }
+
+    /// Turns it off for a person at the computer.
+    pub fn lock(&self, id: &str) -> Result<(), Failure> {
+        self.change(|s| {
+            s.on.remove(id);
+            s.off.insert(id.to_string());
+            s.locked.insert(id.to_string());
+        })
+    }
+
+    #[cfg(test)]
+    pub fn pretend(&self, apps: &[&str]) {
+        let apps = apps.iter().map(|a| a.to_string()).collect();
+        let found = Arc::new(Found { apps, desktop: String::new() });
+        *self.found.lock().unwrap() = Some((Instant::now(), found));
     }
 
     pub fn missing(&self, remote: &Remote) -> BTreeSet<String> {

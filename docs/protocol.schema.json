@@ -350,6 +350,10 @@
       "description": "A remote that comes with the agent.",
       "type": "object",
       "properties": {
+        "decided": {
+          "description": "A person approved or disabled it at the computer, so devices cannot\nturn it off or on.",
+          "type": "boolean"
+        },
         "description": {
           "type": "string"
         },

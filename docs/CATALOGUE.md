@@ -28,6 +28,8 @@ ractl catalogue off      # phones see only what you approved one by one
 ractl disable vlc        # turns one off, ractl approve vlc turns it on
 ```
 
+What you disable or approve this way, phones cannot change.
+
 After `off`, or a no to the question, every remote needs its own
 [approval](REMOTES.md#approval), these too: `ractl approve vlc`.
 
@@ -46,6 +48,7 @@ ractl import vlc.toml    # after editing; shows it and asks
 A file with the ID of a ready-made remote takes its place. It needs approval as
 any file, updates never touch it, and the phone cannot turn it on or off. Delete
 it from `~/.config/remoteanything/remotes` to get the original back.
+`ractl remotes` lists such files, also copies that an older version left there.
 
 ## Choose a remote
 

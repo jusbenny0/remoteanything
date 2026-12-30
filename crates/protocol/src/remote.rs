@@ -542,6 +542,10 @@ pub struct CatalogueEntry {
     /// remote is for is installed.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub missing_programs: BTreeSet<String>,
+    /// A person approved or disabled it at the computer, so devices cannot
+    /// turn it off or on.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub decided: bool,
 }
 
 impl Action {
