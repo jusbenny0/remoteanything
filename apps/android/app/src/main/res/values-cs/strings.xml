@@ -15,6 +15,10 @@
     <string name="connecting">Připojuji…</string>
     <string name="lost">Počítač neodpovídá</string>
     <string name="lost_why">%1$s\n\nJe zapnutý a je telefon ve stejné síti? Zkouším to dál.</string>
+    <string name="wake">Probudit</string>
+    <string name="woken">Signál je odeslaný. Probuzení může trvat minutu, zkouším to dál.</string>
+    <string name="not_home">Počítač jde probudit jen z jeho vlastní sítě. Připojte telefon ke stejné Wi-Fi a zkuste to znovu.</string>
+    <string name="not_woken">Telefon nedokázal signál odeslat. Pokud máte zapnutou VPN, vypněte ji a zkuste to znovu.</string>
     <string name="forged">Tohle není váš počítač</string>
     <string name="forged_why">Na adrese %1$s odpovídá něco jiného, s jiným certifikátem. Spojení bylo odmítnuto a nic se neodeslalo.\n\nPokud jste RemoteAnything na počítači instalovali znovu, spárujte ho znovu.</string>
     <string name="again">Zkusit znovu</string>

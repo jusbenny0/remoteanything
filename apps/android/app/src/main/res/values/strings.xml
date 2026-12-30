@@ -16,6 +16,10 @@
     <string name="connecting">Connecting…</string>
     <string name="lost">The computer does not answer</string>
     <string name="lost_why">%1$s\n\nIs it on, and is the phone in the same network? I keep trying.</string>
+    <string name="wake">Wake up</string>
+    <string name="woken">The signal was sent. Waking up can take a minute, I keep trying.</string>
+    <string name="not_home">The computer can only be woken from its own network. Connect the phone to the same Wi-Fi and try again.</string>
+    <string name="not_woken">The phone could not send the signal. If a VPN is on, turn it off and try again.</string>
     <string name="forged">This is not your computer</string>
     <string name="forged_why">Something else answers at %1$s, with another certificate. The connection was refused and nothing was sent.\n\nIf you installed RemoteAnything again on the computer, pair again.</string>
     <string name="again">Try again</string>

@@ -34,6 +34,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsCompat.Type
+import androidx.lifecycle.Lifecycle
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
@@ -44,6 +45,7 @@ class MainActivity : ComponentActivity(), Client.Events {
     private val worker = Executors.newCachedThreadPool()
     private val clock = Handler(Looper.getMainLooper())
     private lateinit var store: Store
+    private lateinit var wake: Wake
     private lateinit var root: FrameLayout
     private lateinit var panel: ScrollView
     private var client: Client? = null
@@ -70,6 +72,7 @@ class MainActivity : ComponentActivity(), Client.Events {
         super.onCreate(savedInstanceState)
         window.isNavigationBarContrastEnforced = false
         store = Store(this)
+        wake = Wake(this)
         root = FrameLayout(this)
         panel = ScrollView(this).apply { isFillViewport = true }
         root.addView(panel, MATCH_PARENT, MATCH_PARENT)
@@ -99,7 +102,7 @@ class MainActivity : ComponentActivity(), Client.Events {
 
     override fun onResume() {
         super.onResume()
-        if (isLost) client?.again()
+        if (isLost) client?.again() else if (panel.visibility != View.VISIBLE) returned()
     }
 
     /** The buttons on the side change the volume of the computer while its page wants them. */
@@ -217,6 +220,7 @@ class MainActivity : ComponentActivity(), Client.Events {
         drop(page)
         WebStorage.getInstance().deleteAllData()
         store.computer = null
+        wake.forget()
     }
 
     private fun drop(page: Client?) {
@@ -244,14 +248,66 @@ class MainActivity : ComponentActivity(), Client.Events {
         isLost = false
         // Somebody may just be choosing another computer above it.
         if (onBack == null) panel.visibility = View.GONE
+        clock.postDelayed(::learn, 3_000)
     }
 
     override fun unreachable() {
         val name = store.computer?.name ?: return
+        // The same screen stays while the app keeps trying, so that its buttons can be pressed.
+        if (onBack == null && !isLost) lost(getString(R.string.lost_why, name))
         isLost = true
-        if (onBack == null) waiting(R.string.lost, getString(R.string.lost_why, name))
         clock.removeCallbacksAndMessages(null)
         clock.postDelayed({ if (isLost) client?.again() }, 4_000)
+    }
+
+    /** The page stays when the app is left, and the computer may have gone to sleep since. */
+    private fun returned() {
+        val computer = store.computer ?: return
+        val now = turn
+        worker.execute {
+            // The first try may fail because the network of the phone is only waking up.
+            val isThere = (1..3).any { Pinned.answers(computer.ip, computer.port) }
+            runOnUiThread {
+                if (now != turn || client == null || panel.visibility == View.VISIBLE) return@runOnUiThread
+                if (isThere) learn() else unreachable()
+            }
+        }
+    }
+
+    /** Remembers how to wake the computer. The page may still be pairing, then it waits. */
+    private fun learn() {
+        val computer = store.computer ?: return
+        if (isLost || client == null || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        worker.execute {
+            try {
+                wake.learn(computer)
+            } catch (_: Unpaired) {
+                clock.postDelayed(::learn, 10_000)
+            } catch (_: IOException) {
+                // The next start asks again.
+            }
+        }
+    }
+
+    private fun lost(text: String) = show(R.string.lost, text, null) {
+        val sleeper = store.computer?.let(wake::sleeper)
+        if (sleeper != null) button(R.string.wake, isMain = true) { wake(sleeper) }
+        button(R.string.change) { setup() }
+    }
+
+    private fun wake(sleeper: Sleeper) {
+        val now = turn
+        worker.execute {
+            val text = try {
+                wake.send(sleeper)
+                R.string.woken
+            } catch (_: NotAtHome) {
+                R.string.not_home
+            } catch (_: IOException) {
+                R.string.not_woken
+            }
+            runOnUiThread { if (now == turn && isLost && onBack == null) lost(getString(text)) }
+        }
     }
 
     override fun forged() {
