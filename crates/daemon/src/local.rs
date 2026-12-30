@@ -182,8 +182,8 @@ async fn agent(app: &Arc<App>, caller: &Caller, request: AgentRequest) -> Result
     Ok(match request {
         AgentRequest::Remotes => LocalReply::Remotes(app.remotes.list()),
         AgentRequest::RemoteShow { remote } => show(app.remotes.get(&remote)?),
-        AgentRequest::RemoteRun { remote, control } => {
-            LocalReply::Run(app.run(caller, &remote, &control).await?)
+        AgentRequest::RemoteRun { remote, control, value } => {
+            LocalReply::Run(app.run(caller, &remote, &control, value.as_ref()).await?)
         }
         AgentRequest::RemoteCreate { remote } => {
             let loaded = app.remotes.create(&remote)?;

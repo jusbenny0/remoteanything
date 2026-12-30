@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::message::{PairMethod, Permission, RunReport};
-use crate::remote::{Remote, RemoteSummary};
+use crate::remote::{Remote, RemoteSummary, Value};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -74,6 +74,8 @@ pub enum AgentRequest {
     RemoteRun {
         remote: String,
         control: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Value>,
     },
     /// Creates a remote, or replaces one that an assistant made and nobody approved yet.
     RemoteCreate {

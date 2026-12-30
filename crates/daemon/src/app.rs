@@ -15,12 +15,13 @@ use remoteanything_protocol::local::{Device, LogEntry, Status};
 use remoteanything_protocol::message::{
     ErrorCode, Permission, PowerAction, PowerReport, Reply, Request, RunReport,
 };
-use remoteanything_protocol::remote::Action;
+use remoteanything_protocol::remote::{Action, Value};
 use remoteanything_protocol::{computer, handshake};
 use tokio_util::sync::CancellationToken;
 
 use crate::admission::Admission;
 use crate::config::Config;
+use crate::controls::Controls;
 use crate::devices::Devices;
 use crate::error::Failure;
 use crate::events::Known;
@@ -29,20 +30,20 @@ use crate::folders::Folders;
 use crate::identity::Identity;
 use crate::input::{self, Input, InputHandle};
 use crate::limiter::Limiter;
-use crate::media::Media;
+use crate::media::{Media, Target};
 use crate::pairing::Pairing;
 use crate::remotes::Remotes;
 use crate::runlog::RunLog;
 use crate::tailscale::Tailscale;
 use crate::transfer::{Activity, Transfers};
 use crate::windows::Desk;
-use crate::{apps, audio, brightness, clipboard, power, process, processes, web};
+use crate::{apps, audio, brightness, clipboard, http, power, process, processes, web};
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
 /// Groups of requests that already work, as named in `docs/PROTOCOL.md`.
 pub const FEATURES: &[&str] =
-    &["apps", "audio", "clipboard", "files", "player", "power", "processes", "watch", "windows"];
+    &["apps", "audio", "clipboard", "controls", "files", "player", "power", "processes", "watch", "windows"];
 const MAX_OUTPUT: usize = 16 * 1024;
 const MAX_ICON: u64 = 512 * 1024;
 
@@ -64,6 +65,7 @@ pub struct App {
     pub folders: Folders,
     pub transfers: Transfers,
     pub later: power::Later,
+    pub controls: Controls,
     /// Authenticated connections by owner.
     connections: Mutex<HashMap<u64, Caller>>,
     pub listening: Mutex<Vec<IpAddr>>,
@@ -207,6 +209,7 @@ impl App {
             folders,
             transfers: Transfers::default(),
             later: power::Later::default(),
+            controls: Controls::default(),
             connections: Mutex::default(),
             listening: Mutex::default(),
             tailscale: Mutex::default(),
@@ -394,15 +397,15 @@ impl App {
             Request::Ping => Reply::Empty,
             Request::MediaPlayers => Reply::Players(self.players(&caller).await?),
             Request::MediaControl { command, player } => {
-                self.media.control(player.as_deref(), command).await?;
+                self.media.control(player.as_deref().map(Target::Exact), command).await?;
                 Reply::Empty
             }
             Request::MediaSeek { offset_ms, player } => {
-                self.media.seek(player.as_deref(), offset_ms).await?;
+                self.media.seek(player.as_deref().map(Target::Exact), offset_ms).await?;
                 Reply::Empty
             }
             Request::MediaSet { player, change } => {
-                self.media.set(player.as_deref(), &change).await?;
+                self.media.set(player.as_deref().map(Target::Exact), &change).await?;
                 Reply::Empty
             }
             Request::AppsList => {
@@ -534,9 +537,8 @@ impl App {
                 }
                 Reply::Remote(Box::new(loaded.remote.view()))
             }
-            Request::RemotesRun { value: Some(_), .. } => return Err(missing_feature("value")),
-            Request::RemotesRun { remote, control, value: None } => {
-                Reply::Run(self.run(&caller, &remote, &control).await?)
+            Request::RemotesRun { remote, control, value } => {
+                Reply::Run(self.run(&caller, &remote, &control, value.as_ref()).await?)
             }
             Request::PairRequest { .. }
             | Request::PairReveal { .. }
@@ -567,34 +569,36 @@ impl App {
     }
 
     /// Runs one button of an approved remote and records it either way.
-    pub async fn run(&self, caller: &Caller, remote: &str, control: &str) -> Result<RunReport, Failure> {
+    pub async fn run(
+        &self,
+        caller: &Caller,
+        remote: &str,
+        control: &str,
+        value: Option<&Value>,
+    ) -> Result<RunReport, Failure> {
         let target: String = format!("{remote}/{control}").chars().take(140).collect();
         let mut entry = Unfinished { app: self, caller, target, started: Instant::now(), done: false };
-        let result = self.run_actions(caller, remote, control).await;
+        let result = self.run_actions(caller, remote, control, value).await;
+        self.controls.ran(remote);
         entry.done = true;
         let outcome = result.as_ref().map(|_| String::new()).map_err(Clone::clone);
         self.record(caller, std::mem::take(&mut entry.target), entry.started, &outcome);
         result
     }
 
-    async fn run_actions(&self, caller: &Caller, remote: &str, control: &str) -> Result<RunReport, Failure> {
-        let loaded = self.remotes.get(remote)?;
-        if !loaded.approved {
-            return Err(not_approved(remote));
-        }
-        if let Some(p) = loaded.remote.permissions.difference(&caller.permissions).next() {
-            return Err(missing(*p));
-        }
-        let found = loaded.remote.controls().find(|c| c.id() == Some(control));
-        let actions = loaded.remote.actions_of(control);
-        let (Some(found), Some(actions)) = (found, actions) else {
-            return Err(Failure::not_found(format!("remote {remote:?} has no button {control:?}")));
-        };
-        found.accepts(None, &[]).map_err(Failure::bad_request)?;
+    async fn run_actions(
+        &self,
+        caller: &Caller,
+        remote: &str,
+        control: &str,
+        value: Option<&Value>,
+    ) -> Result<RunReport, Failure> {
+        let control = self.control(caller, remote, control, value).await?;
+        let (actions, value) = control.actions_with(value).map_err(Failure::bad_request)?;
         let mut report = RunReport::default();
-        for action in actions {
+        for action in &actions {
             let output = self
-                .act(caller, action)
+                .act(caller, action, value.as_deref())
                 .await
                 .map_err(|e| Failure::new(e.code, format!("step {}: {e}", report.steps + 1)))?;
             report.steps += 1;
@@ -604,7 +608,7 @@ impl App {
         Ok(report)
     }
 
-    async fn act(&self, caller: &Caller, action: &Action) -> Result<String, Failure> {
+    async fn act(&self, caller: &Caller, action: &Action, value: Option<&str>) -> Result<String, Failure> {
         let nothing = |()| String::new();
         match action {
             Action::Keys { keys } => {
@@ -614,8 +618,9 @@ impl App {
                 self.input.perform(caller.owner, Input::Text(text.clone()), &caller.gone).await.map(nothing)
             }
             Action::Focus { app } => self.focus(caller, app).await.map(nothing),
-            Action::Media { player: Some(_), .. } => Err(missing_feature("a chosen player")),
-            Action::Media { command, player: None } => self.media.control(None, *command).await.map(nothing),
+            Action::Media { command, player } => {
+                self.media.control(player.as_deref().map(Target::App), *command).await.map(nothing)
+            }
             Action::Volume { set } => audio::change(set).await.map(|_| String::new()),
             Action::Power { action } => {
                 power::run(*action, self.config.power_dry_run).await.map(|_| String::new())
@@ -626,18 +631,13 @@ impl App {
                 process::run(&argv, Duration::from_secs((*timeout_s).into())).await
             }
             Action::Script { interpreter, source, timeout_s } => {
-                let argv = [interpreter.program(), "-c", source];
-                process::run(&argv, Duration::from_secs((*timeout_s).into())).await
+                let (argv, time) =
+                    ([interpreter.program(), "-c", source], Duration::from_secs((*timeout_s).into()));
+                process::run_with(&argv, time, value).await
             }
             Action::Http { method, url, headers, body } => {
-                let mut request = ureq::http::Request::builder().method(method.name()).uri(url);
-                for (k, v) in headers {
-                    request = request.header(k, v);
-                }
-                let request = request
-                    .body(body.clone().unwrap_or_default())
-                    .map_err(|e| Failure::bad_request(e.to_string()))?;
-                tokio::task::spawn_blocking(move || http(request)).await.map_err(Failure::failed)?
+                let request = http::request(method.name(), url, headers, body.clone().unwrap_or_default())?;
+                http::send(request, Duration::from_secs(15), MAX_OUTPUT).await
             }
             Action::Wait { ms } => {
                 tokio::time::sleep(Duration::from_millis(*ms)).await;
@@ -663,7 +663,13 @@ impl App {
         self.record(caller, format!("power/{name}"), started, &outcome);
     }
 
-    fn record(&self, caller: &Caller, target: String, started: Instant, outcome: &Result<String, Failure>) {
+    pub(crate) fn record(
+        &self,
+        caller: &Caller,
+        target: String,
+        started: Instant,
+        outcome: &Result<String, Failure>,
+    ) {
         let detail = match outcome {
             Ok(d) => d.clone(),
             Err(e) => e.message.chars().take(300).collect(),
@@ -762,7 +768,7 @@ fn failed(e: Failure) -> BoxFuture<'static, Result<Reply, Failure>> {
     std::future::ready(Err(e)).boxed()
 }
 
-fn not_approved(remote: &str) -> Failure {
+pub fn not_approved(remote: &str) -> Failure {
     let message = format!("remote {remote:?} is waiting for approval on the computer");
     Failure::new(ErrorCode::NotApproved, message)
 }
@@ -774,26 +780,4 @@ pub fn missing_feature(what: &str) -> Failure {
 
 pub fn missing(p: Permission) -> Failure {
     Failure::new(ErrorCode::Forbidden, format!("the permission {:?} is missing", p.name()))
-}
-
-/// Redirects are not followed: they could lead to a host that was not declared.
-fn http(request: ureq::http::Request<String>) -> Result<String, Failure> {
-    let agent: ureq::Agent = ureq::Agent::config_builder()
-        .timeout_global(Some(Duration::from_secs(15)))
-        .max_redirects(0)
-        .max_redirects_will_error(false)
-        .http_status_as_error(false)
-        .build()
-        .into();
-    let mut response = agent.run(request).map_err(Failure::failed)?;
-    let status = response.status();
-    if status.is_client_error() || status.is_server_error() {
-        return Err(Failure::failed(format!("the server answered {status}")));
-    }
-    let mut bytes = Vec::new();
-    std::io::Read::read_to_end(
-        &mut std::io::Read::take(response.body_mut().as_reader(), MAX_OUTPUT as u64),
-        &mut bytes,
-    )?;
-    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }

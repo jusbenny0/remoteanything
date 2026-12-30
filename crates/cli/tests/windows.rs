@@ -154,7 +154,7 @@ async fn windows() {
     // The agent tells about a change by itself.
     let caller = app.connect_device(&app.devices.list()[0]).unwrap();
     let events = Arc::new(remoteanything_daemon::events::Latest::default());
-    let _watch = app.observe(&caller.caller, vec![Topic::Windows], events.clone()).await.unwrap();
+    let _watch = app.observe(&caller.caller, vec![Topic::Windows], None, events.clone()).await.unwrap();
     let first = serde_json::to_string(&events.next().await).unwrap();
     assert!(first.contains("\"One\"") && first.contains("\"Two\""), "{first}");
     phone.request(control(&two, WindowAction::Close)).await.unwrap();
@@ -201,7 +201,7 @@ async fn power() {
 
     let caller = app.connect_device(&app.devices.list()[0]).unwrap();
     let events = Arc::new(remoteanything_daemon::events::Latest::default());
-    let _watch = app.observe(&caller.caller, vec![Topic::Power], events.clone()).await.unwrap();
+    let _watch = app.observe(&caller.caller, vec![Topic::Power], None, events.clone()).await.unwrap();
     let next = async || {
         let event = tokio::time::timeout(Duration::from_secs(3), events.next()).await.unwrap();
         let ServerMessage::Event { data: Reply::PowerState(s) } = event else { panic!("{event:?}") };
@@ -295,7 +295,7 @@ async fn players() {
     std::fs::write(&art, b"\xff\xd8\xffpicture").unwrap();
     let caller = app.connect_device(&app.devices.list()[0]).unwrap();
     let events = Arc::new(remoteanything_daemon::events::Latest::default());
-    let _watch = app.observe(&caller.caller, vec![Topic::Players], events.clone()).await.unwrap();
+    let _watch = app.observe(&caller.caller, vec![Topic::Players], None, events.clone()).await.unwrap();
     let next = async || {
         let event = tokio::time::timeout(Duration::from_secs(3), events.next()).await.unwrap();
         let ServerMessage::Event { data: Reply::Players(players) } = event else { panic!("{event:?}") };

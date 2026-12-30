@@ -67,7 +67,7 @@ impl Media {
         Ok(players)
     }
 
-    pub async fn control(&self, player: Option<&str>, command: MediaCommand) -> Result<(), Failure> {
+    pub async fn control(&self, player: Option<Target<'_>>, command: MediaCommand) -> Result<(), Failure> {
         let id = self.choose(player).await?;
         let method = match command {
             MediaCommand::Play => "Play",
@@ -80,13 +80,13 @@ impl Media {
         self.call(&id, method, &()).await
     }
 
-    pub async fn seek(&self, player: Option<&str>, offset_ms: i64) -> Result<(), Failure> {
+    pub async fn seek(&self, player: Option<Target<'_>>, offset_ms: i64) -> Result<(), Failure> {
         let id = self.choose(player).await?;
         self.call(&id, "Seek", &(offset_ms.saturating_mul(1000))).await
     }
 
     /// Changes what the player offers. All of it is checked before the first change.
-    pub async fn set(&self, player: Option<&str>, change: &PlayerChange) -> Result<(), Failure> {
+    pub async fn set(&self, player: Option<Target<'_>>, change: &PlayerChange) -> Result<(), Failure> {
         change.validate().map_err(Failure::bad_request)?;
         let id = self.choose(player).await?;
         let bus = self.bus().await?;
@@ -160,14 +160,8 @@ impl Media {
         tokio::task::spawn_blocking(move || read_picture(&path)).await.ok()?
     }
 
-    async fn choose(&self, wanted: Option<&str>) -> Result<String, Failure> {
-        let players = self.players().await?;
-        match wanted {
-            Some(id) => players.into_iter().find(|p| p.id == id).ok_or(id.to_string()),
-            None => pick(players).ok_or("any".to_string()),
-        }
-        .map(|p| p.id)
-        .map_err(|id| Failure::not_found(format!("no such media player: {id}")))
+    async fn choose(&self, wanted: Option<Target<'_>>) -> Result<String, Failure> {
+        select(self.players().await?, wanted)
     }
 
     async fn call<A>(&self, id: &str, method: &str, args: &A) -> Result<(), Failure>
@@ -290,6 +284,28 @@ fn cut(text: String) -> String {
     if text.chars().count() > MAX_TEXT { text.chars().take(MAX_TEXT).collect() } else { text }
 }
 
+/// Wire requests refer to a particular instance. Remotes may name an app.
+#[derive(Clone, Copy)]
+pub enum Target<'a> {
+    Exact(&'a str),
+    App(&'a str),
+}
+
+pub fn select(mut players: Vec<Player>, wanted: Option<Target<'_>>) -> Result<String, Failure> {
+    let name = match wanted {
+        None => "any",
+        Some(Target::Exact(id)) => {
+            players.retain(|p| p.id == id);
+            id
+        }
+        Some(Target::App(id)) => {
+            players.retain(|p| p.id == id || p.id.strip_prefix(id).is_some_and(|s| s.starts_with('.')));
+            id
+        }
+    };
+    pick(players).map(|p| p.id).ok_or_else(|| Failure::not_found(format!("no such media player: {name}")))
+}
+
 /// The player someone most likely means: playing, else paused, else any.
 fn pick(players: Vec<Player>) -> Option<Player> {
     players.into_iter().min_by_key(|p| match p.status.as_str() {
@@ -317,6 +333,22 @@ mod tests {
         assert_eq!(read(b"\xff\xd8\xff\xe0"), Some("image/jpeg"));
         assert_eq!((read(b"-----BEGIN KEY"), read(b"<svg/>"), read(b"")), (None, None, None));
         assert!(read_picture(dir.path()).is_none() && read_picture(Path::new("/dev/zero")).is_none());
+    }
+
+    #[test]
+    fn app_selection_is_scoped_and_wire_ids_are_exact() {
+        let players = || {
+            vec![
+                Player { id: "vlcx".into(), status: "playing".into(), ..Default::default() },
+                Player { id: "vlc".into(), status: "paused".into(), ..Default::default() },
+                Player { id: "vlc.instance42".into(), status: "playing".into(), ..Default::default() },
+            ]
+        };
+        assert_eq!(select(players(), Some(Target::App("vlc"))).unwrap(), "vlc.instance42");
+        assert_eq!(select(players(), Some(Target::Exact("vlc"))).unwrap(), "vlc");
+        assert_eq!(select(players(), None).unwrap(), "vlcx");
+        assert!(select(players(), Some(Target::App("vl"))).is_err());
+        assert!(select(players(), Some(Target::Exact("vlc.instance"))).is_err());
     }
 
     #[test]

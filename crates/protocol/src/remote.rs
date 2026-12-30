@@ -535,6 +535,57 @@ impl Action {
     }
 }
 
+impl Value {
+    /// As actions get it.
+    pub fn text(&self) -> String {
+        match self {
+            Value::Bool(b) => b.to_string(),
+            // Without what is left over from computing with steps such as 0.1.
+            Value::Number(n) => ((n * 1e6).round() / 1e6 + 0.0).to_string(),
+            Value::Text(t) => t.clone(),
+        }
+    }
+}
+
+const PLACE: &str = "{value}";
+
+impl Action {
+    /// Puts the value where `{value}` stands, only in places meant for it.
+    fn fill(&self, value: &str) -> Result<Action, String> {
+        let mut action = self.clone();
+        match &mut action {
+            Action::Text { text } => {
+                *text = text.replace(PLACE, value);
+                if text.chars().count() > crate::MAX_TEXT_CHARS {
+                    return Err("text is too long".into());
+                }
+            }
+            // Never the program itself.
+            Action::Command { argv, .. } => {
+                argv.iter_mut().skip(1).for_each(|a| *a = a.replace(PLACE, value));
+            }
+            Action::Http { url, body, .. } => {
+                // Escaping does not help there: these lead to another folder.
+                if matches!(value, "." | "..") && url.contains(PLACE) {
+                    return Err("this value is not allowed in an address".into());
+                }
+                *url = url.replace(PLACE, &escape(value));
+                if let Some(body) = body {
+                    *body = body.replace(PLACE, value);
+                }
+            }
+            _ => {}
+        }
+        Ok(action)
+    }
+}
+
+/// For any part of an address.
+fn escape(text: &str) -> String {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"-._~".contains(&b);
+    text.bytes().map(|b| if plain(b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
+}
+
 impl Source {
     pub fn permission(&self) -> Permission {
         match self {
@@ -765,6 +816,26 @@ impl Control {
             Control::Touchpad { width } => Face::Touchpad { width },
             Control::Volume { width } => Face::Volume { width },
         }
+    }
+
+    /// What to do for a value that `accepts` allows, with `{value}` replaced, and
+    /// the value as a text for scripts.
+    pub fn actions_with(&self, value: Option<&Value>) -> Result<(Vec<Action>, Option<String>), String> {
+        let actions = match (self, value) {
+            (Control::Toggle { on, .. }, Some(Value::Bool(true))) => on,
+            (Control::Toggle { off, .. }, _) => off,
+            (
+                Control::Button { actions, .. }
+                | Control::Slider { actions, .. }
+                | Control::List { actions, .. }
+                | Control::Field { actions, .. },
+                _,
+            ) => actions,
+            _ => return Err("nothing happens when this is used".into()),
+        };
+        let Some(value) = value.map(Value::text) else { return Ok((actions.clone(), None)) };
+        let filled = actions.iter().map(|a| a.fill(&value)).collect::<Result<_, _>>()?;
+        Ok((filled, Some(value)))
     }
 
     /// Whether `remotes.run` and links may use it with this value. `items` are
@@ -1082,5 +1153,46 @@ mod tests {
         ] {
             Remote::from_toml(text).unwrap();
         }
+    }
+
+    #[test]
+    fn values_reach_only_their_places() {
+        let text = r#"
+            format = 1
+            id = "a"
+            name = "A"
+            permissions = ["command", "http", "input"]
+            http_hosts = ["lamp.local"]
+            [[rows]]
+            controls = [
+              { type = "field", id = "f", label = "F", actions = [
+                { do = "command", argv = ["{value}", "--to={value}", "{value}{value}"] },
+                { do = "http", method = "POST", url = "http://lamp.local/{value}?q={value}", headers = { X = "{value}" }, body = "{value}" },
+                { do = "script", interpreter = "sh", source = "echo {value}" },
+                { do = "text", text = "<{value}>" } ] },
+              { type = "toggle", id = "t", label = "T", on = [{ do = "keys", keys = "a" }], off = [{ do = "keys", keys = "b" }] },
+            ]
+        "#;
+        let r = Remote::from_toml(text).unwrap();
+        let (field, toggle) = (&r.rows[0].controls[0], &r.rows[0].controls[1]);
+        let value = Value::Text("a/&ž".into());
+        let (actions, value) = field.actions_with(Some(&value)).unwrap();
+        assert_eq!(value.as_deref(), Some("a/&ž"));
+        let Action::Command { argv, .. } = &actions[0] else { panic!() };
+        assert_eq!(argv, &["{value}", "--to=a/&ž", "a/&ža/&ž"]);
+        let Action::Http { url, headers, body, .. } = &actions[1] else { panic!() };
+        assert_eq!(url, "http://lamp.local/a%2F%26%C5%BE?q=a%2F%26%C5%BE");
+        assert_eq!((headers["X"].as_str(), body.as_deref()), ("{value}", Some("a/&ž")));
+        assert!(matches!(&actions[2], Action::Script { source, .. } if source == "echo {value}"));
+        assert_eq!(actions[3], Action::Text { text: "<a/&ž>".into() });
+        assert!(field.actions_with(Some(&Value::Text("..".into()))).is_err());
+        assert!(field.actions_with(Some(&Value::Text("x".repeat(crate::MAX_TEXT_CHARS)))).is_err());
+        let keys = |on| toggle.actions_with(Some(&Value::Bool(on))).unwrap().0;
+        assert_eq!(keys(true), [Action::Keys { keys: "a".into() }]);
+        assert_eq!(keys(false), [Action::Keys { keys: "b".into() }]);
+        let number = |n| Value::Number(n).text();
+        assert_eq!([number(5.0), number(0.1 + 0.2), number(-0.0)], ["5", "0.3", "0"]);
+        // A host cannot depend on a value.
+        assert!(Remote::from_toml(&text.replace("http://lamp.local/", "http://{value}/")).is_err());
     }
 }

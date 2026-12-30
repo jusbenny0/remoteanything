@@ -136,11 +136,7 @@ async fn a_new_device_cannot_see_anything_private() {
         assert_eq!(code(c.request(private.clone()).await.unwrap_err()), ErrorCode::Forbidden, "{private:?}");
     }
     // Agreed, but not written yet.
-    let value = Some(remoteanything_protocol::remote::Value::Bool(true));
-    for unknown in [
-        Request::PointerMoveTo { monitor: "x".into(), x: 0.0, y: 0.0 },
-        Request::RemotesRun { remote: "x".into(), control: "x".into(), value },
-    ] {
+    for unknown in [Request::PointerMoveTo { monitor: "x".into(), x: 0.0, y: 0.0 }] {
         assert_eq!(
             code(c.request(unknown.clone()).await.unwrap_err()),
             ErrorCode::Unavailable,
@@ -499,7 +495,7 @@ async fn redirects_are_not_followed() {
     let loaded = pc.app.remotes.import(&toml).unwrap();
     pc.app.remotes.approve("web", &loaded.hash).unwrap();
     let assistant = pc.app.connect_assistant();
-    let run = pc.app.run(&assistant.caller, "web", "go");
+    let run = pc.app.run(&assistant.caller, "web", "go", None);
     tokio::select! {
         _ = target.accept() => panic!("the redirect was followed"),
         result = run => { result.unwrap(); }
@@ -514,7 +510,7 @@ async fn files_and_sockets_belong_to_the_user_only() {
     local::start(pc.app.clone(), &dirs).await.unwrap();
     drop(pc.pair(&key()).await);
     let assistant = pc.app.connect_assistant();
-    let _ = pc.app.run(&assistant.caller, "nothing", "go").await;
+    let _ = pc.app.run(&assistant.caller, "nothing", "go", None).await;
     pc.app.remotes.import(&SCRIPT.replace("MARK", "x")).unwrap();
     let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
     for dir in [&dirs.state, &dirs.runtime, &dirs.config, &dirs.remotes()] {
@@ -806,4 +802,99 @@ async fn power_is_scheduled_cancelled_and_given_up() {
     assert!(pc.app.revoke(&id).unwrap());
     tokio::time::sleep(Duration::from_millis(1500)).await;
     assert_eq!(count(), 1);
+}
+
+#[tokio::test]
+async fn controls_take_values_and_show_them() {
+    use remoteanything_protocol::remote::{RemoteState, Value};
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str| dir.path().join(name).display().to_string();
+    std::fs::write(file("lamp"), "off").unwrap();
+    std::fs::write(file("rooms"), "k\tKitchen\nb\tBath").unwrap();
+    let (lamp, rooms, log) = (file("lamp"), file("rooms"), file("log"));
+    let toml = format!(
+        r#"
+        format = 1
+        id = "home"
+        name = "Home"
+        permissions = ["command"]
+        [[rows]]
+        controls = [
+          {{ type = "toggle", id = "lamp", label = "Lamp", state = {{ from = "command", argv = ["cat", "{lamp}"], every_s = 3600 }},
+             on = [{{ do = "script", interpreter = "sh", source = "echo on >{lamp}" }}],
+             off = [{{ do = "script", interpreter = "sh", source = "echo off >{lamp}" }}] }},
+          {{ type = "slider", id = "level", label = "Level", min = 0, max = 1, step = 0.1,
+             actions = [{{ do = "command", argv = ["tee", "{log}"] }}, {{ do = "command", argv = ["echo", "level {{value}}"] }}] }},
+          {{ type = "list", id = "room", label = "Room", source = {{ from = "command", argv = ["cat", "{rooms}"] }},
+             actions = [{{ do = "script", interpreter = "sh", source = "echo \"$VALUE\"" }}] }},
+          {{ type = "field", id = "say", label = "Say", actions = [{{ do = "command", argv = ["printf", "%s", "{{value}}"] }}] }},
+          {{ type = "value", id = "text", state = {{ from = "command", argv = ["cat", "{lamp}"], every_s = 3600 }} }},
+          {{ type = "value", id = "broken", state = {{ from = "command", argv = ["cat", "/secret/path"] }} }},
+        ]
+        "#
+    );
+    let run =
+        |control: &str, value| Request::RemotesRun { remote: "home".into(), control: control.into(), value };
+    let loaded = pc.app.remotes.import(&toml).unwrap();
+    let watch = || Request::Watch { topics: vec![Topic::State], remote: Some("home".into()) };
+    assert_eq!(code(phone.request(watch()).await.unwrap_err()), ErrorCode::NotApproved);
+    pc.app.remotes.approve("home", &loaded.hash).unwrap();
+    let nothing = Request::Watch { topics: vec![Topic::State], remote: None };
+    assert_eq!(code(phone.request(nothing).await.unwrap_err()), ErrorCode::BadRequest);
+
+    let text = |t: &str| Some(Value::Text(t.into()));
+    for (control, value, expected) in [
+        ("level", Some(Value::Number(0.1 + 0.2)), "level 0.3\n"),
+        ("room", text("b"), "b\n"),
+        ("say", text("$(id); --x"), "$(id); --x"),
+    ] {
+        let Reply::Run(report) = phone.request(run(control, value)).await.unwrap() else { panic!() };
+        assert_eq!(report.output, expected);
+    }
+    for (control, value) in [
+        ("level", Some(Value::Number(0.25))),
+        ("level", Some(Value::Number(2.0))),
+        ("level", None),
+        ("room", text("garden")),
+        ("say", text("two\nlines")),
+        ("lamp", text("on")),
+        ("text", None),
+    ] {
+        let e = phone.request(run(control, value.clone())).await.unwrap_err();
+        assert_eq!(code(e), ErrorCode::BadRequest, "{control} {value:?}");
+    }
+    assert_eq!(code(phone.request(run("none", None)).await.unwrap_err()), ErrorCode::NotFound);
+
+    let caller = pc.app.connect_device(&pc.app.devices.list()[0]).unwrap();
+    let events = Arc::new(remoteanything_daemon::events::Latest::default());
+    let topics = vec![Topic::State];
+    let _watch = pc.app.observe(&caller.caller, topics, Some("home".into()), events.clone()).await.unwrap();
+    let until = async |fits: &dyn Fn(&RemoteState) -> bool| {
+        let work = async {
+            loop {
+                let event = events.next().await;
+                let ServerMessage::Event { data: Reply::State(s) } = event else { panic!("{event:?}") };
+                if fits(&s) {
+                    return s;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(5), work).await.expect("this state does not come")
+    };
+    let first = until(&|s| s.errors.contains_key("broken")).await;
+    assert_eq!(first.values["lamp"], Value::Bool(false));
+    assert_eq!(first.values["text"], Value::Text("off".into()));
+    assert_eq!(first.items["room"][1].label, "Bath");
+    assert!(!first.errors["broken"].contains("secret"), "{first:?}");
+    // Read again at once after an action, although it is not due for an hour.
+    phone.request(run("lamp", Some(Value::Bool(true)))).await.unwrap();
+    let now = until(&|s| s.values.get("lamp") == Some(&Value::Bool(true))).await;
+    assert_eq!(now.errors.len(), 1);
+    // Nothing is read any more once the approval is gone.
+    pc.app.remotes.disable("home").unwrap();
+    phone.request(run("lamp", Some(Value::Bool(false)))).await.unwrap_err();
+    let end = until(&|s| s.values.is_empty()).await;
+    assert_eq!(end.errors["lamp"], "not approved");
 }
