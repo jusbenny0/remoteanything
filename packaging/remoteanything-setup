@@ -7,6 +7,7 @@
 #   remoteanything-setup [--home CONNECTION]... [--no-tailscale | --tailscale] [--print] [--port PORT]
 #   remoteanything-setup --remove [--print]
 #   remoteanything-setup --check INTERFACE...
+#   remoteanything-setup --plan
 #
 # --home names a NetworkManager connection (name or UUID) that phones may use.
 # Without it, a terminal asks. In no other network the agent listens; it reads
@@ -24,6 +25,11 @@
 #   opened|refused|unknown INTERFACE ZONE
 # "opened" is what the last run did; whether it still holds only root can see.
 # "refused" is Tailscale after --no-tailscale.
+#
+# The window uses the last two. --plan changes nothing and prints what there is to
+# do and the connected networks, in fields separated by tabs. --graphical asks for
+# the password in a window and notes also that no home network was chosen, so that
+# nobody is asked again.
 set -eu
 # Grows when everybody has to run this again after an update. The agent reads it.
 level=1
@@ -40,10 +46,12 @@ etc=${REMOTEANYTHING_ETC:-/etc} # tests use another configuration
 case $etc in *[!A-Za-z0-9/._-]*) fail "unexpected characters in REMOTEANYTHING_ETC" ;; esac
 uinput=${REMOTEANYTHING_UINPUT:-/dev/uinput}
 
-print=no port=config homes= tailscale= check= remove=no
+print=no port=config homes= tailscale= check= remove=no plan=no graphical=no
 while [ $# -gt 0 ]; do
     case $1 in
         --print) print=yes ;;
+        --plan) plan=yes ;;
+        --graphical) graphical=yes ;;
         --check) shift; check="$*"; [ $# -gt 0 ] || usage; break ;;
         --no-tailscale) tailscale=no ;;
         --tailscale) tailscale=yes ;;
@@ -98,9 +106,12 @@ home_network() {
     echo "$uuid"
 }
 
+active_networks() {
+    nmcli --terse --fields UUID,TYPE connection show --active 2>/dev/null |
+        sed -nE 's/^([0-9a-f-]+):(802-3-ethernet|802-11-wireless)$/\1/p'
+}
 ask_for_home() {
-    list=$(nmcli --terse --fields UUID,TYPE connection show --active 2>/dev/null |
-        sed -nE 's/^([0-9a-f-]+):(802-3-ethernet|802-11-wireless)$/\1/p')
+    list=$(active_networks)
     if [ -z "$list" ]; then
         echo "Note: NetworkManager shows no Wi-Fi or cable, so there is no home network to choose."
         echo "See \"Network\" in docs/SETUP.md for other ways."
@@ -150,17 +161,41 @@ sources() {
     fi
 }
 
+# Sets $state and $zone for an interface.
+look_at() {
+    zone=$(zone_of "$1") state=unknown
+    for source in $(sources "$1"); do
+        state=opened
+        cut -d ' ' -f 3- "$ledger" 2>/dev/null | grep -qxF "$zone $source $port/tcp" || { state=unknown; break; }
+    done
+    [ "$(tail -n 1 "$ledger" 2>/dev/null)" = done ] || state=unknown
+    case $tailscale,$1 in no,tailscale*) state=refused ;; esac
+}
 if [ -n "$check" ]; then
     [ "$firewall" != none ] || exit 0
     for interface in $check; do
-        zone=$(zone_of "$interface") state=unknown
-        for source in $(sources "$interface"); do
-            state=opened
-            cut -d ' ' -f 3- "$ledger" 2>/dev/null | grep -qxF "$zone $source $port/tcp" || { state=unknown; break; }
-        done
-        [ "$(tail -n 1 "$ledger" 2>/dev/null)" = done ] || state=unknown
-        case $tailscale,$interface in no,tailscale*) state=refused ;; esac
+        look_at "$interface"
         echo "$state $interface $zone"
+    done
+    exit 0
+fi
+if [ "$plan" = yes ]; then
+    state=ok
+    [ -w "$uinput" ] || state=missing
+    printf 'input\t%s\nfirewall\t%s\nport\t%s\n' $state $firewall "$port"
+    if [ "$firewall" != none ] && [ -e /sys/class/net/tailscale0 ]; then
+        look_at tailscale0
+        [ $state != unknown ] || printf 'tailscale\tyes\n'
+    fi
+    active_networks | while read -r uuid; do
+        kind=cable known=- state=unknown
+        case $(setting connection.type "$uuid") in 802-11-wireless) kind=wifi ;; esac
+        (home_network "$uuid") >/dev/null 2>&1 || kind=open
+        ! grep -q "^$uuid" "$chosen" 2>/dev/null || known=chosen
+        interface=$(setting GENERAL.DEVICES "$uuid")
+        [ "$firewall" = none ] || [ -z "$interface" ] || look_at "$interface"
+        printf 'network\t%s\t%s\t%s\t%s\t%s\t%s\n' "$uuid" $kind $known $state \
+            "$(networks "$interface" | tr '\n' ' ' | sed 's/ $//')" "$(setting connection.id "$uuid" | tr -d '\t')"
     done
     exit 0
 fi
@@ -421,6 +456,7 @@ if [ "$remove" = no ]; then
     old=$(cat "$chosen" 2>/dev/null || true)
     new=$(printf '%s\n' "$old" "$remember" | grep -vx -e '# no tailscale' -e '' || true)
     [ "$tailscale" = yes ] || new="${new:+$new$newline}# no tailscale"
+    [ "$graphical" = no ] || [ -n "$new" ] || new="# no home network"
     if [ "$new" != "$(printf '%s\n' "$old" | grep -v '^$' || true)" ]; then
         if [ "$print" = yes ]; then printf '\nIn %s:\n\n%s\n' "$chosen" "$new"; else save_homes "$new"; fi
     fi
@@ -450,6 +486,16 @@ if [ "$print" = yes ]; then
 fi
 if [ "$(id -u)" = 0 ]; then
     sh -euc "$commands"
+elif [ "$graphical" = yes ]; then
+    command -v pkexec >/dev/null || fail "pkexec is missing, run remoteanything-setup in a terminal"
+    code=0
+    # Read from the pipe, or the question for the password would show all of it.
+    printf '%s' "$commands" | pkexec sh -euc 'eval "$(cat)"' remoteanything-setup || code=$?
+    case $code in
+        0) ;;
+        126 | 127) fail "without the administrator password the system stays as it was" ;;
+        *) fail "the system part stopped with error $code" ;;
+    esac
 else
     echo "This needs the administrator password once."
     sudo sh -euc "$commands"

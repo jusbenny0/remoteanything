@@ -657,8 +657,9 @@ async fn client_pair(key: &SigningKey, target: &str, name: &str) -> Result<Compu
     let mut c = connect_any(&addresses, pin).await?;
     let code = c.request_pairing(key, name, secret.as_ref().map(|s| &s[..])).await?;
     println!("waiting for confirmation on {:?}", c.server_name);
-    if secret.is_none() {
-        println!("type this code on the computer: {code}");
+    match secret {
+        None => println!("type this code on the computer: {code}"),
+        Some(_) => println!("the computer has to show the number {code}"),
     }
     let paired = tokio::time::timeout(Duration::from_secs(130), c.finish_pairing()).await?;
     paired.map_err(|e| match e.downcast::<Refused>() {

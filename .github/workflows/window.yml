@@ -1,0 +1,33 @@
+# The window: its tests, and the real one with the real agent in a browser.
+name: window
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  window:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Allow namespaces without root
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev dbus
+      - run: cargo test -p remoteanything-window
+      - run: cargo build -p remoteanything-daemon -p remoteanything-cli -p remoteanything-window
+      - run: npm ci && npx playwright-core install chromium
+        working-directory: apps/web
+      - run: CHROMIUM=$(cd apps/web && node -p 'require("playwright-core").chromium.executablePath()') sh tests/window.sh --pictures pictures
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: pictures
+          path: pictures
