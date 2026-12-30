@@ -47,7 +47,7 @@ describe("the volume buttons of the phone", () => {
     await wanted(true);
     await press(1);
     await phone.asked(near(0.45), "louder");
-    const shown = phone.page.getByRole("status", { name: "Volume: 45%" });
+    const shown = phone.page.getByRole("status", { name: /^Volume: 45\s%$/ });
     await shown.waitFor();
     await shown.waitFor({ state: "detached" });
     await press(-1);
