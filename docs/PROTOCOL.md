@@ -23,7 +23,7 @@ After changing a message, regenerate it with `scripts/update-schema.sh`.
 | Discovery | only in networks the person allowed: DNS-SD `_remoteanything._tcp`, TXT `v=2`, `id=<server id>`, `fp=<certificate fingerprint>` |
 | Messages | from the client up to 64 KiB, from the server up to 1 MiB, UTF-8 JSON; binary frames are an error |
 | Keep-alive | WebSocket ping from the server after 15 s of silence; a client silent for 45 s is disconnected. **While it holds a key or button down it has to send some message at least every 2 s**, for example `ping` with an `id`; after 5 s without one it is disconnected, which releases everything. Pongs do not count, browsers send them for frozen pages too |
-| `Host` header | exactly the address used, or the full Tailscale name, with the port; anything else is refused |
+| `Host` header | exactly the address used, or the full Tailscale name, with the port, or `<server id>.remoteanything.internal` without one; anything else is refused |
 | `Origin` header | absent, or `https://` plus the `Host` header, as the client served by the agent itself sends it; anything else is refused, so that no other web page can use a browser as a bridge |
 
 The server certificate is self-signed. **Clients pin its fingerprint** (SHA-256
@@ -166,7 +166,8 @@ minute (`rate_limited`). When a device is removed or a connection ends, its
 waiting requests are dropped, running ones are stopped and held keys released.
 
 Clients should remember `addresses` and try them in order when the network
-changes; the fingerprint proves that it is still the same computer. Web pages
+changes; the fingerprint proves that it is still the same computer. The `Host`
+`<server id>.remoteanything.internal` is right at all of them. Web pages
 cannot, they stay with the address they were opened from.
 
 ## Requests

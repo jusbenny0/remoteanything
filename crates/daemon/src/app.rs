@@ -384,7 +384,7 @@ impl App {
     pub fn own(&self, address: std::net::SocketAddr) -> web::Own {
         let tailscale = self.tailscale.lock().unwrap();
         let there = tailscale.as_ref().filter(|t| t.addresses.contains(&address.ip().to_canonical()));
-        web::Own { address, name: there.map(|t| t.name.clone()) }
+        web::Own { address, name: there.map(|t| t.name.clone()), id: self.identity.server_id() }
     }
 
     pub fn status(&self) -> Status {

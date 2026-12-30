@@ -27,6 +27,7 @@ building it yourself, what the password is for, removing it.
 | [docs/SETUP.md](docs/SETUP.md) | installing, pairing, what needs the administrator |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | messages, pairing, TypeScript types |
 | [docs/WEB.md](docs/WEB.md) | the web client: how it is served, what protects against what |
+| [docs/ANDROID.md](docs/ANDROID.md) | the Android app, an optional shell that pins the certificate |
 | [docs/REMOTES.md](docs/REMOTES.md) | writing remotes and scripts, approval |
 | [docs/CATALOGUE.md](docs/CATALOGUE.md) | the ready-made remotes and what they control |
 | [docs/INPUT.md](docs/INPUT.md) | why uinput, how typing works |
