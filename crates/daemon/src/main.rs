@@ -1,3 +1,6 @@
+// Windows opens no black window for it then.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -23,6 +26,14 @@ struct Args {
     /// Serve the web client from this directory, for work on it.
     #[arg(long, value_name = "DIR")]
     web: Option<PathBuf>,
+    /// Turn the start at login on or off, and do nothing else.
+    #[cfg(windows)]
+    #[arg(long, value_name = "on|off", value_parser = ["on", "off"])]
+    autostart: Option<String>,
+    /// End the running agent, and do nothing else.
+    #[cfg(windows)]
+    #[arg(long)]
+    quit: bool,
     /// Change the sound output, and do nothing else.
     #[cfg(windows)]
     #[arg(long, value_name = "ID", hide = true)]
@@ -35,25 +46,45 @@ struct Args {
 
 fn main() -> Result<()> {
     let runtime = tokio::runtime::Runtime::new()?;
-    let result = runtime.block_on(run());
+    let result = runtime.block_on(begin());
     process::end(runtime);
     result
 }
 
-async fn run() -> Result<()> {
-    let filter = tracing_subscriber::EnvFilter::try_from_env("REMOTEANYTHING_LOG")
-        .unwrap_or_else(|_| "info,mdns_sd=error".into());
-    tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
+async fn begin() -> Result<()> {
+    sys::start();
     let args = Args::parse();
     #[cfg(windows)]
     if let Some(id) = &args.use_output {
         return Ok(sys::audio::switch_output(id)?);
     }
     let dirs = Dirs::new(args.root.as_deref())?;
+    #[cfg(windows)]
+    {
+        if let Some(on) = &args.autostart {
+            return Ok(sys::autostart::set(on == "on")?);
+        }
+        if args.quit {
+            anyhow::ensure!(sys::quit(&dirs), "the agent does not end");
+            return Ok(());
+        }
+    }
+    let filter = tracing_subscriber::EnvFilter::try_from_env("REMOTEANYTHING_LOG")
+        .unwrap_or_else(|_| "info,mdns_sd=error".into());
+    tracing_subscriber::fmt().with_env_filter(filter).with_writer(sys::log(&dirs)).init();
     #[cfg(target_os = "linux")]
     if args.finish_update {
         return update::finish(&dirs).await;
     }
+    // Nobody may see what is printed on Windows.
+    run(args, dirs).await.inspect_err(|e| {
+        if cfg!(windows) {
+            tracing::error!("{e:#}");
+        }
+    })
+}
+
+async fn run(args: Args, dirs: Dirs) -> Result<()> {
     let mut config = Config::load(&dirs.config)?;
     config.port = args.port.unwrap_or(config.port);
     config.web = args.web;
@@ -67,7 +98,7 @@ async fn run() -> Result<()> {
     let app = Arc::new(App::new(&dirs, config, input)?);
     local::start(app.clone(), &dirs).await?;
 
-    let end = sys::end()?;
+    let end = sys::end(&dirs)?;
     tokio::select! {
         () = server::listen(app.clone()) => {}
         () = app.updates.watch() => {}

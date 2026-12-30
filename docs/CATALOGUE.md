@@ -58,10 +58,13 @@ it from `~/.config/remoteanything/remotes` to get the original back.
 
 ## Choose a remote
 
+An agent offers only remotes for its own system: those of Windows do not show on
+Linux, and those for KDE, GNOME and Linux programs do not show on Windows.
+
 | Task | Files |
 | --- | --- |
 | Pointer and keys | [Touchpad](../remotes/touchpad.toml), [Navigation](../remotes/navigation.toml), [Digits](../remotes/digits.toml), [Function keys](../remotes/function-keys.toml) |
-| Desktop and displays | [Plasma windows](../remotes/plasma-windows.toml), [Plasma desktops](../remotes/plasma-desktops.toml), [GNOME windows](../remotes/windows.toml), [GNOME workspaces](../remotes/workspaces.toml), [Sway workspaces](../remotes/sway.toml), [Projector](../remotes/projector.toml), [GNOME magnifier](../remotes/magnifier.toml), [X11 display](../remotes/monitor.toml), [Backlight](../remotes/brightness.toml) |
+| Desktop and displays | [Windows desktops](../remotes/windows-desktops.toml), [Windows: arrange](../remotes/windows-snap.toml), [Plasma windows](../remotes/plasma-windows.toml), [Plasma desktops](../remotes/plasma-desktops.toml), [GNOME windows](../remotes/windows.toml), [GNOME workspaces](../remotes/workspaces.toml), [Sway workspaces](../remotes/sway.toml), [Projector](../remotes/projector.toml), [GNOME magnifier](../remotes/magnifier.toml), [X11 display](../remotes/monitor.toml), [Backlight](../remotes/brightness.toml) |
 | Computer | [Lock and sleep](../remotes/power.toml), [System load](../remotes/performance.toml), [Disc tray](../remotes/disc.toml), [KDE launcher](../remotes/kde-launcher.toml), [File manager](../remotes/files.toml), [GNOME Terminal](../remotes/terminal.toml), [Konsole](../remotes/konsole.toml), [Steam](../remotes/steam.toml), [Minecraft movement](../remotes/minecraft.toml) |
 | Presentations | [Slide clicker](../remotes/slides.toml), [LibreOffice Impress](../remotes/impress.toml), [Google Slides](../remotes/google-slides.toml), [Okular presentation](../remotes/okular.toml) |
 | Browser | [Browser](../remotes/browser.toml), [Browser tabs](../remotes/tabs.toml), [Web reading](../remotes/reading.toml) |
@@ -70,7 +73,7 @@ it from `~/.config/remoteanything/remotes` to get the original back.
 | Production and code | [Blender timeline](../remotes/blender.toml), [Kdenlive](../remotes/kdenlive.toml), [OBS recording](../remotes/obs.toml), [VS Code](../remotes/vscode.toml), [Blender views](../remotes/blender-views.toml) |
 | Meetings and chat | [Zoom meeting](../remotes/zoom.toml), [Teams web](../remotes/teams.toml), [Discord voice](../remotes/discord.toml), [Telegram Desktop](../remotes/telegram.toml) |
 | Sound and music | [Volume](../remotes/volume.toml), [Music](../remotes/music.toml), [Spotify](../remotes/spotify.toml), [MPD](../remotes/mpd.toml), [cmus](../remotes/cmus.toml), [Rhythmbox](../remotes/rhythmbox.toml), [Audacious](../remotes/audacious.toml), [JRiver Media Center](../remotes/jriver.toml) |
-| Video | [Video](../remotes/video.toml), [VLC](../remotes/vlc.toml), [mpv](../remotes/mpv.toml), [Navigation](../remotes/navigation.toml), [Kodi](../remotes/kodi.toml), [Plex Desktop](../remotes/plex-desktop.toml), [Plex Media Player](../remotes/plex.toml), [Jellyfin](../remotes/jellyfin.toml), [Stremio Web](../remotes/stremio.toml) |
+| Video | [Video](../remotes/video.toml), [VLC](../remotes/vlc.toml), [VLC on Windows](../remotes/vlc-windows.toml), [mpv](../remotes/mpv.toml), [Navigation](../remotes/navigation.toml), [Kodi](../remotes/kodi.toml), [Plex Desktop](../remotes/plex-desktop.toml), [Plex Media Player](../remotes/plex.toml), [Jellyfin](../remotes/jellyfin.toml), [Stremio Web](../remotes/stremio.toml) |
 | Streaming | [YouTube](../remotes/youtube.toml), [Netflix and Disney+](../remotes/netflix-disney.toml), [Prime Video](../remotes/prime-video.toml), [Vimeo review](../remotes/vimeo.toml) |
 | Home (templates) | [Home Assistant light](../remotes/home-assistant.toml), [Hue scenes](../remotes/hue.toml), [Home Assistant switch](../remotes/home-switch.toml), [Infrared volume](../remotes/ir-volume.toml) |
 

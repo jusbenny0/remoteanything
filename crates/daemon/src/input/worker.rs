@@ -18,6 +18,8 @@ const KEY_CAPSLOCK: u16 = 58;
 /// Shift, Ctrl, Alt, AltGr and Meta, on both sides.
 const MODIFIERS: [u16; 8] = [KEY_LEFTSHIFT, 54, 29, 97, 56, KEY_RIGHTALT, 125, 126];
 
+const HELD: &str = "another device holds Shift, Ctrl, Alt or Meta down";
+
 pub type MakeEngine = Box<dyn FnMut() -> Result<Engine, String> + Send>;
 
 /// A text in progress.
@@ -274,6 +276,12 @@ impl Worker {
         self.engine()?.switch(letter.layout)?;
         // Switching takes a while. A started character is always finished.
         still_there(gone)?;
+        if let Some(c) = letter.direct {
+            if MODIFIERS.iter().any(|m| others.contains(m)) {
+                return Err(Failure::failed(HELD));
+            }
+            return self.engine()?.write(c);
+        }
         for stroke in &letter.strokes {
             let wanted = |code| match code {
                 KEY_LEFTSHIFT | 54 => stroke.shift,
@@ -281,7 +289,7 @@ impl Worker {
                 _ => false,
             };
             if MODIFIERS.iter().any(|m| others.contains(m) && !wanted(*m)) {
-                return Err(Failure::failed("another device holds Shift, Ctrl, Alt or Meta down"));
+                return Err(Failure::failed(HELD));
             }
             let modifiers = [(stroke.shift, KEY_LEFTSHIFT), (stroke.altgr, KEY_RIGHTALT)];
             let mut codes: Vec<u16> = modifiers.into_iter().filter(|m| m.0).map(|m| m.1).collect();

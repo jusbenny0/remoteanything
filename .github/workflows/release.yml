@@ -51,6 +51,7 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup toolchain install 1.100.1 --profile minimal && cargo +1.100.1 build --release --locked --workspace
+      - run: ./tests/windows-runtime.ps1 -Folder target/release
       - name: Build the installer
         shell: bash
         run: |

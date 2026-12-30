@@ -408,15 +408,19 @@ KDE Plasma, else the answer is `unavailable`.
 file; pictures from the internet are left out, because the computer would have
 to load any address that a web page tells a player. `media.set` answers
 `unavailable` if the player does not offer one of the changes, and then changes
-nothing. IDs of sounds come from PipeWire and are never used twice; the number of
-a program changes when it opens its sound again.
+nothing. On Linux the IDs of sounds come from PipeWire and are never used twice;
+the number of a program changes when it opens its sound again. On Windows they
+come from Core Audio, an output keeps its own, and players are those that Windows
+shows next to its volume. VLC 3 is not one of them.
 
 **Power.** One thing can be scheduled at a time, for everybody: a new one
 replaces it and every device with `power` can cancel it. It is given up when the
 device that wanted it is removed or its permissions change, and when the agent
 ends. Time in which the computer sleeps does not count. `log_out` and
-`screen_off` work on KDE Plasma; `actions` says what works here. `brightness` is
-never set below 1 percent. Changes by others are reported on KDE Plasma only.
+`screen_off` work on KDE Plasma and Windows; `actions` says what works here. A
+Windows computer that sleeps whenever its screen is off has no `screen_off`.
+`brightness` is that of a built-in screen on Windows, and never set below 1
+percent. Changes by others are reported on KDE Plasma only.
 
 **Files.** Paths start with the name of an allowed folder, `Downloads/a/b.pdf`,
 and are never absolute. Which folders are allowed is set on the computer.

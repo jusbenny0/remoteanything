@@ -41,6 +41,8 @@ pub struct Keyboard {
 pub struct Letter {
     pub layout: usize,
     pub strokes: Vec<Stroke>,
+    /// Written as it is instead of the strokes.
+    pub direct: Option<char>,
 }
 
 pub fn plain(key: u16) -> Vec<Stroke> {
@@ -76,8 +78,9 @@ impl Keyboard {
 /// layout has are returned as the error, and then nothing should be typed.
 pub fn plan(text: &str, keyboards: &[Keyboard], current: usize) -> Result<Vec<Letter>, String> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
-    let letter =
-        |layout: usize, c| Some(Letter { layout, strokes: keyboards.get(layout)?.strokes(c)?.to_vec() });
+    let letter = |layout: usize, c| {
+        Some(Letter { layout, strokes: keyboards.get(layout)?.strokes(c)?.to_vec(), direct: None })
+    };
     let order = || std::iter::once(current).chain((0..keyboards.len()).filter(move |i| *i != current));
     // Best is one layout for everything.
     if let Some(all) = order().find_map(|layout| text.chars().map(|c| letter(layout, c)).collect()) {
@@ -94,4 +97,37 @@ pub fn plan(text: &str, keyboards: &[Keyboard], current: usize) -> Result<Vec<Le
         }
     }
     if missing.is_empty() { Ok(letters) } else { Err(missing) }
+}
+
+/// The same where characters can be written without keys. Only line breaks and
+/// tabs are keys, because programs wait for those.
+pub fn plan_writing(text: &str, current: usize) -> Result<Vec<Letter>, String> {
+    let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let missing: String = text.chars().filter(|c| c.is_control() && !"\n\t".contains(*c)).collect();
+    if !missing.is_empty() {
+        return Err(missing);
+    }
+    let letter = |c| {
+        let (strokes, direct) = match c {
+            '\n' => (plain(28), None),
+            '\t' => (plain(15), None),
+            c => (Vec::new(), Some(c)),
+        };
+        Letter { layout: current, strokes, direct }
+    };
+    Ok(text.chars().map(letter).collect())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn writes_everything_but_keys() {
+        let plan = plan_writing("ž😀\r\n\t", 0).unwrap();
+        let direct: Vec<_> = plan.iter().map(|l| l.direct).collect();
+        assert_eq!(direct, [Some('ž'), Some('😀'), None, None]);
+        assert_eq!((&plan[2].strokes, &plan[3].strokes), (&plain(28), &plain(15)));
+        assert_eq!(plan_writing("a\u{7}b", 0), Err("\u{7}".into()));
+    }
 }

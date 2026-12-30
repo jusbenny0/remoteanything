@@ -1,0 +1,34 @@
+# Checked 2026-12-30 against documentation. Live testing: none.
+# https://support.microsoft.com/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec
+format = 1
+id = "windows-desktops"
+name = "Windows desktops"
+description = "Desktops and all windows"
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", icon = "left", actions = [{ do = "keys", keys = "meta+ctrl+left" }] },
+  { type = "button", id = "next", label = "Next", icon = "right", width = 2, actions = [{ do = "keys", keys = "meta+ctrl+right" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "all", label = "All windows", actions = [{ do = "keys", keys = "meta+tab" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "new", label = "New desktop", actions = [{ do = "keys", keys = "meta+ctrl+d" }] },
+  { type = "button", id = "close", label = "Close desktop", icon = "close", actions = [{ do = "keys", keys = "meta+ctrl+f4" }] },
+]
+
+[translations.cs]
+"Windows desktops" = "Windows: plochy"
+"Desktops and all windows" = "Plochy a všechna okna"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"All windows" = "Všechna okna"
+"New desktop" = "Nová plocha"
+"Close desktop" = "Zavřít plochu"

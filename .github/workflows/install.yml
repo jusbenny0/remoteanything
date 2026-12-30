@@ -53,13 +53,10 @@ jobs:
         with:
           persist-credentials: false
       - run: cargo test --release -p remoteanything-window
-      - run: cargo build --release -p remoteanything-window
+      - run: cargo build --release --locked --workspace
       - name: Build the installer
         shell: bash
         run: |
-          # Until the agent runs on Windows, a program that only ends takes its place.
-          cargo build --release -p remoteanything-daemon -p remoteanything-cli -p remoteanything-mcp ||
-            cp /c/Windows/System32/where.exe target/release/remoteanythingd.exe
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" //Qp "//DVersion=$version" packaging/windows/setup.iss
       - timeout-minutes: 10

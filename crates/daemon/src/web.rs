@@ -36,10 +36,15 @@ impl Client {
                 EMBEDDED.iter().find(|(name, _)| *name == path).map(|(_, bytes)| Bytes::from_static(bytes))
             }
             Client::Directory(root) => {
-                let plain = path
-                    .split('/')
-                    .all(|part| !part.is_empty() && !part.starts_with('.') && !part.contains(OTHER_WAYS));
-                std::fs::read(root.join(path)).ok().filter(|_| plain).map(Bytes::from)
+                let plain =
+                    |part: &str| !part.is_empty() && !part.starts_with('.') && !part.contains(OTHER_WAYS);
+                if !path.split('/').all(plain) {
+                    return None;
+                }
+                // In this form Windows has no special names such as `con`.
+                let root = root.canonicalize().ok()?;
+                let file = path.split('/').fold(root, |dir, part| dir.join(part));
+                std::fs::read(file).ok().map(Bytes::from)
             }
         }
     }
@@ -364,6 +369,8 @@ mod tests {
             "/x.js",
             "/sub\\..\\..\\secret.txt",
             "/index.html::$DATA",
+            "/con.js",
+            "/sub//a.js",
         ] {
             assert_eq!(status(bad), StatusCode::NOT_FOUND, "{bad}");
         }

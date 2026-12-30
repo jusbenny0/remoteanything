@@ -248,7 +248,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "there are no files on Windows yet")]
     fn nothing_leads_outside() {
         let (dir, f) = folders();
         assert!(f.file("Shared/sub/c.txt").is_ok() && f.folder("Shared/sub").is_ok());
@@ -285,7 +284,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "there are no files on Windows yet")]
     fn lists_in_order_and_in_pages() {
         let (dir, f) = folders();
         let names = |f: &Folder| f.entries.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
@@ -314,7 +312,6 @@ mod tests {
     }
 
     #[test]
-    #[cfg_attr(windows, ignore = "there are no files on Windows yet")]
     fn programs_are_recognised() {
         let (dir, f) = folders();
         let is = |name: &str, content: &[u8]| {

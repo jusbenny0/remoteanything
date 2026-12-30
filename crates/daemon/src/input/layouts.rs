@@ -7,6 +7,12 @@ pub trait Layouts: Send {
     fn read(&mut self) -> Result<(Vec<LayoutName>, usize), String>;
     fn select(&mut self, index: usize) -> Result<(), String>;
 
+    /// The key that programs know a digit or a sign by in shortcuts, where that
+    /// is not the one that types it.
+    fn shortcut(&self, _layout: &LayoutName, _sign: char) -> Option<u16> {
+        None
+    }
+
     /// Whether Caps Lock is on, as the lights of the keyboards show it.
     fn caps_lock(&self) -> bool {
         std::fs::read_dir("/sys/class/leds").into_iter().flatten().flatten().any(|e| {
