@@ -29,7 +29,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /** What plays at the computer. */
-data class Playing(val title: String?, val artist: String?, val isPlaying: Boolean, val position: Long, val length: Long) {
+data class Playing(val title: String?, val artist: String?, val isPlaying: Boolean, val position: Long, val length: Long, val art: String? = null) {
     companion object {
         /** The one that a command without a player goes to: the one that plays, else a paused one. */
         fun of(players: JSONArray): Playing? {
@@ -42,6 +42,7 @@ data class Playing(val title: String?, val artist: String?, val isPlaying: Boole
                 isPlaying = one.optString("status") == "playing",
                 position = one.optLong("position_ms", PlaybackState.PLAYBACK_POSITION_UNKNOWN),
                 length = one.optLong("length_ms", -1),
+                art = one.optString("art_url").ifEmpty { null },
             )
         }
     }
@@ -94,7 +95,7 @@ class MediaService : Service() {
         channel.lockscreenVisibility = Notification.VISIBILITY_PUBLIC
         getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
         session = MediaSession(this, "media")
-        session.setSessionActivity(Widget.app(this))
+        session.setSessionActivity(Widgets.app(this))
         session.setCallback(object : MediaSession.Callback() {
             /** Only from headphones and the like. The notification calls the others itself. */
             override fun onMediaButtonEvent(intent: Intent) = isOffered() && super.onMediaButtonEvent(intent)
@@ -183,6 +184,8 @@ class MediaService : Service() {
                     playing = new
                     readAt = SystemClock.elapsedRealtime()
                     Outside.buttons.seen(new, readAt)
+                    Widgets.plays(this@MediaService, new)
+                    Widgets.tell(this@MediaService)
                     show(null)
                 }
             }
@@ -268,7 +271,7 @@ class MediaService : Service() {
             .setColor(getColor(R.color.accent))
             .setContentTitle(title)
             .setContentText(text)
-            .setContentIntent(Widget.app(this))
+            .setContentIntent(Widgets.app(this))
             .setVisibility(Notification.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
             .setShowWhen(false)
@@ -285,7 +288,7 @@ class MediaService : Service() {
     }
 
     private fun action(icon: Int, label: Int, press: Press) =
-        Notification.Action.Builder(Icon.createWithResource(this, icon), getString(label), Widget.intent(this, press)).build()
+        Notification.Action.Builder(Icon.createWithResource(this, icon), getString(label), Widgets.press(this, press)).build()
 
     companion object {
         private const val CHANNEL = "media"

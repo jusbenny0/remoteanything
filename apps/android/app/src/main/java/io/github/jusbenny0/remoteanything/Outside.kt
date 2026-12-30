@@ -9,6 +9,7 @@ import android.os.SystemClock
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 
 /** What can be done without the page. */
 enum class Press(val type: String, val field: Pair<String, Any>) {
@@ -27,7 +28,11 @@ enum class Press(val type: String, val field: Pair<String, Any>) {
 object Outside {
     /** Several presses in a row share a connection. After a longer pause Android may have stopped the app. */
     private const val PAUSE = 8_000L
+    /** For a player to do what it was told. */
+    private const val SETTLING = 700L
     private val worker = Executors.newSingleThreadExecutor()
+    /** How much of [work] is not done yet. */
+    private val works = AtomicInteger()
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private var link: Link? = null
     private var owner: String? = null
@@ -43,20 +48,59 @@ object Outside {
     fun press(context: Context, press: Press, done: (problem: Int?) -> Unit) {
         val app = context.applicationContext
         buttons.pressed(press, SystemClock.elapsedRealtime())
+        work(app, { link ->
+            try {
+                link.ask(press.type, press.field)
+            } catch (error: IOException) {
+                // A computer that falls asleep may not manage to answer.
+                if (error is Refused || press != Press.SLEEP) throw error
+            }
+            if (press == Press.SLEEP) Seen(app).answered(false)
+            // A player needs a moment. The last of several presses is enough.
+            if (press.type == "media.control" && works.get() == 1) {
+                Thread.sleep(SETTLING)
+                Widgets.look(app, link)
+            }
+        }, done)
+    }
+
+    /** Does something with a connection, after all that was wanted before. [done] gets what went wrong, on the main thread. */
+    fun work(context: Context, what: (Link) -> Unit, done: (problem: Int?) -> Unit) {
+        val app = context.applicationContext
+        works.incrementAndGet()
         worker.execute {
+            val seen = Seen(app)
             val problem = try {
                 val link = connected(app)
-                try {
-                    link.ask(press.type, press.field)
-                } catch (error: IOException) {
-                    // A computer that falls asleep may not manage to answer.
-                    if (error is Refused || press != Press.SLEEP) throw error
-                }
+                seen.answered(true)
+                seen.problem = null
+                what(link)
                 null
             } catch (error: IOException) {
-                explain(error)
+                explain(error).also {
+                    if (it == R.string.lost) seen.answered(false)
+                    if (Seen.isLasting(it)) seen.problem = it
+                }
             }
+            works.decrementAndGet()
             main.post { done(problem) }
+        }
+    }
+
+    /** Sends the signal that wakes the computer. [done] gets what came of it, on the main thread. */
+    fun wake(context: Context, done: (said: Int) -> Unit) {
+        val app = context.applicationContext
+        worker.execute {
+            val said = try {
+                val wake = Wake(app)
+                Store(app).computer?.let(wake::sleeper)?.let(wake::send)
+                R.string.signal_sent
+            } catch (_: NotAtHome) {
+                R.string.only_home
+            } catch (_: IOException) {
+                R.string.not_sent
+            }
+            main.post { done(said) }
         }
     }
 
@@ -86,24 +130,6 @@ object Outside {
     fun name(context: Context): String? =
         Store(context).computer?.let { Wake(context).name(it) ?: context.getString(R.string.computer) }
 
-    /** Only to hear its name, and whether it lets the phone in. */
-    fun meet(context: Context, done: () -> Unit) {
-        val app = context.applicationContext
-        worker.execute {
-            val problem = try {
-                connected(app)
-                null
-            } catch (error: IOException) {
-                explain(error)
-            }
-            main.post {
-                // It was not asked for, so a computer that is off is no news.
-                if (problem == null || Widget.isLasting(problem)) Widget.tell(app, problem)
-                done()
-            }
-        }
-    }
-
     fun explain(error: IOException): Int = when {
         error is Unguarded -> R.string.old_webview
         error is Unpaired -> R.string.pair_first
@@ -131,7 +157,7 @@ class Presses : BroadcastReceiver() {
         val press = ALLOWED.find { it.name == intent.action } ?: return
         val end = goOn()
         Outside.press(context, press) { problem ->
-            Widget.tell(context, problem)
+            Widgets.tell(context, Kind.MEDIA, problem)
             end()
         }
     }

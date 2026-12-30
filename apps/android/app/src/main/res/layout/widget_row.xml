@@ -60,17 +60,6 @@
             android:src="@drawable/louder"
             android:tint="@color/ink" />
 
-        <ImageButton
-            android:id="@+id/rest"
-            android:layout_width="0dp"
-            android:layout_height="match_parent"
-            android:layout_weight="1"
-            android:layout_marginHorizontal="3dp"
-            android:background="@drawable/button_plain"
-            android:contentDescription="@string/rest"
-            android:src="@drawable/rest"
-            android:tint="@color/ink" />
-
         <!-- There is no room for a sentence, so this one opens it. -->
         <ImageButton
             android:id="@+id/why"

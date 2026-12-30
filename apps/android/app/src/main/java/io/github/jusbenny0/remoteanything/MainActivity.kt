@@ -316,8 +316,9 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
         WebStorage.getInstance().deleteAllData()
         store.computer = null
         wake.forget()
+        Seen(this).forget()
         MediaService.stop(this)
-        Widget.tell(this, null)
+        Widgets.tell(this)
         tunnel.computer = null
         settle()
     }
@@ -469,8 +470,10 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
                 }
             } catch (error: IOException) {
                 // The next start asks again. The page may work even so, and nobody would know why the widget does not.
-                val problem = Outside.explain(error)
-                if (Widget.isLasting(problem)) runOnUiThread { Widget.tell(this, problem) }
+                Outside.explain(error).takeIf(Seen::isLasting)?.let { problem ->
+                    Seen(applicationContext).problem = problem
+                    runOnUiThread { Widgets.tell(this) }
+                }
             }
         }
     }
@@ -478,7 +481,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
     /** The page is paired, so the widget and the notification can work as well. */
     private fun allowOutside() {
         if (isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
-        Widget.tell(this, null)
+        Widgets.look(this)
         MediaService.start(this)
     }
 

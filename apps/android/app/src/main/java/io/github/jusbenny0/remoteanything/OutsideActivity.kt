@@ -1,5 +1,6 @@
 package io.github.jusbenny0.remoteanything
 
+import android.app.AlertDialog
 import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -43,7 +44,12 @@ class OutsideActivity : ComponentActivity() {
         val manager = getSystemService(AppWidgetManager::class.java)
         findViewById<View>(R.id.widget).apply {
             visibility = if (manager?.isRequestPinAppWidgetSupported == true) View.VISIBLE else View.GONE
-            setOnClickListener { manager.requestPinAppWidget(ComponentName(context, Widget::class.java), null, null) }
+            setOnClickListener {
+                val names = listOf(R.string.media, R.string.light, R.string.computer).map(::getString).toTypedArray()
+                AlertDialog.Builder(context).setItems(names) { _, which ->
+                    manager.requestPinAppWidget(ComponentName(context, Kind.entries[which].provider), null, null)
+                }.show()
+            }
         }
     }
 

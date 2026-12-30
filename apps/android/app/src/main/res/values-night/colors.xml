@@ -4,6 +4,7 @@
     <!-- Lighter than the page, as widgets usually are. -->
     <color name="widget">#1e1f22</color>
     <color name="key">#2e3034</color>
+    <color name="track">#44474d</color>
     <color name="ink">#f2f3f4</color>
     <color name="ink_2">#a3a6ac</color>
     <color name="accent">#7fb2f5</color>

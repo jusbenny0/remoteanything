@@ -10,7 +10,7 @@ the tile, the notification, and waking the computer. A media player that only
 writes down what it was told shows whether a press arrived. It installs the app
 and sets a PIN, so it touches nothing but an emulator.
 """
-import argparse, os, platform, pty, re, select, signal, subprocess, sys, tempfile, threading, time
+import argparse, http.server, json, os, platform, pty, re, select, signal, struct, subprocess, sys, tempfile, threading, time, zlib
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
@@ -20,6 +20,10 @@ APK = TOP / "apps/android/app/build/outputs/apk/debug/app-debug.apk"
 APP = "io.github.jusbenny0.remoteanything"
 PORT = 29797
 PIN = "1470"
+TITLES = "Over the Hills and Back|Slow Train North"
+LAMP = "The big lamp above the table in the living room"
+# Name, dark, and how large the text is.
+LOOKS = [("dark", "yes", 1.0), ("light", "no", 1.0), ("large-text", "yes", 2.0)]
 
 
 def player(log):
@@ -30,6 +34,13 @@ def player(log):
     dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
     root, own = "org.mpris.MediaPlayer2", "org.mpris.MediaPlayer2.Player"
     titles = ["Slow Train North", "Over the Hills and Back"]
+
+    cover = Path(log).with_name("cover.png")
+    size = 200
+    rows = b"".join(b"\0" + bytes(part for x in range(size) for part in (40 + x // 2, 60 + y // 3, 130)) for y in range(size))
+    parts = (b"IHDR", struct.pack(">IIBBBBB", size, size, 8, 2, 0, 0, 0)), (b"IDAT", zlib.compress(rows)), (b"IEND", b"")
+    cover.write_bytes(b"\x89PNG\r\n\x1a\n" + b"".join(
+        struct.pack(">I", len(data)) + name + data + struct.pack(">I", zlib.crc32(name + data)) for name, data in parts))
 
     class Player(dbus.service.Object):
         status, title = "Playing", 0
@@ -47,6 +58,7 @@ def player(log):
                 "mpris:trackid": dbus.ObjectPath(f"/track/{self.title}"),
                 "mpris:length": dbus.Int64(214_000_000),
                 "xesam:title": titles[self.title],
+                "mpris:artUrl": cover.as_uri(),
                 "xesam:artist": dbus.Array(["The Quiet Post"], signature="s"),
             }
             can = {f"Can{what}": True for what in ("Control", "Play", "Pause", "GoNext", "GoPrevious")}
@@ -91,6 +103,48 @@ def player(log):
     return kept
 
 
+class Lights:
+    """Two lights behind a server that answers as Home Assistant does."""
+
+    def __init__(self):
+        def lamp(name, place, **more):
+            can = {"supported_color_modes": ["color_temp", "hs"], "color_mode": "color_temp", "brightness": 179,
+                   "color_temp_kelvin": 3000, "min_color_temp_kelvin": 2200, "max_color_temp_kelvin": 6500, "hs_color": [30, 60]}
+            return {"entity_id": place, "state": "on", "attributes": {"friendly_name": name, **can, **more}}
+
+        self.lamps, self.told = [lamp(LAMP, "light.table"), lamp("Hall", "light.hall")], []
+        lights = self
+
+        class Answer(http.server.BaseHTTPRequestHandler):
+            def answer(self, what):
+                text = json.dumps(what).encode()
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(text)))
+                self.end_headers()
+                self.wfile.write(text)
+
+            def do_GET(self):
+                one = self.path.removeprefix("/api/states").strip("/")
+                self.answer(next((lamp for lamp in lights.lamps if lamp["entity_id"] == one), None) if one else lights.lamps)
+
+            def do_POST(self):
+                wanted = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+                lamp = next(lamp for lamp in lights.lamps if lamp["entity_id"] == wanted["entity_id"])
+                lamp["state"] = "off" if self.path.endswith("turn_off") else "on"
+                if "brightness_pct" in wanted:
+                    wanted["brightness"] = round(wanted["brightness_pct"] * 2.55)
+                lamp["attributes"].update({key: value for key, value in wanted.items() if key in lamp["attributes"]})
+                lights.told.append(wanted)
+                self.answer([lamp])
+
+            def log_message(self, *_):
+                pass
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Answer)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+
+
 class Computer:
     def __init__(self, work):
         self.root, self.heard = work / "root", work / "heard"
@@ -101,6 +155,9 @@ class Computer:
         self.player = subprocess.Popen([sys.executable, __file__, "--player", self.heard])
         self.agent = None
         self.start()
+        self.lights = Lights()
+        (work / "token").write_text("test")
+        self.ractl("lights", "home-assistant", f"http://127.0.0.1:{self.lights.server.server_port}", "--token-file", work / "token")
 
     def start(self):
         self.agent = subprocess.Popen(
@@ -191,18 +248,19 @@ class Phone:
                     return node.attrib
         return None
 
-    def all(self, name):
-        return [node.attrib for node in self.nodes() if node.get("content-desc") == name]
+    def all(self, name, where="content-desc"):
+        return [node.attrib for node in self.nodes() if node.get(where) == name]
 
     def height(self, node):
         """In dp."""
         _, top, _, bottom = map(int, re.findall(r"\d+", node["bounds"]))
         return (bottom - top) * 160 / int(self.shell("wm density").split()[-1])
 
-    def board(self, widgets, sizes, dark):
+    def board(self, widgets, sizes, dark, text=1.0, lamp=None):
         """Shows widgets in these sizes, with a home screen of the debug build."""
-        self.shell(f"cmd uimode night {dark}; appwidget grantbind --package {APP} --user 0")
-        self.shell("am", "start", "-f", "0x10008000", "-n", f"{APP}/.Board", "--es", "widgets", widgets, "--es", "sizes", sizes)
+        self.shell(f"cmd uimode night {dark}; settings put system font_scale {text}; appwidget grantbind --package {APP} --user 0")
+        self.shell("am", "start", "-f", "0x10008000", "-n", f"{APP}/.Board", "--es", "widgets", widgets, "--es", "sizes", ",".join(sizes),
+                   *(["--es", "light", f"'{lamp}'"] if lamp else []))
         time.sleep(10)
 
     def has_buttons(self, wanted):
@@ -319,12 +377,13 @@ def pairing(computer, phone):
 
 
 def widget(computer, phone):
-    """The widget, with the app ended."""
+    """The widget for media, with the app ended."""
     phone.app("-a", f"{APP}.CHANGE")
     phone.tap("Outside the app")
     phone.wait("Quick Settings tile")
     phone.picture("outside")
-    phone.tap("Add the widget to the home screen")
+    phone.tap("Add a widget to the home screen")
+    phone.tap("Media")
     phone.tap("Add to home screen|Add automatically|Add")
     time.sleep(3)
     phone.quit()
@@ -334,8 +393,62 @@ def widget(computer, phone):
     computer.hears("Next", lambda: phone.tap("Next"))
     phone.picture("widget-pressed")
     check("the app has not opened", phone.find("Connection") is None)
-    phone.tap("Lock or sleep")
-    phone.wait("Sleep")
+
+
+def sizes(computer, phone):
+    """The widget for media in the sizes that home screens give it."""
+    # Width and height, and how high its buttons have to be. The first is one row of a common phone.
+    wanted = {"353x72": 52, "353x56": 36, "150x72": 52, "353x110": 52, "353x160": 52, "353x220": 52}
+    computer.does("Pause")
+    for name, look, text in LOOKS:
+        phone.board("Widget", wanted, look, text)
+        phone.picture("media-" + name)
+        phone.has_buttons(wanted.values())
+    check("what plays is there", phone.find(TITLES) is not None)
+
+
+def light(computer, phone):
+    """The widget for a light."""
+    sizes = ["353x72", "150x72", "353x160", "353x250"]
+    phone.board("LightWidget", sizes, "yes")
+    phone.wait("This phone is not allowed to do that")
+    check("without the permission it shows no light", phone.find(LAMP) is None)
+    computer.ractl("allow", computer.ractl("devices").split()[0], "lights")
+    phone.board("LightWidget", ["353x72"], "yes")
+    phone.tap("Choose a light")
+    phone.wait("Hall")
+    phone.picture("light-choice")
+    phone.tap(re.escape(LAMP))
+    phone.wait("70 %")
+    check("the widget is for the chosen light", phone.find(re.escape(LAMP)) is not None)
+    for name, look, text in LOOKS:
+        phone.board("LightWidget", sizes, look, text, LAMP)
+        phone.wait("70 %")
+        phone.picture("light-" + name)
+    phone.board("LightWidget", ["353x250"], "yes", lamp=LAMP)
+    computer.lights.told.clear()
+    phone.tap("Darker")
+    until(lambda: computer.lights.told, 20, "the light to hear it")
+    check("it is darker", computer.lights.lamps[0]["attributes"]["brightness"] in range(125, 131), computer.lights.told)
+    phone.tap("Shade 1")
+    until(lambda: len(computer.lights.told) > 1, 20, "the light to hear the shade")
+    phone.tap(re.escape(LAMP))
+    until(lambda: computer.lights.lamps[0]["state"] == "off", 20, "the light to go out")
+    phone.wait("Off")
+    phone.board("LightWidget", sizes, "yes", lamp=LAMP)
+    phone.picture("light-off")
+
+
+def power(computer, phone):
+    """The widget for the computer."""
+    sizes = ["353x72", "150x72", "353x160"]
+    for name, look, text in LOOKS:
+        phone.board("ComputerWidget", sizes, look, text)
+        phone.wait("On · .*")
+        phone.picture("computer-" + name)
+    phone.board("ComputerWidget", ["353x72"], "yes")
+    phone.tap("Lock")
+    phone.wait("Lock .*[?]")
     phone.picture("question")
     check("nothing is locked before the answer", "power/" not in (computer.ractl("log") or ""))
     phone.tap("Lock")
@@ -344,21 +457,24 @@ def widget(computer, phone):
     check("it is still the same device", len(computer.ractl("devices").splitlines()) == 1)
 
 
-def sizes(computer, phone):
-    """The widget in the sizes that home screens give it."""
-    # Width and height, and how high its buttons have to be. The first is one row of a common phone.
-    wanted = {"353x72": 52, "353x56": 36, "240x72": 52, "353x110": 52, "353x160": 52}
-    for look in ("yes", "no"):
-        phone.board("Widget", ",".join(wanted), look)
-        phone.picture("sizes-" + ("dark" if look == "yes" else "light"))
-        phone.has_buttons(wanted.values())
-    phone.shell("settings put system font_scale 2.0")
-    phone.board("Widget", ",".join(wanted), "yes")
-    phone.picture("sizes-large-text")
-    phone.has_buttons(wanted.values())
-    phone.shell("settings put system font_scale 1.0")
-    phone.board("Widget", "353x160", "no")
-    check("the name of the computer is there", phone.find(re.escape(platform.node())) is not None)
+def away(computer, phone):
+    """All widgets while the computer is asleep."""
+    # The page learns how to wake it.
+    phone.app()
+    time.sleep(12)
+    phone.home()
+    computer.stop()
+    try:
+        for name, look, text in LOOKS:
+            phone.board("Widget,LightWidget,ComputerWidget", ["353x72", "353x160"], look, text, LAMP)
+            phone.wait("Does not answer · .*", 60)
+            check("no light seems to be on", phone.find("50 %") is None)
+            phone.picture("away-" + name)
+        phone.tap("Wake up")
+        phone.wait("The signal was sent", 15)
+        check("it can be woken", True)
+    finally:
+        computer.start()
 
 
 def tile(computer, phone):
@@ -389,7 +505,7 @@ def notification(computer, phone):
     phone.shell("input keyevent MEDIA_PLAY_PAUSE")
     time.sleep(3)
     check("a button does not reach it then", computer.heard.read_text() == before)
-    phone.wait("Over the Hills and Back|Slow Train North")
+    phone.wait(TITLES)
     computer.hears("Next", lambda: phone.tap("Next|Next track"))
     phone.shell("cmd statusbar collapse")
 
@@ -403,7 +519,7 @@ def locked(computer, phone):
     computer.does("Play")
     phone.picture("locked")
     computer.does("Pause")
-    phone.wait("Over the Hills and Back|Slow Train North")
+    phone.wait(TITLES)
     check("the phone is locked", "mDreamingLockscreen=true" in phone.shell("dumpsys window") or "isKeyguardShowing=true" in phone.shell("dumpsys window"))
     computer.hears("Next", lambda: phone.tap("Next|Next track"))
     phone.tiles()
@@ -448,12 +564,10 @@ def removed(computer, phone):
     time.sleep(10)
     check("it still says why after the app has ended", phone.find(why) is not None)
     check("and has its buttons", phone.find("Play or pause") is not None)
-    phone.shell("settings put system font_scale 2.0")
-    phone.board("Widget", "353x72,240x72,353x104,353x160", "no")
+    phone.board("Widget", ["353x72", "150x72", "353x110", "353x160"], "no", 2.0)
     phone.picture("removed-large-text")
     phone.has_buttons([52, 52, 52, 52])
-    phone.shell("settings put system font_scale 1.0")
-    phone.board("Widget", "353x72", "yes")
+    phone.board("Widget", ["353x72"], "yes")
     phone.tap(why)
     phone.wait("Open the app")
     check("one row says it when it is asked", phone.find(why) is not None)
@@ -475,7 +589,7 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         computer, phone = Computer(Path(work)), Phone(args.pictures.resolve())
         try:
-            for part in (pairing, widget, sizes, tile, notification, locked, asleep, removed):
+            for part in (pairing, widget, sizes, light, power, away, tile, notification, locked, asleep, removed):
                 if args.only and part.__name__ not in ("pairing", *args.only):
                     continue
                 print("\n" + part.__doc__, flush=True)

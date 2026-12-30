@@ -72,13 +72,28 @@
             android:taskAffinity=""
             android:theme="@style/Question" />
 
-        <receiver android:name=".Widget" android:exported="false" android:label="@string/app_name">
+        <!-- The home screen asks which light it is for. -->
+        <activity android:name=".LightActivity" android:excludeFromRecents="true" android:exported="true" android:taskAffinity="" android:theme="@style/Question" />
+        <receiver android:name=".Widget" android:exported="false" android:label="@string/media">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
             </intent-filter>
             <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget" />
         </receiver>
+        <receiver android:name=".LightWidget" android:exported="false" android:label="@string/light">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/light_widget" />
+        </receiver>
+        <receiver android:name=".ComputerWidget" android:exported="false" android:label="@string/computer">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data android:name="android.appwidget.provider" android:resource="@xml/computer_widget" />
+        </receiver>
         <receiver android:name=".Presses" android:exported="false" />
+        <receiver android:name=".Touches" android:exported="false" />
         <service android:name=".MediaService" android:exported="false" android:foregroundServiceType="mediaPlayback" />
         <!-- Turned on by a person. The permission lets only the system bind it. -->
         <service
