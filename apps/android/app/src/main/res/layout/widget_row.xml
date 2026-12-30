@@ -9,19 +9,6 @@
     android:paddingHorizontal="9dp"
     android:paddingVertical="10dp">
 
-    <!-- Instead of the buttons, for as long as there is something to say. -->
-    <TextView
-        android:id="@+id/title"
-        android:layout_width="match_parent"
-        android:layout_height="match_parent"
-        android:ellipsize="end"
-        android:gravity="center"
-        android:maxLines="2"
-        android:paddingHorizontal="6dp"
-        android:textColor="@color/ink"
-        android:textSize="14sp"
-        android:visibility="gone" />
-
     <!-- As high as there is room, so that nothing is cut off. -->
     <LinearLayout
         android:id="@+id/buttons"
@@ -83,5 +70,17 @@
             android:contentDescription="@string/rest"
             android:src="@drawable/rest"
             android:tint="@color/ink" />
+
+        <!-- There is no room for a sentence, so this one opens it. -->
+        <ImageButton
+            android:id="@+id/why"
+            android:layout_width="0dp"
+            android:layout_height="match_parent"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="3dp"
+            android:background="@drawable/button_plain"
+            android:src="@drawable/why"
+            android:tint="@color/accent"
+            android:visibility="gone" />
     </LinearLayout>
 </LinearLayout>

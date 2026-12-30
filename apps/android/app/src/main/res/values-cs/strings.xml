@@ -56,6 +56,8 @@
     <string name="nothing_plays">Nic nehraje</string>
     <string name="computer">Počítač</string>
     <string name="pair_first">Otevřete aplikaci a spárujte počítač</string>
+    <string name="pair_again">Otevřete aplikaci a spárujte počítač znovu</string>
+    <string name="open_app">Otevřít aplikaci</string>
     <string name="not_allowed">Tento telefon k tomu nemá povolení</string>
     <string name="refused">Počítač to neudělal</string>
     <string name="old_webview">Aktualizujte Android System WebView a znovu spárujte</string>

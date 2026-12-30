@@ -16,40 +16,56 @@ import android.os.Looper
 import android.util.SizeF
 import android.view.View
 import android.widget.RemoteViews
+import androidx.core.content.edit
 
 /**
  * Media, volume and sleep on the home screen. It shows no state, because it keeps
- * no connection. In one row there is room for the buttons only.
+ * no connection. In one row there is room for the buttons only, and they always stay.
  */
 class Widget : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        for (id in ids) manager.updateAppWidget(id, views(context, manager, id, null))
+        for (id in ids) manager.updateAppWidget(id, views(context, manager, id))
         val computer = Store(context).computer ?: return
         if (Wake(context).name(computer) == null) Outside.meet(context, goOn())
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
-        manager.updateAppWidget(id, views(context, manager, id, null))
+        manager.updateAppWidget(id, views(context, manager, id))
 
     companion object {
         /** From this height on, in dp, the name fits above the buttons. */
         private const val HIGH = 104
-        /** To read what went wrong, before the buttons come back. */
-        private const val READING = 5_000L
+        /** How long it tells what may be over by itself. If Android stops the app first, it stays there. */
+        private const val READING = 8_000L
         private val main by lazy { Handler(Looper.getMainLooper()) }
         private val again = Any()
 
-        /** Shows what went wrong with the last press for a moment, or that all is well. */
+        /** A person has to do something about these, so they stay until the computer lets the phone in. */
+        private val LASTING = mapOf("pair" to R.string.pair_first, "again" to R.string.pair_again, "webview" to R.string.old_webview)
+
+        private fun saved(context: Context) = context.getSharedPreferences("widget", Context.MODE_PRIVATE)
+
+        /** Why the computer does not let the phone in, as far as is known. */
+        fun lasting(context: Context): Int? = LASTING[saved(context).getString("problem", null)]
+
+        fun isLasting(problem: Int) = problem in LASTING.values
+
+        /** Shows what went wrong, or that all is well. */
         fun tell(context: Context, problem: Int?) {
+            val lasting = LASTING.entries.find { it.value == problem }?.key
+            if (problem == null || lasting != null) saved(context).edit { putString("problem", lasting) }
+            main.removeCallbacksAndMessages(again)
+            show(context, problem)
+            if (problem != null && lasting == null) main.postDelayed({ show(context, null) }, again, READING)
+        }
+
+        /** Draws it anew, with what went wrong just now. */
+        fun show(context: Context, problem: Int?) {
             val app = context.applicationContext
             val manager = AppWidgetManager.getInstance(app)
             for (id in manager.getAppWidgetIds(ComponentName(app, Widget::class.java))) {
                 manager.updateAppWidget(id, views(app, manager, id, problem))
             }
-            main.removeCallbacksAndMessages(again)
-            // A person has to do something about these first.
-            if (problem == null || problem == R.string.pair_first || problem == R.string.old_webview) return
-            main.postDelayed({ tell(app, null) }, again, READING)
         }
 
         fun intent(context: Context, press: Press): PendingIntent {
@@ -60,21 +76,24 @@ class Widget : AppWidgetProvider() {
         fun app(context: Context): PendingIntent =
             PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), FLAG_IMMUTABLE)
 
-        private fun views(context: Context, manager: AppWidgetManager, id: Int, problem: Int?): RemoteViews {
+        private fun views(context: Context, manager: AppWidgetManager, id: Int, problem: Int? = null): RemoteViews {
             val name = Outside.name(context)
-            val wrong = (problem ?: R.string.pair_first.takeIf { name == null })?.let(context::getString)
+            val wrong = (problem ?: lasting(context) ?: R.string.pair_first.takeIf { name == null })?.let(context::getString)
             val row = buttons(context, R.layout.widget_row).apply {
-                setTextViewText(R.id.title, wrong)
-                setViewVisibility(R.id.title, if (wrong != null) View.VISIBLE else View.GONE)
-                setViewVisibility(R.id.buttons, if (wrong != null) View.GONE else View.VISIBLE)
+                setViewVisibility(R.id.why, if (wrong != null) View.VISIBLE else View.GONE)
+                setContentDescription(R.id.why, wrong)
+                val why = Intent(context, WhyActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra(WhyActivity.TEXT, wrong)
+                setOnClickPendingIntent(R.id.why, PendingIntent.getActivity(context, 0, why, FLAG_IMMUTABLE or FLAG_UPDATE_CURRENT))
             }
-            val high = buttons(context, R.layout.widget).apply { setTextViewText(R.id.title, wrong ?: name) }
+            val high = buttons(context, R.layout.widget).apply {
+                setTextViewText(R.id.title, wrong ?: name)
+                setOnClickPendingIntent(R.id.title, app(context))
+            }
             if (Build.VERSION.SDK_INT >= 31) return RemoteViews(mapOf(SizeF(1f, 1f) to row, SizeF(1f, HIGH.toFloat()) to high))
             return if (manager.getAppWidgetOptions(id).getInt(OPTION_APPWIDGET_MIN_HEIGHT) >= HIGH) high else row
         }
 
         private fun buttons(context: Context, layout: Int) = RemoteViews(context.packageName, layout).apply {
-            setOnClickPendingIntent(R.id.title, app(context))
             setOnClickPendingIntent(R.id.play, intent(context, Press.PLAY_PAUSE))
             setOnClickPendingIntent(R.id.next, intent(context, Press.NEXT))
             setOnClickPendingIntent(R.id.quieter, intent(context, Press.QUIETER))

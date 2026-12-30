@@ -146,7 +146,7 @@ class Link private constructor(private val computer: Computer, private val on: E
 
         fun open(context: Context, computer: Computer, on: Events = QUIET): Link =
             open(computer, Signer(context, computer)::sign, on) { name ->
-                if (Wake(context).called(computer, name)) Widget.tell(context, null)
+                if (Wake(context).called(computer, name)) Widget.show(context, null)
             }
 
         internal fun open(computer: Computer, sign: Sign, on: Events = QUIET, called: (name: String) -> Unit = {}): Link {

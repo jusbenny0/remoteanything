@@ -467,8 +467,10 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
                     clock.postDelayed(::learn, asking, pause)
                     pause *= 2
                 }
-            } catch (_: IOException) {
-                // The next start asks again.
+            } catch (error: IOException) {
+                // The next start asks again. The page may work even so, and nobody would know why the widget does not.
+                val problem = Outside.explain(error)
+                if (Widget.isLasting(problem)) runOnUiThread { Widget.tell(this, problem) }
             }
         }
     }

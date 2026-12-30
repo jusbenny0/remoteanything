@@ -57,6 +57,8 @@
     <string name="nothing_plays">Nothing is playing</string>
     <string name="computer">Computer</string>
     <string name="pair_first">Open the app and pair the computer</string>
+    <string name="pair_again">Open the app and pair the computer again</string>
+    <string name="open_app">Open the app</string>
     <string name="not_allowed">This phone is not allowed to do that</string>
     <string name="refused">The computer did not do it</string>
     <string name="old_webview">Update Android System WebView, then pair again</string>

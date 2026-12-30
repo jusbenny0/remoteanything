@@ -81,7 +81,8 @@ Hold the icon and choose **Outside the app**, or open **Connection**.
 - **Widget:** play or pause, next, volume, and a button that asks whether to lock
   the computer or put it to sleep. It connects when it is pressed, so it shows no
   state. With two rows it also has the name of the computer. When something goes
-  wrong, it says so for a moment.
+  wrong, it says so there, and in one row a further button does. What a person has
+  to do something about, such as pairing again, stays until it works.
 - **Media in the notifications:** what plays, with buttons for the player and the
   volume, also while the phone is locked. Off at first. It is connected only while
   the screen is on. After the phone restarts it comes back when the app is opened,

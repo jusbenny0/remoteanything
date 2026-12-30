@@ -64,6 +64,13 @@
             android:noHistory="true"
             android:taskAffinity=""
             android:theme="@style/Question" />
+        <activity
+            android:name=".WhyActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@style/Question" />
 
         <receiver android:name=".Widget" android:exported="false" android:label="@string/app_name">
             <intent-filter>

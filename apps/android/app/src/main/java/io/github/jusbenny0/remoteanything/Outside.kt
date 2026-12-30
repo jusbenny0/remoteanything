@@ -86,22 +86,28 @@ object Outside {
     fun name(context: Context): String? =
         Store(context).computer?.let { Wake(context).name(it) ?: context.getString(R.string.computer) }
 
-    /** Only to hear its name. */
+    /** Only to hear its name, and whether it lets the phone in. */
     fun meet(context: Context, done: () -> Unit) {
         val app = context.applicationContext
         worker.execute {
-            try {
+            val problem = try {
                 connected(app)
-            } catch (_: IOException) {
-                // The next press tries again, and says what is wrong.
+                null
+            } catch (error: IOException) {
+                explain(error)
             }
-            main.post(done)
+            main.post {
+                // It was not asked for, so a computer that is off is no news.
+                if (problem == null || Widget.isLasting(problem)) Widget.tell(app, problem)
+                done()
+            }
         }
     }
 
     fun explain(error: IOException): Int = when {
         error is Unguarded -> R.string.old_webview
-        error is Unpaired || error is Refused && error.code == "unauthorized" -> R.string.pair_first
+        error is Unpaired -> R.string.pair_first
+        error is Refused && error.code == "unauthorized" -> R.string.pair_again
         error is Refused && error.code == "forbidden" -> R.string.not_allowed
         error is Refused && error.code == "not_found" -> R.string.nothing_plays
         error is Refused -> R.string.refused

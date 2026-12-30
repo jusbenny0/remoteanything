@@ -8,6 +8,14 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class WakeTest {
+    @Test
+    fun `a name is one short line`() {
+        assertEquals("Desk in the attic", Wake.tidy(" Desk\n in\u0000 the\u202e attic\u2028"))
+        assertEquals("", Wake.tidy("\u200b\t"))
+        assertEquals("a".repeat(40) + "…", Wake.tidy("a".repeat(300)))
+        assertEquals("a".repeat(39) + "…", Wake.tidy("a".repeat(39) + "\ud83d\ude00".repeat(9)))
+    }
+
     private val phone = InetAddress.getByName("192.168.1.20")
 
     private fun home(vararg addresses: String, own: InetAddress = phone, length: Int = 24) =

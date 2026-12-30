@@ -4,21 +4,25 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:background="@drawable/widget"
-    android:gravity="center_vertical"
     android:orientation="vertical"
     android:paddingHorizontal="9dp"
     android:paddingVertical="12dp">
 
+    <!-- Only as large as there is room, also when the phone has large text. -->
     <TextView
         android:id="@+id/title"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
+        android:layout_height="0dp"
+        android:layout_weight="1"
+        android:autoSizeMaxTextSize="13sp"
+        android:autoSizeMinTextSize="11dp"
+        android:autoSizeTextType="uniform"
         android:ellipsize="end"
+        android:gravity="center_vertical"
         android:maxLines="1"
         android:paddingHorizontal="6dp"
         android:paddingBottom="6dp"
-        android:textColor="@color/ink_2"
-        android:textSize="13sp" />
+        android:textColor="@color/ink_2" />
 
     <LinearLayout
         android:id="@+id/buttons"

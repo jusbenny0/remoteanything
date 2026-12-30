@@ -205,6 +205,11 @@ class Phone:
         self.shell("am", "start", "-f", "0x10008000", "-n", f"{APP}/.Board", "--es", "widgets", widgets, "--es", "sizes", sizes)
         time.sleep(10)
 
+    def has_buttons(self, wanted):
+        """Whether every widget has its buttons, and at least this high."""
+        seen = [round(self.height(node)) for node in self.all("Play or pause")]
+        check("no button is cut off", len(seen) == len(wanted) and all(a >= b for a, b in zip(seen, wanted)), seen)
+
     def wait(self, pattern, seconds=40):
         return until(lambda: self.find(pattern) or self.patient(), seconds, f"“{pattern}” on the phone")
 
@@ -346,8 +351,13 @@ def sizes(computer, phone):
     for look in ("yes", "no"):
         phone.board("Widget", ",".join(wanted), look)
         phone.picture("sizes-" + ("dark" if look == "yes" else "light"))
-        seen = [round(phone.height(node)) for node in phone.all("Play or pause")]
-        check("no button is cut off", len(seen) == len(wanted) and all(a >= b for a, b in zip(seen, wanted.values())), seen)
+        phone.has_buttons(wanted.values())
+    phone.shell("settings put system font_scale 2.0")
+    phone.board("Widget", ",".join(wanted), "yes")
+    phone.picture("sizes-large-text")
+    phone.has_buttons(wanted.values())
+    phone.shell("settings put system font_scale 1.0")
+    phone.board("Widget", "353x160", "no")
     check("the name of the computer is there", phone.find(re.escape(platform.node())) is not None)
 
 
@@ -430,9 +440,24 @@ def removed(computer, phone):
         phone.shell("input swipe 950 900 100 900 200")
     before = computer.heard.read_text()
     phone.tap("Play or pause")
-    phone.wait("Open the app and pair the computer")
+    why = "Open the app and pair the computer again"
+    phone.wait(why)
     phone.picture("removed")
     check("nothing reaches the player any more", computer.heard.read_text() == before)
+    phone.shell("am", "kill", APP)
+    time.sleep(10)
+    check("it still says why after the app has ended", phone.find(why) is not None)
+    check("and has its buttons", phone.find("Play or pause") is not None)
+    phone.shell("settings put system font_scale 2.0")
+    phone.board("Widget", "353x72,240x72,353x104,353x160", "no")
+    phone.picture("removed-large-text")
+    phone.has_buttons([52, 52, 52, 52])
+    phone.shell("settings put system font_scale 1.0")
+    phone.board("Widget", "353x72", "yes")
+    phone.tap(why)
+    phone.wait("Open the app")
+    check("one row says it when it is asked", phone.find(why) is not None)
+    phone.picture("removed-why")
 
 
 def main():
