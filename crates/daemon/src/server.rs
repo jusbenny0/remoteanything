@@ -229,6 +229,9 @@ async fn answer_http(
     if request.uri().path().starts_with("/t/") {
         return Ok(app.private(request, activity).await);
     }
+    if request.uri().path() == "/run" {
+        return Ok(app.use_link(request, peer, activity).await);
+    }
     if request.uri().path() != "/" || !request.headers().contains_key(header::UPGRADE) {
         return Ok(app.web.serve(request.method(), request.uri(), request.headers()));
     }

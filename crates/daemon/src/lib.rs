@@ -19,6 +19,7 @@ pub mod http;
 pub mod identity;
 pub mod input;
 pub mod limiter;
+pub mod links;
 pub mod local;
 pub mod media;
 pub mod net;

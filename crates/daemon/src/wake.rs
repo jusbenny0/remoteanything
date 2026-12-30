@@ -10,6 +10,7 @@ use remoteanything_protocol::computer::{Machine, Wake};
 use remoteanything_protocol::handshake::encode;
 use tokio::net::UdpSocket;
 
+use crate::app::label;
 use crate::error::Failure;
 use crate::{files, net};
 
@@ -41,10 +42,7 @@ impl Machines {
     }
 
     pub fn add(&self, name: &str, mac: &str) -> Result<(), Failure> {
-        let name = name.trim();
-        if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
-            return Err(Failure::bad_request("the name must have 1 to 80 characters"));
-        }
+        let name = label(name)?;
         let wrong = "this is not the hardware address of one computer, such as 02:00:00:00:00:01";
         let mac = text(parse(mac).ok_or_else(|| Failure::bad_request(wrong))?);
         self.change(|list| {
@@ -52,7 +50,7 @@ impl Machines {
             if list.len() >= MAX_MACHINES {
                 return Err(Failure::bad_request("there are too many computers in the list"));
             }
-            list.push(Machine { id: encode(&files::random::<6>()), name: name.into(), mac });
+            list.push(Machine { id: encode(&files::random::<6>()), name, mac });
             list.sort_by_key(|m| m.name.to_lowercase());
             Ok(())
         })

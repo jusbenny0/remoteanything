@@ -908,3 +908,88 @@ async fn computers_to_wake_are_kept() {
     phone.request(Request::WakeRemove { machine: machine.clone() }).await.unwrap();
     assert_eq!(code(phone.request(Request::WakeSend { machine }).await.unwrap_err()), ErrorCode::NotFound);
 }
+
+impl Computer {
+    /// Uses a link like a shortcut on a phone. Returns the status and the body.
+    async fn run(&self, body: &str) -> (u16, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (mut tls, _) = remoteanything_client::secure(&self.address, None).await.unwrap();
+        let head = format!("POST /run HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n", self.address);
+        let request = format!("{head}Content-Length: {}\r\n\r\n{body}", body.len());
+        tls.write_all(request.as_bytes()).await.unwrap();
+        let mut answer = Vec::new();
+        let _ = tls.read_to_end(&mut answer).await;
+        let answer = String::from_utf8(answer).unwrap();
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        (head[9..12].parse().unwrap(), body.into())
+    }
+}
+
+#[tokio::test]
+async fn links_press_one_button_until_something_changes() {
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let device = pc.app.devices.list()[0].id.clone();
+    let toml = |label: &str| {
+        format!(
+            "format = 1\nid = \"keys\"\nname = \"Keys\"\npermissions = [\"input\"]\n[[rows]]\ncontrols = [\
+             {{ type = \"button\", id = \"a\", label = \"{label}\", actions = [{{ do = \"keys\", keys = \"a\" }}] }}]"
+        )
+    };
+    let approve = |label: &str| {
+        let loaded = pc.app.remotes.import(&toml(label)).unwrap();
+        pc.app.remotes.approve("keys", &loaded.hash).unwrap();
+        pc.app.check_links();
+    };
+    approve("A");
+    let create = |control: &str| Request::LinksCreate {
+        name: "Door".into(),
+        remote: "keys".into(),
+        control: control.into(),
+        value: None,
+        valid_s: 3600,
+    };
+    assert_eq!(code(phone.request(create("none")).await.unwrap_err()), ErrorCode::NotFound);
+    let Reply::Link(link) = phone.request(create("a")).await.unwrap() else { panic!() };
+    let secret = link.url.unwrap().strip_prefix("/#run?s=").unwrap().to_string();
+    let (look, press) =
+        (format!(r#"{{"secret":"{secret}"}}"#), format!(r#"{{"secret":"{secret}","press":true}}"#));
+
+    let (status, body) = pc.run(&look).await;
+    assert!(status == 200 && body.contains("\"Door\"") && !body.contains("keys"), "{body}");
+    assert!(pc.input.0.lock().unwrap().is_empty(), "looking presses nothing");
+    assert_eq!(pc.run(&press).await.0, 200);
+    assert!(!pc.input.0.lock().unwrap().is_empty());
+    let Reply::Links(list) = phone.request(Request::LinksList).await.unwrap() else { panic!() };
+    assert!(list[0].last_used.is_some() && list[0].url.is_none() && !list[0].broken);
+    let stored = std::fs::read_to_string(pc.dir.path().join("state/links.json")).unwrap();
+    assert!(!stored.contains(&secret));
+    assert!(pc.app.log.tail(5).iter().any(|e| e.target == "keys/a" && e.actor.contains("Door")));
+
+    // Changed and changed back.
+    pc.input.0.lock().unwrap().clear();
+    approve("B");
+    approve("A");
+    for _ in 0..6 {
+        assert_eq!(pc.run(&press).await.0, 404, "a broken link blocks nobody");
+    }
+
+    // Lost a permission and got it back.
+    let Reply::Link(link) = phone.request(create("a")).await.unwrap() else { panic!() };
+    let second = link.url.unwrap().replace("/#run?s=", "");
+    let second = format!(r#"{{"secret":"{second}","press":true}}"#);
+    pc.app.permit(&device, &[Permission::Input], false).unwrap();
+    pc.app.permit(&device, &[Permission::Input], true).unwrap();
+    assert_eq!(pc.run(&second).await.0, 404);
+    assert!(pc.input.0.lock().unwrap().is_empty());
+
+    assert_eq!(pc.run("{}").await.0, 400);
+    assert_eq!(pc.run(&"x".repeat(5000)).await.0, 400);
+    let guess = format!(r#"{{"secret":"{}"}}"#, encode(&random::<32>()));
+    for _ in 0..5 {
+        assert_eq!(pc.run(&guess).await.0, 404);
+    }
+    assert_eq!(pc.run(&guess).await.0, 429);
+    pc.app.revoke(&device).unwrap();
+    assert_eq!(std::fs::read_to_string(pc.dir.path().join("state/links.json")).unwrap(), "[]");
+}

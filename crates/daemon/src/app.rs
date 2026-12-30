@@ -30,6 +30,7 @@ use crate::folders::Folders;
 use crate::identity::Identity;
 use crate::input::{self, Input, InputHandle};
 use crate::limiter::Limiter;
+use crate::links::Links;
 use crate::media::{Media, Target};
 use crate::pairing::Pairing;
 use crate::remotes::Remotes;
@@ -49,6 +50,7 @@ pub const FEATURES: &[&str] = &[
     "clipboard",
     "controls",
     "files",
+    "links",
     "player",
     "point",
     "power",
@@ -80,6 +82,7 @@ pub struct App {
     pub transfers: Transfers,
     pub screens: Screens,
     pub machines: wake::Machines,
+    pub links: Links,
     pub later: power::Later,
     pub controls: Controls,
     /// Authenticated connections by owner.
@@ -228,6 +231,7 @@ impl App {
             transfers: Transfers::default(),
             screens: Screens::new(&dirs.state),
             machines: wake::Machines::load(&dirs.state)?,
+            links: Links::load(&dirs.state)?,
             later: power::Later::default(),
             controls: Controls::default(),
             connections: Mutex::default(),
@@ -483,6 +487,20 @@ impl App {
                 self.record(&caller, "files/upload".into(), Instant::now(), &outcome);
                 Reply::Transfer(result?)
             }
+            Request::LinksList => Reply::Links(self.links_of(&caller)),
+            Request::LinksCreate { name, remote, control, value, valid_s } => {
+                let what = (remote, control, value);
+                let target = format!("links/create {}/{}", what.0, what.1).chars().take(140).collect();
+                let started = Instant::now();
+                let result = self.create_link(&caller, &name, what, valid_s).await;
+                let outcome = result.as_ref().map(|l| l.name.clone()).map_err(Clone::clone);
+                self.record(&caller, target, started, &outcome);
+                Reply::Link(result?)
+            }
+            Request::LinksRemove { link } => {
+                self.remove_link(&caller, &link)?;
+                Reply::Empty
+            }
             Request::WakeList => Reply::Wake(self.machines.list()),
             Request::WakeAdd { name, mac } => {
                 self.machines.add(&name, &mac)?;
@@ -605,12 +623,9 @@ impl App {
             | Request::TextType { .. } => unreachable!("handled before"),
             // Belongs to a connection that can receive events.
             Request::Watch { .. } => return Err(Failure::unavailable("nothing can be watched here")),
-            Request::RemotesDraft { .. }
-            | Request::RemotesSave { .. }
-            | Request::RemotesRemove { .. }
-            | Request::LinksList
-            | Request::LinksCreate { .. }
-            | Request::LinksRemove { .. } => return Err(missing_feature("this request")),
+            Request::RemotesDraft { .. } | Request::RemotesSave { .. } | Request::RemotesRemove { .. } => {
+                return Err(missing_feature("this request"));
+            }
         })
     }
 
@@ -737,6 +752,7 @@ impl App {
         end(&connections, id);
         self.transfers.stop(id);
         self.later.stop(id);
+        self.check_links();
         Ok(existed)
     }
 
@@ -748,6 +764,7 @@ impl App {
         end(&connections, id);
         self.transfers.stop(id);
         self.later.stop(id);
+        self.check_links();
         Ok(exists)
     }
 
@@ -825,6 +842,15 @@ fn failed(e: Failure) -> BoxFuture<'static, Result<Reply, Failure>> {
 pub fn not_approved(remote: &str) -> Failure {
     let message = format!("remote {remote:?} is waiting for approval on the computer");
     Failure::new(ErrorCode::NotApproved, message)
+}
+
+/// A name that a person gave to something.
+pub fn label(name: &str) -> Result<String, Failure> {
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 80 || name.chars().any(char::is_control) {
+        return Err(Failure::bad_request("the name must have 1 to 80 characters"));
+    }
+    Ok(name.into())
 }
 
 /// Agreed in the protocol, but not written yet.
