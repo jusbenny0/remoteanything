@@ -95,6 +95,9 @@ pub enum LocalReply {
         uri: Option<String>,
         /// `host:port` that the code leads to.
         address: String,
+        /// Browsers accept the certificate there without a warning.
+        #[serde(default)]
+        trusted: bool,
         /// Where else the computer can be reached.
         others: Vec<String>,
         fingerprint: String,
@@ -128,6 +131,9 @@ pub struct Status {
     /// Why keyboard and mouse do not work, if they do not.
     pub input_problem: Option<String>,
     pub discovery_problem: Option<String>,
+    /// Why the certificate for the Tailscale name is missing, if it is wanted.
+    #[serde(default)]
+    pub certificate_problem: Option<String>,
     /// Why nobody in the local network can connect, if that is so.
     #[serde(default)]
     pub local_problem: Option<String>,

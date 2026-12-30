@@ -62,6 +62,8 @@ pub struct App {
     pub discovery_problem: Mutex<Option<String>>,
     /// Why nobody in the local network can connect.
     pub local_problem: Mutex<Option<String>>,
+    /// Why browsers warn at the Tailscale name although they should not.
+    pub certificate_problem: Mutex<Option<String>>,
     /// Settings that are read again while running.
     pub config_dir: PathBuf,
     next_owner: AtomicU64,
@@ -195,6 +197,7 @@ impl App {
             tailscale: Mutex::default(),
             discovery_problem: Mutex::default(),
             local_problem: Mutex::default(),
+            certificate_problem: Mutex::default(),
             config_dir: dirs.config.clone(),
             next_owner: AtomicU64::new(1),
         })
@@ -260,10 +263,21 @@ impl App {
             .collect()
     }
 
-    /// The address in the QR code: the first one, or one the person chose.
+    /// Whether browsers accept this `host:port` without a warning.
+    pub fn is_trusted(&self, address: &str) -> bool {
+        let name = self.tailscale_name().filter(|name| self.identity.trusted_name().as_ref() == Some(name));
+        name.is_some_and(|name| address == format!("{name}:{}", self.config.port))
+    }
+
+    /// The address in the QR code: one the person chose, else the name that
+    /// browsers trust, else the first address.
     pub fn pairing_address(&self, chosen: Option<&str>) -> Result<String, Failure> {
         let addresses = self.addresses();
         let Some(chosen) = chosen else {
+            let name = self.tailscale_name().map(|name| format!("{name}:{}", self.config.port));
+            if let Some(name) = name.filter(|name| self.is_trusted(name)) {
+                return Ok(name);
+            }
             return addresses.into_iter().next().ok_or_else(|| {
                 let why = self.local_problem.lock().unwrap().clone();
                 let why = why.unwrap_or_else(|| "there is no network".into());
@@ -311,6 +325,7 @@ impl App {
             connected_devices: self.connections.lock().unwrap().len(),
             input_problem: input::problem(),
             discovery_problem: self.discovery_problem.lock().unwrap().clone(),
+            certificate_problem: self.certificate_problem.lock().unwrap().clone(),
             local_problem: self.local_problem.lock().unwrap().clone(),
         }
     }

@@ -1352,6 +1352,7 @@ dependencies = [
  "futures-util",
  "mdns-sd",
  "qrcode",
+ "rcgen",
  "remoteanything-daemon",
  "remoteanything-protocol",
  "rustls",

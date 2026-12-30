@@ -4,8 +4,8 @@ The agent serves the client itself. A phone needs an address or the QR code,
 nothing from a store. This page is the contract between the client
 (`apps/web`) and the agent; messages are in [PROTOCOL.md](PROTOCOL.md).
 
-The certificate from Tailscale and links are agreed, but not written yet.
-Everything else here works.
+Links are agreed, but not written yet. The certificate from Tailscale is written
+and tested with a stand-in, not with a real one yet.
 
 ## Build and embedding
 
@@ -242,6 +242,10 @@ The agent uses it only for connections that ask for that name (SNI). Everybody
 else gets its own certificate, whose fingerprint remains the identity of the
 computer in `hello`, pairing and `auth`, whichever certificate was used. Renewal
 therefore does not unpair anything.
+
+While it is in use, `ractl pair` leads to that name. A phone without Tailscale
+cannot open it; `ractl pair --address` with a local address is for those.
+`ractl doctor` says why there is no certificate.
 
 ## Tried in browsers
 

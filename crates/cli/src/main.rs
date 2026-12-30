@@ -248,7 +248,7 @@ fn question(text: &str) -> Result<String> {
 async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Result<()> {
     let method = if by_code { PairMethod::Pin } else { PairMethod::Qr };
     let reply = agent.call(&HostRequest::PairOpen { method, address }).await?;
-    let LocalReply::PairingOpen { uri, address, others, fingerprint, seconds } = reply else {
+    let LocalReply::PairingOpen { uri, address, trusted, others, fingerprint, seconds } = reply else {
         bail!("unexpected answer from the agent");
     };
     if let Some(uri) = uri {
@@ -265,12 +265,19 @@ async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Resu
     if !others.is_empty() {
         println!("Other addresses, chosen with --address: {}", others.join(" "));
     }
-    let fingerprint: Hash = decode(&fingerprint).map_err(anyhow::Error::msg)?;
-    println!(
-        "\nThe browser warns once, because this computer made its certificate itself. Continue only if\n\
+    if trusted {
+        println!(
+            "\nThis is the Tailscale name, so the device needs Tailscale turned on. The browser must not\n\
+             warn; if it does, do not continue."
+        );
+    } else {
+        let fingerprint: Hash = decode(&fingerprint).map_err(anyhow::Error::msg)?;
+        println!(
+            "\nThe browser warns once, because this computer made its certificate itself. Continue only if\n\
          the details of the certificate show this SHA-256 fingerprint:\n{}",
-        readable(&fingerprint)
-    );
+            readable(&fingerprint)
+        );
+    }
     let LocalReply::PairingAsk(ask) = agent.call(&HostRequest::PairWait).await? else {
         bail!("no device paired in time, run `ractl pair` again");
     };

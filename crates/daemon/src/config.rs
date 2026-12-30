@@ -40,6 +40,12 @@ pub struct Config {
     /// used either way.
     pub interfaces: Vec<String>,
     pub discovery: Announce,
+    /// Use a certificate for the Tailscale name that browsers trust. Puts that
+    /// name into public logs.
+    pub tailscale_https: bool,
+    /// Only tests use another one.
+    #[serde(skip)]
+    pub tailscale_socket: PathBuf,
     /// Only pretend to suspend, reboot and so on.
     pub power_dry_run: bool,
     /// Keyboard layouts such as `cz` or `cz:qwerty`, for desktops whose
@@ -61,6 +67,8 @@ impl Default for Config {
             networks: Networks::Home,
             interfaces: Vec::new(),
             discovery: Announce::Home,
+            tailscale_https: false,
+            tailscale_socket: crate::tailscale::SOCKET.into(),
             power_dry_run: false,
             layouts: Vec::new(),
             web: None,
