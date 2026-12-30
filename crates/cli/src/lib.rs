@@ -133,7 +133,8 @@ impl Client {
     /// fingerprint by comparing the pairing code.
     pub async fn connect(address: &str, pin: Option<Hash>) -> Result<Client> {
         let (tls, fingerprint) = secure(address, pin).await?;
-        let url = format!("wss://{address}/");
+        // The address itself: the computer refuses names it cannot be sure of.
+        let url = format!("wss://{}/", tls.get_ref().0.peer_addr()?);
         let (socket, _) = timeout(CONNECT, tokio_tungstenite::client_async(url, tls)).await??;
         let mut client = Client {
             socket,

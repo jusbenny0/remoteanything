@@ -275,7 +275,13 @@ async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Resu
         bail!("no device paired in time, run `ractl pair` again");
     };
     println!("\n\"{}\" from {} wants to control this computer.", visible(&ask.device_name, false), ask.peer);
-    println!("It will be able to control this computer and to run approved remotes.");
+    if let Some(code) = &ask.code {
+        println!("It shows the number {} {}. If yours shows another one, refuse.", &code[..3], &code[3..]);
+    }
+    println!(
+        "It will act as you: move the mouse, type, start programs and use approved remotes. Whoever can\n\
+         type can open anything, so allow only devices of people who may sit at this computer."
+    );
     let (accept, code) = match ask.method {
         PairMethod::Qr => (confirm("Allow?")?, String::new()),
         PairMethod::Pin => {
@@ -284,7 +290,7 @@ async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Resu
             (!code.is_empty(), code)
         }
     };
-    let sensitive = accept && confirm("Also allow it to see your files, the clipboard and the screen?")?;
+    let sensitive = accept && confirm("Also show it your files, the clipboard and the screen directly?")?;
     agent.call(&HostRequest::PairDecide { device_id: ask.device_id, accept, code, sensitive }).await?;
     println!("{}", if accept { "paired" } else { "refused" });
     Ok(())

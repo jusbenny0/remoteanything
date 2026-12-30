@@ -215,6 +215,7 @@ mod tests {
             device_id: "d".into(),
             device_name: "Phone".into(),
             method: PairMethod::Pin,
+            code: None,
             peer: "10.0.0.1".into(),
         }
     }

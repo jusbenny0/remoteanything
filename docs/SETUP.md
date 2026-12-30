@@ -102,12 +102,13 @@ in the browser, nothing has to be installed. The browser warns once, because
 the computer made its certificate itself; what that means and how to check it is
 in [WEB.md](WEB.md). The code holds an address, a one-time secret and the
 fingerprint of the certificate. Only a device that knows the secret can ask;
-confirm it in the terminal.
+compare the number on both screens and confirm it in the terminal.
 
 The code leads to the first address in the local network.
 `ractl pair --address HOST` takes another one, for example the Tailscale name.
 A browser treats every address as another site, so the phone is paired with the
-one it was opened from.
+one it was opened from. If the address changes, pair again and remove the old entry
+with `ractl revoke`.
 
 `ractl pair --pin` is for devices that cannot scan. Open the printed address
 there. The device shows six
@@ -138,8 +139,7 @@ Containers and virtual machines are left out. New networks are picked up
 within five seconds.
 
 The agent also refuses connections whose `Host` is neither the address they
-arrived at nor the computer's own name (`name`, `name.local`,
-`name.….ts.net`). Forwarded ports and other DNS names therefore do not work.
+arrived at nor its full Tailscale name. Short names, `name.local`, forwarded ports and other DNS names therefore do not work in a browser.
 
 **Tailscale subnet routes:** use the computer's local address. A subnet router
 normally replaces the sender by its own local address, so nothing has to be

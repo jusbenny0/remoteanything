@@ -20,8 +20,8 @@ After changing a message, regenerate it with `scripts/update-schema.sh`.
 | URL | `wss://<address>:9797/` |
 | Discovery | only in networks the person allowed: DNS-SD `_remoteanything._tcp`, TXT `v=2`, `id=<server id>`, `fp=<certificate fingerprint>` |
 | Messages | from the client up to 64 KiB, from the server up to 1 MiB, UTF-8 JSON; binary frames are an error |
-| Keep-alive | WebSocket ping from the server after 15 s of silence; a client silent for 45 s is disconnected. While it holds a key or button down, the server pings every second and disconnects after 5 s, which releases everything |
-| `Host` header | the address used, or the computer's own name; anything else is refused |
+| Keep-alive | WebSocket ping from the server after 15 s of silence; a client silent for 45 s is disconnected. **While it holds a key or button down it has to send some message at least every 2 s**, for example `ping` with an `id`; after 5 s without one it is disconnected, which releases everything. Pongs do not count, browsers send them for frozen pages too |
+| `Host` header | exactly the address used, or the full Tailscale name, with the port; anything else is refused |
 | `Origin` header | absent, or `https://` plus the `Host` header, as the client served by the agent itself sends it; anything else is refused, so that no other web page can use a browser as a bridge |
 
 The server certificate is self-signed. **Clients pin its fingerprint** (SHA-256
@@ -99,7 +99,7 @@ three attempts). A request with the other method gets `pairing_closed`.
 | 1. client | `pair.request` with `protocol`, `method` (`qr` or `pin`), `device_name` (1 to 64 characters), `device_key`, `commitment` = `H("remoteanything/1 commit", client_nonce)` |
 | 2. server | `pair.challenge` with `nonce`, or `error` |
 | 3. client | `pair.reveal` with `nonce` = client_nonce, `signature` = Ed25519 over the transcript, and for `qr` also `proof` = HMAC-SHA256(secret, transcript) |
-| 4. server | `pair.pending`; the computer shows the device name |
+| 4. server | `pair.pending`; the computer shows the device name and, for `qr`, the `code` below. The client shows `code` too |
 | 5. server | `pair.done` with `device_id` and `permissions`, or `error` `pairing_rejected` |
 
 ```
@@ -114,7 +114,11 @@ one from the QR code, or from `hello` when pairing by code.
 **QR.** The code contains
 `https://<host:port>/#pair?v=1&fp=<fingerprint>&s=<16 byte secret>`, which opens
 the web client. A native client connects to `host:port` and must refuse any other
-certificate. The secret works once and dies with the window.
+certificate. It must not send the real name of the computer in the TLS handshake
+(SNI) but a fixed one such as `remoteanything.local`: for its Tailscale name the
+computer may show another certificate, made for browsers. The secret works once and dies with the window. Whoever photographs
+the code could be faster than its owner, therefore both screens show the same
+`code` and the person compares them before accepting. Nobody types it.
 
 **PIN.** For devices that cannot scan. The client does not know the
 certificate yet, so after step 4 it shows `code` and the person **types it on
@@ -151,8 +155,9 @@ changes the permissions of a device, its connections are closed; it connects
 again and learns the new ones.
 
 Before this, everything except `pair.*` and `auth` is `unauthorized` and ends
-the connection. Connections that neither pair nor authenticate are closed after
-10 seconds. One address may have 16 such connections, all addresses together
+the connection. A connection that neither pairs nor authenticates is closed
+after 10 seconds without a message. After `pair.pending` that time does not run,
+the person has as long as the pairing window is open. One address may have 16 such connections, all addresses together
 48, with 16 more places for addresses where a paired device was seen since the
 agent started. An authenticated device may have 8 connections. Five failures from one address within a minute block it for a
 minute (`rate_limited`). When a device is removed or a connection ends, its

@@ -79,8 +79,9 @@ impl Computer {
     async fn pair(&self, key: &SigningKey) -> Client {
         let secret = self.app.pairing.open(PairMethod::Qr);
         let mut c = Client::connect(&self.address, Some(self.app.identity.fingerprint)).await.unwrap();
-        c.request_pairing(key, "Phone", Some(&secret)).await.unwrap();
+        let shown = c.request_pairing(key, "Phone", Some(&secret)).await.unwrap();
         let ask = self.app.pairing.wait_for_ask().await.unwrap();
+        assert_eq!(ask.code, Some(shown), "both screens show the same number");
         assert_eq!(ask.device_name, "Phone");
         assert_eq!(self.app.pairing.decide(&ask.device_id, true, ""), Decision::Accepted);
         assert_eq!(c.finish_pairing().await.unwrap(), ask.device_id);
@@ -177,6 +178,7 @@ async fn pairing_by_code_needs_the_code_from_the_device() {
         let mut c = pc.connect().await;
         let shown = c.request_pairing(&key(), "Phone", None).await.unwrap();
         let ask = pc.app.pairing.wait_for_ask().await.unwrap();
+        assert_eq!(ask.code, None, "whoever types it has to read it from the device");
         let typed =
             if right { shown } else { format!("{:06}", (shown.parse::<u32>().unwrap() + 1) % 1_000_000) };
         let decision = pc.app.pairing.decide(&ask.device_id, true, &typed);
@@ -602,15 +604,18 @@ async fn a_release_is_performed_behind_a_full_queue() {
     assert_eq!((sum(0), sum(1)), (400, 200), "no movement was lost");
 }
 
-/// A phone that lost its signal lets go; one that answers may hold for long.
+/// A phone that lost its signal, or whose page is frozen, lets go. One that
+/// still says something may hold for long.
 #[tokio::test]
 async fn silence_releases_what_is_held() {
     let pc = computer_with(Duration::from_millis(1)).await;
     let mut typist = pc.pair(&key()).await;
     let mut quiet = pc.pair(&key()).await;
+    let mut frozen = pc.pair(&key()).await;
     let mut live = pc.pair(&key()).await;
     quiet.request(Request::PointerButton { button: Button::Left, action: Press::Down }).await.unwrap();
     live.request(Request::KeyEvent { key: "f1".into(), action: Press::Down }).await.unwrap();
+    frozen.request(Request::KeyEvent { key: "f2".into(), action: Press::Down }).await.unwrap();
     // Keeps the input thread busy for longer than this test takes.
     for _ in 0..3 {
         typist.send(Request::TextType { text: "ř".repeat(4000) }).await.unwrap();
@@ -618,10 +623,19 @@ async fn silence_releases_what_is_held() {
     // Sent, but the button goes up only after its own text, so it still counts as held.
     quiet.send(Request::TextType { text: "ř".repeat(4000) }).await.unwrap();
     quiet.send(Request::PointerButton { button: Button::Left, action: Press::Up }).await.unwrap();
-    // Receiving answers pings. The quiet one stays connected, but does nothing.
-    assert!(tokio::time::timeout(Duration::from_secs(9), live.receive()).await.is_err());
+    // Receiving answers pings, as a browser does by itself.
+    let frozen = tokio::spawn(async move { frozen.receive().await });
+    let speaking = async {
+        loop {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            live.request(Request::Ping).await.unwrap();
+        }
+    };
+    assert!(tokio::time::timeout(Duration::from_secs(9), speaking).await.is_err());
+    assert!(frozen.await.unwrap().is_err(), "the frozen one was disconnected");
     let events = pc.input.0.lock().unwrap().clone();
     assert!(events.contains(&Event::Key(0x110, false)), "the button is still down");
+    assert!(events.contains(&Event::Key(60, false)), "the frozen connection still holds its key");
     assert!(!events.contains(&Event::Key(59, false)), "the living connection lost its key");
     live.request(Request::KeyEvent { key: "f1".into(), action: Press::Up }).await.unwrap();
     let events = pc.input.0.lock().unwrap().clone();
