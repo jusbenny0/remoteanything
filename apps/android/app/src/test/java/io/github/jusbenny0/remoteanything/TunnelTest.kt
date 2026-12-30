@@ -2,6 +2,7 @@ package io.github.jusbenny0.remoteanything
 
 import java.io.IOException
 import java.net.InetAddress
+import java.net.ServerSocket
 import java.net.Socket
 import java.net.URL
 import java.util.concurrent.LinkedBlockingQueue
@@ -110,6 +111,30 @@ class TunnelTest {
         for (address in listOf(other.at(), copy.at(), own.at())) tunnel.prove(address, own.fingerprint) { proven += address }
         assertEquals(own.at(), proven.poll(8, TimeUnit.SECONDS))
         assertNull(proven.poll(1, TimeUnit.SECONDS))
+    }
+
+    /** The system takes the connections, but nobody ever answers them. */
+    private fun silent(count: Int, then: (Address) -> Unit) = List(count) {
+        ServerSocket(0, 50, InetAddress.getByName("127.0.0.1")).also { then(Address("127.0.0.1", it.localPort)) }
+    }
+
+    @Test
+    fun `silent addresses do not hold up the right one`() {
+        val proven = LinkedBlockingQueue<Address>()
+        val silent = silent(20) { tunnel.prove(it, own.fingerprint) { proven += it } }
+        tunnel.prove(own.at(), own.fingerprint) { proven += own.at() }
+        assertEquals(own.at(), proven.poll(6, TimeUnit.SECONDS))
+        silent.forEach { it.close() }
+    }
+
+    @Test
+    fun `only some addresses wait to be proven`() {
+        val proven = LinkedBlockingQueue<Address>()
+        val silent = silent(100) { tunnel.prove(it, own.fingerprint) { proven += it } }
+        Thread.sleep(6_000)
+        tunnel.prove(own.at(), own.fingerprint) { proven += own.at() }
+        assertEquals(own.at(), proven.poll(2, TimeUnit.SECONDS))
+        silent.forEach { it.close() }
     }
 
     @Test
