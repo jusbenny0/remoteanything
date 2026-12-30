@@ -49,6 +49,7 @@ pub const FEATURES: &[&str] = &[
     "audio",
     "clipboard",
     "controls",
+    "edit",
     "files",
     "links",
     "player",
@@ -487,6 +488,23 @@ impl App {
                 self.record(&caller, "files/upload".into(), Instant::now(), &outcome);
                 Reply::Transfer(result?)
             }
+            Request::RemotesDraft { remote } => {
+                Reply::Draft(Box::new(self.remotes.draft(&remote, &caller.device)?))
+            }
+            Request::RemotesSave { remote } => {
+                let result = self.remotes.create(&remote, &caller.device);
+                let outcome = result.as_ref().map(|_| remote.id.clone()).map_err(Clone::clone);
+                self.record(&caller, "remotes/save".into(), Instant::now(), &outcome);
+                result?;
+                Reply::Empty
+            }
+            Request::RemotesRemove { remote } => {
+                let result = self.remotes.remove(&remote, &caller.device);
+                let outcome = result.as_ref().map(|()| remote).map_err(Clone::clone);
+                self.record(&caller, "remotes/remove".into(), Instant::now(), &outcome);
+                result?;
+                Reply::Empty
+            }
             Request::LinksList => Reply::Links(self.links_of(&caller)),
             Request::LinksCreate { name, remote, control, value, valid_s } => {
                 let what = (remote, control, value);
@@ -623,9 +641,6 @@ impl App {
             | Request::TextType { .. } => unreachable!("handled before"),
             // Belongs to a connection that can receive events.
             Request::Watch { .. } => return Err(Failure::unavailable("nothing can be watched here")),
-            Request::RemotesDraft { .. } | Request::RemotesSave { .. } | Request::RemotesRemove { .. } => {
-                return Err(missing_feature("this request"));
-            }
         })
     }
 
@@ -851,11 +866,6 @@ pub fn label(name: &str) -> Result<String, Failure> {
         return Err(Failure::bad_request("the name must have 1 to 80 characters"));
     }
     Ok(name.into())
-}
-
-/// Agreed in the protocol, but not written yet.
-pub fn missing_feature(what: &str) -> Failure {
-    Failure::unavailable(format!("{what} is not implemented yet"))
 }
 
 pub fn missing(p: Permission) -> Failure {

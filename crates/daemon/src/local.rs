@@ -192,7 +192,7 @@ async fn agent(app: &Arc<App>, caller: &Caller, request: AgentRequest) -> Result
             LocalReply::Run(app.run(caller, &remote, &control, value.as_ref()).await?)
         }
         AgentRequest::RemoteCreate { remote } => {
-            let loaded = app.remotes.create(&remote)?;
+            let loaded = app.remotes.create(&remote, "")?;
             app.check_links();
             tracing::info!("an assistant created remote {:?}, waiting for approval", remote.id);
             show(loaded)
