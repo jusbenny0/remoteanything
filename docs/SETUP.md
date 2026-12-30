@@ -278,16 +278,24 @@ is part of the program. The agent
 1. looks for the newest release again and stops unless it is signed with the key
    of the project and newer than itself; until then it downloads two small files,
 2. downloads the archive over HTTPS and compares its SHA-256 sum with the signed one,
-3. starts the new program once, to see that it runs and is the version announced,
+3. unpacks it, unless it has more than 500 MB or 2000 files, and starts the new
+   program once, to see that it runs and is the version announced,
 4. lets a helper outside of its own service run `install.sh` of the new version,
    which changes all programs in one step, and restart the service,
 5. goes back to the version before, with its service file, unless the new one
    answers within 45 seconds, listens if the old one did, and still runs five
-   seconds later.
+   seconds later. One that crashes again and again is not given that long.
 
 Settings, paired devices and approvals are left alone, also when it goes back.
-If the computer is turned off in the middle of step 5, nobody goes back. Then,
-and whenever the agent does not start, run the command from the top of this page.
+
+If the computer is turned off or you log out in the middle, the update ends at the
+next login. A new version that was being watched then has two minutes to show that
+it works, and stays. If it does not work, or was only half installed, the version
+before comes back. For that the agent writes `update-pending.json` into its state
+directory and adds the user service `remoteanything-update.service` before it
+changes anything, and removes both at the end. Until then no other update begins.
+
+If the agent does not start even so, run the command from the top of this page.
 
 No step needs the administrator. When a new version needs
 `remoteanything-setup` again, the phone says so, and you run it at the computer.

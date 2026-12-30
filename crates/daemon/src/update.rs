@@ -9,6 +9,11 @@
 //! `install.sh` of the new version, restarts the service and goes back to the
 //! old version unless the new one answers.
 //!
+//! What is going on is written down before anything changes. The helper is a
+//! service of its own that also starts at the next login, so an update that was
+//! cut off by a shutdown is confirmed or taken back then. It is always the old
+//! program, because the new one may not run.
+//!
 //! `install.sh` keeps each version in a directory of its own and `current`
 //! leads to one of them, so all programs change in one step.
 
@@ -18,7 +23,7 @@ use std::process::Stdio;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anyhow::{Context, Result, bail, ensure};
+use anyhow::{Context, Result, anyhow, bail, ensure};
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
 use ed25519_dalek::{Signature, VerifyingKey};
@@ -53,14 +58,25 @@ const KEYS: [&str; 2] = [
 /// the service can also replace the program.
 const VARIABLE: &str = "REMOTEANYTHING_RELEASE";
 const UNIT: &str = "remoteanything.service";
+/// Only there during an update.
+const HELPER: &str = "remoteanything-update.service";
+/// Starts the agent at login.
+const SESSION: &str = "graphical-session.target";
 
 const DAY: u64 = 24 * 3600;
 const MAX_MANIFEST: u64 = 16 * 1024;
 const MAX_ARCHIVE: u64 = 200 * 1024 * 1024;
+/// More than any release needs, so that a bad one does not fill the disk.
+const MAX_UNPACKED: u64 = 500 * 1024 * 1024;
+const MAX_FILES: usize = 2000;
 const DOWNLOAD_TIME: Duration = Duration::from_secs(20 * 60);
 const INSTALL_TIME: Duration = Duration::from_secs(120);
 /// How long the new version may take to answer, and then has to last.
 const START_TIME: Duration = Duration::from_secs(45);
+/// The same after a login, when the computer has much to do.
+const LOGIN_TIME: Duration = Duration::from_secs(120);
+/// So many restarts mean that it will not get better.
+const MAX_RESTARTS: u32 = 5;
 const STEADY: Duration = Duration::from_secs(5);
 
 /// How far `remoteanything-setup` of this version goes. A person has to run it
@@ -98,6 +114,62 @@ struct Known {
     /// Setup of the version before an update. Without one, installing has
     /// taken care of it.
     setup_done: Option<u32>,
+}
+
+/// An update that has begun and is neither confirmed nor taken back.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+struct Pending {
+    version: String,
+    phase: Phase,
+    /// Name of the directory from before, and of the new one once it is there.
+    before: String,
+    after: Option<String>,
+    /// The service file from before.
+    service: String,
+    /// Whether the agent listened anywhere before.
+    listened: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+enum Phase {
+    /// Nothing has changed yet.
+    Ready,
+    Installing,
+    /// Installed, and has to show that it works.
+    Watching,
+    Back,
+}
+
+impl Pending {
+    fn path(dirs: &Dirs) -> PathBuf {
+        dirs.state.join("update-pending.json")
+    }
+
+    fn load(dirs: &Dirs) -> Result<Option<Pending>> {
+        let bytes = files::read_optional(&Pending::path(dirs))?;
+        bytes.map(|b| serde_json::from_slice(&b).context("the note about the update is damaged")).transpose()
+    }
+
+    /// On the disk when this returns, also after a power cut.
+    fn save(&self, dirs: &Dirs) -> Result<()> {
+        files::write_private(&Pending::path(dirs), &serde_json::to_vec_pretty(self)?)?;
+        settle(&dirs.state)
+    }
+}
+
+/// A failed update as it is kept, with the version that noted it.
+#[derive(Serialize, Deserialize)]
+struct Noted {
+    by: String,
+    #[serde(flatten)]
+    failed: FailedUpdate,
+}
+
+/// Writes everything on that disk down now, names of files too.
+fn settle(dir: &Path) -> Result<()> {
+    let dir = std::fs::File::open(dir).with_context(|| format!("cannot open {}", dir.display()))?;
+    Ok(rustix::fs::syncfs(dir)?)
 }
 
 pub struct Updates {
@@ -200,7 +272,6 @@ impl Updates {
         let known = self.known.lock().unwrap().clone();
         // Of an older program, if this one was installed by hand.
         let newest = known.newest.filter(|m| is_newer(&m.version));
-        let failed = std::fs::read(self.dirs.state.join("update-failed.json")).ok();
         Ok(Update {
             version: VERSION.into(),
             available: newest.map(|m| Release { version: m.version, setup: m.setup > done }),
@@ -208,7 +279,7 @@ impl Updates {
             installing: *self.installing.lock().unwrap(),
             setup: setup_level() > done,
             checked: known.checked,
-            failed: failed.and_then(|b| serde_json::from_slice(&b).ok()),
+            failed: failure(&self.dirs),
         })
     }
 
@@ -221,7 +292,8 @@ impl Updates {
         };
         {
             let mut installing = self.installing.lock().unwrap();
-            if *installing {
+            // The version from before may still watch this one.
+            if *installing || is_pending(&self.dirs) {
                 return Err(Failure::unavailable("an update is in progress"));
             }
             *installing = true;
@@ -243,9 +315,13 @@ impl Updates {
 
     /// Normally ends with this process.
     async fn replace(&self, place: &Place, version: &mut String) -> Result<()> {
-        let _ = std::fs::remove_file(self.dirs.state.join("update-failed.json"));
+        let _ = std::fs::remove_file(failure_file(&self.dirs));
         let newest = self.look().await.context("cannot look for the new version")?;
-        let newest = newest.context("there is no newer version")?;
+        let Some(newest) = newest else {
+            // Not a failure: somebody pressed twice, or it was done at the computer.
+            tracing::info!("there is no newer version");
+            return Ok(());
+        };
         version.clone_from(&newest.version);
         tracing::info!("updating from {VERSION} to {version}");
         let (url, local) = (format!("{}/{ARCHIVE}", self.release), self.release != RELEASE);
@@ -254,23 +330,34 @@ impl Updates {
         let done = self.setup_done();
         self.remember(|k| k.setup_done = Some(done))?;
 
-        // The helper restarts this service, so it must not be part of it.
-        let mut command = Command::new("systemd-run");
-        command.args(["--user", "--wait", "--collect", "--quiet", "--unit=remoteanything-update"]);
-        for name in ["PATH", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"] {
-            if std::env::var_os(name).is_some() {
-                command.arg(format!("--setenv={name}"));
-            }
+        let unit = unit_file(UNIT)?;
+        let service =
+            std::fs::read_to_string(&unit).with_context(|| format!("cannot read {}", unit.display()))?;
+        let pending = Pending {
+            version: version.clone(),
+            phase: Phase::Ready,
+            before: place.name.clone(),
+            after: None,
+            service,
+            listened: status(&self.dirs).await.is_ok_and(|s| !s.listening.is_empty()),
+        };
+        pending.save(&self.dirs)?;
+        // It restarts this service, so it must not be part of it.
+        let started = async {
+            add_helper(&place.program(&place.name), self.root.as_deref(), &self.dirs)?;
+            systemctl(&["daemon-reload"]).await?;
+            // Normally this process ends while it waits here.
+            let mut command = Command::new("systemctl");
+            command.args(["--user", "start", "--wait", HELPER]).stdin(Stdio::null());
+            Ok(command.status().await.context("cannot start systemctl")?.success())
+        };
+        let started: Result<bool> = started.await;
+        if Pending::path(&self.dirs).exists() && place.current().as_ref() == Some(&place.name) {
+            clean_up(place, &self.dirs);
+            started?;
+            bail!("the helper for the update did not work");
         }
-        command.arg("--").arg(place.program(&place.name)).args(["--replace-by", version]);
-        if let Some(root) = &self.root {
-            command.arg("--root").arg(root);
-        }
-        let status = command.stdin(Stdio::null()).status().await.context("cannot start systemd-run")?;
-        // It has noted the reason, unless it did not even start.
-        if !status.success() && !self.dirs.state.join("update-failed.json").exists() {
-            bail!("the helper for the update failed");
-        }
+        // Otherwise it has noted the reason itself.
         Ok(())
     }
 }
@@ -280,13 +367,24 @@ fn is_due(checked: Option<u64>, now: u64) -> bool {
     checked.is_none_or(|checked| checked > now || now - checked >= DAY)
 }
 
+fn failure_file(dirs: &Dirs) -> PathBuf {
+    dirs.state.join("update-failed.json")
+}
+
 fn note_failure(dirs: &Dirs, version: &str, message: &str) {
     let message = message.chars().take(300).collect();
     let failed = FailedUpdate { version: version.into(), message, at: files::unix_time() };
-    let bytes = serde_json::to_vec_pretty(&failed).expect("plain data");
-    if let Err(e) = files::write_private(&dirs.state.join("update-failed.json"), &bytes) {
+    let noted = Noted { by: VERSION.into(), failed };
+    let bytes = serde_json::to_vec_pretty(&noted).expect("plain data");
+    if let Err(e) = files::write_private(&failure_file(dirs), &bytes) {
         tracing::warn!("cannot note the failed update: {e:#}");
     }
+}
+
+/// The last failure, unless another version runs by now.
+fn failure(dirs: &Dirs) -> Option<FailedUpdate> {
+    let noted: Noted = serde_json::from_slice(&std::fs::read(failure_file(dirs)).ok()?).ok()?;
+    (noted.by == VERSION).then_some(noted.failed)
 }
 
 fn agent(local: bool, time: Duration) -> ureq::Agent {
@@ -356,10 +454,7 @@ fn unpack(url: &str, local: bool, wanted: &Manifest, staged: &Path) -> Result<()
     drop(file);
     let sum: String = sum.finalize().iter().map(|b| format!("{b:02x}")).collect();
     ensure!(sum == wanted.sha256, "the download is damaged, its checksum does not fit");
-    let mut tar = std::process::Command::new("tar");
-    tar.arg("-xzf").arg(&path).arg("-C").arg(staged).args(["--no-same-owner", "--no-same-permissions"]);
-    ensure!(tar.status().context("cannot start tar")?.success(), "the download cannot be unpacked");
-    std::fs::remove_file(&path)?;
+    expand(&path, staged, MAX_UNPACKED, MAX_FILES)?;
     // Also shows that it runs here at all.
     let program = staged.join("remoteanything/bin/remoteanythingd");
     let said = std::process::Command::new(program).arg("--version").output();
@@ -368,6 +463,36 @@ fn unpack(url: &str, local: bool, wanted: &Manifest, staged: &Path) -> Result<()
     ensure!(said == format!("remoteanythingd {}", wanted.version), "the download holds another version");
     ensure!(is_newer(&wanted.version), "there is no newer version");
     Ok(())
+}
+
+/// Unpacks an archive there and deletes it. Unpacks nothing that is larger or
+/// has more files.
+fn expand(archive: &Path, to: &Path, max_bytes: u64, max_files: usize) -> Result<()> {
+    let start = |program: &str, args: &[&str], file: &Path| {
+        let mut command = std::process::Command::new(program);
+        command.args(args).arg(file).stdin(Stdio::null()).stdout(Stdio::piped()).current_dir(to);
+        command.spawn().with_context(|| format!("cannot start {program}"))
+    };
+    let plain = archive.with_extension("tar");
+    let mut gzip = start("gzip", &["-dc"], archive)?;
+    let mut out = gzip.stdout.take().expect("it is piped").take(max_bytes + 1);
+    let length = std::io::copy(&mut out, &mut std::fs::File::create(&plain)?);
+    // Ends gzip too, which cannot write any more.
+    drop(out);
+    let good = gzip.wait()?.success();
+    ensure!(length.context("the download cannot be stored")? <= max_bytes, "the release is too large");
+    ensure!(good, "the download cannot be unpacked");
+    std::fs::remove_file(archive)?;
+
+    // Every file is a line, line breaks in names are written in another way.
+    let mut list = start("tar", &["-tf"], &plain)?;
+    let lines = std::io::BufReader::new(list.stdout.take().expect("it is piped"));
+    let count = std::io::BufRead::split(lines, b'\n').take(max_files + 1).count();
+    let good = list.wait()?.success();
+    ensure!(count <= max_files, "the release has too many files");
+    let mut tar = start("tar", &["--no-same-owner", "--no-same-permissions", "-xf"], &plain)?;
+    ensure!(good && tar.wait()?.success(), "the download cannot be unpacked");
+    Ok(std::fs::remove_file(&plain)?)
 }
 
 /// Where `install.sh` put the version that runs:
@@ -383,18 +508,14 @@ impl Place {
         let version = program.parent().filter(|bin| bin.ends_with("bin"))?.parent()?;
         let prefix =
             version.parent().filter(|lib| lib.ends_with("lib/remoteanything"))?.parent()?.parent()?;
-        let place = Place { prefix: prefix.into(), name: version.file_name()?.to_str()?.into() };
-        (place.current()? == place.name).then_some(place)
+        Some(Place { prefix: prefix.into(), name: version.file_name()?.to_str()?.into() })
     }
 
     /// Only if this process is the service, which can be restarted.
     async fn find() -> Option<Place> {
         let place = Place::of(&std::env::current_exe().ok()?)?;
-        let mut command = Command::new("systemctl");
-        command.args(["--user", "show", "--property=MainPID", "--value", UNIT]);
-        let said = timeout(Duration::from_secs(10), command.output()).await.ok()?.ok()?;
-        let is_service = String::from_utf8_lossy(&said.stdout).trim() == std::process::id().to_string();
-        is_service.then_some(place)
+        let is_service = property("MainPID").await == std::process::id().to_string();
+        (is_service && place.current().as_ref() == Some(&place.name)).then_some(place)
     }
 
     fn lib(&self) -> PathBuf {
@@ -422,81 +543,199 @@ impl Place {
     }
 }
 
-/// The helper: installs the version that was unpacked, and goes back if that
-/// does not work. Runs as the old version, which stays on the disk.
-pub async fn replace_by(version: &str, dirs: &Dirs) -> Result<()> {
-    let result = async {
-        let place = Place::of(&std::env::current_exe()?).context("this is not an installed version")?;
-        let unit = unit_file()?;
-        let before = std::fs::read(&unit).with_context(|| format!("cannot read {}", unit.display()))?;
-        let listened = status(dirs).await.is_ok_and(|s| !s.listening.is_empty());
-        let changed = change(&place, version, listened, dirs).await;
-        // The agent that downloaded it is gone when all went well.
-        let _ = std::fs::remove_dir_all(place.staged());
-        let Err(problem) = changed else { return Ok(()) };
-        tracing::warn!("version {version} does not work, going back to {VERSION}: {problem:#}");
-        let back = async {
-            place.switch(&place.name)?;
-            files::write_private(&unit, &before)?;
-            restart().await?;
-            works(VERSION, listened, dirs).await
-        };
-        match back.await {
-            Ok(()) => Err(problem.context("the version from before runs again")),
-            Err(e) => {
-                tracing::error!("the version from before does not work either: {e:#}");
-                Err(problem.context("the version from before did not start again"))
-            }
+/// The helper: brings the update that is written down to an end, whatever that
+/// is. Runs as the old version, which stays on the disk.
+pub async fn finish(dirs: &Dirs) -> Result<()> {
+    let place = Place::of(&std::env::current_exe()?).context("this is not an installed version")?;
+    // A note that says nothing to this helper would stop every later update.
+    let mut pending = match Pending::load(dirs) {
+        Ok(Some(pending)) if pending.before == place.name => pending,
+        other => {
+            clean_up(&place, dirs);
+            return other.map(|_| ());
         }
+    };
+    let version = pending.version.clone();
+    let current = place.current();
+    let ours = |name: &String| match &pending.after {
+        Some(after) => name == after,
+        None => name.starts_with(&format!("{version}.")),
+    };
+    if !current.as_ref().is_some_and(|name| *name == place.name || ours(name)) {
+        tracing::info!("another version was installed in between, nothing to finish");
+        clean_up(&place, dirs);
+        return Ok(());
     }
-    .await;
-    if let Err(e) = &result {
-        note_failure(dirs, version, &format!("{e:#}"));
+
+    let result = match pending.phase {
+        Phase::Ready => install(&place, &mut pending, dirs).await,
+        Phase::Installing => Err(anyhow!("the computer was turned off while it was installed")),
+        // After a login, which has started the new version.
+        Phase::Watching => works(&version, pending.listened, LOGIN_TIME, dirs).await,
+        Phase::Back => Err(anyhow!("version {version} did not work")),
+    };
+    if let Err(problem) = result {
+        if systemctl_says(&["is-system-running"]).await == "stopping" {
+            // Then nothing can be told. This starts again at the next login.
+            bail!("the session ends");
+        }
+        tracing::warn!("version {version} does not work, going back to {VERSION}: {problem:#}");
+        pending.phase = Phase::Back;
+        // Without the note, a login in between would only look once more.
+        let noted = pending.save(dirs);
+        let back = go_back(&place, &pending, dirs).await;
+        let end = match &back {
+            Ok(()) => "the version from before runs again",
+            Err(_) => "the version from before did not start again",
+        };
+        note_failure(dirs, &version, &format!("{end}: {problem:#}"));
+        noted.and(back)?;
+    } else {
+        tracing::info!("version {version} works");
     }
-    result
+    clean_up(&place, dirs);
+    Ok(())
 }
 
-async fn change(place: &Place, version: &str, listened: bool, dirs: &Dirs) -> Result<()> {
+async fn install(place: &Place, pending: &mut Pending, dirs: &Dirs) -> Result<()> {
+    pending.phase = Phase::Installing;
+    pending.save(dirs)?;
     let mut install = Command::new("sh");
     install.arg(place.staged().join("remoteanything/install.sh"));
     install.arg("--prefix").arg(&place.prefix).arg("--no-start").stdin(Stdio::null()).kill_on_drop(true);
     let status = timeout(INSTALL_TIME, install.status()).await.context("installing took too long")??;
     ensure!(status.success(), "the new version could not be installed");
+    settle(&place.lib())?;
+    settle(unit_file(UNIT)?.parent().expect("it is in a directory"))?;
+    pending.after = place.current();
+    pending.phase = Phase::Watching;
+    pending.save(dirs)?;
     restart().await?;
-    works(version, listened, dirs).await
+    works(&pending.version, pending.listened, START_TIME, dirs).await
+}
+
+/// Can be done again when it was cut off.
+async fn go_back(place: &Place, pending: &Pending, dirs: &Dirs) -> Result<()> {
+    place.switch(&pending.before)?;
+    settle(&place.lib())?;
+    let unit = unit_file(UNIT)?;
+    files::write_private(&unit, pending.service.as_bytes())?;
+    settle(unit.parent().expect("it is in a directory"))?;
+    restart().await?;
+    works(VERSION, pending.listened, START_TIME, dirs).await
+}
+
+/// The update is over. The note goes first: without it, the helper does nothing.
+fn clean_up(place: &Place, dirs: &Dirs) {
+    let _ = std::fs::remove_dir_all(place.staged());
+    let _ = std::fs::remove_file(Pending::path(dirs));
+    let _ = settle(&dirs.state);
+    for file in [helper_link(), unit_file(HELPER)].into_iter().flatten() {
+        let _ = std::fs::remove_file(file);
+    }
+}
+
+/// Without the helper nobody ends it: the computer was turned off before it was
+/// there, or another version was installed by hand. The next update begins anew.
+fn is_pending(dirs: &Dirs) -> bool {
+    Pending::path(dirs).exists() && unit_file(HELPER).is_ok_and(|unit| unit.exists())
+}
+
+fn helper_link() -> Result<PathBuf> {
+    Ok(unit_file(&format!("{SESSION}.wants"))?.join(HELPER))
+}
+
+/// Writes the service of the helper, which starts at login until it is removed.
+fn add_helper(program: &Path, root: Option<&Path>, dirs: &Dirs) -> Result<()> {
+    let (unit, link) = (unit_file(HELPER)?, helper_link()?);
+    let text = helper(program, root, &Pending::path(dirs), |name| std::env::var(name).ok())?;
+    files::write_private(&unit, text.as_bytes())?;
+    std::fs::create_dir_all(link.parent().expect("it is in a directory"))?;
+    let _ = std::fs::remove_file(&link);
+    std::os::unix::fs::symlink(format!("../{HELPER}"), &link)?;
+    settle(unit.parent().expect("it is in a directory"))
+}
+
+/// Ends with the session as the agent does, or it would find the agent gone and
+/// take that for a failure.
+fn helper(
+    program: &Path,
+    root: Option<&Path>,
+    note: &Path,
+    variable: impl Fn(&str) -> Option<String>,
+) -> Result<String> {
+    let text = |path: &Path| path.to_str().map(str::to_string).context("a directory has an odd name");
+    let mut command = format!("{} --finish-update", quoted(&text(program)?)?);
+    if let Some(root) = root {
+        command += &format!(" --root {}", quoted(&text(root)?)?);
+    }
+    let note = text(note)?.replace('%', "%%");
+    let mut environment = String::new();
+    for name in ["PATH", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_RUNTIME_DIR"] {
+        if let Some(value) = variable(name) {
+            // A dollar means nothing here, other than in a command.
+            let setting = quoted(&format!("{name}={value}"))?.replace("$$", "$");
+            environment += &format!("Environment={setting}\n");
+        }
+    }
+    Ok(format!(
+        "[Unit]\nDescription=Finishes an update of RemoteAnything\nPartOf={SESSION}\nAfter={SESSION}\n\
+         ConditionPathExists={note}\n\n[Service]\nType=exec\nExecStart={command}\n{environment}"
+    ))
+}
+
+/// One word in a service file.
+fn quoted(word: &str) -> Result<String> {
+    ensure!(!word.chars().any(char::is_control), "a directory has an odd name");
+    let word = word.replace('\\', "\\\\").replace('"', "\\\"").replace('%', "%%").replace('$', "$$");
+    Ok(format!("\"{word}\""))
+}
+
+async fn systemctl(args: &[&str]) -> Result<()> {
+    let mut command = Command::new("systemctl");
+    command.arg("--user").args(args).stdin(Stdio::null()).kill_on_drop(true);
+    let status = timeout(INSTALL_TIME, command.status()).await.context("systemctl took too long")??;
+    ensure!(status.success(), "systemctl {} failed", args[0]);
+    Ok(())
+}
+
+async fn systemctl_says(args: &[&str]) -> String {
+    let mut command = Command::new("systemctl");
+    command.arg("--user").args(args).stdin(Stdio::null()).kill_on_drop(true);
+    let said = timeout(Duration::from_secs(10), command.output()).await;
+    said.ok().and_then(Result::ok).map_or(String::new(), |o| String::from_utf8_lossy(&o.stdout).trim().into())
+}
+
+/// Of the service of the agent.
+async fn property(name: &str) -> String {
+    systemctl_says(&["show", &format!("--property={name}"), "--value", UNIT]).await
 }
 
 async fn restart() -> Result<()> {
-    // `reset-failed`, because a version that crashed often may not start again.
-    for args in [&["daemon-reload"][..], &["reset-failed", UNIT], &["restart", UNIT]] {
-        let mut command = Command::new("systemctl");
-        command.arg("--user").args(args).stdin(Stdio::null());
-        let status = timeout(INSTALL_TIME, command.status()).await.context("systemctl took too long")??;
-        ensure!(status.success() || args[0] == "reset-failed", "the service did not start");
-    }
-    Ok(())
+    systemctl(&["daemon-reload"]).await?;
+    // A version that crashed often may not start again otherwise.
+    let _ = systemctl(&["reset-failed", UNIT]).await;
+    systemctl(&["restart", UNIT]).await.context("the service did not start")
 }
 
 /// Waits until the agent answers as this version, listens if it did so before,
 /// and is still the same after a while.
-async fn works(version: &str, listened: bool, dirs: &Dirs) -> Result<()> {
+async fn works(version: &str, listened: bool, time: Duration, dirs: &Dirs) -> Result<()> {
     let good = async || {
         status(dirs).await.is_ok_and(|s| s.version == version && (!listened || !s.listening.is_empty()))
     };
-    let pid = async || {
-        let mut command = Command::new("systemctl");
-        command.args(["--user", "show", "--property=MainPID", "--value", UNIT]);
-        command.output().await.map(|o| o.stdout).unwrap_or_default()
-    };
-    let end = Instant::now() + START_TIME;
+    let restarts = async || property("NRestarts").await.parse::<u32>().unwrap_or(0);
+    let (end, before) = (Instant::now() + time, restarts().await);
     while Instant::now() < end {
         if good().await {
-            let first = pid().await;
+            let first = property("MainPID").await;
             sleep(STEADY).await;
-            if good().await && pid().await == first {
+            if good().await && property("MainPID").await == first {
                 return Ok(());
             }
         }
+        let gave_up = property("ActiveState").await == "failed";
+        ensure!(!gave_up && restarts().await < before + MAX_RESTARTS, "version {version} does not start");
         sleep(Duration::from_millis(500)).await;
     }
     bail!("version {version} did not answer")
@@ -517,13 +756,13 @@ async fn status(dirs: &Dirs) -> Result<Status> {
 }
 
 /// Where `install.sh` writes it.
-fn unit_file() -> Result<PathBuf> {
+fn unit_file(name: &str) -> Result<PathBuf> {
     let config = std::env::var_os("XDG_CONFIG_HOME").filter(|c| !c.is_empty()).map(PathBuf::from);
     let config = match config {
         Some(config) => config,
         None => PathBuf::from(std::env::var_os("HOME").context("HOME is not set")?).join(".config"),
     };
-    Ok(config.join("systemd/user").join(UNIT))
+    Ok(config.join("systemd/user").join(name))
 }
 
 #[cfg(test)]
@@ -572,11 +811,12 @@ mod tests {
         let place = Place { prefix: dir.path().into(), name: "0.2.0.x".into() };
         std::fs::create_dir_all(place.lib().join("0.2.0.x/bin")).unwrap();
         let program = place.program("0.2.0.x");
-        assert_eq!(Place::of(&program), None, "nothing says that it is the one in use");
-        place.switch("0.2.0.x").unwrap();
         assert_eq!(Place::of(&program), Some(place.clone()));
-        place.switch("0.3.0.y").unwrap();
-        assert_eq!(Place::of(&program), None);
+        assert_eq!(place.current(), None);
+        for name in ["0.2.0.x", "0.3.0.y", "0.2.0.x"] {
+            place.switch(name).unwrap();
+            assert_eq!(place.current().as_deref(), Some(name));
+        }
         assert_eq!(Place::of(Path::new("/usr/bin/remoteanythingd")), None);
     }
 
@@ -696,6 +936,74 @@ mod tests {
         let old = archive("0.0.1");
         let described = Manifest { version: "0.0.1".into(), ..described(&old) };
         assert!(says(old, &described).contains("no newer"));
+    }
+
+    #[test]
+    fn an_archive_has_limits() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir(dir.path().join("in")).unwrap();
+        for name in ["a", "b"] {
+            std::fs::write(dir.path().join("in").join(name), vec![0; 50_000]).unwrap();
+        }
+        let expand = |max_bytes, max_files| {
+            let to = tempfile::tempdir().unwrap();
+            let archive = to.path().join("x.tar.gz");
+            let mut tar = std::process::Command::new("tar");
+            assert!(tar.arg("-czf").arg(&archive).arg("in").current_dir(&dir).status().unwrap().success());
+            assert!(std::fs::metadata(&archive).unwrap().len() < 1000, "small until it is unpacked");
+            let result = super::expand(&archive, to.path(), max_bytes, max_files);
+            assert_eq!(to.path().join("in/b").exists(), result.is_ok());
+            result.map_err(|e| e.to_string())
+        };
+        // The directory counts too.
+        assert_eq!(expand(200_000, 3), Ok(()));
+        assert_eq!(expand(200_000, 2), Err("the release has too many files".into()));
+        assert_eq!(expand(100_000, 3), Err("the release is too large".into()));
+        let broken = dir.path().join("y.tar.gz");
+        std::fs::write(&broken, "x").unwrap();
+        assert!(super::expand(&broken, dir.path(), 1000, 3).is_err());
+    }
+
+    #[test]
+    fn a_failure_is_only_told_by_the_version_that_had_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let dirs = Dirs::new(Some(dir.path())).unwrap();
+        dirs.create().unwrap();
+        assert_eq!(failure(&dirs), None);
+        note_failure(&dirs, "9.0.0", "x");
+        assert_eq!(failure(&dirs).unwrap().version, "9.0.0");
+        let text = std::fs::read_to_string(failure_file(&dirs)).unwrap();
+        std::fs::write(failure_file(&dirs), text.replace(VERSION, "0.0.1")).unwrap();
+        assert_eq!(failure(&dirs), None, "another version runs now");
+    }
+
+    #[test]
+    fn a_pending_update_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let dirs = Dirs::new(Some(dir.path())).unwrap();
+        dirs.create().unwrap();
+        assert_eq!(Pending::load(&dirs).unwrap(), None);
+        let pending = Pending {
+            version: "9.0.0".into(),
+            phase: Phase::Watching,
+            before: "0.2.0.x".into(),
+            after: Some("9.0.0.y".into()),
+            service: "[Service]\n".into(),
+            listened: true,
+        };
+        pending.save(&dirs).unwrap();
+        assert_eq!(Pending::load(&dirs).unwrap(), Some(pending));
+    }
+
+    #[test]
+    fn the_service_of_the_helper_can_have_odd_directories() {
+        let variable = |name: &str| (name == "XDG_STATE_HOME").then(|| "/s $1 %h".to_string());
+        let text = helper(Path::new("/a b/$c"), Some(Path::new("/r\"\\")), Path::new("/n %t"), variable);
+        let text = text.unwrap();
+        assert!(text.contains("ExecStart=\"/a b/$$c\" --finish-update --root \"/r\\\"\\\\\"\n"), "{text}");
+        assert!(text.contains("\nEnvironment=\"XDG_STATE_HOME=/s $1 %%h\"\n"), "{text}");
+        assert!(text.contains("\nConditionPathExists=/n %%t\n"), "{text}");
+        assert!(helper(Path::new("/a\nb"), None, Path::new("/n"), |_| None).is_err());
     }
 
     #[test]

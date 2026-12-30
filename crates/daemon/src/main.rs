@@ -22,9 +22,9 @@ struct Args {
     /// Serve the web client from this directory, for work on it.
     #[arg(long, value_name = "DIR")]
     web: Option<PathBuf>,
-    /// Finish an update to this version, which was unpacked already.
-    #[arg(long, value_name = "VERSION", hide = true)]
-    replace_by: Option<String>,
+    /// Finish an update that has begun.
+    #[arg(long, hide = true)]
+    finish_update: bool,
 }
 
 #[tokio::main]
@@ -34,8 +34,8 @@ async fn main() -> Result<()> {
     tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
     let args = Args::parse();
     let dirs = Dirs::new(args.root.as_deref())?;
-    if let Some(version) = &args.replace_by {
-        return update::replace_by(version, &dirs).await;
+    if args.finish_update {
+        return update::finish(&dirs).await;
     }
     let mut config = Config::load(&dirs.config)?;
     config.port = args.port.unwrap_or(config.port);

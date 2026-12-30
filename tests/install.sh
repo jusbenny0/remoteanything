@@ -51,6 +51,10 @@ left() { find "$1" ! -type d; }
 remove() { PATH="$work/stand-in:$PATH" "$1/bin/remoteanything-uninstall" >"$work/out" 2>&1; }
 check "what came through a pipe can be removed, also elsewhere" 'remove "$work/other place" && [ -z "$(left "$work/other place")" ] && installed'
 echo mine >"$HOME/.local/bin/mine"
+helper=$XDG_CONFIG_HOME/systemd/user
+mkdir -p "$helper/graphical-session.target.wants"
+echo helper >"$helper/remoteanything-update.service"
+ln -s ../remoteanything-update.service "$helper/graphical-session.target.wants/"
 check "only that, and the service" 'remove "$HOME/.local" && [ "$(left "$HOME")" = "$HOME/.local/bin/mine" ] && grep -q "disable --now remoteanything" "$work/systemctl"'
 check "without the administrator" '[ ! -e "$work/sudo" ]'
 rm -r "$HOME/.local"
@@ -74,6 +78,14 @@ cp "$work/remoteanything/bin/remoteanythingd" "$work/good"
 printf '#!/bin/sh\nexit 1\n' >"$work/remoteanything/bin/remoteanythingd"
 check "programs that do not run change nothing" '! again && grep -q "Nothing was changed" "$work/out" && [ "$(readlink "$lib/current")" = "$now" ]'
 cp "$work/good" "$work/remoteanything/bin/remoteanythingd"
+unit=$XDG_CONFIG_HOME/systemd/user/remoteanything.service
+cp "$unit" "$work/unit"
+printf '#!/bin/sh\ncase $* in *BINDIR*) echo "[Unit]"; exit 4 ;; esac\nexec "%s" "$@"\n' "$(command -v sed)" >"$work/stand-in/sed"
+chmod +x "$work/stand-in/sed"
+full() { PATH="$work/stand-in:$PATH" sh "$work/remoteanything/install.sh" --no-start >"$work/out" 2>&1; }
+check "a full disk leaves the service and the version as they were" '! full && cmp -s "$unit" "$work/unit" && [ ! -e "$unit.new" ] && [ "$(readlink "$lib/current")" = "$now" ] && grep -q "Nothing was changed" "$work/out"'
+mv "$work/stand-in/sed" "$work/sed"
+check "later it works" 'again && cmp -s "$unit" "$work/unit"'
 rm -r "$HOME/.local"
 
 echo x >>"$work/release/$name"
