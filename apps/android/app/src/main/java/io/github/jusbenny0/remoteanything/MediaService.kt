@@ -31,14 +31,16 @@ import org.json.JSONObject
 /** What plays at the computer. */
 data class Playing(val title: String?, val artist: String?, val isPlaying: Boolean, val position: Long, val length: Long, val art: String? = null) {
     companion object {
+        private const val LONGEST = 100
+
         /** The one that a command without a player goes to: the one that plays, else a paused one. */
         fun of(players: JSONArray): Playing? {
             val all = List(players.length()) { players.getJSONObject(it) }
             val one = all.find { it.optString("status") == "playing" } ?: all.find { it.optString("status") == "paused" } ?: return null
             val artists = one.optJSONArray("artists")
             return Playing(
-                title = one.optString("title").ifEmpty { one.optString("name") },
-                artist = artists?.let { list -> List(list.length()) { list.getString(it) }.joinToString(", ") }?.ifEmpty { null },
+                title = Wake.tidy(one.optString("title"), LONGEST).ifEmpty { Wake.tidy(one.optString("name"), LONGEST) },
+                artist = artists?.let { list -> List(list.length()) { list.getString(it) }.joinToString(", ") }?.let { Wake.tidy(it, LONGEST) }?.ifEmpty { null },
                 isPlaying = one.optString("status") == "playing",
                 position = one.optLong("position_ms", PlaybackState.PLAYBACK_POSITION_UNKNOWN),
                 length = one.optLong("length_ms", -1),

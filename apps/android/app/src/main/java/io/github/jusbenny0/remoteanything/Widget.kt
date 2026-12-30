@@ -25,7 +25,7 @@ class Widget : Family() {
                 setOnClickPendingIntent(R.id.title, Widgets.ask(context, Kind.MEDIA))
             }
             if (layout == R.layout.widget_media) {
-                val art = seen.art().takeIf { playing != null && size.width > 1 }
+                val art = if (playing != null && size.width > 1) Widgets.art(context) else null
                 setImageViewBitmap(R.id.art, art)
                 setViewVisibility(R.id.art, if (art != null) VISIBLE else GONE)
                 setTextViewText(R.id.title, playing?.first ?: name)

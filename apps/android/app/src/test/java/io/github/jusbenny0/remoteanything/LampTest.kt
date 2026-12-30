@@ -4,7 +4,6 @@ import org.json.JSONArray
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -16,9 +15,8 @@ class LampTest {
     @Test
     fun `a light stays the same when it is kept`() {
         assertEquals(lamp, Lamp.of(lamp.json()))
-        val red = lamp.with("color", JSONObject().put("hue", 0).put("saturation", 1))
+        val red = lamp.copy(temperature = null, colour = Lamp.Colour(0.0, 1.0))
         assertEquals(red, Lamp.of(red.json()))
-        assertNull(red.temperature)
     }
 
     @Test
@@ -26,11 +24,18 @@ class LampTest {
         assertEquals(listOf(lamp), Lamp.all(JSONArray().put(lamp.json()).put("text").put(JSONObject())))
 
     @Test
+    fun `names from outside are one line`() {
+        assertEquals("Desk lamp", Lamp.of(lamp.json().put("name", "Desk\n\u202elamp"))!!.name)
+        val player = JSONObject().put("status", "playing").put("title", "A\u0000 song\n").put("artists", JSONArray().put("Some\tbody"))
+        val playing = Playing.of(JSONArray().put(player))!!
+        assertEquals("A song" to "Some body", playing.title to playing.artist)
+    }
+
+    @Test
     fun `steps never turn it off`() {
         assertEquals(0.5, lamp.step(-0.2), 0.0)
         assertEquals(1.0, lamp.step(0.5), 0.0)
         assertEquals(0.01, lamp.step(-0.9), 0.0)
-        assertTrue(lamp.with("on", false).with("level", 0.3).isOn)
     }
 
     @Test

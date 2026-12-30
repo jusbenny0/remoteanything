@@ -15,7 +15,8 @@ import androidx.activity.enableEdgeToEdge
 
 /**
  * A home screen that gives widgets exactly the sizes that a test asks for:
- * `--es widgets Widget --es sizes 353x72,353x160`, and `--es light` chooses one. Needs `appwidget grantbind`.
+ * `--es widgets Widget --es sizes 353x72,353x160`, and `--es light` chooses one,
+ * or with `|` one for each. `--es ask 1` lets a person choose. Needs `appwidget grantbind`.
  */
 class Board : ComponentActivity() {
     private val host by lazy { AppWidgetHost(applicationContext, 1) }
@@ -49,11 +50,14 @@ class Board : ComponentActivity() {
         }
         check(manager.bindAppWidgetIdIfAllowed(id, ComponentName(packageName, "$packageName.$name"), size)) { "not allowed to bind" }
         // As if a person had chosen it, which takes long for many of them.
-        val lamp = intent.getStringExtra("light")?.let { wanted -> Seen(this).lamps.orEmpty().find { it.name == wanted } }
+        val names = intent.getStringExtra("light")?.split("|").orEmpty()
+        val lamp = Seen(this).lamps.orEmpty().find { it.name == names.getOrNull(column.childCount) ?: names.lastOrNull() }
         if (lamp != null) {
             Seen(this).choose(id, lamp)
             Widgets.tell(this)
         }
+        // As a home screen does when a person adds one.
+        if (intent.hasExtra("ask")) host.startAppWidgetConfigureActivityForResult(this, id, 0, 1, null)
         val view = host.createView(applicationContext, id, manager.getAppWidgetInfo(id))
         view.setPadding(0, 0, 0, 0)
         column.addView(view, LinearLayout.LayoutParams(dp(width), dp(height)).apply { bottomMargin = dp(16) })

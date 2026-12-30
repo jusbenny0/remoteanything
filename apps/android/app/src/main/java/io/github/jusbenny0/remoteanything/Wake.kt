@@ -116,10 +116,10 @@ class Wake(private val context: Context) {
         private val HIDDEN = Regex("""[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+""")
 
         /** A name in one line, without characters that nobody sees. */
-        internal fun tidy(name: String): String {
+        internal fun tidy(name: String, longest: Int = LONGEST): String {
             val seen = name.replace(HIDDEN, " ").trim()
-            if (seen.length <= LONGEST) return seen
-            return seen.take(LONGEST).dropLastWhile(Char::isHighSurrogate).trim() + "…"
+            if (seen.length <= longest) return seen
+            return seen.take(longest).dropLastWhile(Char::isHighSurrogate).trim() + "…"
         }
 
         /** The network cards in the answer, or none if it does not tell them. */

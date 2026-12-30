@@ -130,7 +130,9 @@ class Lights:
 
             def do_POST(self):
                 wanted = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-                lamp = next(lamp for lamp in lights.lamps if lamp["entity_id"] == wanted["entity_id"])
+                lamp = next((lamp for lamp in lights.lamps if lamp["entity_id"] == wanted["entity_id"]), None)
+                if not lamp:
+                    return self.answer([])
                 lamp["state"] = "off" if self.path.endswith("turn_off") else "on"
                 if "brightness_pct" in wanted:
                     wanted["brightness"] = round(wanted["brightness_pct"] * 2.55)
@@ -256,11 +258,11 @@ class Phone:
         _, top, _, bottom = map(int, re.findall(r"\d+", node["bounds"]))
         return (bottom - top) * 160 / int(self.shell("wm density").split()[-1])
 
-    def board(self, widgets, sizes, dark, text=1.0, lamp=None):
+    def board(self, widgets, sizes, dark, text=1.0, lamp=None, ask=False):
         """Shows widgets in these sizes, with a home screen of the debug build."""
         self.shell(f"cmd uimode night {dark}; settings put system font_scale {text}; appwidget grantbind --package {APP} --user 0")
         self.shell("am", "start", "-f", "0x10008000", "-n", f"{APP}/.Board", "--es", "widgets", widgets, "--es", "sizes", ",".join(sizes),
-                   *(["--es", "light", f"'{lamp}'"] if lamp else []))
+                   *(["--es", "light", f"'{lamp}'"] if lamp else []), *(["--es", "ask", "1"] if ask else []))
         time.sleep(10)
 
     def has_buttons(self, wanted):
@@ -414,6 +416,11 @@ def light(computer, phone):
     phone.wait("This phone is not allowed to do that")
     check("without the permission it shows no light", phone.find(LAMP) is None)
     computer.ractl("allow", computer.ractl("devices").split()[0], "lights")
+    phone.board("LightWidget", ["353x72"], "yes", ask=True)
+    phone.wait("Hall")
+    phone.press(phone.find(re.escape(LAMP)))
+    phone.wait("70 %")
+    check("the home screen asks for the light when a widget is added", phone.find(re.escape(LAMP)) is not None)
     phone.board("LightWidget", ["353x72"], "yes")
     phone.tap("Choose a light")
     phone.wait("Hall")
@@ -437,6 +444,34 @@ def light(computer, phone):
     phone.wait("Off")
     phone.board("LightWidget", sizes, "yes", lamp=LAMP)
     phone.picture("light-off")
+    two(computer, phone)
+
+
+def two(computer, phone):
+    """Two widgets for two lights, one of which is removed."""
+    table, hall = computer.lights.lamps
+    phone.board("LightWidget,LightWidget", ["353x72"], "yes", lamp=f"{LAMP}|Hall")
+    phone.wait("Hall")
+    phone.tap("Hall")
+    until(lambda: hall["state"] == "off", 20, "the other light to go out")
+    phone.tap(re.escape(LAMP))
+    until(lambda: table["state"] == "on", 20, "the first light to go on")
+    time.sleep(3)
+    check("each widget has its own light", hall["state"] == "off" and phone.find("Off") is not None)
+    # Somebody else makes it darker, and the step goes on from there.
+    table["attributes"]["brightness"] = 51
+    phone.tap("Brighter")
+    until(lambda: table["attributes"]["brightness"] != 51, 20, "the light to hear the step")
+    check("a step goes from what the light is now", table["attributes"]["brightness"] in range(100, 105), table["attributes"]["brightness"])
+    phone.wait("40 %")
+    phone.picture("two-lights")
+    # The next look tells that it is gone.
+    computer.lights.lamps.remove(hall)
+    phone.board("LightWidget,LightWidget", ["353x72"], "yes", lamp=f"{LAMP}|Hall")
+    phone.wait("Choose a light")
+    check("the other widget keeps its light", phone.find("40 %") is not None)
+    phone.picture("two-lights-one-removed")
+    computer.lights.lamps.append(hall)
 
 
 def power(computer, phone):
@@ -457,12 +492,23 @@ def power(computer, phone):
     check("it is still the same device", len(computer.ractl("devices").splitlines()) == 1)
 
 
+def czech(phone, name, wanted, lamp=None):
+    """In Czech, which is longer, and in the smallest sizes."""
+    phone.shell(f"cmd locale set-app-locales {APP} --user 0 --locales cs-CZ")
+    phone.board("Widget,LightWidget,ComputerWidget", ["150x72", "130x56", "353x72"], "yes", lamp=lamp)
+    phone.wait(wanted)
+    phone.picture("czech-" + name)
+    phone.shell(f"cmd locale set-app-locales {APP} --user 0 --locales en-US")
+
+
 def away(computer, phone):
     """All widgets while the computer is asleep."""
     # The page learns how to wake it.
     phone.app()
     time.sleep(12)
     phone.home()
+    czech(phone, "on", "Zapnutý", LAMP)
+    czech(phone, "choice", "Vyberte světlo")
     computer.stop()
     try:
         for name, look, text in LOOKS:
@@ -473,6 +519,7 @@ def away(computer, phone):
         phone.tap("Wake up")
         phone.wait("The signal was sent", 15)
         check("it can be woken", True)
+        czech(phone, "away", "Neodpovídá", LAMP)
     finally:
         computer.start()
 

@@ -44,15 +44,6 @@ data class Lamp(
     /** A step darker or brighter. It never goes out this way. */
     fun step(by: Double): Double = (((level ?: 1.0) + by) * 100).roundToInt().coerceIn(1, 100) / 100.0
 
-    /** What it will be after this change, before the computer says so. */
-    fun with(field: String, value: Any): Lamp = when (field) {
-        "on" -> copy(isOn = value as Boolean)
-        "level" -> copy(isOn = true, level = value as Double)
-        "temperature" -> copy(isOn = true, temperature = value as Double, colour = null)
-        "color" -> copy(isOn = true, temperature = null, colour = colourOf(value as JSONObject))
-        else -> this
-    }
-
     fun json(): JSONObject = JSONObject().put("id", id).put("name", name).put("available", isAvailable).put("on", isOn)
         .putOpt("level", level).putOpt("temperature", temperature)
         .putOpt("color", colour?.let { JSONObject().put("hue", it.hue).put("saturation", it.saturation) })
@@ -68,7 +59,7 @@ data class Lamp(
             fun number(name: String) = json.optDouble(name).takeUnless { it.isNaN() }
             return Lamp(
                 id = json.optString("id").ifEmpty { return null },
-                name = json.optString("name"),
+                name = Wake.tidy(json.optString("name"), 100),
                 isAvailable = json.optBoolean("available"),
                 isOn = json.optBoolean("on"),
                 level = number("level"),

@@ -70,6 +70,7 @@ object Outside {
         works.incrementAndGet()
         worker.execute {
             val seen = Seen(app)
+            if (seen.art() == null) seen.read()
             val problem = try {
                 val link = connected(app)
                 seen.answered(true)

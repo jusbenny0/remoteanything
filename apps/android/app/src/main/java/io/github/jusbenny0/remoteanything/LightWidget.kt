@@ -24,7 +24,7 @@ class LightWidget : Family() {
         val seen = Seen(context)
         val lamp = seen.lamp(id)
         // Without the computer nobody knows what the light does.
-        val problem = wrong ?: if (seen.isAway) context.getString(R.string.lost) else null
+        val problem = wrong ?: if (seen.isAway) context.getString(if (size.width > 1) R.string.lost else R.string.no_reply) else null
         val isLit = !seen.isAway && lamp != null && lamp.isAvailable && lamp.isOn
         val share = if (!isLit) 0.0 else lamp.level ?: 1.0
         return RemoteViews(context.packageName, layout).apply {
