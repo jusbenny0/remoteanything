@@ -51,7 +51,7 @@ async fn main() -> Result<()> {
     }
     app.desk.close().await;
     for socket in [dirs.host_socket(), dirs.agent_socket()] {
-        let _ = std::fs::remove_file(socket);
+        remoteanything_local::forget(&socket);
     }
     Ok(())
 }

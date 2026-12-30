@@ -1,0 +1,19 @@
+# Builds the programs for Windows and tests them there.
+name: windows
+on:
+  push:
+    branches: [main, "windows-*"]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo test -p remoteanything-protocol -p remoteanything-local

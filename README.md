@@ -25,6 +25,7 @@ building it yourself, what the password is for, removing it.
 | | |
 |---|---|
 | [docs/SETUP.md](docs/SETUP.md) | installing, pairing, what needs the administrator |
+| [docs/WINDOWS.md](docs/WINDOWS.md) | the agent on Windows |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | messages, pairing, TypeScript types |
 | [docs/WEB.md](docs/WEB.md) | the web client: how it is served, what protects against what |
 | [docs/REMOTES.md](docs/REMOTES.md) | writing remotes and scripts, approval |
@@ -43,6 +44,7 @@ Missing: Windows, macOS.
 | Crate | Job |
 |---|---|
 | `crates/protocol` | messages, pairing maths, remote format |
+| `crates/local` | how programs on the same computer reach the agent |
 | `crates/daemon` | `remoteanythingd`, the agent on the computer |
 | `crates/cli` | `ractl`: pairing window, devices, approvals, check, test client |
 | `crates/mcp` | `remoteanything-mcp`, lets an assistant use and draft remotes |

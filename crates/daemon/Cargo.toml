@@ -31,6 +31,7 @@ if-addrs = "0.16"
 mdns-sd = "0.23"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
 rustix = { version = "1", features = ["fs", "net", "param", "process"] }
+remoteanything-local.workspace = true
 remoteanything-protocol.workspace = true
 rustls.workspace = true
 serde.workspace = true
