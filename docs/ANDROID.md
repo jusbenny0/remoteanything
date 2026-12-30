@@ -78,11 +78,19 @@ shows the name of a Wi-Fi only to apps that may know the location.
 
 Hold the icon and choose **Outside the app**, or open **Connection**.
 
-- **Widget:** play or pause, next, volume, and a button that asks whether to lock
-  the computer or put it to sleep. It connects when it is pressed, so it shows no
-  state. With two rows it also has the name of the computer. When something goes
-  wrong, it says so there, and in one row a further button does. What a person has
-  to do something about, such as pairing again, stays until it works.
+- **Widgets:** three of them. They connect when they are touched and keep no
+  connection, so they show what the computer told last.
+  - **Media:** play or pause, next and volume. Higher it also has what plays, until
+    that is over.
+  - **Light:** one light of the computer. A touch turns it on or off, and there are
+    steps of brightness and a few shades. With several lights it asks for which one
+    it is. The phone needs the permission `lights`.
+  - **Computer:** whether it answered last and when, lock and sleep, which ask
+    first, and waking it when it does not answer.
+
+  When something goes wrong, the widget says so, and in one row a further button
+  does. What a person has to do something about, such as pairing again, stays until
+  it works.
 - **Media in the notifications:** what plays, with buttons for the player and the
   volume, also while the phone is locked. Off at first. It is connected only while
   the screen is on. After the phone restarts it comes back when the app is opened,

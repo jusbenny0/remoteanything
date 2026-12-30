@@ -5,6 +5,9 @@
     <color name="ground">#f1f1f4</color>
     <color name="widget">#f1f1f4</color>
     <color name="key">#fff</color>
+    <color name="track">#c3c6cb</color>
+    <!-- On a tile in the colour of a light, which is pale in both themes. -->
+    <color name="on_light">#101114</color>
     <color name="ink">#17181a</color>
     <color name="ink_2">#595c62</color>
     <color name="accent">#1f60b8</color>

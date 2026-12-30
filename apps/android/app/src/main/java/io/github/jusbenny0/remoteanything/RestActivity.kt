@@ -14,6 +14,16 @@ class RestActivity : Activity() {
             Toast.makeText(applicationContext, R.string.pair_first, Toast.LENGTH_LONG).show()
             return finish()
         }
+        val asked = Press.entries.find { it.name == intent.action }
+        if (asked == Press.LOCK || asked == Press.SLEEP) {
+            val isLock = asked == Press.LOCK
+            AlertDialog.Builder(this).setTitle(getString(if (isLock) R.string.lock_it else R.string.sleep_it, name))
+                .setPositiveButton(if (isLock) R.string.lock else R.string.sleep) { _, _ -> rest(asked) }
+                .setNegativeButton(R.string.cancel, null)
+                .setOnDismissListener { finish() }
+                .show()
+            return
+        }
         val choices = listOf(R.string.lock to Press.LOCK, R.string.sleep to Press.SLEEP)
         AlertDialog.Builder(this).setTitle(name)
             .setItems(choices.map { getString(it.first) }.toTypedArray()) { _, which -> rest(choices[which].second) }
@@ -23,7 +33,7 @@ class RestActivity : Activity() {
     }
 
     private fun rest(press: Press) = Outside.press(this, press) { problem ->
-        Widget.tell(applicationContext, problem)
+        Widgets.tell(applicationContext, Kind.COMPUTER, problem)
         if (problem != null) Toast.makeText(applicationContext, problem, Toast.LENGTH_LONG).show()
     }
 }

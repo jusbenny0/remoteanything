@@ -41,7 +41,7 @@
     <string name="tile">Dlaždice rychlého nastavení</string>
     <string name="tile_why">Přehraje nebo pozastaví, i když je telefon zamčený. Když se neobjeví, přidejte ji při úpravě dlaždic.</string>
     <string name="add_widget">Přidat widget na plochu</string>
-    <string name="widget_what">Média, hlasitost a uspání počítače</string>
+    <string name="widget_what">Média a hlasitost počítače</string>
     <string name="channel">Média počítače</string>
     <string name="play_pause">Přehrát nebo pozastavit</string>
     <string name="play">Přehrát</string>
@@ -76,4 +76,27 @@
     <string name="tailscale_off_why">Mimo domov se telefon k počítači dostane přes Tailscale. Zapněte ho.</string>
     <string name="tailscale_open">Otevřít Tailscale</string>
     <string name="tailscale_missing">Nainstalujte do telefonu aplikaci Tailscale.</string>
+    <string name="media">Média</string>
+    <string name="light">Světlo</string>
+    <string name="light_what">Jedno světlo: zapnout, vypnout, jas a odstíny</string>
+    <string name="computer_what">Jestli je počítač zapnutý, zamknout, uspat a probudit</string>
+    <string name="nothing_known">Klepnutím obnovíte</string>
+    <string name="percent">%1$d %%</string>
+    <string name="light_on">Svítí</string>
+    <string name="light_off">Vypnuto</string>
+    <string name="light_away">Nedostupné</string>
+    <string name="no_lights">Počítač nemá žádná světla</string>
+    <string name="choose_light">Vyberte světlo</string>
+    <string name="darker">Méně světla</string>
+    <string name="brighter">Více světla</string>
+    <string name="shade">Odstín %1$d</string>
+    <string name="on_since">Zapnutý · %1$s</string>
+    <string name="away_since">Neodpovídá · %1$s</string>
+    <string name="lock_it">Zamknout %1$s?</string>
+    <string name="sleep_it">Uspat %1$s?</string>
+    <string name="signal_sent">Signál je odeslaný</string>
+    <string name="only_home">Jen ve stejné síti</string>
+    <string name="not_sent">Signál se neodeslal</string>
+    <string name="is_on">Zapnutý</string>
+    <string name="no_reply">Neodpovídá</string>
 </resources>

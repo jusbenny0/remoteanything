@@ -58,7 +58,7 @@ class Wake(private val context: Context) {
         val now = System.currentTimeMillis()
         val isKnown = saved.getString("fingerprint", null) == computer.fingerprint.encoded()
         // Nothing else tells whether the computer lets the phone in again.
-        if (isKnown && Widget.lasting(context) == null && now - saved.getLong("at", 0) in 0..DAY) return
+        if (isKnown && Seen(context).problem == null && now - saved.getLong("at", 0) in 0..DAY) return
         Link.open(context, computer).use { link ->
             val mayWake = "wake" in link.permissions && "wake" in link.features
             val macs = if (mayWake) macs(link.ask("wake.list")) else emptyList()

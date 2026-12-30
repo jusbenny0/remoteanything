@@ -43,6 +43,7 @@ class Link private constructor(private val computer: Computer, private val on: E
         override fun lost(isForged: Boolean) = Unit
     })
     private lateinit var socket: WebSocket
+    private lateinit var client: OkHttpClient
     @Volatile var isOver = false
         private set
 
@@ -61,6 +62,18 @@ class Link private constructor(private val computer: Computer, private val on: E
             return answer.await()
         } finally {
             waiting.remove(id)
+        }
+    }
+
+    /** Large data that an answer named by its [path], or `null` if it is not there or too large. */
+    fun fetch(path: String): ByteArray? {
+        if (!path.startsWith("/t/")) return null
+        val call = client.newCall(Request.Builder().url("${computer.origin}$path").build())
+        call.timeout().timeout(PATIENCE, TimeUnit.SECONDS)
+        call.execute().use { answer ->
+            if (!answer.isSuccessful) return null
+            val source = answer.body.source()
+            return if (source.request(LARGEST + 1)) null else source.readByteArray()
         }
     }
 
@@ -142,18 +155,19 @@ class Link private constructor(private val computer: Computer, private val on: E
 
     companion object {
         private const val PATIENCE = 8L
+        private const val LARGEST = 4L * 1024 * 1024
         private val QUIET = object : Events {}
 
         fun open(context: Context, computer: Computer, on: Events = QUIET): Link =
             open(computer, Signer(context, computer)::sign, on) { name ->
-                if (Wake(context).called(computer, name)) Widget.show(context, null)
+                if (Wake(context).called(computer, name)) Widgets.tell(context)
             }
 
         internal fun open(computer: Computer, sign: Sign, on: Events = QUIET, called: (name: String) -> Unit = {}): Link {
             val link = Link(computer, on)
             link.tunnel.computer = computer
             val trust = Pinned.trust(computer.fingerprint)
-            val client = OkHttpClient.Builder()
+            link.client = OkHttpClient.Builder()
                 .sslSocketFactory(Pinned.factory(trust), trust)
                 // The certificate itself was compared, the name in it says nothing.
                 .hostnameVerifier { _, _ -> true }
@@ -162,7 +176,7 @@ class Link private constructor(private val computer: Computer, private val on: E
                 .connectTimeout(PATIENCE, TimeUnit.SECONDS)
                 .pingInterval(20, TimeUnit.SECONDS)
                 .build()
-            link.socket = client.newWebSocket(Request.Builder().url("${computer.origin}/").build(), link)
+            link.socket = link.client.newWebSocket(Request.Builder().url("${computer.origin}/").build(), link)
             try {
                 link.greet(sign, called)
                 return link
