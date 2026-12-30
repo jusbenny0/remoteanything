@@ -14,6 +14,10 @@ const MANAGER: &str = "org.freedesktop.NetworkManager";
 /// `NM_ACTIVE_CONNECTION_STATE_ACTIVATED`
 const ACTIVATED: u32 = 2;
 
+/// Why the local network is not used although nothing is wrong.
+pub const NONE_CHOSEN: &str = "no home network is chosen";
+pub const ANOTHER: &str = "this network is not chosen as home";
+
 pub struct HomeNetworks {
     path: PathBuf,
     bus: Option<zbus::Connection>,
@@ -29,14 +33,14 @@ impl HomeNetworks {
         let file = files::read_optional(&self.path).map_err(|e| e.to_string())?.unwrap_or_default();
         let chosen = chosen(&String::from_utf8_lossy(&file));
         if chosen.is_empty() {
-            return Err("no home network is chosen".into());
+            return Err(NONE_CHOSEN.into());
         }
         let found = self.ask(&chosen).await;
         if found.is_err() {
             self.bus = None;
         }
         match found {
-            Ok(home) if home.is_empty() => Err("this network is not chosen as home".into()),
+            Ok(home) if home.is_empty() => Err(ANOTHER.into()),
             Ok(home) => Ok(home),
             Err(e) => Err(format!("NetworkManager does not tell which network this is ({e})")),
         }

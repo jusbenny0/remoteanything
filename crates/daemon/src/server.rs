@@ -120,8 +120,9 @@ pub async fn listen(app: Arc<App>) {
                 Err(e) => tracing::warn!("cannot listen on {address} ({name}): {e}"),
             }
         }
-        let mut active = net::sorted(&interfaces);
-        active.retain(|ip| listeners.keys().any(|(_, _, own)| own == ip));
+        let open = |ip: &IpAddr| listeners.keys().any(|(_, _, own)| own == ip);
+        let (active, closed): (Vec<_>, Vec<_>) = net::sorted(&interfaces).into_iter().partition(open);
+        *app.closed.lock().unwrap() = closed;
         let mode = app.config.discovery;
         problem = problem.filter(|_| mode == Announce::Home);
         let mut local = discovery::addresses(mode, &interfaces, &at_home);

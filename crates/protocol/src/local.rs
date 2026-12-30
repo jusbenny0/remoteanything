@@ -5,6 +5,7 @@
 //! cannot approve anything.
 
 use std::collections::BTreeMap;
+use std::net::IpAddr;
 
 use serde::{Deserialize, Serialize};
 
@@ -158,6 +159,9 @@ pub struct Status {
     pub server_id: String,
     pub fingerprint: String,
     pub listening: Vec<String>,
+    /// Addresses in the networks where it should listen but cannot.
+    #[serde(default)]
+    pub closed: Vec<IpAddr>,
     pub connected_devices: usize,
     /// Why keyboard and mouse do not work, if they do not.
     pub input_problem: Option<String>,

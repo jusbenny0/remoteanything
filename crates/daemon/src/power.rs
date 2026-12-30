@@ -14,6 +14,7 @@ use crate::app::{App, Caller};
 use crate::brightness;
 use crate::error::Failure;
 use crate::process;
+use crate::remotes::on_path;
 
 const EVERY: [PowerAction; 7] = [
     PowerAction::Lock,
@@ -100,10 +101,17 @@ async fn plasma(action: PowerAction, dry_run: bool) -> Result<(), Failure> {
     if !runs("org.kde.KWin").await {
         return Err(Failure::unavailable("turning the screen off needs KDE Plasma"));
     }
-    let time = Duration::from_secs(5);
-    process::run(&["kscreen-doctor", "--version"], time).await?;
+    screen_off("kscreen-doctor", dry_run).await
+}
+
+/// A dry run only looks for the program: it knows no harmless option that every
+/// version accepts.
+async fn screen_off(program: &str, dry_run: bool) -> Result<(), Failure> {
+    if !on_path(program) {
+        return Err(Failure::unavailable(format!("turning the screen off needs {program}")));
+    }
     if !dry_run {
-        process::run(&["kscreen-doctor", "--dpms", "off"], time).await?;
+        process::run(&[program, "--dpms", "off"], Duration::from_secs(5)).await?;
     }
     Ok(())
 }
@@ -247,7 +255,28 @@ async fn session(manager: &zbus::Proxy<'_>) -> Result<OwnedObjectPath, Failure> 
 
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt;
+
     use super::*;
+
+    #[tokio::test]
+    async fn looking_for_the_screen_switch_does_not_start_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let (tool, log) = (dir.path().join("tool"), dir.path().join("log"));
+        let text = format!(
+            "#!/bin/sh\necho \"$*\" >>'{}'\n[ \"$1\" != --version ] || {{ echo 'Unknown option' >&2; exit 1; }}\n",
+            log.display()
+        );
+        std::fs::write(&tool, text).unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let tool = tool.to_str().unwrap();
+        screen_off(tool, true).await.unwrap();
+        assert!(!log.exists());
+        screen_off(tool, false).await.unwrap();
+        assert_eq!(std::fs::read_to_string(log).unwrap(), "--dpms off\n");
+        let missing = screen_off("remoteanything-no-such-tool", true).await;
+        assert_eq!(missing.unwrap_err().code, ErrorCode::Unavailable);
+    }
 
     #[tokio::test(start_paused = true)]
     async fn one_plan_at_a_time() {

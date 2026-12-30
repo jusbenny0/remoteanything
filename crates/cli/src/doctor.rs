@@ -8,7 +8,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use remoteanything_daemon::input::layouts::{Layouts, Plasma};
-use remoteanything_daemon::{input, net};
+use remoteanything_daemon::{home, input, net};
 use remoteanything_protocol::local::Status;
 
 pub enum Level {
@@ -97,25 +97,13 @@ pub fn computer(status: Option<&Status>, port: u16, chosen: &[String]) -> Vec<Fi
     if let Some(s) = status {
         let listening: Vec<IpAddr> =
             s.listening.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).map(|a| a.ip()).collect();
-        if let Some(why) = s.local_problem.as_ref().filter(|_| !local.is_empty()) {
-            let text = format!("phones in the local network cannot connect: {why}");
-            let fix = ["remoteanything-setup   # at home, it asks which network that is"];
-            // On the way that is how it should be.
-            let elsewhere = listening.iter().any(|ip| net::is_tailscale(*ip));
-            found.push(if elsewhere { note(text, &fix) } else { problem(text, &fix) });
+        if !local.is_empty() {
+            found.extend(s.local_problem.as_deref().map(|why| {
+                // On the way that is how it should be.
+                home_problem(why, listening.iter().any(|ip| net::is_tailscale(*ip)))
+            }));
         }
-        let expected = |ip: &&IpAddr| s.local_problem.is_none() || !local.contains(ip);
-        let kernel = net::kernel_problem();
-        if let Some(p) = &kernel {
-            found.push(problem(format!("the agent is reachable only from this computer: {p}"), &[]));
-        }
-        let expected = |ip: &&IpAddr| expected(ip) && (kernel.is_none() || ip.is_loopback());
-        for ip in addresses.iter().filter(|ip| !listening.contains(ip)).filter(expected) {
-            found.push(problem(
-                format!("the agent does not listen on {ip}: another program may use port {port}, or config.toml excludes it"),
-                &[&format!("ss -ltnp 'sport = :{port}'")],
-            ));
-        }
+        found.extend(closed(&s.closed, port, net::kernel_problem()));
         if let Some(p) = &s.certificate_problem {
             found.push(note(
                 format!("browsers warn at the Tailscale name: {p}"),
@@ -156,6 +144,26 @@ pub fn computer(status: Option<&Status>, port: u16, chosen: &[String]) -> Vec<Fi
         found.push(note("the agent does not start at login", &["systemctl --user enable remoteanything"]));
     }
     found
+}
+
+/// Why phones cannot use the local network. That nobody chose it is no mistake.
+fn home_problem(why: &str, reachable: bool) -> Finding {
+    let text = format!("phones in the local network cannot connect: {why}");
+    let fix = ["remoteanything-setup   # at home, it asks which network that is"];
+    let on_purpose = [home::NONE_CHOSEN, home::ANOTHER].contains(&why);
+    if on_purpose || reachable { note(text, &fix) } else { problem(text, &fix) }
+}
+
+/// Addresses in chosen networks where the agent cannot listen.
+fn closed(addresses: &[IpAddr], port: u16, kernel: Option<String>) -> Vec<Finding> {
+    if let Some(p) = kernel {
+        return vec![problem(format!("the agent is reachable only from this computer: {p}"), &[])];
+    }
+    let one = |ip| {
+        let text = format!("the agent cannot listen on {ip}, another program may use port {port}");
+        problem(text, &[&format!("ss -ltnp 'sport = :{port}'")])
+    };
+    addresses.iter().map(one).collect()
 }
 
 fn permission() -> Finding {
@@ -347,6 +355,20 @@ mod tests {
         assert!(matches!(refused.level, Level::Note) && refused.fix.is_empty());
         // Nothing the setup could do.
         assert!(state("unknown", "br0").fix.is_empty());
+    }
+
+    #[test]
+    fn only_a_chosen_network_can_be_a_problem() {
+        let level = |why, reachable| home_problem(why, reachable).level;
+        for why in [home::NONE_CHOSEN, home::ANOTHER] {
+            assert!(matches!(level(why, false), Level::Note), "{why}");
+        }
+        assert!(matches!(level("NetworkManager does not answer", false), Level::Problem));
+        assert!(matches!(level("NetworkManager does not answer", true), Level::Note));
+        assert!(closed(&[], 9797, None).is_empty());
+        let found = closed(&["192.168.1.2".parse().unwrap()], 9797, None);
+        assert!(found.len() == 1 && matches!(found[0].level, Level::Problem));
+        assert!(found[0].text.contains("192.168.1.2"));
     }
 
     #[test]
