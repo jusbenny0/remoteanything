@@ -1,3 +1,5 @@
+mod lights;
+
 use std::collections::BTreeMap;
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
@@ -81,6 +83,11 @@ enum Commands {
     Catalogue {
         #[arg(value_enum)]
         turn: Option<Turn>,
+    },
+    /// List the lights that phones may control, or add and remove them.
+    Lights {
+        #[command(subcommand)]
+        command: Option<lights::LightCommands>,
     },
     /// Show who ran what.
     Log {
@@ -263,6 +270,7 @@ async fn run(cli: Cli) -> Result<()> {
             agent.call(&HostRequest::CatalogueAllow { allowed: false }).await?;
             println!("phones see only remotes that you approved one by one");
         }
+        Commands::Lights { command } => lights::run(&mut agent, command).await?,
         Commands::Log { limit } => {
             if let LocalReply::Log(entries) = agent.call(&HostRequest::Log { limit }).await? {
                 let now = files::unix_time();
@@ -397,7 +405,10 @@ async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Resu
             (!code.is_empty(), code)
         }
     };
-    let sensitive = accept && confirm("Also show it your files, the clipboard and the screen directly?")?;
+    let sensitive = accept
+        && confirm(
+            "Also show it your files, the clipboard and the screen directly, and let it control your lights?",
+        )?;
     agent.call(&HostRequest::PairDecide { device_id: ask.device_id, accept, code, sensitive }).await?;
     println!("{}", if accept { "paired" } else { "refused" });
     Ok(())
