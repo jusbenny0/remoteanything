@@ -14,6 +14,8 @@ use super::*;
 /// What the devices were told, and what goes wrong with them.
 #[derive(Default)]
 struct Log {
+    /// The only layout, instead of us and cz.
+    only: Option<&'static str>,
     /// Events of each device. A new one starts with nothing pressed.
     devices: Vec<Vec<Event>>,
     /// Layout the desktop uses: 0 is `us`, 1 is `cz`.
@@ -86,7 +88,9 @@ impl Sink for Device {
 impl Layouts for Desktop {
     fn read(&mut self) -> Result<(Vec<LayoutName>, usize), String> {
         self.pass(Place::Read);
-        Ok((vec![LayoutName::parse("us"), LayoutName::parse("cz")], self.0.lock().unwrap().layout))
+        let log = self.0.lock().unwrap();
+        let names = log.only.map_or(vec!["us", "cz"], |name| vec![name]);
+        Ok((names.into_iter().map(LayoutName::parse).collect(), log.layout))
     }
     fn select(&mut self, index: usize) -> Result<(), String> {
         self.set(|l| {
@@ -507,6 +511,70 @@ fn combos_follow_the_layout_in_use() {
     run(&input, 1, Input::Combo("ctrl+z".into())).unwrap();
     let chord = |k| [Event::Key(29, true), Event::Key(k, true), Event::Key(k, false), Event::Key(29, false)];
     assert_eq!(desktop.events(), [chord(44), chord(21)].concat());
+}
+
+#[test]
+fn digits_and_signs_in_combos_mean_what_they_type() {
+    let (input, desktop) = desk();
+    const SHIFT: u16 = 42;
+    const CTRL: u16 = 29;
+    // Combination, keys under us, keys under cz and whether us is borrowed there.
+    let cases: [(&str, &[u16], &[u16], bool); 9] = [
+        ("7", &[8], &[SHIFT, 8], false),
+        ("shift+3", &[SHIFT, 4], &[100, 4], false),
+        ("-", &[12], &[53], false),
+        ("[", &[26], &[100, 26], false),
+        ("ctrl+-", &[CTRL, 12], &[CTRL, 53], false),
+        ("ctrl+shift+=", &[CTRL, SHIFT, 13], &[CTRL, 2], false),
+        ("ctrl+plus", &[CTRL, SHIFT, 13], &[CTRL, 2], false),
+        ("alt+shift+1", &[56, SHIFT, 2], &[56, SHIFT, 2], false),
+        // With Shift, a browser would not take it.
+        ("ctrl+1", &[CTRL, 2], &[CTRL, 2], true),
+    ];
+    for (combo, us, cz, borrowed) in cases {
+        for (layout, codes) in [(0, us), (1, cz)] {
+            let before = desktop.events().len();
+            desktop.set(|l| {
+                l.layout = layout;
+                l.switches.clear();
+            });
+            run(&input, 1, Input::Combo(combo.into())).unwrap();
+            let down = codes.iter().map(|k| Event::Key(*k, true));
+            let up = codes.iter().rev().map(|k| Event::Key(*k, false));
+            assert_eq!(desktop.events()[before..], down.chain(up).collect::<Vec<_>>(), "{combo} {layout}");
+            let switches: &[usize] = if borrowed && layout == 1 { &[0, 1] } else { &[] };
+            assert_eq!(desktop.0.lock().unwrap().switches, switches, "{combo} {layout}");
+        }
+    }
+}
+
+/// Without another layout to borrow, the digit is typed as a person would. Plasma
+/// and Qt take that for the shortcut without Shift. The bare key would be another
+/// one: `meta+1` zooms in under cz, where that key is a plus.
+#[test]
+fn a_digit_of_the_only_layout_is_typed_with_shift() {
+    const SHIFT: u16 = 42;
+    for layout in ["cz", "fr"] {
+        let (input, desktop) = desk();
+        desktop.set(|l| l.only = Some(layout));
+        for (name, held) in [("ctrl", 29), ("alt", 56), ("meta", 125)] {
+            for (digit, key) in [("1", 2), ("2", 3), ("0", 11)] {
+                let before = desktop.events().len();
+                run(&input, 1, Input::Combo(format!("{name}+{digit}"))).unwrap();
+                let codes = [held, SHIFT, key];
+                let down = codes.iter().map(|k| Event::Key(*k, true));
+                let up = codes.iter().rev().map(|k| Event::Key(*k, false));
+                let wanted: Vec<_> = down.chain(up).collect();
+                assert_eq!(desktop.events()[before..], wanted, "{name}+{digit} {layout}");
+            }
+        }
+        assert!(desktop.0.lock().unwrap().switches.is_empty());
+    }
+    let (input, desktop) = desk();
+    desktop.set(|l| l.only = Some("de"));
+    run(&input, 1, Input::Combo("ctrl+[".into())).unwrap();
+    let down = [29, 100, 9].map(|k| Event::Key(k, true));
+    assert_eq!(desktop.events()[..3], down, "AltGr under de");
 }
 
 #[test]

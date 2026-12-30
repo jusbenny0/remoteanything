@@ -122,6 +122,10 @@
               "type": "string",
               "const": "volume"
             },
+            "player": {
+              "description": "Of this player itself instead of the computer, without `mute`.",
+              "type": "string"
+            },
             "set": {
               "$ref": "#/$defs/VolumeChange"
             }
@@ -350,6 +354,10 @@
       "description": "A remote that comes with the agent.",
       "type": "object",
       "properties": {
+        "decided": {
+          "description": "A person approved or disabled it at the computer, so devices cannot\nturn it off or on.",
+          "type": "boolean"
+        },
         "description": {
           "type": "string"
         },
@@ -2916,6 +2924,10 @@
         },
         "description": {
           "type": "string"
+        },
+        "focus": {
+          "description": "Keys and text are meant for `apps`: one of their windows comes to the\nfront first, and without one nothing is pressed.",
+          "type": "boolean"
         },
         "format": {
           "description": "Version of this format, currently 1.",

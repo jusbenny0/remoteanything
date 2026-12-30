@@ -7,6 +7,7 @@ id = "blender-views"
 name = "Blender views"
 description = "Enable Emulate Numpad and keep the pointer over the 3D viewport."
 apps = ["org.blender.Blender", "blender"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

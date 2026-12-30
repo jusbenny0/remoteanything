@@ -11,6 +11,7 @@ id = "konsole"
 name = "Konsole"
 description = "Switch terminal tabs and maximize a split pane. Watch prompt needs shell integration."
 apps = ["org.kde.konsole"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

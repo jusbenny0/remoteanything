@@ -7,6 +7,7 @@ id = "krita"
 name = "Krita"
 description = "Check the canvas orientation without changing the artwork."
 apps = ["org.kde.krita"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

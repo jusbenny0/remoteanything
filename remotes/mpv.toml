@@ -1,13 +1,14 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://mpv.io/manual/stable/
 # https://flathub.org/apps/io.mpv.Mpv
-# Number and symbol shortcuts assume a US layout. Audio track uses #.
+# Audio track uses #.
 # Volume is system-wide.
 format = 1
 id = "mpv"
 name = "mpv"
 description = "Watch a video with the default input bindings."
 apps = ["io.mpv.Mpv", "mpv"]
+focus = true
 permissions = ["input", "audio"]
 
 [[rows]]

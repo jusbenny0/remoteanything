@@ -1,6 +1,6 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://support.google.com/youtube/answer/7631406?hl=en
-# Previous requires a playlist. Frame stepping requires pause. Speed keys assume a US layout.
+# Previous requires a playlist. Frame stepping requires pause.
 format = 1
 id = "youtube"
 name = "YouTube"

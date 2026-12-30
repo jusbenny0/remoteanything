@@ -6,9 +6,10 @@
 # https://flathub.org/apps/org.kde.dolphin
 format = 1
 id = "files"
-name = "Files"
+name = "File manager"
 description = "Browse folders in Dolphin or GNOME Files (Nautilus, left-to-right)."
 apps = ["org.gnome.Nautilus", "org.kde.dolphin"]
+focus = true
 permissions = ["input"]
 
 [[rows]]
@@ -43,7 +44,7 @@ controls = [
 ]
 
 [translations.cs]
-"Files" = "Soubory"
+"File manager" = "Správce souborů"
 "Browse folders in Dolphin or GNOME Files (Nautilus, left-to-right)." = "Prochází složky v Dolphinu nebo Souborech GNOME (Nautilus, psaní zleva doprava)."
 "Home" = "Domů"
 "Up" = "O úroveň výš"

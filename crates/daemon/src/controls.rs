@@ -191,13 +191,14 @@ fn may(caller: &Caller, loaded: &Loaded) -> Result<(), Failure> {
 
 impl App {
     /// Finds a control and checks everything: approval, permissions, the value.
+    /// Also gives the applications that its keys are meant for, if they are.
     pub async fn control(
         &self,
         caller: &Caller,
         remote: &str,
         control: &str,
         value: Option<&Value>,
-    ) -> Result<Control, Failure> {
+    ) -> Result<(Control, Option<BTreeSet<String>>), Failure> {
         let loaded = self.remotes.get(remote)?;
         may(caller, &loaded)?;
         let found = loaded.remote.controls().find(|c| c.id() == Some(control));
@@ -220,7 +221,8 @@ impl App {
             _ => Vec::new(),
         };
         found.accepts(value, &items).map_err(Failure::bad_request)?;
-        Ok(found.clone())
+        let apps = loaded.remote.focus.then(|| loaded.remote.apps.clone());
+        Ok((found.clone(), apps))
     }
 
     async fn read(&self, source: &Source) -> Result<String, Failure> {

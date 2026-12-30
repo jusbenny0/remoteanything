@@ -16,11 +16,16 @@
 # https://packages.microsoft.com/repos/edge/
 # https://deb.opera.com/opera-stable/
 # https://flathub.org/apps/com.brave.Browser
+# https://flathub.org/apps/io.gitlab.librewolf-community
+# https://flathub.org/apps/com.vivaldi.Vivaldi
+# https://help.vivaldi.com/desktop/shortcuts/keyboard-shortcuts/
+# https://flathub.org/apps/app.zen_browser.zen
 format = 1
 id = "browser"
 name = "Browser"
-description = "Navigate Firefox, Chrome, Chromium, Edge or Opera with the browser focused."
-apps = ["org.mozilla.firefox", "com.google.Chrome", "com.opera.Opera", "com.microsoft.Edge", "firefox", "google-chrome", "org.chromium.Chromium", "chromium", "chromium-browser", "microsoft-edge", "opera", "brave-browser", "com.brave.Browser"]
+description = "Navigate Firefox, Chrome, Chromium, Edge, Opera, Brave, Vivaldi, LibreWolf or Zen."
+apps = ["org.mozilla.firefox", "com.google.Chrome", "com.opera.Opera", "com.microsoft.Edge", "firefox", "google-chrome", "org.chromium.Chromium", "chromium", "chromium-browser", "microsoft-edge", "opera", "brave-browser", "com.brave.Browser", "librewolf", "io.gitlab.librewolf-community", "vivaldi-stable", "vivaldi", "com.vivaldi.Vivaldi", "zen", "app.zen_browser.zen"]
+focus = true
 permissions = ["input"]
 
 [[rows]]
@@ -53,7 +58,7 @@ controls = [
 
 [translations.cs]
 "Browser" = "Prohlížeč"
-"Navigate Firefox, Chrome, Chromium, Edge or Opera with the browser focused." = "Ovládá Firefox, Chrome, Chromium, Edge nebo Operu, když je prohlížeč aktivní."
+"Navigate Firefox, Chrome, Chromium, Edge, Opera, Brave, Vivaldi, LibreWolf or Zen." = "Ovládá Firefox, Chrome, Chromium, Edge, Operu, Brave, Vivaldi, LibreWolf nebo Zen."
 "Back" = "Zpět"
 "Reload" = "Načíst znovu"
 "Forward" = "Vpřed"

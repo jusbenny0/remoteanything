@@ -32,8 +32,12 @@ function report() {
         x: Math.round(s.geometry.x), y: Math.round(s.geometry.y),
         width: Math.round(s.geometry.width), height: Math.round(s.geometry.height),
     }));
+    // A dialog belongs to the program of its window, whatever it calls itself.
+    let top = workspace.activeWindow;
+    while (top && top.transientFor) top = top.transientFor;
+    const front = top ? { app: top.desktopFileName, window_class: top.resourceClass } : null;
     callDBus("SERVICE", "/windows", "io.github.remoteanything.Windows", "Report",
-        JSON.stringify({ windows, desktops, monitors }));
+        JSON.stringify({ windows, desktops, monitors, front }));
 }
 
 const timer = new QTimer();

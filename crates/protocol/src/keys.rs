@@ -1,8 +1,9 @@
 //! Key names used in `key.combo`, `key.event` and remotes.
 //!
-//! Names stand for Linux input event codes on a US keyboard. For letters the
-//! daemon looks up where the active layout has them, so `ctrl+z` means the key
-//! that types a z, also on QWERTZ.
+//! Names stand for Linux input event codes on a US keyboard. In a combination,
+//! letters, digits and signs mean what they type, and the daemon looks up where
+//! the layout has them: `ctrl+z` is right on QWERTZ, and `7` types a 7 where that
+//! key needs Shift.
 
 /// Input event code of a named key.
 pub fn code(name: &str) -> Option<u16> {
@@ -68,6 +69,19 @@ pub fn code(name: &str) -> Option<u16> {
     })
 }
 
+/// What a key of a digit or a sign types on a US keyboard, with or without Shift.
+pub fn sign(name: &str, shift: bool) -> Option<char> {
+    const PLAIN: &str = "`1234567890-=[]\\;',./";
+    const SHIFTED: &str = "~!@#$%^&*()_+{}|:\"<>?";
+    if name == "plus" {
+        return Some('+');
+    }
+    let mut chars = name.chars();
+    let (Some(c), None) = (chars.next(), chars.next()) else { return None };
+    let at = PLAIN.find(c)?;
+    if shift { SHIFTED[at..].chars().next() } else { Some(c) }
+}
+
 /// Splits `Ctrl+Shift+T` into normalised, known key names. A `+` key is spelled `plus`.
 pub fn parse_combo(combo: &str) -> Result<Vec<String>, String> {
     let keys: Vec<String> = combo.split('+').map(|k| k.trim().to_lowercase()).collect();
@@ -109,6 +123,14 @@ mod tests {
         assert_eq!(code("f25"), None);
         assert_eq!(code("nope"), None);
         assert_eq!(code(""), None);
+    }
+
+    #[test]
+    fn signs_of_a_us_keyboard() {
+        let signs = [("3", false), ("3", true), ("=", true), (".", true), ("plus", false), ("/", true)];
+        let typed: Vec<_> = signs.map(|(name, shift)| sign(name, shift).unwrap()).into();
+        assert_eq!(typed, ['3', '#', '+', '>', '+', '?']);
+        assert!(["a", "f1", "space", "", "é"].iter().all(|name| sign(name, true).is_none()));
     }
 
     #[test]

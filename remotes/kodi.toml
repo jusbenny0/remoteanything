@@ -10,6 +10,7 @@ id = "kodi"
 name = "Kodi"
 description = "Move through Kodi, select, go back and control playback."
 apps = ["kodi", "tv.kodi.Kodi"]
+focus = true
 permissions = ["input", "audio"]
 
 [[rows]]

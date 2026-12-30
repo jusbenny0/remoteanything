@@ -10,11 +10,12 @@ use std::sync::{Arc, LazyLock, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
-use remoteanything_protocol::remote::Remote;
+use remoteanything_protocol::remote::{Action, Control, Remote};
 use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
 use crate::remotes::{missing_programs, on_path};
+use crate::windows::is_snap_of;
 use crate::{apps, files};
 
 /// How long to believe which applications are installed.
@@ -24,12 +25,32 @@ const FRESH: Duration = Duration::from_secs(30);
 const TEMPLATES: [&str; 4] = ["home-assistant", "home-switch", "hue", "ir-volume"];
 
 /// Programs that a remote is for but neither starts nor names.
-const PROGRAMS: [(&str, &str); 3] = [("cmus", "cmus"), ("feh", "feh"), ("mpd", "mpd")];
+/// Any one of them is enough.
+const PROGRAMS: [(&str, &[&str]); 3] =
+    [("cmus", &["cmus"]), ("feh", &["feh"]), ("mpd", &["mpd-mpris", "mpDris2"])];
+
+/// Web pages. Keys reach them only in a browser.
+const PAGES: [&str; 7] =
+    ["google-slides", "netflix-disney", "prime-video", "stremio", "teams", "vimeo", "youtube"];
+
+/// Browsers that show those pages, but do not take all keys of the remote
+/// `browser`.
+const OTHER_BROWSERS: [&str; 1] = ["org.kde.falkon"];
+
+/// Programs that start Minecraft; the game itself has no desktop file.
+const MINECRAFT: [&str; 6] = [
+    "minecraft-launcher",
+    "com.mojang.Minecraft",
+    "org.prismlauncher.PrismLauncher",
+    "com.modrinth.ModrinthApp",
+    "atlauncher",
+    "com.atlauncher.ATLauncher",
+];
 
 /// Not on by themselves although their application is installed: they need
 /// settings there, or another remote for the same application comes first.
-const ON_REQUEST: [&str; 7] =
-    ["blender-views", "discord", "navigation", "obs", "okular-read", "reading", "tabs"];
+const ON_REQUEST: [&str; 8] =
+    ["blender-views", "discord", "feh", "navigation", "obs", "okular-read", "reading", "tabs"];
 
 pub struct Supplied {
     pub remote: Remote,
@@ -64,26 +85,65 @@ struct Found {
     apps: BTreeSet<String>,
     /// As in `XDG_CURRENT_DESKTOP`.
     desktop: String,
+    /// As in `XDG_SESSION_TYPE`.
+    session: String,
 }
 
 impl Found {
     fn look() -> Found {
         let listed = apps::installed().into_iter().filter(|(_, app)| app.listed);
-        let desktop = std::env::var("XDG_CURRENT_DESKTOP").unwrap_or_default();
-        Found { apps: listed.map(|(id, _)| id).collect(), desktop }
+        let variable = |name| std::env::var(name).unwrap_or_default();
+        Found {
+            apps: listed.map(|(id, _)| id).collect(),
+            desktop: variable("XDG_CURRENT_DESKTOP"),
+            session: variable("XDG_SESSION_TYPE"),
+        }
     }
 
-    /// Whether an application that the remote is for is installed. Snap calls
-    /// Firefox `firefox_firefox`.
+    /// Whether an application that the remote is for is installed.
     fn has_app(&self, remote: &Remote) -> bool {
-        remote.apps.iter().any(|app| self.apps.contains(app) || self.apps.contains(&format!("{app}_{app}")))
+        self.apps.iter().any(|id| remote.apps.iter().any(|app| id == app || is_snap_of(id, app)))
+    }
+
+    fn has_browser(&self) -> bool {
+        find("browser").is_some_and(|r| self.has_app(&r.remote))
+            || OTHER_BROWSERS.iter().any(|app| self.apps.contains(*app))
+    }
+
+    fn is_desktop(&self, name: &str) -> bool {
+        self.desktop.split(':').any(|d| d.eq_ignore_ascii_case(name))
+    }
+
+    /// What the remote needs besides its application and commands, if that is
+    /// not here. A desktop that does not say its name may be any.
+    fn lacks(&self, id: &str) -> Option<&'static str> {
+        let elsewhere =
+            |names: &[&str]| !self.desktop.is_empty() && !names.iter().any(|n| self.is_desktop(n));
+        match id {
+            "plasma-desktops" | "plasma-windows" => elsewhere(&["KDE"]).then_some("KDE Plasma"),
+            "magnifier" | "windows" | "workspaces" => elsewhere(&["GNOME"]).then_some("GNOME"),
+            "projector" => elsewhere(&["GNOME", "KDE"]).then_some("GNOME"),
+            "sway" => elsewhere(&["sway"]).then_some("sway"),
+            "monitor" => (!["", "x11"].contains(&self.session.as_str())).then_some("X11"),
+            "minecraft" => {
+                (!MINECRAFT.iter().any(|app| self.apps.contains(*app))).then_some("minecraft-launcher")
+            }
+            "jriver" => (!starts_on_path("mediacenter")).then_some("mediacenter"),
+            "brightness" => (!has_device("/sys/class/backlight", "")).then_some("backlight"),
+            "disc" => (!has_device("/sys/class/block", "sr")).then_some("optical drive"),
+            id if PAGES.contains(&id) => (!self.has_browser()).then_some("browser"),
+            _ => None,
+        }
     }
 
     fn missing(&self, remote: &Remote) -> BTreeSet<String> {
         let mut names = missing_programs(remote);
-        let programs = PROGRAMS.iter().filter(|(id, _)| *id == remote.id).map(|(_, name)| *name);
-        names.extend(programs.filter(|name| !on_path(name)).map(str::to_string));
-        if !remote.apps.is_empty() && !self.has_app(remote) {
+        names.extend(self.lacks(&remote.id).map(str::to_string));
+        names.extend(launched(remote).filter(|app| !self.apps.contains(*app)).map(str::to_string));
+        let programs = PROGRAMS.iter().find(|(id, _)| *id == remote.id).map(|(_, names)| *names);
+        let absent = programs.filter(|names| !names.iter().any(|name| on_path(name)));
+        names.extend(absent.map(|names| names.join(" / ")));
+        if programs.is_none() && !remote.apps.is_empty() && !self.has_app(remote) {
             names.extend(remote.apps.iter().min_by_key(|app| app.len()).cloned());
         }
         names
@@ -93,18 +153,36 @@ impl Found {
     /// repeat what a client has anyway, such as volume or power, are not.
     fn suggests(&self, remote: &Remote) -> bool {
         let has = |id| find(id).is_some_and(|r| self.has_app(&r.remote));
-        let desktop = |name| self.desktop.split(':').any(|d| d == name);
         let fits = match remote.id.as_str() {
             "cmus" => true,
             "slides" => !has("impress"),
-            "youtube" => has("browser"),
-            "plasma-desktops" | "plasma-windows" => desktop("KDE"),
-            "windows" | "workspaces" => desktop("GNOME"),
-            "sway" => desktop("sway"),
+            "youtube" => self.has_browser(),
+            "plasma-desktops" | "plasma-windows" => self.is_desktop("KDE"),
+            "windows" | "workspaces" => self.is_desktop("GNOME"),
+            "sway" => self.is_desktop("sway"),
             id => !remote.apps.is_empty() && !ON_REQUEST.contains(&id) && !is_template(id),
         };
         fits && self.missing(remote).is_empty()
     }
+}
+
+/// Applications that its buttons start.
+fn launched(remote: &Remote) -> impl Iterator<Item = &str> {
+    remote.controls().flat_map(Control::actions).filter_map(|action| match action {
+        Action::Launch { app } => Some(app.as_str()),
+        _ => None,
+    })
+}
+
+fn has_device(class: &str, start: &str) -> bool {
+    let mut names = std::fs::read_dir(class).into_iter().flatten().flatten().map(|e| e.file_name());
+    names.any(|name| name.to_string_lossy().starts_with(start))
+}
+
+/// For programs that have their version in the name.
+fn starts_on_path(start: &str) -> bool {
+    let search = std::env::var_os("PATH").unwrap_or_default();
+    std::env::split_paths(&search).any(|dir| dir.to_str().is_some_and(|dir| has_device(dir, start)))
 }
 
 #[derive(Default, Clone, Serialize, Deserialize)]
@@ -115,6 +193,8 @@ struct State {
     /// Turned on or off by somebody. The others follow what is installed.
     on: BTreeSet<String>,
     off: BTreeSet<String>,
+    /// Those of `off` that a person turned off at the computer.
+    locked: BTreeSet<String>,
 }
 
 pub struct Ready {
@@ -159,6 +239,11 @@ impl Ready {
         self.state.lock().unwrap().off.contains(id)
     }
 
+    /// Whether only a person at the computer can turn it on.
+    pub fn is_locked(&self, id: &str) -> bool {
+        self.state.lock().unwrap().locked.contains(id)
+    }
+
     /// Whether it is on, provided that the person allows these remotes.
     pub fn is_on(&self, id: &str) -> bool {
         let state = self.state.lock().unwrap().clone();
@@ -171,7 +256,34 @@ impl Ready {
             let (to, from) = if on { (&mut s.on, &mut s.off) } else { (&mut s.off, &mut s.on) };
             from.remove(id);
             to.insert(id.to_string());
+            if on {
+                s.locked.remove(id);
+            }
         })
+    }
+
+    /// For a file in its place that a person approved.
+    pub fn unlock(&self, id: &str) -> Result<(), Failure> {
+        self.change(|s| {
+            s.off.remove(id);
+            s.locked.remove(id);
+        })
+    }
+
+    /// Turns it off for a person at the computer.
+    pub fn lock(&self, id: &str) -> Result<(), Failure> {
+        self.change(|s| {
+            s.on.remove(id);
+            s.off.insert(id.to_string());
+            s.locked.insert(id.to_string());
+        })
+    }
+
+    #[cfg(test)]
+    pub fn pretend(&self, apps: &[&str]) {
+        let apps = apps.iter().map(|a| a.to_string()).collect();
+        let found = Arc::new(Found { apps, ..Found::default() });
+        *self.found.lock().unwrap() = Some((Instant::now(), found));
     }
 
     pub fn missing(&self, remote: &Remote) -> BTreeSet<String> {
@@ -195,7 +307,7 @@ mod tests {
 
     fn on(apps: &[&str], desktop: &str) -> Vec<&'static str> {
         let apps = apps.iter().map(|a| a.to_string()).collect();
-        let found = Found { apps, desktop: desktop.into() };
+        let found = Found { apps, desktop: desktop.into(), ..Found::default() };
         // Depends on the programs of the computer that runs the test.
         let on = ALL.values().filter(|r| r.remote.id != "cmus" && found.suggests(&r.remote));
         on.map(|r| r.remote.id.as_str()).collect()
@@ -232,11 +344,58 @@ mod tests {
     }
 
     #[test]
+    fn nothing_that_cannot_work_here_looks_usable() {
+        // Without anything special, on any desktop.
+        const ANYWHERE: [&str; 8] =
+            ["digits", "function-keys", "music", "power", "slides", "touchpad", "video", "volume"];
+        // Those with commands and these depend on the computer that runs the test.
+        const HERE: [&str; 5] = ["cmus", "feh", "jriver", "mpd", "brightness"];
+        let none = Found { apps: BTreeSet::new(), desktop: "Other".into(), session: "wayland".into() };
+        for (id, r) in ALL.iter().filter(|(id, _)| !is_template(id) && !HERE.contains(&id.as_str())) {
+            let known = r.remote.commands().next().is_some() && id != "monitor" && id != "sway";
+            let usable = none.missing(&r.remote).is_empty();
+            assert_eq!(
+                usable && !known,
+                ANYWHERE.contains(&id.as_str()),
+                "{id}: say what it needs in lacks()"
+            );
+        }
+        let left = |desktop: &str, apps: &[&str]| -> Vec<&str> {
+            let apps = apps.iter().map(|a| a.to_string()).collect();
+            let found = Found { apps, desktop: desktop.into(), session: "wayland".into() };
+            let usable = ALL.iter().filter(|(_, r)| r.remote.commands().next().is_none());
+            let usable =
+                usable.filter(|(id, r)| !HERE.contains(&id.as_str()) && found.missing(&r.remote).is_empty());
+            usable
+                .map(|(id, _)| id.as_str())
+                .filter(|id| !ANYWHERE.contains(id) && !is_template(id))
+                .collect()
+        };
+        assert_eq!(left("KDE", &[]), ["plasma-desktops", "plasma-windows", "projector"]);
+        assert_eq!(
+            left("ubuntu:GNOME", &["vlc"]),
+            ["magnifier", "projector", "vlc", "windows", "workspaces"]
+        );
+        assert_eq!(
+            left("KDE", &["org.kde.dolphin", "org.kde.konsole"])[..3],
+            ["files", "kde-launcher", "konsole"]
+        );
+        for browser in
+            ["firefox", "librewolf", "com.vivaldi.Vivaldi", "zen", "org.kde.falkon", "chromium_chromium"]
+        {
+            assert!(left("XFCE", &[browser]).contains(&"youtube"), "{browser}");
+        }
+    }
+
+    #[test]
     fn tells_what_is_missing() {
         let missing = |id: &str, app: &str| {
             Found { apps: [app.to_string()].into(), ..Found::default() }.missing(&find(id).unwrap().remote)
         };
         assert!(missing("vlc", "org.videolan.VLC").is_empty() && missing("slides", "").is_empty());
         assert_eq!(missing("vlc", "mpv"), ["vlc".to_string()].into());
+        for id in ["calibre-ebook-viewer", "com.calibre_ebook.calibre"] {
+            assert!(missing("calibre", id).is_empty(), "{id}");
+        }
     }
 }
