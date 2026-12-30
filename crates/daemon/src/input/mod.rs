@@ -263,7 +263,7 @@ impl Engine {
     fn refresh_layouts(&mut self) -> Result<usize, String> {
         let (names, current) = self.layouts.read()?;
         if names != self.names {
-            self.keyboards = names.iter().map(Keyboard::compile).collect::<Result<_, _>>()?;
+            self.keyboards = Keyboard::compile(&names)?;
             self.names = names;
         }
         self.active = current;
