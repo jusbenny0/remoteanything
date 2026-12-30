@@ -3,7 +3,7 @@
 format = 1
 id = "windows-snap"
 name = "Windows: arrange"
-description = "Arranging windows and moving them to another monitor"
+description = "Arranging windows"
 permissions = ["input"]
 
 [[rows]]
@@ -40,7 +40,7 @@ controls = [
 
 [translations.cs]
 "Windows: arrange" = "Windows: rozmístění"
-"Arranging windows and moving them to another monitor" = "Rozmístění oken a přesun na jiný monitor"
+"Arranging windows" = "Rozmístění oken"
 "Tile left" = "Na levou půlku"
 "Tile right" = "Na pravou půlku"
 "Minimize/restore" = "Zmenšit/minimalizovat"

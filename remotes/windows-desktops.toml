@@ -3,7 +3,7 @@
 format = 1
 id = "windows-desktops"
 name = "Windows desktops"
-description = "Desktops, and the view of all windows"
+description = "Desktops and all windows"
 permissions = ["input"]
 
 [[rows]]
@@ -26,7 +26,7 @@ controls = [
 
 [translations.cs]
 "Windows desktops" = "Windows: plochy"
-"Desktops, and the view of all windows" = "Plochy a přehled všech oken"
+"Desktops and all windows" = "Plochy a všechna okna"
 "Previous" = "Předchozí"
 "Next" = "Další"
 "All windows" = "Všechna okna"
