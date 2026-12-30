@@ -21,6 +21,8 @@ const browser = await launch("chromium");
 await mkdir(OUTPUT, { recursive: true });
 for (const colorScheme of ["light", "dark"] as const) {
   const phone = await Phone.open(browser, { viewport: SIZE, deviceScaleFactor: 2, colorScheme, locale: "en-GB" });
+  // Without the one with a Czech name, which is there for a test.
+  phone.agent.world.remotes = phone.agent.world.remotes.filter(({ id }) => id !== "reading");
   phone.agent.world.remotes.push(await shipped("vlc"));
   // As the agent marks it: under "More remotes".
   phone.agent.world.extra = ["browser"];
