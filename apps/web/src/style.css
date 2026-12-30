@@ -1291,6 +1291,7 @@ label.list-main > input {
 
 .list .light {
   flex-direction: column;
+  flex-wrap: nowrap;
   align-items: stretch;
   padding: 0 16px 8px;
 }
