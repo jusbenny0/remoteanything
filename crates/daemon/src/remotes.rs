@@ -235,6 +235,17 @@ impl Remotes {
         device.map_or_else(BTreeSet::new, |d| obstacles(&loaded.remote, &d.permissions))
     }
 
+    /// Names of the paired devices that saved remotes, by the ID of the remote.
+    pub fn authors(&self) -> BTreeMap<String, String> {
+        let ids: Vec<String> = self.approvals.lock().unwrap().authors.keys().cloned().collect();
+        ids.into_iter()
+            .filter_map(|id| {
+                let name = self.devices.get(&self.get(&id).ok()?.author?)?.name;
+                Some((id, name))
+            })
+            .collect()
+    }
+
     /// As this device sees them; empty for the computer itself.
     pub fn list(&self, device: &str) -> Vec<RemoteSummary> {
         let files = std::fs::read_dir(&self.dir).into_iter().flatten().flatten();
@@ -711,10 +722,24 @@ mod tests {
         made.permissions.insert(Command);
         let waits = r.create(&made, "a").unwrap();
         assert!(!waits.approved && r.waits_for(&waits) == BTreeSet::from([Command]));
+        assert_eq!(r.authors(), BTreeMap::from([("demo".to_string(), "a".to_string())]));
         // The same content that an assistant writes waits too.
         made.permissions.remove(&Command);
         made.id = "other".into();
         assert!(!r.create(&made, "").unwrap().approved);
+    }
+
+    #[test]
+    fn an_approval_does_not_come_back_with_the_old_content() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        device(&r, "a", &[Permission::Input, Permission::Edit]);
+        let command = button(r#"{ do = "command", argv = ["true"] }"#);
+        let first = remote("permissions = [\"command\"]", &command);
+        let loaded = r.create(&first, "a").unwrap();
+        r.approve("demo", &loaded.hash).unwrap();
+        r.create(&remote("permissions = [\"input\"]", &button(KEY)), "a").unwrap();
+        assert!(!r.create(&first, "a").unwrap().approved);
     }
 
     #[test]

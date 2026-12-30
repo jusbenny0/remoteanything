@@ -1094,6 +1094,43 @@ async fn a_simple_remote_of_a_phone_works_at_once() {
 }
 
 #[tokio::test]
+async fn keys_for_a_window_need_the_permission_for_windows() {
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let author = pc.app.devices.list()[0].id.clone();
+    let second = key();
+    pc.pair(&second).await;
+    let reader = pc.app.devices.list().into_iter().find(|d| d.id != author).unwrap().id;
+    pc.app.permit(&reader, &[Permission::Windows], false).unwrap();
+    let mut other = pc.connect().await;
+    other.authenticate(&second).await.unwrap();
+    let head = "permissions = [\"input\"]\napps = [\"some.editor\"]";
+    phone.request(save(&mine(head, PRESS_A))).await.unwrap();
+    other.request(run_mine()).await.unwrap();
+    phone.request(save(&mine(&format!("{head}\nfocus = true"), PRESS_A))).await.unwrap();
+    assert_eq!(code(other.request(run_mine()).await.unwrap_err()), ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn a_run_ends_when_the_remote_changes() {
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let mut other = pc.pair(&key()).await;
+    let slow =
+        mine("permissions = [\"input\"]", &format!("{PRESS_A}, {{ do = \"wait\", ms = 600 }}, {PRESS_A}"));
+    phone.request(save(&slow)).await.unwrap();
+    let mut renamed = slow.clone();
+    renamed.name = "Better".into();
+    let (run, saved) = tokio::join!(other.request(run_mine()), async {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        phone.request(save(&renamed)).await
+    });
+    assert_eq!(saved.unwrap(), Reply::Saved(Saved { approved: true, ..Default::default() }));
+    assert_eq!(code(run.unwrap_err()), ErrorCode::NotApproved);
+    other.request(run_mine()).await.unwrap();
+}
+
+#[tokio::test]
 async fn a_remote_stops_when_its_author_loses_the_permission() {
     let pc = computer().await;
     let mut phone = pc.pair(&key()).await;

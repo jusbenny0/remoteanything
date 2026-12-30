@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::io::{IsTerminal, Write};
 use std::path::PathBuf;
 use std::time::Duration;
@@ -206,7 +207,11 @@ async fn run(cli: Cli) -> Result<()> {
         }
         Commands::Remotes => {
             if let LocalReply::Remotes(remotes) = agent.call(&HostRequest::Remotes).await? {
-                print_remotes(&remotes);
+                let authors = match agent.call(&HostRequest::RemoteAuthors).await? {
+                    LocalReply::RemoteAuthors(authors) => authors,
+                    _ => bail!("unexpected answer from the agent"),
+                };
+                print_remotes(&remotes, &authors);
             }
             if let LocalReply::Catalogue { replaced, .. } = agent.call(&HostRequest::Catalogue).await?
                 && !replaced.is_empty()
@@ -446,8 +451,17 @@ fn print_device(d: &Device) {
     println!("{}  {}  ({})", d.id, visible(&d.name, false), permissions.join(", "));
 }
 
+/// What it means that a person did not approve a remote.
+fn refused(id: &str, unreviewed: bool) -> String {
+    if unreviewed {
+        format!("not approved, but it still works on phones; `ractl disable {id}` turns it off")
+    } else {
+        "not approved".into()
+    }
+}
+
 async fn review(agent: &mut Local, reply: LocalReply) -> Result<()> {
-    let LocalReply::Remote { toml, hash, approved, watched } = reply else {
+    let LocalReply::Remote { toml, hash, approved, unreviewed, watched } = reply else {
         bail!("unexpected answer from the agent");
     };
     let remote = remoteanything_protocol::remote::Remote::from_toml(&toml).map_err(|e| anyhow!(e))?;
@@ -461,20 +475,24 @@ async fn review(agent: &mut Local, reply: LocalReply) -> Result<()> {
         agent.call(&HostRequest::RemoteApprove { remote: remote.id, hash }).await?;
         println!("approved");
     } else {
-        println!("not approved");
+        println!("{}", refused(&remote.id, unreviewed));
     }
     Ok(())
 }
 
-fn print_remotes(remotes: &[RemoteSummary]) {
+/// `authors` are the names of the devices that saved them, as far as known.
+fn print_remotes(remotes: &[RemoteSummary], authors: &BTreeMap<String, String>) {
     for r in remotes {
         let state = match r.approved {
-            true if r.unreviewed => "works, saved by a phone that may do the same",
+            true if r.unreviewed => "works without approval, the phone that saved it may do the same",
             true => "approved",
             false => "WAITING FOR APPROVAL",
         };
         let permissions: Vec<&str> = r.permissions.iter().map(|p| p.name()).collect();
         println!("{}  {}  [{}]  {state}", r.id, visible(&r.name, false), permissions.join(", "));
+        if let Some(name) = authors.get(&r.id) {
+            println!("  saved by: {}", visible(name, false));
+        }
         for name in &r.missing_programs {
             println!("  missing program: {}", visible(name, false));
         }
@@ -599,7 +617,7 @@ async fn client(args: ClientArgs) -> Result<()> {
     }
     match connection.request(request).await? {
         Reply::Empty => println!("ok"),
-        Reply::Remotes(remotes) => print_remotes(&remotes),
+        Reply::Remotes(remotes) => print_remotes(&remotes, &BTreeMap::new()),
         Reply::Run(report) => print!("{} step(s) done\n{}", report.steps, visible(&report.output, true)),
         other => println!("{}", serde_json::to_string(&other)?),
     }
@@ -678,6 +696,15 @@ fn with_port_number(address: &str, port: u16) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_refusal_tells_whether_the_remote_still_works() {
+        assert_eq!(refused("mine", false), "not approved");
+        assert!(
+            refused("mine", true).contains("still works")
+                && refused("mine", true).contains("ractl disable mine")
+        );
+    }
 
     #[test]
     fn the_code_fits_a_small_window() {
