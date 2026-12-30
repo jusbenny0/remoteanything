@@ -5,7 +5,7 @@ use anyhow::Result;
 use clap::Parser;
 #[cfg(target_os = "linux")]
 use remoteanything_daemon::update;
-use remoteanything_daemon::{app::App, config::Config, files::Dirs, input, local, server, sys};
+use remoteanything_daemon::{app::App, config::Config, files::Dirs, input, local, process, server, sys};
 
 /// The RemoteAnything agent. Pair a phone with `ractl pair`.
 #[derive(Parser)]
@@ -33,8 +33,14 @@ struct Args {
     finish_update: bool,
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
+fn main() -> Result<()> {
+    let runtime = tokio::runtime::Runtime::new()?;
+    let result = runtime.block_on(run());
+    process::end(runtime);
+    result
+}
+
+async fn run() -> Result<()> {
     let filter = tracing_subscriber::EnvFilter::try_from_env("REMOTEANYTHING_LOG")
         .unwrap_or_else(|_| "info,mdns_sd=error".into());
     tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();

@@ -277,7 +277,8 @@ fn described(data: &[u8]) -> Option<String> {
     let first = query("\\VarFileInfo\\Translation", 1)?.get(..4)?;
     let (language, page) = (number(first), number(&first[2..]));
     let text = query(&format!("\\StringFileInfo\\{language:04x}{page:04x}\\FileDescription"), 2)?;
-    let text: Vec<u16> = text.chunks_exact(2).map(number).take_while(|c| *c != 0).collect();
+    let text: Vec<u16> =
+        text.as_chunks::<2>().0.iter().map(|c| u16::from_le_bytes(*c)).take_while(|c| *c != 0).collect();
     Some(String::from_utf16_lossy(&text))
 }
 

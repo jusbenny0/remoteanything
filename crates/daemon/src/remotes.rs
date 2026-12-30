@@ -990,7 +990,7 @@ mod tests {
         );
         let remote = Remote::from_toml(&toml).unwrap();
         let search = std::env::join_paths([&first, &second]).unwrap();
-        assert_eq!(watched(&remote, &search), [own.clone()]);
+        assert_eq!(watched(&remote, &search), std::slice::from_ref(&own));
         let before = stamp(&own);
         std::fs::write(&own, "2").unwrap();
         assert_ne!(stamp(&own), before);

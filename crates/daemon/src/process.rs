@@ -76,6 +76,15 @@ pub async fn hand_over(argv: &[&str], timeout: Duration) -> Result<(), Failure> 
     }
 }
 
+/// The end of the agent. On Windows a thread waits for the output of each program
+/// left in the background, and the agent must not wait for that thread.
+pub fn end(runtime: tokio::runtime::Runtime) {
+    #[cfg(windows)]
+    runtime.shutdown_timeout(Duration::from_secs(1));
+    #[cfg(not(windows))]
+    drop(runtime);
+}
+
 /// Without a home, where the agent is.
 fn at_home(command: &mut tokio::process::Command) {
     let home = home();
@@ -129,6 +138,10 @@ mod tests {
 
     use super::*;
 
+    /// What `answering` is asked for.
+    const PRINT: u8 = b'p';
+    const LIVE: u8 = b'l';
+
     const LONG: Duration = Duration::from_secs(10);
 
     #[tokio::test]
@@ -152,18 +165,20 @@ mod tests {
         std::process::Command::new(me).args(args).spawn().unwrap()
     }
 
-    /// Answers as long as it runs, and prints something each time.
+    /// Answers as long as it runs, and prints something if it is asked to.
     #[test]
     #[ignore = "a program for other tests"]
     fn answering() {
         let Ok(port) = std::env::var("VALUE") else { return };
         let mut stream = std::net::TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
-        let mut byte = [0];
-        while stream.read_exact(&mut byte).is_ok() {
-            // This would end it if nobody read any more.
-            std::io::stdout().write_all(b"x\n").unwrap();
-            std::io::stderr().write_all(b"x\n").unwrap();
-            stream.write_all(&byte).unwrap();
+        let mut asked = [0];
+        while stream.read_exact(&mut asked).is_ok() {
+            if asked == [PRINT] {
+                // This would end it if nobody read any more.
+                std::io::stdout().write_all(b"x\n").unwrap();
+                std::io::stderr().write_all(b"x\n").unwrap();
+            }
+            stream.write_all(&asked).unwrap();
         }
     }
 
@@ -177,6 +192,7 @@ mod tests {
 
     #[test]
     #[ignore = "a program for other tests"]
+    #[allow(clippy::zombie_processes, reason = "it ends right after that")]
     fn leaving_its_child() {
         if std::env::var_os("VALUE").is_some() {
             start_part("answering");
@@ -185,14 +201,18 @@ mod tests {
     }
 
     /// Starts something in both ways, as the agent does, and ends.
-    #[tokio::test]
+    #[test]
     #[ignore = "a program for other tests"]
-    async fn agent() {
+    fn agent() {
         if std::env::var_os("VALUE").is_some() {
             let argv = part("leaving_its_child");
             let argv = argv.each_ref().map(String::as_str);
-            run(&argv, LONG).await.unwrap();
-            hand_over(&argv, LONG).await.unwrap();
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            runtime.block_on(async {
+                run(&argv, LONG).await.unwrap();
+                hand_over(&argv, LONG).await.unwrap();
+            });
+            end(runtime);
         }
     }
 
@@ -206,15 +226,15 @@ mod tests {
     async fn answered(listener: &tokio::net::TcpListener) -> tokio::net::TcpStream {
         let (mut stream, _) =
             tokio::time::timeout(LONG, listener.accept()).await.expect("it never ran").unwrap();
-        assert!(lives(&mut stream).await);
+        assert!(does(&mut stream, LIVE).await);
         stream
     }
 
     /// The system closes the connection of a program that ended.
-    async fn lives(stream: &mut tokio::net::TcpStream) -> bool {
+    async fn does(stream: &mut tokio::net::TcpStream, what: u8) -> bool {
         let mut byte = [0];
         let answer =
-            async { stream.write_all(b"?").await.is_ok() && stream.read_exact(&mut byte).await.is_ok() };
+            async { stream.write_all(&[what]).await.is_ok() && stream.read_exact(&mut byte).await.is_ok() };
         tokio::time::timeout(LONG, answer).await.expect("it neither answers nor ends")
     }
 
@@ -226,7 +246,7 @@ mod tests {
         let printed = run_with(&argv.each_ref().map(String::as_str), LONG, Some(&port)).await.unwrap();
         assert!(printed.contains("started"), "{printed}");
         let mut stream = answered(&listener).await;
-        assert!(lives(&mut stream).await);
+        assert!(does(&mut stream, PRINT).await && does(&mut stream, LIVE).await);
         assert!(hand_over(&["false"], LONG).await.is_err());
         let missing = hand_over(&["surely-not-installed"], LONG).await.unwrap_err();
         assert_eq!(missing.code, remoteanything_protocol::message::ErrorCode::Unavailable);
@@ -240,9 +260,10 @@ mod tests {
         agent.args(args).env("VALUE", port).stdout(Stdio::null()).stderr(Stdio::null());
         let mut agent = agent.spawn().unwrap();
         let mut both = [answered(&listener).await, answered(&listener).await];
-        assert!(agent.wait().await.unwrap().success());
+        let ended = tokio::time::timeout(LONG, agent.wait()).await.expect("the agent waits for them");
+        assert!(ended.unwrap().success());
         for stream in &mut both {
-            assert!(lives(stream).await);
+            assert!(does(stream, LIVE).await);
         }
     }
 
@@ -253,6 +274,6 @@ mod tests {
         let argv = argv.each_ref().map(String::as_str);
         let (result, mut stream) = tokio::join!(run_with(&argv, LONG, Some(&port)), answered(&listener));
         assert!(result.unwrap_err().message.contains("was stopped"));
-        assert!(!lives(&mut stream).await);
+        assert!(!does(&mut stream, LIVE).await);
     }
 }
