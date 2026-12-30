@@ -221,6 +221,8 @@ class MainActivity : ComponentActivity(), Client.Events {
         WebStorage.getInstance().deleteAllData()
         store.computer = null
         wake.forget()
+        MediaService.stop(this)
+        Widget.tell(this, null)
     }
 
     private fun drop(page: Client?) {
@@ -281,12 +283,20 @@ class MainActivity : ComponentActivity(), Client.Events {
         worker.execute {
             try {
                 wake.learn(computer)
+                runOnUiThread(::allowOutside)
             } catch (_: Unpaired) {
                 clock.postDelayed(::learn, 10_000)
             } catch (_: IOException) {
                 // The next start asks again.
             }
         }
+    }
+
+    /** The page is paired, so the widget and the notification can work as well. */
+    private fun allowOutside() {
+        if (isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        Widget.tell(this, null)
+        MediaService.start(this)
     }
 
     private fun lost(text: String) = show(R.string.lost, text, null) {
@@ -390,6 +400,7 @@ class MainActivity : ComponentActivity(), Client.Events {
         show(R.string.welcome, getString(R.string.how), back) {
             button(R.string.scan, isMain = true) { scan.launch(Intent(this@MainActivity, ScanActivity::class.java)) }
             button(R.string.enter) { address("") }
+            if (known != null) button(R.string.outside) { startActivity(Intent(this@MainActivity, OutsideActivity::class.java)) }
             if (known != null) button(R.string.forget) {
                 AlertDialog.Builder(this@MainActivity).setMessage(getString(R.string.forget_sure, known.name))
                     .setPositiveButton(R.string.forget) { _, _ -> forget(); setup() }

@@ -39,7 +39,8 @@ class Link private constructor(private val on: Events) : WebSocketListener(), Au
     private val hello = CompletableFuture<JSONObject>()
     private val welcome = CompletableFuture<JSONObject>()
     private lateinit var socket: WebSocket
-    @Volatile private var isOver = false
+    @Volatile var isOver = false
+        private set
 
     lateinit var permissions: Set<String>
         private set
