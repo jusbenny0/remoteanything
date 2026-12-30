@@ -1,7 +1,7 @@
 import type { Connection } from "../link/connection.ts";
 import { Refused } from "../protocol/messages.ts";
 import { computer, link, session } from "../state/link.ts";
-import { enqueue } from "../state/turn.ts";
+import { enqueue, enqueueFirst } from "../state/turn.ts";
 
 /** No layout of a keyboard has these. */
 const PICTURE = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
@@ -33,16 +33,20 @@ export const mustWait = (text: string): boolean => isPasted(text) || unknownIn(t
 
 /**
  * Types a text, or puts it in through the clipboard if the keyboard layout lacks
- * a character. `waited` tells that nothing is sent until this is done.
+ * a character. `fly` keeps a place until the computer has answered the keys.
  */
-export async function type(connection: Connection, text: string, waited: boolean): Promise<void> {
+export async function type(
+  connection: Connection,
+  text: string,
+  fly: (answer: Promise<void>) => Promise<void>,
+): Promise<void> {
   if (isPasted(text)) {
     const before = await copied(connection);
     if (before) return paste(connection, text, before);
     // It may hold a picture, which could not be put back. Perhaps keys can do it after all.
   }
   try {
-    await connection.do({ type: "text.type", text });
+    await fly(connection.do({ type: "text.type", text }));
     for (const character of text) typed.add(character);
   } catch (error) {
     if (!(error instanceof Refused) || error.code !== "unsupported_text") throw error;
@@ -52,9 +56,8 @@ export async function type(connection: Connection, text: string, waited: boolean
     if (!canPaste()) throw error;
     // Among several nobody knows which one it was.
     if (suspect && others.length === 0 && suspect > "\u007f") refused.add(suspect);
-    const around = async () => paste(connection, text, await copied(connection));
-    if (waited) return around();
-    await new Promise<void>((resolve, reject) => enqueue(() => around().then(resolve, reject)));
+    // Others behind it may be on their way too, and those that are refused come in this order.
+    await enqueueFirst(async () => paste(connection, text, await copied(connection)));
   }
 }
 

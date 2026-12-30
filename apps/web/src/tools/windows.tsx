@@ -56,7 +56,7 @@ export function Windows() {
       </div>
       <div class="tool-foot">
         {desktops.length > 1 && (
-          <div class="tool-keys" role="group" aria-label={text.desktops}>
+          <div class="tool-keys joined" role="group" aria-label={text.desktops}>
             {desktops.map(({ id, name, active }) => (
               <button
                 key={id}
@@ -71,7 +71,7 @@ export function Windows() {
           </div>
         )}
         {active && (
-          <div class="tool-keys" role="group" aria-label={active.title}>
+          <div class="tool-keys joined" role="group" aria-label={active.title}>
             <button type="button" class="control" onClick={() => control(active.id, "minimize")}>
               <Sign icon="minimize" label={text.minimize} />
             </button>

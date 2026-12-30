@@ -348,6 +348,25 @@ async fn the_lights_of_home_assistant() {
     );
 }
 
+#[tokio::test]
+async fn an_answer_that_never_ends_is_given_up() {
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        // The longest that is read, and one byte more. Both would be good otherwise.
+        for length in [home_assistant::MAX_ANSWER, home_assistant::MAX_ANSWER + 1] {
+            let mut stream = BufReader::new(listener.accept().await.unwrap().0);
+            let mut head = String::new();
+            while stream.read_line(&mut head).await.unwrap_or(0) > 2 {}
+            let answer = format!("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n[{}]", " ".repeat(length - 2));
+            let _ = stream.get_mut().write_all(answer.as_bytes()).await;
+        }
+    });
+    let account = Account::new(&address, "token").unwrap();
+    assert_eq!(home_assistant::lights(&account).await, Ok(Vec::new()));
+    assert_eq!(home_assistant::lights(&account).await, Err(Trouble::TooLong));
+}
+
 /// `TINYTUYA_PYTHON=venv/bin/python cargo test -p remoteanything-daemon somebody_else -- --ignored`
 #[tokio::test]
 #[ignore = "needs a Python with tinytuya, named in TINYTUYA_PYTHON"]

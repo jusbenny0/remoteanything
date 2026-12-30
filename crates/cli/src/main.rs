@@ -49,6 +49,9 @@ enum Commands {
         /// Check from this device whether HOST:PORT can be reached.
         #[arg(long, value_name = "HOST:PORT")]
         connect: Option<String>,
+        /// For programs.
+        #[arg(long)]
+        json: bool,
     },
     /// List paired devices.
     Devices,
@@ -194,7 +197,7 @@ async fn run(cli: Cli) -> Result<()> {
     let dirs = Dirs::new(cli.root.as_deref())?;
     let command = match cli.command {
         Commands::Client(args) => return client(args).await,
-        Commands::Doctor { connect } => return check(&dirs, connect).await,
+        Commands::Doctor { connect, json } => return check(&dirs, connect, json).await,
         other => other,
     };
     let mut agent = Local::connect(&dirs.host_socket()).await?;
@@ -515,7 +518,7 @@ fn print_remotes(remotes: &[RemoteSummary], authors: &BTreeMap<String, String>) 
     }
 }
 
-async fn check(dirs: &Dirs, connect: Option<String>) -> Result<()> {
+async fn check(dirs: &Dirs, connect: Option<String>, json: bool) -> Result<()> {
     let findings = match connect {
         Some(address) => vec![doctor::reach(&with_port(&address)).await],
         None => {
@@ -535,6 +538,10 @@ async fn check(dirs: &Dirs, connect: Option<String>) -> Result<()> {
             tokio::task::spawn_blocking(move || doctor::computer(status.as_ref(), port, &chosen)).await?
         }
     };
+    if json {
+        println!("{}", serde_json::to_string(&findings)?);
+        return Ok(());
+    }
     let mut problems = 0;
     for f in findings {
         let mark = match f.level {
@@ -668,8 +675,9 @@ async fn client_pair(key: &SigningKey, target: &str, name: &str) -> Result<Compu
     let mut c = connect_any(&addresses, pin).await?;
     let code = c.request_pairing(key, name, secret.as_ref().map(|s| &s[..])).await?;
     println!("waiting for confirmation on {:?}", c.server_name);
-    if secret.is_none() {
-        println!("type this code on the computer: {code}");
+    match secret {
+        None => println!("type this code on the computer: {code}"),
+        Some(_) => println!("the computer has to show the number {code}"),
     }
     let paired = tokio::time::timeout(Duration::from_secs(130), c.finish_pairing()).await?;
     paired.map_err(|e| match e.downcast::<Refused>() {

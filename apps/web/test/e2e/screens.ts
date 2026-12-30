@@ -1,4 +1,5 @@
 import type { Page } from "playwright-core";
+import type { Update } from "../../src/protocol/messages.ts";
 import type { Phone } from "./phone.ts";
 
 const open = (page: Page, route: string) =>
@@ -32,6 +33,14 @@ async function choose(page: Page, remote: RegExp, control: RegExp): Promise<void
   await page.getByRole("button", { name: remote }).click();
   await page.getByRole("button", { name: control }).click();
   await page.getByRole("button", { name: /^(Add|Přidat)$/ }).waitFor();
+}
+
+/** The computer says something else about its version, to a page that comes anew. */
+async function learn(page: Page, phone: Phone, route: string, more: Partial<Update>): Promise<void> {
+  phone.agent.world.update = { ...phone.agent.world.update, ...more };
+  await page.reload();
+  await open(page, route);
+  await page.locator(".home-newer, .version").first().waitFor();
 }
 
 /** What cannot be seen on a screen. */
@@ -212,6 +221,19 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
   settings: async (page) => {
     await open(page, "settings");
   },
+  "remotes-newer": (page, phone) => learn(page, phone, "remotes", { available: { version: "0.3.0" } }),
+  "settings-newer": (page, phone) => learn(page, phone, "settings", { available: { version: "0.3.0" } }),
+  "settings-updating": (page, phone) => learn(page, phone, "settings", { available: { version: "0.3.0" }, installing: true }),
+  "settings-failed": (page, phone) =>
+    learn(page, phone, "settings", {
+      available: { version: "0.3.0" },
+      failed: { message: "the version from before runs again: version 0.3.0 does not start", at: 1 },
+      setup: true,
+    }),
+  "settings-forbidden": async (page, phone) => {
+    for (const device of phone.agent.devices.values()) device.permissions = device.permissions.filter((each) => each !== "update");
+    await learn(page, phone, "settings", { available: { version: "0.3.0" } });
+  },
 };
 
 /** Opens the page again as if nobody had used it, and goes to one of them. */
@@ -236,5 +258,7 @@ export async function leave(phone: Phone, name: string): Promise<void> {
     phone.agent.world.players.pop();
     phone.agent.world.computer.audio.outputs[0]!.name = "Speakers";
   }
+  phone.agent.world.update = { version: "0.2.0", possible: true };
+  if (name === "settings-forbidden") for (const device of phone.agent.devices.values()) device.permissions = [...device.permissions, "update"];
   if (name === "keyboard-stranded") await phone.agent.listen(Number(new URL(phone.address).port));
 }

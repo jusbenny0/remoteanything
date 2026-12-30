@@ -43,6 +43,7 @@ pub enum Trouble {
     Key,
     Refused,
     Token,
+    TooLong,
     /// The computer is in a foreign network.
     Abroad,
 }
@@ -56,6 +57,7 @@ impl std::fmt::Display for Trouble {
             }
             Trouble::Refused => "it refused the request",
             Trouble::Token => "Home Assistant does not accept the token",
+            Trouble::TooLong => "its answer is too long",
             Trouble::Abroad => "the computer is not in a home network now",
         })
     }

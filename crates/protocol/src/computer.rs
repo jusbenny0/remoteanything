@@ -306,6 +306,10 @@ pub struct Update {
     /// Whether `update.install` can work here. Otherwise the update is made at
     /// the computer, for example because the agent was built there.
     pub possible: bool,
+    /// The agent came as such a package, `rpm` or `deb`. Then the new package is
+    /// installed at the computer.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub package: Option<String>,
     /// An update is in progress. The connection ends when the agent restarts.
     #[serde(default, skip_serializing_if = "is_false")]
     pub installing: bool,

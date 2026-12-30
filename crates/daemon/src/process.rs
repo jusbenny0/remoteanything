@@ -33,13 +33,11 @@ async fn start(argv: &[&str], timeout: Duration, max: usize, value: Option<&str>
     let (program, args) = argv.split_first().ok_or_else(|| Failure::bad_request("no program given"))?;
     let mut command = started(program);
     command.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped()).kill_on_drop(true);
-    separate(&mut command);
     if let Some(value) = value {
         command.env("VALUE", value);
     }
     at_home(&mut command);
-    let mut child = command.spawn().map_err(|e| not_started(program, &e))?;
-    let group = Group::of(&child);
+    let (mut child, group) = Group::spawn(&mut command).map_err(|e| not_started(program, &e))?;
     let out = Reading::new(child.stdout.take().expect("piped"), max);
     let err = Reading::new(child.stderr.take().expect("piped"), MAX_OUTPUT);
     let Ok(status) = tokio::time::timeout(timeout, child.wait()).await else {
@@ -76,6 +74,15 @@ pub async fn hand_over(argv: &[&str], timeout: Duration) -> Result<(), Failure> 
         },
         Err(_) => Err(Failure::failed(format!("{program} was stopped after {} s", timeout.as_secs()))),
     }
+}
+
+/// The end of the agent. On Windows a thread waits for the output of each program
+/// left in the background, and the agent must not wait for that thread.
+pub fn end(runtime: tokio::runtime::Runtime) {
+    #[cfg(windows)]
+    runtime.shutdown_timeout(Duration::from_secs(1));
+    #[cfg(not(windows))]
+    drop(runtime);
 }
 
 /// Without a home, where the agent is.
@@ -125,12 +132,15 @@ impl Reading {
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read, Write};
+
+    use tokio::io::AsyncWriteExt;
+
     use super::*;
 
-    /// A path that `sh` understands on every system.
-    fn plain(path: &std::path::Path) -> String {
-        path.display().to_string().replace(std::path::MAIN_SEPARATOR, "/")
-    }
+    /// What `answering` is asked for.
+    const PRINT: u8 = b'p';
+    const LIVE: u8 = b'l';
 
     const LONG: Duration = Duration::from_secs(10);
 
@@ -144,33 +154,126 @@ mod tests {
         assert_eq!(big.len(), MAX_OUTPUT);
     }
 
+    /// Runs one of the programs below, which are tests in name only.
+    fn part(name: &str) -> [String; 5] {
+        let me = std::env::current_exe().unwrap().to_str().unwrap().to_string();
+        [me, "--ignored".into(), "--exact".into(), format!("process::tests::{name}"), "--nocapture".into()]
+    }
+
+    fn start_part(name: &str) -> std::process::Child {
+        let [me, args @ ..] = part(name);
+        std::process::Command::new(me).args(args).spawn().unwrap()
+    }
+
+    /// Answers as long as it runs, and prints something if it is asked to.
+    #[test]
+    #[ignore = "a program for other tests"]
+    fn answering() {
+        let Ok(port) = std::env::var("VALUE") else { return };
+        let mut stream = std::net::TcpStream::connect(format!("127.0.0.1:{port}")).unwrap();
+        let mut asked = [0];
+        while stream.read_exact(&mut asked).is_ok() {
+            if asked == [PRINT] {
+                // This would end it if nobody read any more.
+                std::io::stdout().write_all(b"x\n").unwrap();
+                std::io::stderr().write_all(b"x\n").unwrap();
+            }
+            stream.write_all(&asked).unwrap();
+        }
+    }
+
+    #[test]
+    #[ignore = "a program for other tests"]
+    fn waiting_for_its_child() {
+        if std::env::var_os("VALUE").is_some() {
+            start_part("answering").wait().unwrap();
+        }
+    }
+
+    #[test]
+    #[ignore = "a program for other tests"]
+    #[allow(clippy::zombie_processes, reason = "it ends right after that")]
+    fn leaving_its_child() {
+        if std::env::var_os("VALUE").is_some() {
+            start_part("answering");
+            println!("started");
+        }
+    }
+
+    /// Starts something in both ways, as the agent does, and ends.
+    #[test]
+    #[ignore = "a program for other tests"]
+    fn agent() {
+        if std::env::var_os("VALUE").is_some() {
+            let argv = part("leaving_its_child");
+            let argv = argv.each_ref().map(String::as_str);
+            let runtime = tokio::runtime::Runtime::new().unwrap();
+            runtime.block_on(async {
+                run(&argv, LONG).await.unwrap();
+                hand_over(&argv, LONG).await.unwrap();
+            });
+            end(runtime);
+        }
+    }
+
+    async fn listen() -> (tokio::net::TcpListener, String) {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port().to_string();
+        (listener, port)
+    }
+
+    /// The next program that is `answering`, once it did so.
+    async fn answered(listener: &tokio::net::TcpListener) -> tokio::net::TcpStream {
+        let (mut stream, _) =
+            tokio::time::timeout(LONG, listener.accept()).await.expect("it never ran").unwrap();
+        assert!(does(&mut stream, LIVE).await);
+        stream
+    }
+
+    /// The system closes the connection of a program that ended.
+    async fn does(stream: &mut tokio::net::TcpStream, what: u8) -> bool {
+        let mut byte = [0];
+        let answer =
+            async { stream.write_all(&[what]).await.is_ok() && stream.read_exact(&mut byte).await.is_ok() };
+        tokio::time::timeout(LONG, answer).await.expect("it neither answers nor ends")
+    }
+
     /// The program in the background keeps the pipes, and lives.
     #[tokio::test]
     async fn what_stays_in_the_background_lives() {
-        let dir = tempfile::tempdir().unwrap();
-        let mark = dir.path().join("alive");
-        // Writing would end it if nobody read any more.
-        let script = format!("(sleep 1; echo x; echo x >&2; touch '{}') & echo started", plain(&mark));
-        let argv = ["sh", "-c", &script];
-        assert_eq!(run(&argv, Duration::from_millis(600)).await.unwrap(), "started\n");
-        tokio::time::sleep(Duration::from_millis(1500)).await;
-        assert!(mark.exists());
-        std::fs::remove_file(&mark).unwrap();
-        hand_over(&argv, Duration::from_millis(600)).await.unwrap();
-        tokio::time::sleep(Duration::from_millis(1500)).await;
-        assert!(mark.exists());
+        let (listener, port) = listen().await;
+        let argv = part("leaving_its_child");
+        let printed = run_with(&argv.each_ref().map(String::as_str), LONG, Some(&port)).await.unwrap();
+        assert!(printed.contains("started"), "{printed}");
+        let mut stream = answered(&listener).await;
+        assert!(does(&mut stream, PRINT).await && does(&mut stream, LIVE).await);
         assert!(hand_over(&["false"], LONG).await.is_err());
         let missing = hand_over(&["surely-not-installed"], LONG).await.unwrap_err();
         assert_eq!(missing.code, remoteanything_protocol::message::ErrorCode::Unavailable);
     }
 
     #[tokio::test]
+    async fn what_was_started_outlives_the_agent() {
+        let (listener, port) = listen().await;
+        let [me, args @ ..] = part("agent");
+        let mut agent = tokio::process::Command::new(me);
+        agent.args(args).env("VALUE", port).stdout(Stdio::null()).stderr(Stdio::null());
+        let mut agent = agent.spawn().unwrap();
+        let mut both = [answered(&listener).await, answered(&listener).await];
+        let ended = tokio::time::timeout(LONG, agent.wait()).await.expect("the agent waits for them");
+        assert!(ended.unwrap().success());
+        for stream in &mut both {
+            assert!(does(stream, LIVE).await);
+        }
+    }
+
+    #[tokio::test]
     async fn a_timeout_kills_children_too() {
-        let dir = tempfile::tempdir().unwrap();
-        let mark = dir.path().join("late");
-        let script = format!("(sleep 1; touch '{}') & wait", plain(&mark));
-        assert!(run(&["sh", "-c", &script], Duration::from_millis(200)).await.is_err());
-        tokio::time::sleep(Duration::from_millis(1300)).await;
-        assert!(!mark.exists());
+        let (listener, port) = listen().await;
+        let argv = part("waiting_for_its_child");
+        let argv = argv.each_ref().map(String::as_str);
+        let (result, mut stream) = tokio::join!(run_with(&argv, LONG, Some(&port)), answered(&listener));
+        assert!(result.unwrap_err().message.contains("was stopped"));
+        assert!(!does(&mut stream, LIVE).await);
     }
 }

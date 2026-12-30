@@ -12,8 +12,8 @@ use crate::error::Failure;
 use crate::net;
 
 const TIMEOUT: Duration = Duration::from_secs(4);
-/// All states of a large home.
-const MAX_ANSWER: u64 = 16 * 1024 * 1024;
+/// All states of a large home fit into it.
+pub const MAX_ANSWER: usize = 8 * 1024 * 1024;
 /// Marks their IDs, which could otherwise be those of other lights.
 pub const PREFIX: &str = "ha:";
 
@@ -97,8 +97,9 @@ async fn ask(account: &Account, path: &str, body: Option<Value>) -> Result<Vec<u
             _ => return Err(Trouble::Refused),
         }
         let mut bytes = Vec::new();
-        let read = answer.body_mut().as_reader().take(MAX_ANSWER).read_to_end(&mut bytes);
-        read.map(|_| bytes).map_err(|_| Trouble::Away)
+        let mut body = answer.body_mut().as_reader().take(MAX_ANSWER as u64 + 1);
+        body.read_to_end(&mut bytes).map_err(|_| Trouble::Away)?;
+        if bytes.len() > MAX_ANSWER { Err(Trouble::TooLong) } else { Ok(bytes) }
     };
     tokio::task::spawn_blocking(work).await.map_err(|_| Trouble::Away)?
 }

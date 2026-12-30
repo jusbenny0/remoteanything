@@ -190,6 +190,10 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
             LocalReply::Lights(app.lights.own(app.is_home()).await)
         }
         HostRequest::Log { limit } => LocalReply::Log(app.log.tail(limit)),
+        HostRequest::Quit => {
+            app.quit.notify_one();
+            LocalReply::Done
+        }
     })
 }
 

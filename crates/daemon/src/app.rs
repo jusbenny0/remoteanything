@@ -96,6 +96,8 @@ pub struct App {
     pub tailscale: Mutex<Option<Tailscale>>,
     /// Told after every look at the networks, when `tailscale` is right.
     pub looked: tokio::sync::Notify,
+    /// Told when the person at the computer ends the agent.
+    pub quit: tokio::sync::Notify,
     pub discovery_problem: Mutex<Option<String>>,
     /// Why nobody in the local network can connect.
     pub local_problem: Mutex<Option<String>>,
@@ -163,6 +165,7 @@ fn need(request: &Request) -> Need {
         Request::UpdateInstall => Need::Permission(Permission::Update),
         // Every topic has its own permission, checked when it is handled.
         Request::Watch { .. } => Need::Paired,
+        Request::RemotesAim { .. } => Need::Permission(Permission::Input),
         Request::RemotesDraft { .. }
         | Request::RemotesSave { .. }
         | Request::RemotesRemove { .. }
@@ -256,6 +259,7 @@ impl App {
             closed: Mutex::default(),
             tailscale: Mutex::default(),
             looked: tokio::sync::Notify::new(),
+            quit: tokio::sync::Notify::new(),
             discovery_problem: Mutex::default(),
             local_problem: Mutex::default(),
             certificate_problem: Mutex::default(),
@@ -701,6 +705,10 @@ impl App {
                     return Err(not_approved(&remote));
                 }
                 Reply::Remote(Box::new(loaded.remote.view()))
+            }
+            Request::RemotesAim { remote } => {
+                self.aim_remote(&caller, &remote).await?;
+                Reply::Empty
             }
             Request::RemotesRun { remote, control, value } => {
                 Reply::Run(self.run(&caller, &remote, &control, value.as_ref()).await?)

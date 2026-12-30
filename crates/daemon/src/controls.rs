@@ -238,6 +238,16 @@ impl App {
         Ok(Usable { control: found.clone(), apps, unreviewed: loaded.unreviewed.then_some(loaded.hash) })
     }
 
+    /// Brings the window of a remote with `focus` in front.
+    pub async fn aim_remote(&self, caller: &Caller, remote: &str) -> Result<(), Failure> {
+        let loaded = self.remotes.get(remote)?;
+        may(caller, &loaded)?;
+        if loaded.remote.focus {
+            self.aim(&loaded.remote.apps).await?;
+        }
+        Ok(())
+    }
+
     async fn read(&self, source: &Source) -> Result<String, Failure> {
         let work = async {
             Ok(match source {

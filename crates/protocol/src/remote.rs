@@ -533,6 +533,10 @@ pub struct RemoteSummary {
     /// replace it and remove it.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub own: bool,
+    /// A generic remote that nobody chose. Clients keep it aside, to be found
+    /// by looking for it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub extra: bool,
     /// Bare command names not found on the agent's PATH for an approved remote.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub missing_programs: BTreeSet<String>,
@@ -819,6 +823,7 @@ impl Remote {
             approved,
             unreviewed: false,
             own: false,
+            extra: false,
             missing_programs: BTreeSet::new(),
             translations: self.translated(&[self.name.as_str(), &self.description].into()),
         }

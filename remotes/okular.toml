@@ -31,12 +31,6 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "touchpad" },
-]
-
-[[rows]]
-more = true
-controls = [
   { type = "button", id = "exit", label = "Exit", icon = "close", actions = [{ do = "keys", keys = "esc" }] },
 ]
 

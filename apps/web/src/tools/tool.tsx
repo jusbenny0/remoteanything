@@ -2,6 +2,7 @@ import type { ComponentType } from "preact";
 import { link } from "../state/link.ts";
 import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
+import { Allow } from "../ui/allow.tsx";
 import { Apps } from "./apps.tsx";
 import { ClipboardTool } from "./clipboard.tsx";
 import { Files } from "./files.tsx";
@@ -32,13 +33,7 @@ export function ToolView({ tool, path }: { tool: Tool; path: string }) {
   if (is === "ready" && !isAllowed(tool)) {
     return (
       <div class="nothing">
-        <p>{text.allowFirst}</p>
-        <p>
-          <code>ractl devices</code>
-        </p>
-        <p>
-          <code>ractl allow ID {permissionFor(tool)}</code>
-        </p>
+        <Allow permission={permissionFor(tool)} />
       </div>
     );
   }
