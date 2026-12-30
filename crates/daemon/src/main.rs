@@ -46,12 +46,12 @@ struct Args {
 
 fn main() -> Result<()> {
     let runtime = tokio::runtime::Runtime::new()?;
-    let result = runtime.block_on(run());
+    let result = runtime.block_on(begin());
     process::end(runtime);
     result
 }
 
-async fn run() -> Result<()> {
+async fn begin() -> Result<()> {
     sys::start();
     let args = Args::parse();
     #[cfg(windows)]

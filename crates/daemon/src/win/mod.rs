@@ -50,7 +50,6 @@ use ::windows::Win32::UI::HiDpi::{
     DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2, SetProcessDpiAwarenessContext,
 };
 
-use crate::error::Failure;
 use crate::files::Dirs;
 
 /// Larger logs are started again.
@@ -108,11 +107,6 @@ pub fn offers(feature: &str) -> bool {
         "screen" => screen::OFFERED,
         _ => true,
     }
-}
-
-/// For what this version of the agent cannot do on Windows.
-fn missing<T>(what: &str) -> Result<T, Failure> {
-    Err(Failure::unavailable(format!("{what} not supported on Windows yet")))
 }
 
 /// Makes COM usable on every thread. To be called before anything of it, as
