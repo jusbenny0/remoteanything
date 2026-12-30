@@ -1081,6 +1081,10 @@ label.list-main > input {
   padding: 12px 0;
 }
 
+.version-allow > p {
+  font-size: min(1rem, 7.5vw);
+}
+
 .version-allow > * + * {
   margin-top: 8px;
 }
@@ -1300,6 +1304,11 @@ label.list-main > input {
   background: var(--soft);
   font: 0.9375rem ui-monospace, monospace;
   resize: vertical;
+}
+
+/* The name of a program stays whole. */
+.nothing > p {
+  font-size: min(1.125rem, 7.5vw);
 }
 
 .nothing > * + * {
