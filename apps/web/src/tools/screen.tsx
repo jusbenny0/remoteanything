@@ -150,7 +150,7 @@ function Picture({ stream, monitor, again }: { stream: Stream | null; monitor: s
 
   return (
     <div class="touchpad screen-view" ref={view} role="application" aria-label={text.tools.screen}>
-      <canvas ref={canvas} hidden={state === "starting"} />
+      <canvas ref={canvas} hidden={state !== "running"} />
       {!canPoint && session.allows("input") && <Touchpad />}
       {state === "starting" && isAsking && <p class="nothing">{text.screenWaits}</p>}
       {state === "stopped" && (

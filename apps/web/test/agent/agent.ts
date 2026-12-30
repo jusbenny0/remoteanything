@@ -308,7 +308,8 @@ export class Agent {
       clearTimeout(silence);
       this.#sockets.delete(socket);
       this.#watching.delete(socket);
-      this.world.computer.screen = null;
+      // The page that was opened again may already have a picture of its own.
+      if (!this.#sockets.size) this.world.computer.screen = null;
       this.world.heldAtEnd = [...held];
     });
   }

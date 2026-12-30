@@ -8,7 +8,7 @@ import { act } from "../state/act.ts";
 import { session } from "../state/link.ts";
 import { say } from "../state/notice.ts";
 import { back, go, visit } from "../state/route.ts";
-import { useText } from "../state/text.ts";
+import { type Text, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { useAnswer } from "../tools/answer.ts";
 import type { IconName } from "../ui/icon.tsx";
@@ -65,7 +65,12 @@ function Whole() {
           <div class="remote-row" key={row}>
             {controls.map((control, column) => (
               <div class="remote-cell" key={column} style={{ flexGrow: control.width ?? 1 }}>
-                <button type="button" class="control" onClick={() => visit(`edit/${row}/${column}`)}>
+                <button
+                  type="button"
+                  class="control"
+                  aria-label={nameOf(control, text)}
+                  onClick={() => visit(`edit/${row}/${column}`)}
+                >
                   <Face of={control} />
                 </button>
               </div>
@@ -103,8 +108,11 @@ function Face({ of }: { of: Control }) {
   const text = useText();
   const icon = "icon" in of ? iconFor(of.icon) : null;
   if (icon) return <Icon name={icon} />;
-  return <span>{("label" in of && of.label) || (of.type === "label" && of.text) || text.controls[of.type]}</span>;
+  return <span>{nameOf(of, text)}</span>;
 }
+
+const nameOf = (of: Control, text: Text) =>
+  ("label" in of && of.label) || (of.type === "label" && of.text) || text.controls[of.type];
 
 /** Those that can be made here. Others come from files and only change their place. */
 const TYPES = ["button", "toggle", "slider", "field", "label", "touchpad", "volume", "now_playing", "keyboard"] as const;
