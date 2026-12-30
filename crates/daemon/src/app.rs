@@ -89,6 +89,8 @@ pub struct App {
     /// Authenticated connections by owner.
     connections: Mutex<HashMap<u64, Caller>>,
     pub listening: Mutex<Vec<IpAddr>>,
+    /// Where it should listen as well, but cannot.
+    pub closed: Mutex<Vec<IpAddr>>,
     pub tailscale: Mutex<Option<Tailscale>>,
     /// Told after every look at the networks, when `tailscale` is right.
     pub looked: tokio::sync::Notify,
@@ -243,6 +245,7 @@ impl App {
             controls: Controls::default(),
             connections: Mutex::default(),
             listening: Mutex::default(),
+            closed: Mutex::default(),
             tailscale: Mutex::default(),
             looked: tokio::sync::Notify::new(),
             discovery_problem: Mutex::default(),
@@ -383,6 +386,7 @@ impl App {
             server_name: self.config.name.clone(),
             server_id: self.identity.server_id(),
             fingerprint: remoteanything_protocol::handshake::encode(&self.identity.fingerprint),
+            closed: self.closed.lock().unwrap().clone(),
             listening: listening
                 .iter()
                 .map(|ip| std::net::SocketAddr::new(*ip, self.config.port).to_string())
