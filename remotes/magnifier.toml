@@ -3,7 +3,7 @@
 format = 1
 id = "magnifier"
 name = "GNOME magnifier"
-description = "Zoom the desktop using GNOME defaults on a US layout."
+description = "Zoom the desktop using GNOME defaults."
 permissions = ["input"]
 
 [[rows]]
@@ -19,7 +19,7 @@ controls = [
 
 [translations.cs]
 "GNOME magnifier" = "GNOME: lupa"
-"Zoom the desktop using GNOME defaults on a US layout." = "Zvětší plochu výchozími zkratkami GNOME na americké klávesnici."
+"Zoom the desktop using GNOME defaults." = "Zvětší plochu výchozími zkratkami GNOME."
 "Zoom out" = "Oddálit"
 "Zoom in" = "Přiblížit"
 "Magnifier" = "Lupa"

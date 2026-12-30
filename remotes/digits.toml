@@ -4,7 +4,7 @@
 format = 1
 id = "digits"
 name = "Digits"
-description = "Type numbers into the focused field using the US number row."
+description = "Type numbers into the focused field."
 permissions = ["input"]
 
 [[rows]]
@@ -37,5 +37,5 @@ controls = [
 
 [translations.cs]
 "Digits" = "Číslice"
-"Type numbers into the focused field using the US number row." = "Píše čísla do aktivního pole horní řadou číslic americké klávesnice."
+"Type numbers into the focused field." = "Píše čísla do aktivního pole."
 "Erase" = "Smazat"
