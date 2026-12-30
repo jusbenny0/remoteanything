@@ -1363,6 +1363,7 @@ dependencies = [
  "tokio-rustls",
  "tokio-tungstenite",
  "tracing-subscriber",
+ "zbus",
 ]
 
 [[package]]

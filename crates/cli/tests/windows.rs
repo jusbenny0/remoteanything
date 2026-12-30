@@ -1,19 +1,24 @@
-//! Windows and the clipboard in a KWin of their own, started by `scripts/test-windows.sh`.
+//! Windows, the clipboard and players in a KWin of their own, started by `scripts/test-windows.sh`.
 
+use std::collections::HashMap;
 use std::process::{Child, Command};
 use std::sync::Arc;
 use std::time::Duration;
 
 use ed25519_dalek::SigningKey;
-use remoteanything_client::{Client, Refused};
+use remoteanything_client::{Client, Refused, secure};
 use remoteanything_daemon::app::App;
 use remoteanything_daemon::config::{Announce, Config};
 use remoteanything_daemon::files::{Dirs, random};
 use remoteanything_daemon::input::InputHandle;
 use remoteanything_daemon::pairing::Decision;
 use remoteanything_daemon::server;
-use remoteanything_protocol::computer::{Window, WindowAction, Windows};
-use remoteanything_protocol::message::{ErrorCode, PairMethod, Reply, Request, Topic};
+use remoteanything_protocol::computer::{Repeat, Window, WindowAction, Windows};
+use remoteanything_protocol::message::{
+    ErrorCode, PairMethod, Player, PlayerChange, Reply, Request, ServerMessage, Topic,
+};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use zbus::zvariant::{ObjectPath, Value};
 
 struct Program(Child);
 
@@ -50,7 +55,7 @@ async fn until(client: &mut Client, title: &str, fits: impl Fn(Option<&Window>) 
 }
 
 /// An agent and a phone that may do everything.
-async fn desktop(dir: &std::path::Path) -> (Arc<App>, Client) {
+async fn desktop(dir: &std::path::Path) -> (Arc<App>, Client, String) {
     // Never the windows or the clipboard of whoever runs the tests.
     assert!(std::env::var_os("REMOTEANYTHING_OWN_KWIN").is_some(), "use scripts/test-windows.sh");
     let config = Config { discovery: Announce::Off, ..Config::default() };
@@ -66,14 +71,14 @@ async fn desktop(dir: &std::path::Path) -> (Arc<App>, Client) {
     assert_eq!(app.pairing.decide_with(&ask.device_id, true, "", true), Decision::Accepted);
     phone.finish_pairing().await.unwrap();
     phone.authenticate(&key).await.unwrap();
-    (app, phone)
+    (app, phone, address)
 }
 
 #[tokio::test]
 #[ignore = "needs KWin, see scripts/test-windows.sh"]
 async fn clipboard() {
     let dir = tempfile::tempdir().unwrap();
-    let (app, mut phone) = desktop(dir.path()).await;
+    let (app, mut phone, _) = desktop(dir.path()).await;
     let get = async |phone: &mut Client| {
         let Reply::Clipboard(c) = phone.request(Request::ClipboardGet).await.unwrap() else { panic!() };
         (c.text, c.too_long)
@@ -114,7 +119,7 @@ async fn clipboard() {
 #[ignore = "needs KWin, see scripts/test-windows.sh"]
 async fn windows() {
     let dir = tempfile::tempdir().unwrap();
-    let (app, mut phone) = desktop(dir.path()).await;
+    let (app, mut phone, _) = desktop(dir.path()).await;
     assert!(list(&mut phone).await.windows.is_empty());
     let _one = open(dir.path(), "One");
     until(&mut phone, "One", |w| w.is_some_and(|w| w.active)).await;
@@ -156,4 +161,156 @@ async fn windows() {
     let next = tokio::time::timeout(Duration::from_secs(2), events.next()).await.unwrap();
     assert!(!serde_json::to_string(&next).unwrap().contains("\"Two\""));
     app.desk.close().await;
+}
+
+/// A player of the test, on its own bus.
+struct Fake {
+    art: String,
+    position: i64,
+    shuffle: bool,
+    volume: f64,
+}
+
+struct Root;
+
+#[zbus::interface(name = "org.mpris.MediaPlayer2")]
+impl Root {
+    #[zbus(property)]
+    fn identity(&self) -> &str {
+        "Fake"
+    }
+}
+
+#[zbus::interface(name = "org.mpris.MediaPlayer2.Player")]
+impl Fake {
+    #[zbus(property)]
+    fn playback_status(&self) -> &str {
+        "Playing"
+    }
+    #[zbus(property)]
+    fn metadata(&self) -> HashMap<&str, Value<'_>> {
+        HashMap::from([
+            ("mpris:trackid", ObjectPath::try_from("/track/1").unwrap().into()),
+            ("mpris:artUrl", self.art.as_str().into()),
+            ("xesam:title", "Title".into()),
+            ("xesam:album", "Album".into()),
+        ])
+    }
+    #[zbus(property)]
+    fn position(&self) -> i64 {
+        self.position
+    }
+    #[zbus(property)]
+    fn can_seek(&self) -> bool {
+        true
+    }
+    #[zbus(property)]
+    fn shuffle(&self) -> bool {
+        self.shuffle
+    }
+    #[zbus(property)]
+    fn set_shuffle(&mut self, on: bool) {
+        self.shuffle = on;
+    }
+    #[zbus(property)]
+    fn volume(&self) -> f64 {
+        self.volume
+    }
+    #[zbus(property)]
+    fn set_volume(&mut self, volume: f64) {
+        self.volume = volume;
+    }
+    async fn set_position(
+        &mut self,
+        track: ObjectPath<'_>,
+        position: i64,
+        #[zbus(signal_emitter)] emitter: zbus::object_server::SignalEmitter<'_>,
+    ) {
+        assert_eq!(track.as_str(), "/track/1");
+        self.position = position;
+        Self::seeked(&emitter, position).await.unwrap();
+    }
+    #[zbus(signal)]
+    async fn seeked(emitter: &zbus::object_server::SignalEmitter<'_>, position: i64) -> zbus::Result<()>;
+}
+
+#[tokio::test]
+#[ignore = "needs a bus of its own, see scripts/test-windows.sh"]
+async fn players() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, mut phone, address) = desktop(dir.path()).await;
+    let art = dir.path().join("a cover.jpg");
+    std::fs::write(&art, b"\xff\xd8\xffpicture").unwrap();
+    let caller = app.connect_device(&app.devices.list()[0]).unwrap();
+    let events = Arc::new(remoteanything_daemon::events::Latest::default());
+    let _watch = app.observe(&caller.caller, vec![Topic::Players], events.clone()).await.unwrap();
+    let next = async || {
+        let event = tokio::time::timeout(Duration::from_secs(3), events.next()).await.unwrap();
+        let ServerMessage::Event { data: Reply::Players(players) } = event else { panic!("{event:?}") };
+        players
+    };
+    assert_eq!(next().await, []);
+    let url = format!("file://{}", art.display()).replace(' ', "%20");
+    let fake = Fake { art: url, position: 5_000_000, shuffle: false, volume: 0.5 };
+    let bus = zbus::connection::Builder::session()
+        .unwrap()
+        .serve_at("/org/mpris/MediaPlayer2", fake)
+        .unwrap()
+        .serve_at("/org/mpris/MediaPlayer2", Root)
+        .unwrap()
+        .name("org.mpris.MediaPlayer2.fake")
+        .unwrap()
+        .build()
+        .await
+        .unwrap();
+    let seen = next().await.remove(0);
+    let art_url = seen.art_url.clone().unwrap();
+    let expected = Player {
+        id: "fake".into(),
+        name: "Fake".into(),
+        status: "playing".into(),
+        title: Some("Title".into()),
+        album: Some("Album".into()),
+        position_ms: Some(5000),
+        art_url: Some(art_url),
+        shuffle: Some(false),
+        volume: Some(0.5),
+        can_seek: true,
+        ..Default::default()
+    };
+    assert_eq!(seen, expected);
+
+    let set = |change| Request::MediaSet { player: Some("fake".into()), change };
+    // Nothing happens if one of the changes is not possible.
+    let both = PlayerChange { shuffle: Some(true), repeat: Some(Repeat::All), ..Default::default() };
+    let e = phone.request(set(both)).await.unwrap_err();
+    assert_eq!(e.downcast::<Refused>().unwrap().code, ErrorCode::Unavailable);
+    let change = PlayerChange { shuffle: Some(true), volume: Some(0.25), ..Default::default() };
+    phone.request(set(change)).await.unwrap();
+    let mut now = next().await.remove(0);
+    while now.volume != Some(0.25) {
+        now = next().await.remove(0);
+    }
+    assert_eq!(now.shuffle, Some(true));
+    phone.request(set(PlayerChange { position_ms: Some(60_000), ..Default::default() })).await.unwrap();
+    while now.position_ms != Some(60_000) {
+        now = next().await.remove(0);
+    }
+
+    let Reply::Players(players) = phone.request(Request::MediaPlayers).await.unwrap() else { panic!() };
+    let art_url = players[0].art_url.clone().unwrap();
+    let get = async || {
+        let (mut tls, _) = secure(&address, None).await.unwrap();
+        let request = format!("GET {art_url} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\n\r\n");
+        tls.write_all(request.as_bytes()).await.unwrap();
+        let mut answer = Vec::new();
+        let _ = tls.read_to_end(&mut answer).await;
+        String::from_utf8_lossy(&answer).into_owned()
+    };
+    let picture = get().await;
+    assert!(picture.contains("image/jpeg") && picture.ends_with("picture"), "{picture}");
+    std::fs::write(&art, "secret").unwrap();
+    assert!(get().await.starts_with("HTTP/1.1 404"));
+    bus.close().await.unwrap();
+    while !next().await.is_empty() {}
 }

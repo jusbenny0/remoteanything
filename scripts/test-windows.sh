@@ -1,6 +1,6 @@
 #!/bin/sh
-# Tests windows and the clipboard in an invisible KWin with its own D-Bus and settings, so that
-# the desktop of whoever runs this stays as it is. Needs KWin 6, qml6
+# Tests windows, the clipboard and players in an invisible KWin with its own
+# D-Bus and settings, so that the desktop of whoever runs this stays as it is. Needs KWin 6, qml6
 # and wl-clipboard.
 set -eu
 cd "$(dirname "$0")/.."
