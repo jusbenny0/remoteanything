@@ -22,7 +22,7 @@ use crate::files::{self, Dirs};
 use crate::identity::Identity;
 use crate::input::{self, Input, InputHandle};
 use crate::limiter::Limiter;
-use crate::media::Media;
+use crate::media::{Media, Target};
 use crate::pairing::Pairing;
 use crate::remotes::Remotes;
 use crate::runlog::RunLog;
@@ -291,11 +291,11 @@ impl App {
             Request::Ping => Reply::Empty,
             Request::MediaPlayers => Reply::Players(self.media.players().await?),
             Request::MediaControl { command, player } => {
-                self.media.control(player.as_deref(), command).await?;
+                self.media.control(player.as_deref().map(Target::Exact), command).await?;
                 Reply::Empty
             }
             Request::MediaSeek { offset_ms, player } => {
-                self.media.seek(player.as_deref(), offset_ms).await?;
+                self.media.seek(player.as_deref().map(Target::Exact), offset_ms).await?;
                 Reply::Empty
             }
             Request::VolumeGet => Reply::Volume(audio::get().await?),
@@ -416,8 +416,12 @@ impl App {
                 self.input.perform(caller.owner, Input::Text(text.clone()), &caller.gone).await.map(nothing)
             }
             Action::Focus { .. } => Err(missing_feature("focus")),
-            Action::Media { player: Some(_), .. } => Err(missing_feature("a chosen player")),
-            Action::Media { command, player: None } => self.media.control(None, *command).await.map(nothing),
+            Action::Media { command, player } => {
+                self.media.control(player.as_deref().map(Target::App), *command).await.map(nothing)
+            }
+            Action::MediaSeek { offset_ms, player } => {
+                self.media.seek(player.as_deref().map(Target::App), *offset_ms).await.map(nothing)
+            }
             Action::Volume { set } => audio::change(set).await.map(|_| String::new()),
             Action::Power { action } => {
                 power::run(*action, self.config.power_dry_run).await.map(|_| String::new())

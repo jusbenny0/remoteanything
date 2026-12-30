@@ -26,7 +26,7 @@ getrandom.workspace = true
 if-addrs = "0.16"
 mdns-sd = "0.23"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
-rustix = { version = "1", features = ["process"] }
+rustix = { version = "1", features = ["process", "fs"] }
 remoteanything-protocol.workspace = true
 rustls.workspace = true
 serde.workspace = true

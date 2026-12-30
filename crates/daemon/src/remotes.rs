@@ -5,7 +5,7 @@
 //! whoever makes it, switches the remote off again. The hash also covers the
 //! user's own programs and scripts that the remote names.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -47,6 +47,24 @@ pub struct Loaded {
 
 fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Advisory only. Never run a program to check whether it is available.
+fn missing_programs(remote: &Remote) -> BTreeSet<String> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut names: BTreeSet<_> = remote
+        .commands()
+        .filter_map(|argv| argv.first())
+        .filter(|name| !name.contains('/'))
+        .cloned()
+        .collect();
+    names.retain(|name| {
+        !std::env::split_paths(&path).any(|dir| {
+            let file = dir.join(name);
+            file.is_file() && rustix::fs::access(&file, rustix::fs::Access::EXEC_OK).is_ok()
+        })
+    });
+    names
 }
 
 /// Files run by commands that this user, and so any program of the
@@ -144,7 +162,13 @@ impl Remotes {
             .flatten()
             .filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".toml")?.to_string()))
             .filter_map(|id| match self.get(&id) {
-                Ok(l) => Some(l.remote.summary(l.approved)),
+                Ok(l) => {
+                    let mut summary = l.remote.summary(l.approved);
+                    if l.approved {
+                        summary.missing_programs = missing_programs(&l.remote);
+                    }
+                    Some(summary)
+                }
                 Err(e) => {
                     tracing::warn!("{e}");
                     None
@@ -248,6 +272,24 @@ mod tests {
 
     fn store(dir: &Path) -> Remotes {
         Remotes::load(dir.to_path_buf(), dir).unwrap()
+    }
+
+    #[test]
+    fn only_approved_remotes_report_missing_programs() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        let file = TOML.replace("[[rows]]", "permissions = [\"command\"]\n[[rows]]").replace(
+            r#"{ type = "label", text = "hi" }"#,
+            r#"{ type = "button", id = "test", label = "Test", actions = [
+                { do = "command", argv = ["remoteanything-no-such-tool"] },
+                { do = "command", argv = ["remoteanything-no-such-tool", "arg"] },
+                { do = "command", argv = ["/example/tool"] }
+            ] }"#,
+        );
+        let loaded = r.import(&file).unwrap();
+        assert!(r.list()[0].missing_programs.is_empty());
+        r.approve("demo", &loaded.hash).unwrap();
+        assert_eq!(r.list()[0].missing_programs, ["remoteanything-no-such-tool".to_string()].into());
     }
 
     #[test]

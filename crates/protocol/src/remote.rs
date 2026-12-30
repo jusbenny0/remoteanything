@@ -47,6 +47,9 @@ pub struct Remote {
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Row {
+    /// Reveal this row only when the user expands the remote.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub more: bool,
     pub controls: Vec<Control>,
 }
 
@@ -196,6 +199,12 @@ pub enum Action {
     Media {
         command: MediaCommand,
         /// Beginning of the player's ID, such as `vlc`; else the one in use.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<String>,
+    },
+    /// Relative MPRIS seek, in milliseconds.
+    MediaSeek {
+        offset_ms: i64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         player: Option<String>,
     },
@@ -393,13 +402,16 @@ pub struct RemoteSummary {
     pub permissions: BTreeSet<Permission>,
     /// False until a person approves this exact content on the computer.
     pub approved: bool,
+    /// Bare command names not found on the agent's PATH for an approved remote.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub missing_programs: BTreeSet<String>,
 }
 
 impl Action {
     pub fn permission(&self) -> Option<Permission> {
         Some(match self {
             Action::Keys { .. } | Action::Text { .. } => Permission::Input,
-            Action::Media { .. } => Permission::Media,
+            Action::Media { .. } | Action::MediaSeek { .. } => Permission::Media,
             Action::Volume { .. } => Permission::Audio,
             Action::Power { .. } => Permission::Power,
             Action::Launch { .. } => Permission::Launch,
@@ -415,6 +427,16 @@ impl Action {
             Action::Keys { keys } => keys::parse_combo(keys).map(|_| ()),
             Action::Text { text } if text.chars().count() > crate::MAX_TEXT_CHARS => {
                 Err("text is too long".into())
+            }
+            Action::MediaSeek { offset_ms, .. }
+                if *offset_ms == 0 || offset_ms.checked_mul(1000).is_none() =>
+            {
+                Err("offset_ms must be nonzero and fit in MPRIS microseconds".into())
+            }
+            Action::Media { player: Some(id), .. } | Action::MediaSeek { player: Some(id), .. }
+                if id.trim().is_empty() =>
+            {
+                Err("empty player ID".into())
             }
             Action::Volume { set } => set.validate(),
             Action::Launch { app } | Action::Focus { app } => app_id(app),
@@ -552,6 +574,7 @@ impl Remote {
             apps: self.apps.clone(),
             permissions: self.permissions.clone(),
             approved,
+            missing_programs: BTreeSet::new(),
         }
     }
 
@@ -567,6 +590,9 @@ impl Remote {
         }
         if !(1..=MAX_CONTROLS).contains(&self.controls().count()) {
             return Err(format!("a remote needs 1 to {MAX_CONTROLS} controls"));
+        }
+        if !self.rows.iter().any(|row| !row.more && !row.controls.is_empty()) {
+            return Err("a remote needs a visible row".into());
         }
         self.apps.iter().try_for_each(|app| app_id(app))?;
         let mut seen = BTreeSet::new();
@@ -651,7 +677,7 @@ impl Control {
         first.into_iter().chain(second)
     }
 
-    fn permissions(&self) -> BTreeSet<Permission> {
+    pub fn permissions(&self) -> BTreeSet<Permission> {
         let own = match self {
             Control::Touchpad { .. } | Control::Keyboard { .. } => Some(Permission::Input),
             Control::Button { hold: Some(_), .. } => Some(Permission::Input),
@@ -755,6 +781,48 @@ mod tests {
         Remote::from_toml(&format!(
             "format = 1\nid = \"x\"\nname = \"X\"\npermissions = [{permissions}]\n[[rows]]\ncontrols = [{control}]"
         ))
+    }
+
+    #[test]
+    fn more_rows_are_optional_and_use_the_same_permissions() {
+        let old = Remote::from_toml(SAMPLE).unwrap();
+        assert!(!old.rows[0].more);
+        assert!(!old.to_toml().unwrap().contains("more"));
+        let text = r#"
+            format = 1
+            id = "video"
+            name = "Video"
+            apps = ["vlc"]
+            permissions = ["media"]
+            [[rows]]
+            controls = [{ type = "button", id = "play", label = "Play", actions = [{ do = "media", command = "play", player = "vlc" }] }]
+            [[rows]]
+            more = true
+            controls = [{ type = "button", id = "back", label = "Back", actions = [{ do = "media_seek", offset_ms = -5000, player = "vlc" }] }]
+        "#;
+        let r = Remote::from_toml(text).unwrap();
+        assert!(r.rows[1].more);
+        assert_eq!(
+            r.actions_of("back").unwrap(),
+            &[Action::MediaSeek { offset_ms: -5000, player: Some("vlc".into()) }]
+        );
+        assert_eq!(Remote::from_toml(&r.to_toml().unwrap()).unwrap(), r);
+        assert_eq!(serde_json::from_str::<Remote>(&serde_json::to_string(&r).unwrap()).unwrap(), r);
+        for bad in [
+            text.replace("-5000", "0"),
+            text.replace("-5000", "9223372036854775807"),
+            text.replace("player = \"vlc\"", "player = \"\""),
+            text.replace("id = \"back\"", "id = \"play\""),
+            text.replacen("[[rows]]", "[[rows]]\nmore = true", 1),
+            text.replace("do = \"media_seek\"", "do = \"media\""),
+        ] {
+            assert!(Remote::from_toml(&bad).is_err(), "{bad}");
+        }
+        let hidden = text.replace(
+            "do = \"media_seek\", offset_ms = -5000, player = \"vlc\"",
+            "do = \"keys\", keys = \"a\"",
+        );
+        assert!(Remote::from_toml(&hidden).unwrap_err().contains("does not declare"));
     }
 
     #[test]
