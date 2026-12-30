@@ -461,14 +461,18 @@ async fn review(agent: &mut Local, reply: LocalReply) -> Result<()> {
         agent.call(&HostRequest::RemoteApprove { remote: remote.id, hash }).await?;
         println!("approved");
     } else {
-        println!("not approved, it stays disabled");
+        println!("not approved");
     }
     Ok(())
 }
 
 fn print_remotes(remotes: &[RemoteSummary]) {
     for r in remotes {
-        let state = if r.approved { "approved" } else { "WAITING FOR APPROVAL" };
+        let state = match r.approved {
+            true if r.unreviewed => "works, saved by a phone that may do the same",
+            true => "approved",
+            false => "WAITING FOR APPROVAL",
+        };
         let permissions: Vec<&str> = r.permissions.iter().map(|p| p.name()).collect();
         println!("{}  {}  [{}]  {state}", r.id, visible(&r.name, false), permissions.join(", "));
         for name in &r.missing_programs {

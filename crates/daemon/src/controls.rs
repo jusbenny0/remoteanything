@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use futures_util::StreamExt;
 use futures_util::stream::{BoxStream, pending};
-use remoteanything_protocol::message::Player;
+use remoteanything_protocol::message::{Permission, Player};
 use remoteanything_protocol::remote::{Control, Item, PlayerField, RemoteState, Source, Value};
 use tokio::sync::broadcast;
 use tokio::time::Instant;
@@ -180,8 +180,13 @@ fn reason(source: &Source) -> &'static str {
 }
 
 fn may(caller: &Caller, loaded: &Loaded) -> Result<(), Failure> {
-    if !loaded.approved {
+    // Assistants have no device, and nobody asked them for permissions.
+    if !loaded.approved || loaded.unreviewed && caller.device.is_empty() {
         return Err(not_approved(&loaded.remote.id));
+    }
+    let windows = loaded.unreviewed && loaded.remote.focus;
+    if windows && !caller.permissions.contains(&Permission::Windows) {
+        return Err(missing(Permission::Windows));
     }
     match loaded.remote.permissions.difference(&caller.permissions).next() {
         Some(p) => Err(missing(*p)),
@@ -189,16 +194,24 @@ fn may(caller: &Caller, loaded: &Loaded) -> Result<(), Failure> {
     }
 }
 
+/// A control that may be used.
+pub struct Usable {
+    pub control: Control,
+    /// The applications that its keys are meant for, if they are.
+    pub apps: Option<BTreeSet<String>>,
+    /// For a remote that nobody approved, its hash.
+    pub unreviewed: Option<String>,
+}
+
 impl App {
     /// Finds a control and checks everything: approval, permissions, the value.
-    /// Also gives the applications that its keys are meant for, if they are.
     pub async fn control(
         &self,
         caller: &Caller,
         remote: &str,
         control: &str,
         value: Option<&Value>,
-    ) -> Result<(Control, Option<BTreeSet<String>>), Failure> {
+    ) -> Result<Usable, Failure> {
         let loaded = self.remotes.get(remote)?;
         may(caller, &loaded)?;
         let found = loaded.remote.controls().find(|c| c.id() == Some(control));
@@ -222,7 +235,7 @@ impl App {
         };
         found.accepts(value, &items).map_err(Failure::bad_request)?;
         let apps = loaded.remote.focus.then(|| loaded.remote.apps.clone());
-        Ok((found.clone(), apps))
+        Ok(Usable { control: found.clone(), apps, unreviewed: loaded.unreviewed.then_some(loaded.hash) })
     }
 
     async fn read(&self, source: &Source) -> Result<String, Failure> {

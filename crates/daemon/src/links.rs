@@ -16,7 +16,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use tokio::time::timeout;
 
-use crate::app::{App, Caller, label};
+use crate::app::{App, Caller, label, not_approved};
 use crate::error::Failure;
 use crate::remotes::Remotes;
 use crate::transfer::Activity;
@@ -144,7 +144,9 @@ fn is_right(s: &Stored, permissions: &[Permission], remotes: &Remotes) -> bool {
     let may = |p: &Permission| permissions.contains(p);
     may(&Permission::Links)
         && remotes.get(&s.link.remote).is_ok_and(|now| {
-            (now.approved || now.paused) && now.hash == s.hash && now.remote.permissions.iter().all(may)
+            (now.approved && !now.unreviewed || now.paused)
+                && now.hash == s.hash
+                && now.remote.permissions.iter().all(may)
         })
 }
 
@@ -173,8 +175,13 @@ impl App {
             return Err(Failure::unavailable("only a paired device can make links"));
         }
         // Before looking at the control, so that a change in between shows.
-        let hash = self.remotes.get(&remote)?.hash;
-        let (found, _) = self.control(caller, &remote, &control, value.as_ref()).await?;
+        let loaded = self.remotes.get(&remote)?;
+        if loaded.unreviewed {
+            // A link works for whoever has it, without any permission.
+            return Err(not_approved(&remote));
+        }
+        let hash = loaded.hash;
+        let found = self.control(caller, &remote, &control, value.as_ref()).await?.control;
         found.actions_with(value.as_ref()).map_err(Failure::bad_request)?;
         let (secret, created) = (files::random::<32>(), files::unix_time());
         let link = Link {
@@ -318,7 +325,8 @@ mod tests {
     #[test]
     fn a_link_outlives_an_update_of_the_application() {
         let dir = tempfile::tempdir().unwrap();
-        let remotes = Remotes::load(dir.path().to_path_buf(), dir.path()).unwrap();
+        let devices = crate::devices::Devices::load(dir.path()).unwrap();
+        let remotes = Remotes::load(dir.path().to_path_buf(), dir.path(), devices.into()).unwrap();
         remotes.allow_ready(true).unwrap();
         remotes.ready.pretend(&["vlc"]);
         let vlc = remotes.get("vlc").unwrap();
