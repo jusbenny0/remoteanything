@@ -7,7 +7,8 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
-use remoteanything_daemon::input::layouts::{Layouts, Plasma};
+use remoteanything_daemon::input::layouts::Layouts;
+use remoteanything_daemon::sys::layouts::Plasma;
 use remoteanything_daemon::{home, input, net};
 use remoteanything_protocol::local::Status;
 

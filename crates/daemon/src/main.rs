@@ -3,8 +3,9 @@ use std::sync::Arc;
 
 use anyhow::Result;
 use clap::Parser;
-use remoteanything_daemon::{app::App, config::Config, files::Dirs, input, local, server, update};
-use tokio::signal::unix::{SignalKind, signal};
+#[cfg(target_os = "linux")]
+use remoteanything_daemon::update;
+use remoteanything_daemon::{app::App, config::Config, files::Dirs, input, local, server, sys};
 
 /// The RemoteAnything agent. Pair a phone with `ractl pair`.
 #[derive(Parser)]
@@ -23,6 +24,7 @@ struct Args {
     #[arg(long, value_name = "DIR")]
     web: Option<PathBuf>,
     /// Finish an update that has begun.
+    #[cfg(target_os = "linux")]
     #[arg(long, hide = true)]
     finish_update: bool,
 }
@@ -34,6 +36,7 @@ async fn main() -> Result<()> {
     tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
     let args = Args::parse();
     let dirs = Dirs::new(args.root.as_deref())?;
+    #[cfg(target_os = "linux")]
     if args.finish_update {
         return update::finish(&dirs).await;
     }
@@ -50,16 +53,15 @@ async fn main() -> Result<()> {
     let app = Arc::new(App::new(&dirs, config, input)?);
     local::start(app.clone(), &dirs).await?;
 
-    let (mut term, mut int) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
+    let end = sys::end()?;
     tokio::select! {
         () = server::listen(app.clone()) => {}
         () = app.updates.watch() => {}
-        _ = term.recv() => {}
-        _ = int.recv() => {}
+        () = end => {}
     }
     app.desk.close().await;
     for socket in [dirs.host_socket(), dirs.agent_socket()] {
-        let _ = std::fs::remove_file(socket);
+        remoteanything_local::forget(&socket);
     }
     Ok(())
 }

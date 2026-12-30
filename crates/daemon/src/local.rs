@@ -1,15 +1,13 @@
-//! The two Unix sockets for programs of the same user on this computer.
+//! The two local channels for programs of the same user on this computer.
 
-use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
 use std::sync::Arc;
 
-use anyhow::{Context, Result};
+use anyhow::Result;
+use remoteanything_local::{Incoming, Listener};
 use remoteanything_protocol::handshake::{self, PairingUri};
 use remoteanything_protocol::local::{AgentRequest, HostRequest, LocalReply};
 use remoteanything_protocol::message::PairMethod;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
-use tokio::net::{UnixListener, UnixStream};
 
 use crate::app::{App, Caller};
 use crate::error::Failure;
@@ -27,21 +25,17 @@ enum Role {
     Agent,
 }
 
-/// Binds both sockets. Fails if another daemon is running.
+/// Opens both channels. Fails if another daemon is running.
 pub async fn start(app: Arc<App>, dirs: &Dirs) -> Result<()> {
     for (path, role) in [(dirs.host_socket(), Role::Host), (dirs.agent_socket(), Role::Agent)] {
-        let listener = bind(&path).await?;
+        let mut listener = Listener::bind(&path).await?;
         let app = app.clone();
         tokio::spawn(async move {
             loop {
-                let Ok((stream, _)) = listener.accept().await else {
+                let Ok(stream) = listener.accept().await else {
                     tokio::time::sleep(std::time::Duration::from_millis(200)).await;
                     continue;
                 };
-                let me = rustix::process::getuid().as_raw();
-                if stream.peer_cred().map(|c| c.uid()).ok() != Some(me) {
-                    continue;
-                }
                 let app = app.clone();
                 tokio::spawn(async move {
                     if let Err(e) = serve(app, stream, role).await {
@@ -52,16 +46,6 @@ pub async fn start(app: Arc<App>, dirs: &Dirs) -> Result<()> {
         });
     }
     Ok(())
-}
-
-async fn bind(path: &Path) -> Result<UnixListener> {
-    if UnixStream::connect(path).await.is_ok() {
-        anyhow::bail!("another remoteanythingd is already running ({})", path.display());
-    }
-    let _ = std::fs::remove_file(path);
-    let listener = UnixListener::bind(path).with_context(|| format!("cannot open {}", path.display()))?;
-    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))?;
-    Ok(listener)
 }
 
 /// Closes a pairing window when the program that shows it goes away.
@@ -75,8 +59,8 @@ impl Drop for Opened {
     }
 }
 
-async fn serve(app: Arc<App>, stream: UnixStream, role: Role) -> Result<()> {
-    let (reader, mut writer) = stream.into_split();
+async fn serve(app: Arc<App>, stream: Incoming, role: Role) -> Result<()> {
+    let (reader, mut writer) = tokio::io::split(stream);
     let mut reader = BufReader::new(reader);
     let mut opened = Opened(app.clone(), false);
     // Dropped at the end, which stops what is still in progress.

@@ -1,6 +1,7 @@
 //! Virtual mouse and keyboard in the kernel, through `/dev/uinput`.
 
 use std::io;
+use std::time::Duration;
 
 use evdev::uinput::VirtualDevice;
 use evdev::{
@@ -8,7 +9,10 @@ use evdev::{
     UinputAbsSetup,
 };
 
-use super::{Event, Sink};
+use super::layouts::Plasma;
+use crate::input::layouts::{Fixed, Layouts};
+use crate::input::typing::LayoutName;
+use crate::input::{Engine, Event, FAR, InputHandle, Pace, Sink};
 
 pub const DEVICE_NAME: &str = "RemoteAnything virtual input";
 pub const PLACES_NAME: &str = "RemoteAnything virtual pointer";
@@ -38,7 +42,7 @@ impl Uinput {
             .with_keys(&keys)?
             .with_relative_axes(&axes)?
             .build()?;
-        let far = AbsInfo::new(0, 0, super::FAR, 0, 0, 0);
+        let far = AbsInfo::new(0, 0, FAR, 0, 0, 0);
         let places = VirtualDevice::builder()?
             .name(PLACES_NAME)
             // A button makes it a mouse for the desktop, like that of a virtual
@@ -65,4 +69,32 @@ impl Sink for Uinput {
         let is_place = matches!(frame.first(), Some(Event::Abs(..)));
         if is_place { self.places.emit(&events) } else { self.device.emit(&events) }
     }
+}
+
+/// The real thing: uinput plus the layouts of the desktop.
+pub fn desktop(layouts: Vec<String>) -> InputHandle {
+    InputHandle::start(Box::new(move || {
+        let device = Uinput::create().map_err(explain)?;
+        // Until the compositor has opened the new device, its events are lost.
+        std::thread::sleep(Duration::from_millis(400));
+        let source: Box<dyn Layouts> = if layouts.is_empty() {
+            Box::new(Plasma::default())
+        } else {
+            Box::new(Fixed(layouts.iter().map(|l| LayoutName::parse(l)).collect()))
+        };
+        Ok(Engine::new(Box::new(device), source, Pace::default()))
+    }))
+}
+
+fn explain(e: io::Error) -> String {
+    match e.kind() {
+        io::ErrorKind::PermissionDenied => "no permission to use /dev/uinput, run `ractl doctor`".into(),
+        io::ErrorKind::NotFound => "/dev/uinput does not exist, the uinput module is not loaded".into(),
+        _ => format!("cannot create the virtual input device: {e}"),
+    }
+}
+
+/// Checks access without creating a device.
+pub fn problem() -> Option<String> {
+    std::fs::OpenOptions::new().write(true).open("/dev/uinput").err().map(explain)
 }

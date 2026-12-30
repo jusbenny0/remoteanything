@@ -1,7 +1,5 @@
 //! Lights that are only pretended, on loopback.
 
-use std::os::unix::fs::PermissionsExt;
-
 use remoteanything_protocol::light::Color;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -156,7 +154,11 @@ async fn keys_stay_in_the_file() {
     assert!(!path.exists());
 
     all.add(new(&bulb.address, Some(Version::V34)), false).await.unwrap();
-    assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        assert_eq!(std::fs::metadata(&path).unwrap().permissions().mode() & 0o777, 0o600);
+    }
     let own = all.own(false).await;
     assert!(!serde_json::to_string(&own).unwrap().contains(KEY));
     assert!(!format!("{:?}", all.stored).contains(KEY));

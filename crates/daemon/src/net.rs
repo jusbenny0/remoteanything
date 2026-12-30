@@ -1,11 +1,10 @@
 //! Which addresses the daemon listens on and which peers it talks to.
 
 use std::collections::BTreeSet;
-use std::io::ErrorKind;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
-use std::path::Path;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
-use tokio::net::{TcpListener, TcpSocket};
+use crate::sys::net::{IS_STRICT, belongs_to_tailscale, is_physical};
+pub use crate::sys::net::{bind, kernel_problem, number};
 
 /// Loopback, private (RFC 1918, ULA) or Tailscale. Nothing else is ever served.
 pub fn is_private(ip: IpAddr) -> bool {
@@ -49,7 +48,7 @@ fn listen_on(name: &str, ip: IpAddr, physical: bool, places: &Places) -> bool {
     if ip.is_loopback() {
         return true;
     }
-    if name.starts_with("tailscale") {
+    if belongs_to_tailscale(name) {
         return is_tailscale(ip) && (chosen.is_empty() || chosen.iter().any(|c| c == name));
     }
     // 100.64.0.0/10 outside Tailscale belongs to an internet provider.
@@ -59,17 +58,6 @@ fn listen_on(name: &str, ip: IpAddr, physical: bool, places: &Places) -> bool {
         chosen.iter().any(|c| c == name)
     };
     wanted && is_private(ip) && !is_tailscale(ip)
-}
-
-/// A real network card, or a bridge or bond containing one. Containers and
-/// virtual machines have neither.
-fn is_physical(name: &str) -> bool {
-    let dir = Path::new("/sys/class/net").join(name);
-    let lower = std::fs::read_dir(&dir).into_iter().flatten().flatten();
-    dir.join("device").exists()
-        || lower
-            .filter(|e| e.file_name().to_string_lossy().starts_with("lower_"))
-            .any(|e| e.path().join("device").exists())
 }
 
 /// Interfaces and addresses to listen on right now.
@@ -84,46 +72,14 @@ pub fn listen_interfaces(places: &Places) -> std::io::Result<Vec<(String, IpAddr
 /// Which interface may bring connections to which address. Linux answers for an
 /// address on every interface, so without this a foreign network could reach the
 /// address the computer has in the home network at the same time. A cable and a
-/// Wi-Fi in the same network do stand in for each other.
+/// Wi-Fi in the same network do stand in for each other. A system that is strict
+/// about this by itself needs only the interface that has the address.
 pub fn doors(interfaces: &[(String, IpAddr)]) -> BTreeSet<(String, IpAddr)> {
     let kind = |ip: IpAddr| (ip.is_loopback(), is_tailscale(ip));
-    let through = |own: IpAddr| interfaces.iter().filter(move |(_, ip)| kind(*ip) == kind(own));
+    let through = |own: IpAddr| {
+        interfaces.iter().filter(move |(_, ip)| if IS_STRICT { *ip == own } else { kind(*ip) == kind(own) })
+    };
     interfaces.iter().flat_map(|(_, own)| through(*own).map(|(name, _)| (name.clone(), *own))).collect()
-}
-
-/// The number of an interface. One that is created again gets a new number under
-/// the same name, and what listened on the old one hears nothing any more.
-pub fn number(name: &str) -> Option<u32> {
-    let any = rustix::net::socket(rustix::net::AddressFamily::INET, rustix::net::SocketType::DGRAM, None);
-    rustix::net::netdevice::name_to_index(any.ok()?, name).ok()
-}
-
-/// Why no address besides loopback works, if the kernel is the reason.
-pub fn kernel_problem() -> Option<String> {
-    let bound = TcpSocket::new_v4().and_then(|any| only_through(&any, "lo"));
-    bound.err().filter(|e| e.kind() == ErrorKind::Unsupported).map(|e| e.to_string())
-}
-
-fn only_through(socket: &TcpSocket, name: &str) -> std::io::Result<()> {
-    socket.bind_device(Some(name.as_bytes())).map_err(|e| match e.kind() {
-        // Before that, only root was allowed to do it.
-        ErrorKind::PermissionDenied => std::io::Error::new(
-            ErrorKind::Unsupported,
-            "Linux 5.7 or newer is needed for local networks and Tailscale",
-        ),
-        _ => e,
-    })
-}
-
-/// Listens on `address` for what arrives through the interface `name`.
-pub fn bind(name: &str, address: SocketAddr) -> std::io::Result<TcpListener> {
-    let socket = if address.is_ipv6() { TcpSocket::new_v6() } else { TcpSocket::new_v4() }?;
-    socket.set_reuseaddr(true)?;
-    if !address.ip().is_loopback() {
-        only_through(&socket, name)?;
-    }
-    socket.bind(address)?;
-    socket.listen(1024)
 }
 
 /// Interfaces and addresses it could use at most, if every network was home.
@@ -145,6 +101,8 @@ pub fn sorted(interfaces: &[(String, IpAddr)]) -> Vec<IpAddr> {
 mod tests {
     use super::*;
 
+    const TAILSCALE: &str = if cfg!(windows) { "Tailscale" } else { "tailscale0" };
+
     fn ip(s: &str) -> IpAddr {
         s.parse().unwrap()
     }
@@ -155,8 +113,8 @@ mod tests {
         let auto = |name, addr, physical| listen_on(name, ip(addr), physical, &everywhere);
         assert!(auto("lo", "127.0.0.1", false) && auto("lo", "::1", false));
         assert!(auto("wlan0", "192.168.1.2", true) && auto("eth0", "fd00::5", true));
-        assert!(auto("tailscale0", "100.64.0.7", false));
-        assert!(auto("tailscale0", "fd7a:115c:a1e0::1", false));
+        assert!(auto(TAILSCALE, "100.64.0.7", false));
+        assert!(auto(TAILSCALE, "fd7a:115c:a1e0::1", false));
         for (name, addr, physical) in [
             ("docker0", "172.17.0.1", false),
             ("eth0", "203.0.113.4", true),
@@ -180,7 +138,7 @@ mod tests {
         assert!(listen_on("virbr0", ip("10.1.1.1"), false, &chosen));
         assert!(!listen_on("virbr0", ip("203.0.113.5"), false, &chosen));
         assert!(!listen_on("wlan0", ip("192.168.1.2"), true, &chosen));
-        assert!(!listen_on("tailscale0", ip("100.64.0.8"), false, &chosen));
+        assert!(!listen_on(TAILSCALE, ip("100.64.0.8"), false, &chosen));
         assert!(listen_on("lo", ip("127.0.0.1"), false, &chosen));
     }
 
@@ -193,7 +151,7 @@ mod tests {
         // The same address, and even the same interface, somewhere else.
         let away = Places::default();
         assert!(!listen_on("wlan0", ip("192.168.1.2"), true, &away));
-        assert!(listen_on("tailscale0", ip("100.64.0.7"), false, &away));
+        assert!(listen_on(TAILSCALE, ip("100.64.0.7"), false, &away));
         assert!(listen_on("lo", ip("127.0.0.1"), false, &away));
     }
 
@@ -204,22 +162,15 @@ mod tests {
             ("eth0", "192.168.1.2"),
             ("wlan0", "192.168.1.3"),
             ("wlan0", "fd00::3"),
-            ("tailscale0", "100.64.0.7"),
+            (TAILSCALE, "100.64.0.7"),
         ]
         .map(|(name, addr)| (name.to_string(), ip(addr)));
         let doors = doors(&all);
         let open = |name: &str, addr| doors.contains(&(name.to_string(), ip(addr)));
-        assert!(open("eth0", "192.168.1.3") && open("wlan0", "192.168.1.2") && open("eth0", "fd00::3"));
-        assert!(open("lo", "127.0.0.1") && open("tailscale0", "100.64.0.7"));
-        assert_eq!(doors.len(), 8);
-    }
-
-    #[tokio::test]
-    async fn a_door_opens_without_the_administrator() {
-        assert_eq!(kernel_problem(), None);
-        assert!(number("lo").is_some() && number("surely-not-there").is_none());
-        let listener = bind("lo", "127.0.0.1:0".parse().unwrap()).unwrap();
-        assert!(tokio::net::TcpStream::connect(listener.local_addr().unwrap()).await.is_ok());
+        let others = [("eth0", "192.168.1.3"), ("wlan0", "192.168.1.2"), ("eth0", "fd00::3")];
+        assert!(others.iter().all(|(name, addr)| open(name, addr) != IS_STRICT));
+        assert!(open("lo", "127.0.0.1") && open(TAILSCALE, "100.64.0.7"));
+        assert_eq!(doors.len(), if IS_STRICT { all.len() } else { 8 });
     }
 
     #[test]

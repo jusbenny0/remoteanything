@@ -17,7 +17,7 @@ fn main() {
     assert!(files.len() <= MAX_FILES && bytes <= MAX_BYTES, "apps/web/dist is too large, see docs/WEB.md");
     let mut code = String::from("&[");
     for file in files {
-        let name = file.strip_prefix(&root).unwrap().to_str().unwrap();
+        let name = file.strip_prefix(&root).unwrap().to_str().unwrap().replace('\\', "/");
         write!(code, "({name:?}, include_bytes!({:?})),", file.canonicalize().unwrap()).unwrap();
     }
     code.push(']');

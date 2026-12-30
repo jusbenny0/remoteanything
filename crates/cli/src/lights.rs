@@ -167,8 +167,14 @@ fn secret(text: &str, file: Option<PathBuf>) -> Result<Secret> {
     Ok(Secret(read.into()))
 }
 
+#[cfg(not(unix))]
+fn hidden(_: &str) -> Result<String> {
+    bail!("this terminal cannot hide what is typed; give it in a file or through a pipe")
+}
+
 /// Ctrl+C comes as a character here, because the signal would end the program and
 /// leave a terminal that shows nothing.
+#[cfg(unix)]
 fn hidden(text: &str) -> Result<String> {
     use rustix::termios::{LocalModes, OptionalActions, SpecialCodeIndex, Termios, tcgetattr, tcsetattr};
 
@@ -193,6 +199,7 @@ fn hidden(text: &str) -> Result<String> {
 }
 
 /// A line without the help of the terminal.
+#[cfg(any(unix, test))]
 fn typed(input: impl BufRead) -> Result<String> {
     let mut line = Vec::new();
     for byte in input.bytes() {

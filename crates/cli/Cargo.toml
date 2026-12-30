@@ -24,14 +24,17 @@ futures-util.workspace = true
 mdns-sd = "0.23"
 qrcode = { version = "0.14", default-features = false }
 remoteanything-daemon = { path = "../daemon" }
+remoteanything-local.workspace = true
 remoteanything-protocol.workspace = true
-rustix = { version = "1", features = ["termios"] }
 rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 tokio.workspace = true
 tokio-rustls.workspace = true
 tokio-tungstenite.workspace = true
+
+[target.'cfg(unix)'.dependencies]
+rustix = { version = "1", features = ["termios"] }
 
 [dev-dependencies]
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
