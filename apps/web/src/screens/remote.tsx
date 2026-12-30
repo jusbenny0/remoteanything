@@ -10,7 +10,7 @@ import { translated } from "../remotes/words.ts";
 import { useTopic } from "../state/feed.ts";
 import { computer, link, session } from "../state/link.ts";
 import { start } from "../tools/apps.tsx";
-import { go, visit } from "../state/route.ts";
+import { go, leave, place, visit } from "../state/route.ts";
 import { dropWay, say, sayWhy } from "../state/notice.ts";
 import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
@@ -64,6 +64,17 @@ export function Remote({ id }: { id: string }) {
   const panel = useMemo<Panel>(
     () => ({
       state,
+      keyboard() {
+        // What is typed goes where the buttons press.
+        computer()
+          ?.do({ type: "remotes.aim", remote: id })
+          .catch((error) => {
+            // An older agent does not know this.
+            if (!(error instanceof Refused) || error.code !== "not_found") return;
+            if (place.get() === "keyboard") leave();
+            void sayNotRunning(id);
+          });
+      },
       async run(control, value) {
         const request = { type: "remotes.run", remote: id, control, ...(value !== undefined && { value }) } as const;
         try {

@@ -30,11 +30,6 @@ permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "touchpad" },
-]
-
-[[rows]]
-controls = [
   { type = "button", id = "back", label = "Back", icon = "left", actions = [{ do = "keys", keys = "alt+left" }] },
   { type = "button", id = "reload", label = "Reload", icon = "reload", actions = [{ do = "keys", keys = "ctrl+r" }] },
 ]
