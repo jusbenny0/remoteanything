@@ -198,8 +198,8 @@ downloads until the connection ends, and then that it installs. For two minutes
 a computer that is away because of this is not called unreachable.
 
 If the version differs from the one that the page met first, the page loads itself
-again, whoever has updated the computer. It waits with that while the person is
-somewhere where something could get lost, such as the keyboard, and does not do
+again, whoever has updated the computer. It waits with that while something could
+get lost, as on the keyboard or while any field has a text or the focus, and does not do
 it at all where the key is only in memory. After coming back as the old version the
 agent tells the reason only some seconds later, so the client waits 20 seconds
 for `failed` before it says that the update was interrupted.
