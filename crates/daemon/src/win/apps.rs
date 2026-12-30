@@ -261,8 +261,8 @@ unsafe fn pixels(bitmap: HBITMAP) -> Option<(u32, u32, Vec<u8>)> {
             return None;
         }
         // Old icons have no transparency at all.
-        let is_solid = pixels.chunks_exact(4).all(|p| p[3] == 0);
-        for p in pixels.chunks_exact_mut(4) {
+        let is_solid = pixels.as_chunks::<4>().0.iter().all(|p| p[3] == 0);
+        for p in pixels.as_chunks_mut::<4>().0 {
             let alpha = if is_solid { 255 } else { u32::from(p[3]) };
             // The colours are already multiplied by it.
             let full = |c: u8| (u32::from(c) * 255 / alpha.max(1)).min(255) as u8;

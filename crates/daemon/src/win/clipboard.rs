@@ -84,7 +84,7 @@ fn read() -> Result<Clipboard, Failure> {
     }
     let too_long = Clipboard { text: None, too_long: true };
     let text = open.read(TEXT, |bytes| {
-        let units = bytes.chunks_exact(2).map(|b| u16::from_ne_bytes([b[0], b[1]]));
+        let units = bytes.as_chunks::<2>().0.iter().map(|b| u16::from_ne_bytes(*b));
         let units: Vec<u16> = units.take_while(|u| *u != 0).take(MAX_TEXT + 1).collect();
         (units.len() <= MAX_TEXT).then(|| String::from_utf16_lossy(&units).replace("\r\n", "\n"))
     });
