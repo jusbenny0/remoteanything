@@ -1,7 +1,8 @@
+# Okular starts with another key, see remotes/okular.toml.
 format = 1
 id = "presentation"
 name = "Presentation"
-description = "Slides in LibreOffice Impress, Okular or a browser"
+description = "Slides in LibreOffice Impress or a browser"
 permissions = ["input"]
 
 [[rows]]
