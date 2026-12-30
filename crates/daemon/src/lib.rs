@@ -4,6 +4,7 @@ pub mod admission;
 pub mod app;
 pub mod apps;
 pub mod audio;
+pub mod brightness;
 pub mod clipboard;
 pub mod config;
 pub mod devices;

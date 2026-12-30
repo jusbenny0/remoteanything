@@ -139,8 +139,6 @@ async fn a_new_device_cannot_see_anything_private() {
     let value = Some(remoteanything_protocol::remote::Value::Bool(true));
     for unknown in [
         Request::PointerMoveTo { monitor: "x".into(), x: 0.0, y: 0.0 },
-        Request::PowerSchedule { action: PowerAction::PowerOff, after_s: 1 },
-        Request::Power { action: PowerAction::LogOut, dry_run: false },
         Request::RemotesRun { remote: "x".into(), control: "x".into(), value },
     ] {
         assert_eq!(
@@ -775,4 +773,37 @@ async fn processes_are_listed_and_ended() {
     assert_eq!(code(again), ErrorCode::NotFound);
     let log = pc.app.log.tail(2);
     assert!(log.iter().all(|e| e.target == "processes/end") && log[0].ok && !log[1].ok);
+}
+
+#[tokio::test]
+async fn power_is_scheduled_cancelled_and_given_up() {
+    let pc = computer().await;
+    // Everything is only pretended here.
+    assert!(pc.app.config.power_dry_run);
+    let mut phone = pc.pair(&key()).await;
+    let Reply::PowerState(state) = phone.request(Request::PowerGet).await.unwrap() else { panic!() };
+    let Some(&action) = state.actions.iter().find(|a| **a == PowerAction::PowerOff) else {
+        eprintln!("this computer cannot be turned off, scheduling was not tested");
+        return;
+    };
+    let schedule = |after_s| Request::PowerSchedule { action, after_s };
+    let scheduled = async |phone: &mut Client| {
+        let Reply::PowerState(s) = phone.request(Request::PowerGet).await.unwrap() else { panic!() };
+        s.scheduled
+    };
+    let count = || pc.app.log.tail(100).iter().filter(|e| e.target == "power/power_off").count();
+    assert_eq!(code(phone.request(schedule(0)).await.unwrap_err()), ErrorCode::BadRequest);
+    phone.request(schedule(5000)).await.unwrap();
+    phone.request(schedule(1)).await.unwrap();
+    assert_eq!(scheduled(&mut phone).await.unwrap().in_s, 1);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!((scheduled(&mut phone).await, count()), (None, 1));
+
+    phone.request(schedule(1)).await.unwrap();
+    phone.request(Request::PowerCancel).await.unwrap();
+    phone.request(schedule(1)).await.unwrap();
+    let id = pc.app.devices.list()[0].id.clone();
+    assert!(pc.app.revoke(&id).unwrap());
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(count(), 1);
 }

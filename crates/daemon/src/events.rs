@@ -15,9 +15,9 @@ use tokio::task::JoinSet;
 
 use crate::app::{App, Caller, missing, missing_feature};
 use crate::apps::{self, Applications};
-use crate::audio;
 use crate::error::Failure;
 use crate::windows::{Window, Windows};
+use crate::{audio, brightness};
 
 /// Shortest time between two events of one topic.
 const PACE: Duration = Duration::from_millis(100);
@@ -113,6 +113,7 @@ fn describe(window: &Window, known: &Applications, secret: &str) -> computer::Wi
 /// Sources of what does not come from KWin.
 enum Other {
     Players(Pin<Box<dyn Stream<Item = bool> + Send>>),
+    Power(watch::Receiver<()>),
     Sound(Topic, watch::Receiver<Option<audio::State>>),
 }
 
@@ -173,6 +174,7 @@ impl App {
                 Topic::Active | Topic::Windows => Permission::Windows,
                 Topic::Players => Permission::Media,
                 Topic::Volume | Topic::Audio => Permission::Audio,
+                Topic::Power => Permission::Power,
                 _ => return Err(missing_feature("this topic")),
             };
             if !caller.permissions.contains(&needed) {
@@ -184,6 +186,7 @@ impl App {
             match topic {
                 Topic::Active | Topic::Windows => sources.push((topic, self.desk.watch().await?)),
                 Topic::Players => others.push(Other::Players(Box::pin(self.media.changes().await?))),
+                Topic::Power => others.push(Other::Power(self.later.changes())),
                 _ => others.push(Other::Sound(topic, self.sounds.watch())),
             }
         }
@@ -231,6 +234,22 @@ impl App {
                         tokio::time::sleep(PACE).await;
                         let Some(jump) = changes.next().await else { return };
                         jumped = jump;
+                    }
+                }),
+                Other::Power(mut plans) => tasks.spawn(async move {
+                    let mut screen = match brightness::changes().await {
+                        Some(changes) => changes.boxed(),
+                        None => futures_util::stream::pending().boxed(),
+                    };
+                    loop {
+                        plans.mark_unchanged();
+                        while screen.next().now_or_never().flatten().is_some() {}
+                        events.put(watch, Topic::Power, Reply::PowerState(app.power_state().await));
+                        tokio::time::sleep(PACE).await;
+                        tokio::select! {
+                            changed = plans.changed() => if changed.is_err() { return },
+                            next = screen.next() => if next.is_none() { screen = futures_util::stream::pending().boxed() },
+                        }
                     }
                 }),
                 Other::Sound(topic, mut sounds) => tasks.spawn(async move {
