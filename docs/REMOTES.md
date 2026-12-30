@@ -65,10 +65,11 @@ controls = [
 ]
 ```
 
-For the actions `media`, `media_seek` and `media_volume`, `player` matches a whole MPRIS ID or a family of
-instances separated by a dot. For example, `vlc` matches `vlc.instance42`
-and excludes `vlcx`. Prefer a playing match, then a paused match. If no
-match exists, return `not_found`. Omit `player` to choose among all players.
+For the actions `media`, `media_seek` and `volume`, `player` matches a whole
+MPRIS ID or a family of instances separated by a dot. For example, `vlc` matches
+`vlc.instance42` and excludes `vlcx`. Prefer a playing match, then a paused
+match. If no match exists, return `not_found`. Omit `player` to choose among all
+players, or, with `volume`, to change the volume of the computer.
 The direct `media.control` and `media.seek` requests still use exact IDs.
 Offsets are signed, nonzero milliseconds that must fit in microseconds on
 D-Bus. Players decide whether a track can seek.
@@ -100,9 +101,8 @@ Launching the command can still fail after the check.
 | `text` | `text` | `input` |
 | `media` | `command`, as in the protocol; optional `player`: beginning of its ID, such as `vlc` | `media` |
 | `media_seek` | signed `offset_ms`, optional `player` | `media` |
-| `media_volume` | `delta` from -1 to 1, added to the volume of the player itself; optional `player` | `media` |
 | `focus` | `app`: brings its last used window to the front, or starts it if the device has `launch` too | `windows` |
-| `volume` | `set = { level, delta, mute }` | `audio` |
+| `volume` | `set = { level, delta, mute }`; with `player`, the volume of that player itself, without `mute` | `audio`, with `player` `media` |
 | `power` | `action` | `power` |
 | `launch` | `app`: desktop file ID such as `org.kde.dolphin` | `launch` |
 | `command` | `argv`: program and arguments, no shell; `timeout_s` (30) | `command` |

@@ -17,6 +17,7 @@ use remoteanything_daemon::server;
 use remoteanything_protocol::computer::{Repeat, Window, WindowAction, Windows};
 use remoteanything_protocol::message::{
     ErrorCode, PairMethod, Player, PlayerChange, PowerAction, Reply, Request, ServerMessage, Topic,
+    VolumeChange,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use zbus::zvariant::{ObjectPath, Value};
@@ -371,7 +372,8 @@ async fn players() {
     }
 
     for (delta, volume) in [(0.5, 0.75), (0.5, 1.0), (-0.25, 0.75)] {
-        app.media.louder(Some(Target::App("fake")), delta).await.unwrap();
+        let set = VolumeChange { delta: Some(delta), ..Default::default() };
+        app.media.volume(Target::App("fake"), &set).await.unwrap();
         while now.volume != Some(volume) {
             now = next().await.remove(0);
         }

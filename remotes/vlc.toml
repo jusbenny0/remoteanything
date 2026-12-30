@@ -15,9 +15,9 @@ permissions = ["input", "media"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "media_volume", delta = -0.05, player = "vlc" }] },
+  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "volume", set = { delta = -0.05 }, player = "vlc" }] },
   { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
-  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "media_volume", delta = 0.05, player = "vlc" }] },
+  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "volume", set = { delta = 0.05 }, player = "vlc" }] },
 ]
 
 [[rows]]

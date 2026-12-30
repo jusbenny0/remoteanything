@@ -731,10 +731,10 @@ impl App {
             Action::MediaSeek { offset_ms, player } => {
                 self.media.seek(player.as_deref().map(Target::App), *offset_ms).await.map(nothing)
             }
-            Action::MediaVolume { delta, player } => {
-                self.media.louder(player.as_deref().map(Target::App), *delta).await.map(nothing)
+            Action::Volume { set, player: Some(player) } => {
+                self.media.volume(Target::App(player), set).await.map(nothing)
             }
-            Action::Volume { set } => audio::change(set).await.map(|_| String::new()),
+            Action::Volume { set, player: None } => audio::change(set).await.map(|_| String::new()),
             Action::Power { action } => {
                 power::run(*action, self.config.power_dry_run).await.map(|_| String::new())
             }

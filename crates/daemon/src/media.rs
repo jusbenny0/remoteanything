@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use futures_util::{Stream, StreamExt};
 use remoteanything_protocol::computer::Repeat;
-use remoteanything_protocol::message::{MediaCommand, Player, PlayerChange};
+use remoteanything_protocol::message::{MediaCommand, Player, PlayerChange, VolumeChange};
 use tokio::sync::Mutex;
 use zbus::zvariant::{ObjectPath, OwnedValue};
 
@@ -86,14 +86,15 @@ impl Media {
     }
 
     /// Makes the player itself louder or quieter.
-    pub async fn louder(&self, player: Option<Target<'_>>, delta: f64) -> Result<(), Failure> {
-        let id = self.choose(player).await?;
+    pub async fn volume(&self, player: Target<'_>, set: &VolumeChange) -> Result<(), Failure> {
+        let id = self.choose(Some(player)).await?;
         let bus = self.bus().await?;
         let player = proxy(&bus, &id, "Player").await?;
         let volume: zbus::Result<f64> = player.get_property("Volume").await;
         let volume = volume.ok().filter(|v| v.is_finite());
         let volume = volume.ok_or_else(|| Failure::unavailable(format!("{id} does not offer a volume")))?;
-        player.set_property("Volume", (volume + delta).clamp(0.0, 1.0)).await.map_err(Failure::failed)
+        let new = (set.level.unwrap_or(volume) + set.delta.unwrap_or(0.0)).clamp(0.0, 1.0);
+        player.set_property("Volume", new).await.map_err(Failure::failed)
     }
 
     /// Changes what the player offers. All of it is checked before the first change.
