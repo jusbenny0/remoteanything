@@ -4,8 +4,10 @@ import { Value } from "./value.ts";
 export interface Settings {
   language: "auto" | "en" | "cs";
   theme: "auto" | "light" | "dark";
-  /** Multiplies the way of the finger, 0.4 to 3. */
+  /** Multiplies the way of the finger, 0.4 to 5. */
   pointerSpeed: number;
+  /** The same for pointing with the phone. It goes with `pointerSpeed`. */
+  airSpeed: number;
   scrollSpeed: number;
   /** The page follows the fingers, as on the phone itself. */
   naturalScroll: boolean;
@@ -23,7 +25,8 @@ export interface Settings {
 const DEFAULTS: Settings = {
   language: "auto",
   theme: "auto",
-  pointerSpeed: 1.4,
+  pointerSpeed: 2,
+  airSpeed: 1.4,
   scrollSpeed: 1,
   naturalScroll: true,
   clickButtons: false,
@@ -34,7 +37,21 @@ const DEFAULTS: Settings = {
   fullKeyboard: false,
 };
 
-export const settings = new Value<Settings>({ ...DEFAULTS, ...read<Partial<Settings>>("settings") });
+/** What `pointerSpeed` was before anybody touched it, when `airSpeed` did not exist. */
+const OLD_SPEED = 1.4;
+
+/** Whoever never chose a speed gets the present one. All settings are stored together, so only the value tells. */
+export function complete(saved: Partial<Settings> | null): Settings {
+  const all = { ...DEFAULTS, ...saved };
+  if (saved?.pointerSpeed === undefined || saved.airSpeed !== undefined) return all;
+  const { pointerSpeed } = saved;
+  return { ...all, airSpeed: pointerSpeed, pointerSpeed: pointerSpeed === OLD_SPEED ? DEFAULTS.pointerSpeed : pointerSpeed };
+}
+
+export const settings = new Value<Settings>(complete(read<Partial<Settings>>("settings")));
+
+export const setPointerSpeed = (pointerSpeed: number): void =>
+  change({ pointerSpeed, airSpeed: (pointerSpeed * DEFAULTS.airSpeed) / DEFAULTS.pointerSpeed });
 
 export function change(changes: Partial<Settings>): void {
   settings.set({ ...settings.get(), ...changes });

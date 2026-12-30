@@ -48,6 +48,48 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       assert.equal(await button("Mute, Volume").getAttribute("aria-pressed"), "true");
     });
 
+    test("two players of one application are told apart by what they play, and the sound by its output", async () => {
+      const { page, agent } = phone;
+      const [one] = agent.world.players;
+      const long = "A very long title of a recording that somebody has put there";
+      agent.world.players = [
+        { ...one!, id: "a.1", name: "Browser" },
+        { ...one!, id: "a.2", name: "Browser", title: long, status: "paused" },
+        { ...one!, id: "b", name: "Player", title: "Other" },
+      ];
+      await phone.pair("#media");
+      const tabs = page.getByRole("radiogroup", { name: "Player" });
+      await tabs.getByText("Slow Train North").waitFor();
+      assert.deepEqual(await tabs.locator("label").allInnerTexts(), ["Slow Train North", "A very long title of a record…", "Player"]);
+      await tabs.getByRole("radio", { name: "A very long title" }).check();
+      await page.getByRole("heading", { name: long }).waitFor();
+      await button("Sound: Speakers").getByText("Speakers").waitFor();
+      agent.world.computer.audio.outputs.forEach((output) => (output.active = !output.active));
+      agent.changed();
+      await button("Sound: Headphones").getByText("Headphones").waitFor();
+    });
+
+    test("the list is where it was when somebody comes back", async () => {
+      await phone.pair();
+      const { page } = phone;
+      await page.setViewportSize({ width: 412, height: 560 });
+      const list = page.locator(".home");
+      const top = () => list.evaluate((node) => node.scrollTop);
+      for (const back of [() => button("Back").click(), () => page.goBack()]) {
+        await phone.row("Running programs").scrollIntoViewIfNeeded();
+        await list.evaluate((node) => (node.scrollTop -= 20));
+        await page.waitForTimeout(100);
+        const before = await top();
+        assert.ok(before > 100, `${before}`);
+        await phone.row("Running programs").click();
+        await page.getByRole("heading", { name: "Running programs" }).waitFor();
+        await back();
+        await list.waitFor();
+        await page.waitForTimeout(200);
+        assert.equal(await top(), before);
+      }
+    });
+
     test("media works with an agent that does not report changes", async () => {
       phone.agent.features = [];
       await phone.pair();
@@ -339,7 +381,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
     test("the sound belongs to where it was opened", async () => {
       await phone.pair("#media");
       const { page } = phone;
-      await button("Sound").click();
+      await button("Sound: Speakers").click();
       await page.getByRole("heading", { name: "Sound" }).waitFor();
       await button("Back").click();
       await page.getByRole("heading", { name: "Media" }).waitFor();

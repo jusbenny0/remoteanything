@@ -492,7 +492,8 @@ whether it worked, never what a command printed. A shortcut on a phone may send
 the same without showing a page.
 
 The link belongs to the version of the remote that was approved when it was
-made, to the value, and to the device that made it. If the remote changes, is
+made, to the value, and to the device that made it. A remote that comes with the
+agent has changed when it does something else, not when an update only changes how it looks. If the remote changes, is
 switched off, or the device is removed or loses the permission `links` or one
 that the remote needs, the link stops working for good, also if the change is taken back. The
 answer is then 404, as for a wrong secret. Unknown secrets count as failed

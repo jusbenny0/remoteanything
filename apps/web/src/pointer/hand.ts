@@ -4,6 +4,7 @@ import { inTurn, outOfTurn } from "../state/turn.ts";
 import { settings } from "../state/settings.ts";
 import { tick } from "../ui/feel.ts";
 import type { Hand } from "./gestures.ts";
+import { gain } from "./pace.ts";
 
 /** Way of the fingers that turns a wheel by one notch. */
 export const NOTCH = 42;
@@ -13,9 +14,9 @@ export const NOTCH = 42;
  * What presses something waits for text before it, which would end up elsewhere.
  */
 export const hand: Hand = {
-  move(dx, dy) {
-    const { pointerSpeed } = settings.get();
-    computer()?.move(dx * pointerSpeed, dy * pointerSpeed);
+  move(dx, dy, speed) {
+    const times = settings.get().pointerSpeed * gain(speed);
+    computer()?.move(dx * times, dy * times);
   },
   scroll(dx, dy) {
     const { scrollSpeed, naturalScroll } = settings.get();
@@ -44,3 +45,12 @@ export const hand: Hand = {
     outOfTurn(computer(), button, (connection) => connection.buttonUp(button));
   },
 };
+
+/** Way of the pointer for one degree, before the speed that the person chose. */
+const DEGREE = 16;
+
+/** The phone itself was turned, in degrees. */
+export function point(right: number, down: number): void {
+  const times = settings.get().airSpeed * DEGREE;
+  computer()?.move(right * times, down * times);
+}

@@ -37,14 +37,19 @@ export function Dialog({ name, label, class: className, children }: Props) {
   );
 }
 
+interface SheetProps extends Omit<Props, "class"> {
+  /** There is nothing to choose, so it begins at the title and not at a button. */
+  isRead?: boolean;
+}
+
 /** A small page from the bottom edge, in the middle of a large screen. */
-export function Sheet({ name, label, children }: Omit<Props, "class">) {
+export function Sheet({ name, label, isRead = false, children }: SheetProps) {
   const text = useText();
   return (
     <Dialog name={name} label={label} class="sheet">
       <div class="sheet-body">
         <header class="sheet-head">
-          <h2>{label}</h2>
+          <h2 {...(isRead && { tabIndex: -1, autofocus: true })}>{label}</h2>
           <button type="button" class="round" aria-label={text.close} onClick={close}>
             <Icon name="close" />
           </button>
