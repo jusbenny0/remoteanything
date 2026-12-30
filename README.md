@@ -41,8 +41,10 @@ You need a computer with Linux and a phone on the same Wi-Fi.
 
 ### With a command
 
-For Arch, and for anybody who prefers it. Run this in a terminal as yourself, not
-as root:
+For Arch, and for anybody who prefers it. Open the program *Terminal* (in Plasma *Konsole*) from the menu of applications, paste
+the command with Ctrl+Shift+V and press Enter; when it asks for your password, nothing shows
+while you type.
+Run it as yourself, not as root:
 
 ```sh
 curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/install.sh | sh

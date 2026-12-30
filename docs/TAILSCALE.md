@@ -16,13 +16,18 @@ you already have, such as Google, Microsoft, Apple or GitHub.
 
 RemoteAnything should already be [installed](../README.md#install).
 
-1. Install Tailscale. In a terminal:
+Open the program *Terminal* (in Plasma *Konsole*) from the menu of applications, paste
+each command with Ctrl+Shift+V and press Enter; when it asks for your password, nothing shows
+while you type.
+
+1. Install Tailscale:
 
    ```sh
    curl -fsSL https://tailscale.com/install.sh | sh
    ```
 
-   If that does not know your system, choose it on
+   If `curl` is missing, install it first, on Debian and Ubuntu with
+   `sudo apt install curl`, and run the line again. If it does not know your system, choose it on
    [Tailscale's download page](https://tailscale.com/download).
 
 2. Turn it on now and at every start, then connect:

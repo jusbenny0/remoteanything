@@ -334,7 +334,8 @@ not tested on a real subnet route yet.
 
 ## Settings
 
-`~/.config/remoteanything/config.toml`, all optional:
+`~/.config/remoteanything/config.toml`, all optional. The agent reads it only
+when it starts, so after a change run `systemctl --user restart remoteanything`:
 
 ```toml
 name = "desk"               # shown on the phone, default: host name
