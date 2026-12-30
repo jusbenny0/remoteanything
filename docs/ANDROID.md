@@ -6,7 +6,7 @@ it is talking to **this** computer, and the code scanner. Android 10 or newer.
 
 ## Installing
 
-The app comes with version 0.2.1 as an `.apk` file on
+The app comes with version 0.2.2 as an `.apk` file on
 [the release page](https://github.com/jusbenny0/remoteanything/releases/latest), not
 in the Play Store. Open the page on the phone, download the file and open it.
 Android asks whether the browser may install apps; allow it for this file. The
