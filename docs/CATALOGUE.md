@@ -1,18 +1,51 @@
 # Remote catalogue
 
-Choose one task. The installer copies 72 optional TOML files into
-`share/remoteanything/catalogue` under the installation prefix. Nothing is
-approved automatically. For a running slide show, for example, use
+RemoteAnything comes with 72 ready-made remotes. The first `ractl pair` shows
+which of them fit this computer and asks once whether to put them on your
+phones. After a yes they are under Remotes on the phone, and the others are
+under **+**, each with a switch. Nothing has to be copied or approved one by one.
+
+- **On by themselves** are remotes whose program is installed, such as VLC,
+  Firefox or Impress, and those of the desktop that is running: Plasma, GNOME
+  or Sway. Without Impress there is the slide clicker, with a browser also
+  YouTube. A program installed later brings its remote within a minute.
+- **On request** are those that repeat what the phone has anyway (volume,
+  power, touchpad), second ones for the same program, and those that need
+  settings in the program, see [below](#how-the-controls-work). The phone shows
+  apart those whose program is missing.
+- **Only on the computer** are the four templates under Home. They need your
+  addresses and names first, see [your own version](#your-own-version).
+
+A phone needs the permission `edit` to turn remotes on and off, which it has
+after pairing, and every permission of a remote to use it. Turning one on gives
+no phone a new permission. The switches belong to the computer, so all phones
+see the same.
 
 ```sh
-ractl remotes
-ractl import "$HOME/.local/share/remoteanything/catalogue/slides.toml"
+ractl catalogue          # all, what is on and what is missing
+ractl catalogue on       # shows the list and asks
+ractl catalogue off      # phones see only what you approved one by one
+ractl disable vlc        # turns one off, ractl approve vlc turns it on
 ```
 
-From a checkout, use `ractl import remotes/slides.toml`. Check for an existing
-ID first. Import replaces its definition before asking for approval. Review
-every row, including **More**. The phone needs all the permissions of the
-remote. See [approval](REMOTES.md#approval).
+After `off`, or a no to the question, every remote needs its own
+[approval](REMOTES.md#approval), these too: `ractl approve vlc`.
+
+The yes covers these remotes exactly as they come with the program, also in its
+later versions, so an update brings improved remotes by itself. If a remote
+starts a program that belongs to you and not to the system, for example
+`obs-cmd` in your home directory, it stays off until you approve that remote.
+
+## Your own version
+
+```sh
+ractl show vlc > vlc.toml
+ractl import vlc.toml    # after editing; shows it and asks
+```
+
+A file with the ID of a ready-made remote takes its place. It needs approval as
+any file, updates never touch it, and the phone cannot turn it on or off. Delete
+it from `~/.config/remoteanything/remotes` to get the original back.
 
 ## Choose a remote
 
@@ -34,13 +67,9 @@ remote. See [approval](REMOTES.md#approval).
 
 ## How the controls work
 
-Use an agent with the [control definitions in #8](https://github.com/jusbenny0/remoteanything/pull/8)
-and [media actions and extra rows in #14](https://github.com/jusbenny0/remoteanything/pull/14).
-Older agents reject unknown fields. This repository has no phone client
-yet. Clients will choose how to reveal **More**, render track information,
-open a keyboard, repeat a key and release held keys. A numeric keypad keeps
-its whole grid together, and Kodi shows its direction pad with volume and
-play/pause. Other remotes have at most six primary controls. For example,
+The phone shows the main controls first and the rest under **More**. A
+numeric keypad keeps its whole grid together, and Kodi shows its direction pad
+with volume and play/pause. Other remotes have at most six primary controls. For example,
 VLC starts with volume, full screen, play/pause and two ten-second jumps.
 Expand it for playlist, subtitles, audio tracks, playback speed, sync and
 frame controls.
@@ -72,9 +101,8 @@ are conditional browser mappings. No individual service, subscription or
 live stream was tested. Microsoft documents [Edge for Linux](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-supported-operating-systems)
 and its [browser commands](https://learn.microsoft.com/en-us/deployedge/edge-learnmore-configurable-edge-commands).
 
-**Local tools.** For approved command remotes, `ractl remotes` and
-`remotes.list` report missing executable names. A present tool may still
-need hardware, a running service or a supported session. Start Steam first.
+**Local tools.** `ractl catalogue` and the phone tell which program is missing.
+A present tool may still need hardware, a running service or a supported session. Start Steam first.
 OBS uses `obs-cmd` with an authenticated OBS WebSocket v5 connection.
 Configure it in the agent environment. Its scene buttons expect the scene
 names written in the file. System load returns text in the run
@@ -86,10 +114,11 @@ replace the receiver and key names with the output of
 templates expect a separately configured loopback relay on port 8124 that
 adds a Home Assistant bearer token upstream. Only allow the specified POST
 paths and entity IDs, and only where local callers are trusted. Replace
-the example light, switch and imported Hue scene IDs before import. Keep
+the example light, switch and imported Hue scene IDs in
+[your own version](#your-own-version). Keep
 credentials and webhook secrets out of TOML: it is a plain file that people
-share. Clients never get the actions. Without the appropriate relay, leave these files
-unimported. See the [REST API](https://developers.home-assistant.io/docs/api/rest/),
+share. Clients never get the actions. Without the appropriate relay they do nothing.
+See the [REST API](https://developers.home-assistant.io/docs/api/rest/),
 [Hue scenes](https://www.home-assistant.io/integrations/hue/#scenes),
 [TellStick](https://www.home-assistant.io/integrations/tellstick/) and
 [Telldus Live](https://www.home-assistant.io/integrations/tellduslive/).
@@ -122,9 +151,8 @@ listing. Several apps share one set of controls.
   describes what it does. This does not imply identical features.
 - **Covered by** (38) points to another remote, a template or a local
   tool. Some cover only part of the original.
-- **Planned** (12) needs a feature that is not finished, either a phone
-  client or [work tracked in #3](https://github.com/jusbenny0/remoteanything/issues/3).
-  Protocol definitions alone do not provide it. Check `auth.ok.features`.
+- **Built in** (10) is a screen of the phone client, without a remote.
+- **Planned** (2) needs a feature that is not finished.
 - **Phone only** (1) is a feature of the phone rather than of a computer.
 - **No Linux target** (38) means the specified client, platform or
   legacy interface has no verified native Linux route here. This leaves open
@@ -147,7 +175,7 @@ listing. Several apps share one set of controls.
 | Crunchyroll (Web) | Browser MPRIS playback while Crunchyroll owns the session. | [Video](../remotes/video.toml) | Covered by |
 | Custom HTTP | HTTP templates for lights and scenes through a local relay. | [Home Assistant light](../remotes/home-assistant.toml), [Hue scenes](../remotes/hue.toml) | Covered by |
 | Custom IR | Configure receiver codes with LIRC and a supported transmitter. | [Infrared volume](../remotes/ir-volume.toml) | Covered by |
-| Custom IR (Offline) | IR sent by the phone itself, without a computer. This needs a phone client and hardware, not a Linux target. | — | Phone only |
+| Custom IR (Offline) | IR sent by the phone itself, without a computer. This needs hardware in the phone, not a Linux target. | — | Phone only |
 | Custom Keys | Two-key example showing how to send a shortcut. | [Slide clicker](../remotes/slides.toml) | Covered by |
 | Custom Run | Example starting desktop applications by ID. | [KDE launcher](../remotes/kde-launcher.toml) | Covered by |
 | Custom Scripts | The Desk example demonstrates scripts outside the catalogue. | [Desk](../examples/remotes/desk.toml) | Covered by |
@@ -156,7 +184,7 @@ listing. Several apps share one set of controls.
 | DVBViewer EN | Navigate live TV. No native Linux DVBViewer controls verified. | — | No Linux target |
 | Edge | Edge for Linux. Shared history, search, address and tab actions. | [Browser](../remotes/browser.toml) | Remote |
 | EyeTV | Watch TV in the Mac client. No Linux EyeTV target verified. | — | No Linux target |
-| File Manager | Focused file manager today. Phone-side browsing and transfers are planned under #3. | [Files](../remotes/files.toml) | Covered by |
+| File Manager | Keys for the focused file manager. The phone also browses, downloads and uploads files itself. | [Files](../remotes/files.toml) | Covered by |
 | Firefox | Browse, switch tabs, enter addresses and search within a page. | [Browser](../remotes/browser.toml), [Browser tabs](../remotes/tabs.toml), [Web reading](../remotes/reading.toml) | Remote |
 | foobar2000 | Play music in foobar2000. No native Linux command interface verified. | — | No Linux target |
 | GOM Player | Watch videos in GOM Player. No native Linux bindings verified. | — | No Linux target |
@@ -171,13 +199,13 @@ listing. Several apps share one set of controls.
 | IrfanView'er | View images in IrfanView. No native Linux keymap verified. | — | No Linux target |
 | iTunes | Browse and play an iTunes library. No Linux iTunes client verified. | — | No Linux target |
 | J River | Skip, jump, mute, shuffle the remaining queue and adjust volume. | [JRiver Media Center](../remotes/jriver.toml) | Remote |
-| Keyboard | Planned with the phone client. It will use text.type for characters supported by the host layout. | [Client keyboard](PROTOCOL.md#requests) | Planned |
-| Keyboard (Arabic) | Planned phone keyboard for a matching enabled host layout. | [Client keyboard](PROTOCOL.md#requests) | Planned |
-| Keyboard (Dvorak) | Planned text entry through the client. Named physical keys remain separate. | [Client keyboard](PROTOCOL.md#requests) | Planned |
+| Keyboard | Types text with the keyboard of the phone, any character that a layout of the computer has. | Phone client | Built in |
+| Keyboard (Arabic) | The keyboard of the phone, with an Arabic layout enabled on the computer. | Phone client | Built in |
+| Keyboard (Dvorak) | The keyboard of the phone. Named physical keys remain separate. | Phone client | Built in |
 | Keyboard (Function) | Send F1 through F12 | [Function keys](../remotes/function-keys.toml) | Remote |
-| Keyboard (German) | Planned German phone keyboard for a matching host layout. | [Client keyboard](PROTOCOL.md#requests) | Planned |
-| Keyboard (Russian) | Planned Russian phone keyboard for a matching host layout. | [Client keyboard](PROTOCOL.md#requests) | Planned |
-| Keyboard (Swedish) | Planned Swedish phone keyboard for a matching host layout. | [Client keyboard](PROTOCOL.md#requests) | Planned |
+| Keyboard (German) | The keyboard of the phone, with a German layout enabled on the computer. | Phone client | Built in |
+| Keyboard (Russian) | The keyboard of the phone, with a Russian layout enabled on the computer. | Phone client | Built in |
+| Keyboard (Swedish) | The keyboard of the phone, with a Swedish layout enabled on the computer. | Phone client | Built in |
 | Keynote | Control the web presentation with the pointer and keyboard. No native Keynote presenter interface. | [Touchpad](../remotes/touchpad.toml) | Covered by |
 | KMPlayer | Watch in KMPlayer. No native Linux controls verified. | — | No Linux target |
 | KMPlayer X64 | Control the 64-bit KMPlayer variant. No Linux bindings verified. | — | No Linux target |
@@ -185,14 +213,14 @@ listing. Several apps share one set of controls.
 | Kodi (Keyboard) Dpad | Move and select in Kodi menus | [Kodi](../remotes/kodi.toml), [Navigation](../remotes/navigation.toml) | Remote |
 | Kodi Advanced | On-screen playlists and playback. No remote Kodi library API. | [Kodi](../remotes/kodi.toml), [Navigation](../remotes/navigation.toml) | Covered by |
 | Kodi for video | Seek, control volume, adjust audio delay and change subtitles. | [Kodi](../remotes/kodi.toml) | Remote |
-| Launcher | Launch a fixed pair of apps. Discovery and icons need #3. | [KDE launcher](../remotes/kde-launcher.toml) | Covered by |
+| Launcher | Launch a fixed pair of apps. The phone also lists all installed applications. | [KDE launcher](../remotes/kde-launcher.toml) | Covered by |
 | Mac OS X | Control the macOS desktop. This agent targets Linux. | — | No Linux target |
 | Magnifier | GNOME magnification and zoom on the Linux desktop. | [GNOME magnifier](../remotes/magnifier.toml) | Remote |
 | Media | Transport, seek, track information and system volume through the active MPRIS session. | [Music](../remotes/music.toml) | Remote |
 | Media Monkey | Play a MediaMonkey library. No native Linux control path verified. | — | No Linux target |
 | Media Portal | Operate MediaPortal. No verified Linux frontend. | — | No Linux target |
 | Minecraft | Movement, inventory and held keys in Minecraft. No automation macros. | [Minecraft movement](../remotes/minecraft.toml) | Remote |
-| Monitor | X11 display power and laptop backlight. Session-independent screen power needs #3. | [X11 display](../remotes/monitor.toml), [Backlight](../remotes/brightness.toml) | Remote |
+| Monitor | X11 display power and laptop backlight. The phone can also set the brightness and turn the screen off under Power. | [X11 display](../remotes/monitor.toml), [Backlight](../remotes/brightness.toml) | Remote |
 | Movies & TV | Watch in the Windows Movies & TV app. No Linux target. | — | No Linux target |
 | MPC-BE | Control Media Player Classic Black Edition. No native Linux target verified. | — | No Linux target |
 | MPC-HC | Control Media Player Classic Home Cinema. No native Linux target verified. | — | No Linux target |
@@ -218,16 +246,16 @@ listing. Several apps share one set of controls.
 | Porthole | Route Mac audio to AirPlay speakers. No Porthole Linux target. | — | No Linux target |
 | PotPlayer | Control PotPlayer. No native Linux keymap verified. | — | No Linux target |
 | Powder Player | Generic transport if Powder Player exports MPRIS. Client integration unverified. | [Video](../remotes/video.toml) | Covered by |
-| Power | Lock, suspend or hibernate. Direct power requests also support reboot and shutdown. Wake and scheduling need #3. | [Power](../remotes/power.toml) | Remote |
+| Power | Lock, suspend or hibernate. The phone also has restart, shutdown, a timer and Wake on LAN. | [Power](../remotes/power.toml) | Remote |
 | PowerPoint Advanced | PowerPoint web navigation or present an imported deck in Impress. No presenter preview. | [Slide clicker](../remotes/slides.toml), [LibreOffice Impress](../remotes/impress.toml) | Covered by |
 | PowerPoint Basic | Previous and next in a running PowerPoint web show. | [Slide clicker](../remotes/slides.toml) | Remote |
 | Pyxel Edit-H | Use pointer and keyboard for the horizontal Pyxel Edit workspace. No verified tool palette. | [Touchpad](../remotes/touchpad.toml) | Covered by |
 | Pyxel Edit-V | Use pointer and keyboard for the vertical Pyxel Edit workspace. No verified tool palette. | [Touchpad](../remotes/touchpad.toml) | Covered by |
 | QuickTime Player | Control QuickTime Player. No Linux QuickTime client verified. | — | No Linux target |
 | Safari | Browse Safari. No current native Linux target. | — | No Linux target |
-| Screen | Planned in #3. Monitor selection, streaming and absolute input require client support. | [Screen · #3](https://github.com/jusbenny0/remoteanything/issues/3) | Planned |
-| Scroll Wheel | Planned client wheel gestures using pointer.scroll for both axes. | [Client scroll](PROTOCOL.md#requests) | Planned |
-| Send Text | Planned client text entry using text.type with the active host layout. | [Client text input](PROTOCOL.md#requests) | Planned |
+| Screen | Shows a chosen monitor and moves the pointer in it. | Phone client | Built in |
+| Scroll Wheel | Two fingers on the touchpad scroll in both directions. | Phone client | Built in |
+| Send Text | Writes a text on the phone and sends it to the focused window. | Phone client | Built in |
 | Server Manager | Manage the agent locally with ractl. No control of a Unified Remote server. | [Local CLI](SETUP.md) | Covered by |
 | Skype (Legacy) | Use Teams web meeting controls for a current calling workflow. The Skype integration is retired. | [Teams web](../remotes/teams.toml) | Covered by |
 | Slide Show | Advance an already running slide show. | [Slide clicker](../remotes/slides.toml) | Remote |
@@ -237,7 +265,7 @@ listing. Several apps share one set of controls.
 | Spy Mouse | Planned. Pointer location needs a visible cursor in screen frames, tracked in #3. | [Screen · #3](https://github.com/jusbenny0/remoteanything/issues/3) | Planned |
 | Start | Start a fixed app or open GNOME’s application overview. | [KDE launcher](../remotes/kde-launcher.toml), [GNOME windows](../remotes/windows.toml) | Covered by |
 | Stremio | Playback, audio and subtitle menus, speed and volume. | [Stremio Web](../remotes/stremio.toml) | Remote |
-| Task Manager | Planned in #3. Listing and ending processes require explicit permission. | [Processes · #3](https://github.com/jusbenny0/remoteanything/issues/3) | Planned |
+| Task Manager | Lists processes and ends them, with the permission for it. | Phone client | Built in |
 | TellStick | Control a TellStick switch exposed in Home Assistant through a relay. | [Home Assistant switch](../remotes/home-switch.toml) | Covered by |
 | TellStick Live | Use a compatible Telldus Live switch entity in Home Assistant. Requires separate setup. | [Home Assistant switch](../remotes/home-switch.toml) | Covered by |
 | Twitch (Web) | Twitch via browser MPRIS. Live broadcasts may reject seeking. | [Video](../remotes/video.toml) | Covered by |

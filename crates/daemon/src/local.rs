@@ -175,8 +175,18 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
             app.check_links();
             LocalReply::Done
         }
+        HostRequest::Catalogue => catalogue(app),
+        HostRequest::CatalogueAllow { allowed } => {
+            app.remotes.allow_ready(allowed)?;
+            app.check_links();
+            catalogue(app)
+        }
         HostRequest::Log { limit } => LocalReply::Log(app.log.tail(limit)),
     })
+}
+
+fn catalogue(app: &App) -> LocalReply {
+    LocalReply::Catalogue { allowed: app.remotes.ready_allowed(), remotes: app.remotes.catalogue() }
 }
 
 fn decided(decision: Decision) -> Result<LocalReply, Failure> {

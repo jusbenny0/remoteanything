@@ -15,11 +15,12 @@
 # https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
 # https://packages.microsoft.com/repos/edge/
 # https://deb.opera.com/opera-stable/
+# https://flathub.org/apps/com.brave.Browser
 format = 1
 id = "browser"
 name = "Browser"
 description = "Navigate Firefox, Chrome, Chromium, Edge or Opera with the browser focused."
-apps = ["org.mozilla.firefox", "com.google.Chrome", "com.opera.Opera", "com.microsoft.Edge", "firefox", "google-chrome", "org.chromium.Chromium", "chromium", "chromium-browser", "microsoft-edge", "opera"]
+apps = ["org.mozilla.firefox", "com.google.Chrome", "com.opera.Opera", "com.microsoft.Edge", "firefox", "google-chrome", "org.chromium.Chromium", "chromium", "chromium-browser", "microsoft-edge", "opera", "brave-browser", "com.brave.Browser"]
 permissions = ["input"]
 
 [[rows]]

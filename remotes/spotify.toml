@@ -5,11 +5,12 @@
 # https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
 # https://flathub.org/apps/com.spotify.Client
 # Keep Spotify focused for library keys. These use the desktop shortcut chart. Alt+Shift must reach the app.
+# https://archlinux.org/packages/extra/x86_64/spotify-launcher/
 format = 1
 id = "spotify"
 name = "Spotify"
 description = "MPRIS transport for Spotify, with library shortcuts in More."
-apps = ["com.spotify.Client", "spotify"]
+apps = ["com.spotify.Client", "spotify", "spotify-launcher"]
 permissions = ["media", "audio", "input"]
 
 [[rows]]

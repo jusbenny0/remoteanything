@@ -1020,6 +1020,129 @@ async fn a_phone_makes_a_remote_that_waits_for_approval() {
     assert_eq!(code(e), ErrorCode::NotFound);
 }
 
+fn enable(remote: &str) -> Request {
+    Request::CatalogueEnable { remote: remote.into() }
+}
+
+fn disable(remote: &str) -> Request {
+    Request::CatalogueDisable { remote: remote.into() }
+}
+
+async fn ids(phone: &mut Client) -> Vec<String> {
+    let Reply::Remotes(all) = phone.request(Request::RemotesList).await.unwrap() else { panic!() };
+    assert!(all.iter().all(|r| r.approved));
+    all.into_iter().map(|r| r.id).collect()
+}
+
+fn run(remote: &str, control: &str) -> Request {
+    Request::RemotesRun { remote: remote.into(), control: control.into(), value: None }
+}
+
+#[tokio::test]
+async fn ready_made_remotes_need_one_yes_on_the_computer() {
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let offered = || pc.app.features().contains(&"catalogue".to_string());
+    for allowed in [None, Some(false)] {
+        if let Some(allowed) = allowed {
+            pc.app.remotes.allow_ready(allowed).unwrap();
+        }
+        assert!(!offered() && ids(&mut phone).await.is_empty());
+        for request in [Request::CatalogueList, enable("projector"), disable("projector")] {
+            assert_eq!(code(phone.request(request).await.unwrap_err()), ErrorCode::Unavailable);
+        }
+        let get = Request::RemotesGet { remote: "projector".into() };
+        assert_eq!(code(phone.request(get).await.unwrap_err()), ErrorCode::NotApproved);
+        assert_eq!(code(phone.request(run("projector", "next")).await.unwrap_err()), ErrorCode::NotApproved);
+    }
+    pc.app.remotes.allow_ready(true).unwrap();
+    assert!(offered());
+
+    // Which are on by themselves depends on the computer that runs the test.
+    phone.request(enable("projector")).await.unwrap();
+    assert!(ids(&mut phone).await.contains(&"projector".into()));
+    phone.request(run("projector", "next")).await.unwrap();
+    assert!(!pc.input.0.lock().unwrap().is_empty());
+    let Reply::Catalogue(all) = phone.request(Request::CatalogueList).await.unwrap() else { panic!() };
+    let projector = all.iter().find(|r| r.id == "projector").unwrap();
+    assert!(projector.on && projector.missing_programs.is_empty());
+    assert!(projector.translations["cs"].contains_key(&projector.name));
+    assert!(all.iter().all(|r| r.id != "hue"), "nothing to turn on before it is filled in");
+    let bytes = serde_json::to_vec(&all).unwrap().len();
+    assert!(bytes < remoteanything_protocol::MAX_MESSAGE_BYTES * 3 / 4, "{bytes}");
+
+    phone.request(disable("projector")).await.unwrap();
+    assert!(!ids(&mut phone).await.contains(&"projector".into()));
+    assert_eq!(code(phone.request(run("projector", "next")).await.unwrap_err()), ErrorCode::NotApproved);
+    assert_eq!(code(phone.request(enable("hue")).await.unwrap_err()), ErrorCode::Unavailable);
+    assert_eq!(code(phone.request(enable("nothing")).await.unwrap_err()), ErrorCode::NotFound);
+
+    // Taking the yes back ends all of them at once.
+    phone.request(enable("projector")).await.unwrap();
+    pc.app.remotes.allow_ready(false).unwrap();
+    assert_eq!(code(phone.request(run("projector", "next")).await.unwrap_err()), ErrorCode::NotApproved);
+}
+
+#[tokio::test]
+async fn a_ready_made_remote_gives_no_permission() {
+    let pc = computer().await;
+    pc.app.remotes.allow_ready(true).unwrap();
+    let mut full = pc.pair(&key()).await;
+    for id in ["performance", "projector"] {
+        full.request(enable(id)).await.unwrap();
+    }
+    let hue = pc.app.remotes.get("hue").unwrap();
+    pc.app.remotes.approve("hue", &hue.hash).unwrap();
+
+    let device = key();
+    drop(pc.pair(&device).await);
+    let id = handshake::device_id(device.verifying_key().as_bytes());
+    let mut record = pc.app.devices.get(&id).unwrap();
+    record.permissions = vec![Permission::Audio];
+    pc.app.devices.add(record).unwrap();
+    let mut phone = pc.connect().await;
+    phone.authenticate(&device).await.unwrap();
+
+    // It sees what is on, and can change and use none of it.
+    assert!(ids(&mut phone).await.contains(&"performance".into()));
+    for request in [Request::CatalogueList, enable("vlc"), disable("projector")] {
+        assert_eq!(code(phone.request(request).await.unwrap_err()), ErrorCode::Forbidden);
+    }
+    for (remote, control) in [("performance", "load"), ("hue", "read"), ("projector", "next")] {
+        assert_eq!(code(phone.request(run(remote, control)).await.unwrap_err()), ErrorCode::Forbidden);
+        let state = Request::Watch { topics: vec![Topic::State], remote: Some(remote.into()) };
+        assert_eq!(code(phone.request(state).await.unwrap_err()), ErrorCode::Forbidden);
+    }
+    assert!(pc.input.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_file_cannot_pass_for_a_ready_made_remote() {
+    let pc = computer().await;
+    pc.app.remotes.allow_ready(true).unwrap();
+    let mut phone = pc.pair(&key()).await;
+    phone.request(enable("projector")).await.unwrap();
+
+    // Neither saved nor written into the folder by other means.
+    let mut remote = pc.app.remotes.get("projector").unwrap().remote;
+    remote.name = "Mine".into();
+    let save = Request::RemotesSave { remote: Box::new(remote.clone()) };
+    assert_eq!(code(phone.request(save).await.unwrap_err()), ErrorCode::Forbidden);
+    let file = Dirs::new(Some(pc.dir.path())).unwrap().remotes().join("projector.toml");
+    std::fs::write(&file, remote.to_toml().unwrap()).unwrap();
+    assert_eq!(code(phone.request(run("projector", "next")).await.unwrap_err()), ErrorCode::NotApproved);
+    for request in [enable("projector"), disable("projector")] {
+        assert_eq!(code(phone.request(request).await.unwrap_err()), ErrorCode::Forbidden);
+    }
+    assert!(!pc.app.remotes.get("projector").unwrap().approved);
+    let Reply::Catalogue(all) = phone.request(Request::CatalogueList).await.unwrap() else { panic!() };
+    assert!(all.iter().all(|r| r.id != "projector"), "the version of the person is in the other list");
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), remote.to_toml().unwrap());
+
+    std::fs::remove_file(&file).unwrap();
+    phone.request(run("projector", "next")).await.unwrap();
+}
+
 #[tokio::test]
 async fn the_active_application_brings_only_approved_remotes() {
     use remoteanything_daemon::windows::{Window, Windows};

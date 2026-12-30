@@ -2,11 +2,12 @@
 # https://code.visualstudio.com/docs/reference/default-keybindings
 # https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
 # https://flathub.org/apps/com.visualstudio.code
+# https://code.visualstudio.com/docs/setup/linux
 format = 1
 id = "vscode"
 name = "VS Code"
 description = "Review navigation history on Linux."
-apps = ["com.visualstudio.code", "code"]
+apps = ["com.visualstudio.code", "code", "com.microsoft.VSCode"]
 permissions = ["input"]
 
 [[rows]]
