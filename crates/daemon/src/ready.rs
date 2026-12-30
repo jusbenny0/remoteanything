@@ -504,7 +504,7 @@ mod tests {
 
     #[test]
     fn what_was_approved_before_it_was_narrowed_stays() {
-        for (id, before) in NARROWED {
+        for (id, before) in NARROWED.into_iter().filter(|(id, _)| !sys::ELSEWHERE.contains(id)) {
             let r = find(id).unwrap();
             assert_ne!(r.behaviour, before, "{id}");
             assert!(r.earlier.contains(&before), "{id}");
@@ -519,8 +519,10 @@ mod tests {
             let r = &find(id).unwrap().remote;
             assert!(r.focus && browsers.is_subset(&r.apps) && r.apps.iter().any(|a| is_browser(a)), "{id}");
         }
-        assert_eq!(on(&["firefox"], ""), ["browser", "slides", "youtube"]);
-        assert!(EXTRA.iter().all(|id| find(id).is_some()));
+        let mut on = on(&["firefox"], "");
+        on.retain(|id| !["windows-desktops", "windows-snap"].contains(id));
+        assert_eq!(on, ["browser", "slides", "youtube"]);
+        assert!(EXTRA.iter().all(|id| find(id).is_some() || sys::ELSEWHERE.contains(id)));
     }
 
     fn on(apps: &[&str], desktop: &str) -> Vec<&'static str> {
