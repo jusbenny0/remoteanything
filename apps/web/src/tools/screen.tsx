@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import { Touchpad } from "../pointer/touchpad.tsx";
 import { attach } from "../pointer/surface.ts";
 import { Direct } from "../screen/direct.ts";
-import { Lens } from "../screen/lens.ts";
+import { isClose, Lens } from "../screen/lens.ts";
 import { Stream } from "../screen/stream.ts";
 import { Phone } from "../screens/keyboard.tsx";
 import { computer, link, session } from "../state/link.ts";
@@ -107,6 +107,7 @@ function Picture({ stream, monitor, again }: { stream: Stream | null; monitor: s
     if (!view.current || !canvas.current) return;
     const { clientWidth, clientHeight } = view.current;
     const { width, height } = canvas.current;
+    isClose.set(lens.zoom > 1);
     lens.fit({ width: clientWidth, height: clientHeight }, { width, height });
     const box = lens.box;
     canvas.current.style.transform = `translate(${box.left}px, ${box.top}px) scale(${box.width / width})`;
@@ -115,7 +116,10 @@ function Picture({ stream, monitor, again }: { stream: Stream | null; monitor: s
   useEffect(() => {
     const watching = new ResizeObserver(place);
     watching.observe(view.current!);
-    return () => watching.disconnect();
+    return () => {
+      watching.disconnect();
+      isClose.set(false);
+    };
   }, []);
 
   useEffect(() => {
