@@ -145,8 +145,8 @@ again and learns the new ones.
 
 Before this, everything except `pair.*` and `auth` is `unauthorized` and ends
 the connection. Connections that neither pair nor authenticate are closed after
-10 seconds. One address may have 8 such connections, all addresses together
-24, with 8 more places for addresses where a paired device was seen since the
+10 seconds. One address may have 16 such connections, all addresses together
+48, with 16 more places for addresses where a paired device was seen since the
 agent started. An authenticated device may have 8 connections. Five failures from one address within a minute block it for a
 minute (`rate_limited`). When a device is removed or a connection ends, its
 waiting requests are dropped, running ones are stopped and held keys released.

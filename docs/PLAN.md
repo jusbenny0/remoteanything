@@ -6,8 +6,7 @@
 |---|---|---|
 | Agent | Rust | Runs on the computer: input, media, power, files, screen, scripts, remotes, MCP |
 | Protocol | WebSocket over TLS, versioned messages | One protocol for phone, web and MCP |
-| Phone app | React Native with a development build (Android first, iOS later) | Interface, connection, remotes, editor |
-| Android modules | Kotlin, inside the phone app | Widgets, tiles, floating remotes, NFC, IR, voice, Wear OS, Tasker |
+| Web client | HTML and TypeScript, served by the agent | Interface, connection, remotes, editor; see [WEB.md](WEB.md) |
 | Remotes | Text definition plus optional script | The same format for built-in and user remotes |
 
 ## Rules
@@ -39,7 +38,7 @@ Mouse with multi-touch gestures, keyboard, extended keyboard (Ctrl, Alt, Super, 
 ## Milestones
 
 1. **Agent core:** pairing, mouse, keyboard, media, volume, power; tested on KDE Wayland.
-2. **Phone app:** design, connection, basic remotes.
+2. **Web client:** design, connection, basic remotes.
 3. **Remotes and scripts:** format, editor, app remotes, launcher, files, screen mirroring.
 4. **System features:** widgets, tiles, floating remotes, NFC, IR, voice, Wake on LAN, Wear OS, Tasker.
 5. **MCP:** use remotes, create remotes and scripts with approval.

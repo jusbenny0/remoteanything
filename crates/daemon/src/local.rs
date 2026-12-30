@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use anyhow::{Context, Result};
-use remoteanything_protocol::handshake::PairingUri;
+use remoteanything_protocol::handshake::{self, PairingUri};
 use remoteanything_protocol::local::{AgentRequest, HostRequest, LocalReply};
 use remoteanything_protocol::message::PairMethod;
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -113,15 +113,17 @@ async fn serve(app: Arc<App>, stream: UnixStream, role: Role) -> Result<()> {
 async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Result<LocalReply, Failure> {
     Ok(match request {
         HostRequest::Status => LocalReply::Status(app.status()),
-        HostRequest::PairOpen { method } => {
+        HostRequest::PairOpen { method, address } => {
+            let address = app.pairing_address(address.as_deref())?;
             let secret = app.pairing.open(method);
             opened.1 = true;
-            let addresses = app.addresses();
+            let others = app.addresses().into_iter().filter(|a| *a != address).collect();
+            let fingerprint = handshake::encode(&app.identity.fingerprint);
             let uri = (method == PairMethod::Qr).then(|| {
-                let addresses = addresses.clone();
-                PairingUri { fingerprint: app.identity.fingerprint, secret, addresses }.to_string()
+                let address = address.clone();
+                PairingUri { fingerprint: app.identity.fingerprint, secret, address }.to_string()
             });
-            LocalReply::PairingOpen { uri, addresses, seconds: pairing::WINDOW.as_secs() }
+            LocalReply::PairingOpen { uri, address, others, fingerprint, seconds: pairing::WINDOW.as_secs() }
         }
         HostRequest::PairWait => match app.pairing.wait_for_ask().await {
             Some(ask) => LocalReply::PairingAsk(ask),

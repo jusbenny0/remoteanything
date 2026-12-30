@@ -97,12 +97,20 @@ rm /etc/remoteanything.port
 
 ## Pairing
 
-`ractl pair` shows a QR code for two minutes. It holds a one-time secret, the
-fingerprint of the computer's certificate and its local and Tailscale
-addresses. Only a device that knows the secret can ask; confirm it in the
-terminal.
+`ractl pair` shows a QR code for two minutes. The camera of the phone opens it
+in the browser, nothing has to be installed. The browser warns once, because
+the computer made its certificate itself; what that means and how to check it is
+in [WEB.md](WEB.md). The code holds an address, a one-time secret and the
+fingerprint of the certificate. Only a device that knows the secret can ask;
+confirm it in the terminal.
 
-`ractl pair --pin` is for devices that cannot scan. The device shows six
+The code leads to the first address in the local network.
+`ractl pair --address HOST` takes another one, for example the Tailscale name.
+A browser treats every address as another site, so the phone is paired with the
+one it was opened from.
+
+`ractl pair --pin` is for devices that cannot scan. Open the printed address
+there. The device shows six
 digits and you type them on the computer. The two ways exclude each other: a
 window for the QR code never accepts pairing by code.
 
@@ -153,5 +161,5 @@ means the networks chosen in `remoteanything-setup`, which are recognised by
 their firewalld zone `remoteanything`; without firewalld nothing is announced.
 `ractl doctor` says when that is the case.
 `"everywhere"` includes foreign Wi-Fi, so use it only on a computer that stays
-at home. The QR code contains the addresses and works without all this. After a
+at home. The QR code contains the address and works without all this. After a
 change of network, the choice is made again within five seconds.
