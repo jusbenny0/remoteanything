@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use anyhow::{Context, Result};
-use remoteanything_protocol::remote::{Action, Remote, RemoteSummary, valid_id};
+use remoteanything_protocol::remote::{Remote, RemoteSummary, valid_id};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -49,15 +49,14 @@ fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Files run by `command` actions that this user, and so any program of the
+/// Files run by commands that this user, and so any program of the
 /// user, could replace. System programs are left out: they change with every
 /// update and only the administrator can do that.
 fn watched(remote: &Remote) -> Vec<PathBuf> {
     let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
     let search = std::env::var_os("PATH").unwrap_or_default();
     let mut found = Vec::new();
-    for action in remote.buttons().flat_map(|(_, actions)| actions) {
-        let Action::Command { argv, .. } = action else { continue };
+    for argv in remote.commands() {
         for (i, word) in argv.iter().enumerate() {
             // Commands run in the home directory.
             let path = if i == 0 && !word.contains('/') {

@@ -42,6 +42,9 @@ pub async fn run(action: PowerAction, dry_run: bool) -> Result<PowerReport, Fail
         PowerAction::Hibernate => "Hibernate",
         PowerAction::Reboot => "Reboot",
         PowerAction::PowerOff => "PowerOff",
+        PowerAction::LogOut | PowerAction::ScreenOff => {
+            return Err(Failure::unavailable("this action is not implemented yet"));
+        }
     };
     let allowed: String = manager.call(format!("Can{method}"), &()).await.map_err(Failure::unavailable)?;
     if !dry_run {

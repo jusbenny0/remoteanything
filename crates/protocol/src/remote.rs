@@ -12,6 +12,8 @@ pub const FORMAT_VERSION: u32 = 1;
 const MAX_CONTROLS: usize = 200;
 const MAX_STEPS: usize = 50;
 const MAX_WAIT_MS: u64 = 10_000;
+const MIN_EVERY_S: u16 = 2;
+const MAX_ITEMS: usize = 200;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -24,6 +26,13 @@ pub struct Remote {
     pub name: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
+    /// Icon name; a client without that icon shows the first letters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    /// Applications it is made for, as desktop file IDs without the ending or
+    /// window classes. It is offered first while one of them is in use.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub apps: BTreeSet<String>,
     /// Everything the actions below need. Undeclared use is an error.
     #[serde(default)]
     pub permissions: BTreeSet<Permission>,
@@ -55,7 +64,93 @@ pub enum Control {
         #[serde(default = "one", skip_serializing_if = "is_one")]
         width: u8,
         /// Steps performed in order; the first failure stops the rest.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
         actions: Vec<Action>,
+        /// Holding the button presses it again and again.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        repeat: bool,
+        /// Instead of actions: a key that is down as long as the button is.
+        /// The client sends `key.event`. Needs `input`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        hold: Option<String>,
+    },
+    /// A switch.
+    Toggle {
+        id: String,
+        label: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        icon: Option<String>,
+        #[serde(default = "one", skip_serializing_if = "is_one")]
+        width: u8,
+        /// Shows whether it is on; without it nobody knows.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        state: Option<Source>,
+        /// The text of `state` that means on, else `true`, `on`, `yes` or `1`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on_when: Option<String>,
+        on: Vec<Action>,
+        off: Vec<Action>,
+    },
+    /// The actions get the chosen number as `{value}`.
+    Slider {
+        id: String,
+        label: String,
+        #[serde(default = "one", skip_serializing_if = "is_one")]
+        width: u8,
+        min: f64,
+        max: f64,
+        #[serde(default = "one_step")]
+        step: f64,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        state: Option<Source>,
+        actions: Vec<Action>,
+    },
+    /// The actions get the `value` of the chosen item as `{value}`.
+    List {
+        id: String,
+        label: String,
+        #[serde(default = "one", skip_serializing_if = "is_one")]
+        width: u8,
+        /// Either these, or `source`.
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        items: Vec<Item>,
+        /// One item per line, `value` or `value<Tab>label`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        source: Option<Source>,
+        /// Which item is chosen now.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        state: Option<Source>,
+        actions: Vec<Action>,
+    },
+    /// The actions get the written text as `{value}`.
+    Field {
+        id: String,
+        label: String,
+        #[serde(default = "one", skip_serializing_if = "is_one")]
+        width: u8,
+        actions: Vec<Action>,
+    },
+    /// Text from the computer.
+    Value {
+        id: String,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        label: String,
+        #[serde(default = "one", skip_serializing_if = "is_one")]
+        width: u8,
+        state: Source,
+    },
+    /// Picture, title and position of a player. Needs `media`.
+    NowPlaying {
+        #[serde(default = "one", skip_serializing_if = "is_one")]
+        width: u8,
+        /// Beginning of the player's ID, such as `vlc`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<String>,
+    },
+    /// Opens the keyboard. Needs `input`.
+    Keyboard {
+        #[serde(default = "one", skip_serializing_if = "is_one")]
+        width: u8,
     },
     Label {
         text: String,
@@ -78,6 +173,10 @@ fn one() -> u8 {
     1
 }
 
+fn one_step() -> f64 {
+    1.0
+}
+
 fn is_one(v: &u8) -> bool {
     *v == 1
 }
@@ -96,6 +195,13 @@ pub enum Action {
     },
     Media {
         command: MediaCommand,
+        /// Beginning of the player's ID, such as `vlc`; else the one in use.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<String>,
+    },
+    /// Bring a window of an application to the front, or start it.
+    Focus {
+        app: String,
     },
     Volume {
         set: VolumeChange,
@@ -131,6 +237,99 @@ pub enum Action {
     Wait {
         ms: u64,
     },
+}
+
+/// One line of a list.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(deny_unknown_fields)]
+pub struct Item {
+    pub value: String,
+    pub label: String,
+}
+
+/// Where a shown value comes from. Read only while a client shows the remote,
+/// `every_s` seconds apart. Commands print the value; space around it is cut.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(tag = "from", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Source {
+    Command {
+        argv: Vec<String>,
+        #[serde(default = "default_every")]
+        every_s: u16,
+    },
+    Script {
+        interpreter: Interpreter,
+        source: String,
+        #[serde(default = "default_every")]
+        every_s: u16,
+    },
+    Http {
+        url: String,
+        #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+        headers: BTreeMap<String, String>,
+        /// JSON pointer into the answer, such as `/state/on`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        pointer: Option<String>,
+        #[serde(default = "default_every")]
+        every_s: u16,
+    },
+    /// Reported at once when it changes.
+    Player {
+        field: PlayerField,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<String>,
+    },
+    /// 0 to 1.
+    Volume,
+    Muted,
+    /// 0 to 1.
+    Brightness,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum PlayerField {
+    /// `playing`, `paused` or `stopped`.
+    Status,
+    Title,
+    Artist,
+    Album,
+    Shuffle,
+    /// `off`, `track` or `all`.
+    Repeat,
+    Volume,
+}
+
+/// What a person chose or wrote, and what is shown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(untagged)]
+pub enum Value {
+    Bool(bool),
+    Number(f64),
+    Text(String),
+}
+
+/// What the controls of a watched remote show. Reported completely each time.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct RemoteState {
+    pub remote: String,
+    /// By control ID. Controls without a known value are left out.
+    pub values: BTreeMap<String, Value>,
+    /// Items of lists with a `source`, by control ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub items: BTreeMap<String, Vec<Item>>,
+    /// Why a value is not known, by control ID.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub errors: BTreeMap<String, String>,
+}
+
+fn default_every() -> u16 {
+    5
 }
 
 fn default_timeout() -> u16 {
@@ -187,6 +386,10 @@ pub struct RemoteSummary {
     pub name: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub description: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub apps: BTreeSet<String>,
     pub permissions: BTreeSet<Permission>,
     /// False until a person approves this exact content on the computer.
     pub approved: bool,
@@ -200,6 +403,7 @@ impl Action {
             Action::Volume { .. } => Permission::Audio,
             Action::Power { .. } => Permission::Power,
             Action::Launch { .. } => Permission::Launch,
+            Action::Focus { .. } => Permission::Windows,
             Action::Command { .. } | Action::Script { .. } => Permission::Command,
             Action::Http { .. } => Permission::Http,
             Action::Wait { .. } => return None,
@@ -213,13 +417,7 @@ impl Action {
                 Err("text is too long".into())
             }
             Action::Volume { set } => set.validate(),
-            Action::Launch { app } => {
-                let ok = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
-                if app.is_empty() || app.starts_with('-') || !app.chars().all(ok) {
-                    return Err(format!("{app:?} is not a desktop file ID"));
-                }
-                Ok(())
-            }
+            Action::Launch { app } | Action::Focus { app } => app_id(app),
             Action::Command { argv, .. } if argv.first().is_none_or(|a| a.is_empty()) => {
                 Err("command has no program".into())
             }
@@ -228,18 +426,56 @@ impl Action {
             {
                 Err("timeout_s must be between 1 and 600".into())
             }
-            Action::Http { url, .. } => {
-                let host = url_host(url)?;
-                if hosts.contains(&host) {
-                    Ok(())
-                } else {
-                    Err(format!("host {host:?} is not listed in http_hosts"))
-                }
-            }
+            Action::Http { url, .. } => declared(url, hosts),
             Action::Wait { ms } if *ms > MAX_WAIT_MS => Err(format!("wait is limited to {MAX_WAIT_MS} ms")),
             _ => Ok(()),
         }
     }
+}
+
+impl Source {
+    pub fn permission(&self) -> Permission {
+        match self {
+            Source::Command { .. } | Source::Script { .. } => Permission::Command,
+            Source::Http { .. } => Permission::Http,
+            Source::Player { .. } => Permission::Media,
+            Source::Volume | Source::Muted => Permission::Audio,
+            Source::Brightness => Permission::Power,
+        }
+    }
+
+    fn validate(&self, hosts: &BTreeSet<String>) -> Result<(), String> {
+        match self {
+            Source::Command { argv, .. } if argv.first().is_none_or(|a| a.is_empty()) => {
+                return Err("command has no program".into());
+            }
+            Source::Http { url, .. } => declared(url, hosts)?,
+            _ => {}
+        }
+        match self {
+            Source::Command { every_s, .. }
+            | Source::Script { every_s, .. }
+            | Source::Http { every_s, .. }
+                if !(MIN_EVERY_S..=3600).contains(every_s) =>
+            {
+                Err(format!("every_s must be between {MIN_EVERY_S} and 3600"))
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
+fn app_id(app: &str) -> Result<(), String> {
+    let ok = |c: char| c.is_ascii_alphanumeric() || "._-".contains(c);
+    if app.is_empty() || app.starts_with('-') || !app.chars().all(ok) {
+        return Err(format!("{app:?} is not a desktop file ID"));
+    }
+    Ok(())
+}
+
+fn declared(url: &str, hosts: &BTreeSet<String>) -> Result<(), String> {
+    let host = url_host(url)?;
+    if hosts.contains(&host) { Ok(()) } else { Err(format!("host {host:?} is not listed in http_hosts")) }
 }
 
 /// Host of an http(s) URL. Refuses anything that parsers could read differently.
@@ -282,15 +518,29 @@ impl Remote {
         toml::to_string_pretty(self).map_err(|e| e.to_string())
     }
 
-    pub fn buttons(&self) -> impl Iterator<Item = (&str, &[Action])> {
-        self.rows.iter().flat_map(|r| &r.controls).filter_map(|c| match c {
-            Control::Button { id, actions, .. } => Some((id.as_str(), actions.as_slice())),
+    pub fn controls(&self) -> impl Iterator<Item = &Control> {
+        self.rows.iter().flat_map(|r| &r.controls)
+    }
+
+    /// Actions of a button. Other controls need a value as well.
+    pub fn actions_of(&self, control: &str) -> Option<&[Action]> {
+        self.controls().find_map(|c| match c {
+            Control::Button { id, actions, .. } if id == control => Some(actions.as_slice()),
             _ => None,
         })
     }
 
-    pub fn actions_of(&self, control: &str) -> Option<&[Action]> {
-        self.buttons().find(|(id, _)| *id == control).map(|(_, a)| a)
+    /// Everything it may run as a program, for the approval.
+    pub fn commands(&self) -> impl Iterator<Item = &[String]> {
+        let actions = self.controls().flat_map(Control::actions).filter_map(|a| match a {
+            Action::Command { argv, .. } => Some(argv.as_slice()),
+            _ => None,
+        });
+        let sources = self.controls().flat_map(Control::sources).filter_map(|s| match s {
+            Source::Command { argv, .. } => Some(argv.as_slice()),
+            _ => None,
+        });
+        actions.chain(sources)
     }
 
     pub fn summary(&self, approved: bool) -> RemoteSummary {
@@ -298,6 +548,8 @@ impl Remote {
             id: self.id.clone(),
             name: self.name.clone(),
             description: self.description.clone(),
+            icon: self.icon.clone(),
+            apps: self.apps.clone(),
             permissions: self.permissions.clone(),
             approved,
         }
@@ -313,37 +565,138 @@ impl Remote {
         if self.name.trim().is_empty() || self.name.chars().count() > 80 {
             return Err("name must have 1 to 80 characters".into());
         }
-        let controls = || self.rows.iter().flat_map(|r| &r.controls);
-        if controls().next().is_none() || controls().count() > MAX_CONTROLS {
+        if !(1..=MAX_CONTROLS).contains(&self.controls().count()) {
             return Err(format!("a remote needs 1 to {MAX_CONTROLS} controls"));
         }
+        self.apps.iter().try_for_each(|app| app_id(app))?;
         let mut seen = BTreeSet::new();
-        for control in controls() {
-            let (width, needs, name) = match control {
-                Control::Button { id, width, actions, .. } => {
-                    if !valid_id(id) || !seen.insert(id) {
-                        return Err(format!("button id {id:?} is invalid or used twice"));
-                    }
-                    if actions.is_empty() || actions.len() > MAX_STEPS {
-                        return Err(format!("button {id:?} needs 1 to {MAX_STEPS} actions"));
-                    }
-                    for a in actions {
-                        a.validate(&self.http_hosts).map_err(|e| format!("button {id:?}: {e}"))?;
-                    }
-                    (*width, actions.iter().filter_map(Action::permission).collect(), id.as_str())
-                }
-                Control::Label { width, .. } => (*width, vec![], "label"),
-                Control::Touchpad { width } => (*width, vec![Permission::Input], "touchpad"),
-                Control::Volume { width } => (*width, vec![Permission::Audio], "volume"),
-            };
-            if !(1..=12).contains(&width) {
-                return Err(format!("{name}: width must be between 1 and 12"));
+        for control in self.controls() {
+            let name = control.name();
+            if let Some(id) = control.id()
+                && (!valid_id(id) || !seen.insert(id))
+            {
+                return Err(format!("id {id:?} is invalid or used twice"));
             }
-            if let Some(p) = needs.iter().find(|p| !self.permissions.contains(p)) {
+            control.validate(&self.http_hosts).map_err(|e| format!("{name}: {e}"))?;
+            if let Some(p) = control.permissions().iter().find(|p| !self.permissions.contains(p)) {
                 return Err(format!("{name} uses {:?} but the remote does not declare it", p.name()));
             }
         }
         Ok(())
+    }
+}
+
+impl Control {
+    pub fn id(&self) -> Option<&str> {
+        match self {
+            Control::Button { id, .. }
+            | Control::Toggle { id, .. }
+            | Control::Slider { id, .. }
+            | Control::List { id, .. }
+            | Control::Field { id, .. }
+            | Control::Value { id, .. } => Some(id),
+            _ => None,
+        }
+    }
+
+    /// For error messages.
+    fn name(&self) -> String {
+        match self {
+            Control::Label { .. } => "label".into(),
+            Control::Touchpad { .. } => "touchpad".into(),
+            Control::Volume { .. } => "volume".into(),
+            Control::NowPlaying { .. } => "now_playing".into(),
+            Control::Keyboard { .. } => "keyboard".into(),
+            other => format!("control {:?}", other.id().unwrap_or_default()),
+        }
+    }
+
+    fn width(&self) -> u8 {
+        match self {
+            Control::Button { width, .. }
+            | Control::Toggle { width, .. }
+            | Control::Slider { width, .. }
+            | Control::List { width, .. }
+            | Control::Field { width, .. }
+            | Control::Value { width, .. }
+            | Control::NowPlaying { width, .. }
+            | Control::Keyboard { width }
+            | Control::Label { width, .. }
+            | Control::Touchpad { width }
+            | Control::Volume { width } => *width,
+        }
+    }
+
+    /// All actions it may perform.
+    pub fn actions(&self) -> impl Iterator<Item = &Action> {
+        let (first, second): (&[Action], &[Action]) = match self {
+            Control::Button { actions, .. }
+            | Control::Slider { actions, .. }
+            | Control::List { actions, .. }
+            | Control::Field { actions, .. } => (actions, &[]),
+            Control::Toggle { on, off, .. } => (on, off),
+            _ => (&[], &[]),
+        };
+        first.iter().chain(second)
+    }
+
+    /// Everything that is read for it.
+    pub fn sources(&self) -> impl Iterator<Item = &Source> {
+        let (first, second) = match self {
+            Control::Toggle { state, .. } | Control::Slider { state, .. } => (state.as_ref(), None),
+            Control::List { source, state, .. } => (source.as_ref(), state.as_ref()),
+            Control::Value { state, .. } => (Some(state), None),
+            _ => (None, None),
+        };
+        first.into_iter().chain(second)
+    }
+
+    fn permissions(&self) -> BTreeSet<Permission> {
+        let own = match self {
+            Control::Touchpad { .. } | Control::Keyboard { .. } => Some(Permission::Input),
+            Control::Button { hold: Some(_), .. } => Some(Permission::Input),
+            Control::Volume { .. } => Some(Permission::Audio),
+            Control::NowPlaying { .. } => Some(Permission::Media),
+            _ => None,
+        };
+        let actions = self.actions().filter_map(Action::permission);
+        own.into_iter().chain(actions).chain(self.sources().map(Source::permission)).collect()
+    }
+
+    fn validate(&self, hosts: &BTreeSet<String>) -> Result<(), String> {
+        if !(1..=12).contains(&self.width()) {
+            return Err("width must be between 1 and 12".into());
+        }
+        let steps = |actions: &[Action]| match actions.len() {
+            1..=MAX_STEPS => Ok(()),
+            _ => Err(format!("1 to {MAX_STEPS} actions are needed")),
+        };
+        match self {
+            Control::Button { hold: Some(key), actions, repeat, .. } => {
+                if !actions.is_empty() || *repeat {
+                    return Err("hold cannot be combined with actions or repeat".into());
+                }
+                keys::code(key).ok_or_else(|| format!("unknown key {key:?}"))?;
+            }
+            Control::Button { actions, .. } | Control::Field { actions, .. } => steps(actions)?,
+            Control::Toggle { on, off, .. } => steps(on).and(steps(off))?,
+            Control::Slider { min, max, step, actions, .. } => {
+                steps(actions)?;
+                let numbers = [min, max, step].iter().all(|n| n.is_finite());
+                if !numbers || min >= max || *step <= 0.0 || *step > max - min {
+                    return Err("min, max and step do not fit together".into());
+                }
+            }
+            Control::List { items, source, actions, .. } => {
+                steps(actions)?;
+                if items.is_empty() != source.is_some() || items.len() > MAX_ITEMS {
+                    return Err(format!("a list has either 1 to {MAX_ITEMS} items or a source"));
+                }
+            }
+            _ => {}
+        }
+        self.actions().try_for_each(|a| a.validate(hosts))?;
+        self.sources().try_for_each(|s| s.validate(hosts))
     }
 }
 
@@ -394,6 +747,71 @@ mod tests {
         ] {
             let err = Remote::from_toml(&SAMPLE.replacen(from, to, 1)).unwrap_err();
             assert!(err.contains(why), "{why:?} expected, got: {err}");
+        }
+    }
+
+    /// The remote above with other controls and permissions.
+    fn with(permissions: &str, control: &str) -> Result<Remote, String> {
+        Remote::from_toml(&format!(
+            "format = 1\nid = \"x\"\nname = \"X\"\npermissions = [{permissions}]\n[[rows]]\ncontrols = [{control}]"
+        ))
+    }
+
+    #[test]
+    fn controls_with_state() {
+        let command = r#"{ do = "command", argv = ["lamp", "{value}"] }"#;
+        let ask = r#"{ from = "command", argv = ["lamp-state"] }"#;
+        for control in [
+            format!(
+                r#"{{ type = "toggle", id = "a", label = "A", state = {ask}, on = [{command}], off = [{command}] }}"#
+            ),
+            format!(
+                r#"{{ type = "slider", id = "a", label = "A", min = 0, max = 10, actions = [{command}] }}"#
+            ),
+            format!(r#"{{ type = "list", id = "a", label = "A", source = {ask}, actions = [{command}] }}"#),
+            format!(
+                r#"{{ type = "list", id = "a", label = "A", items = [{{ value = "1", label = "One" }}], actions = [{command}] }}"#
+            ),
+            format!(r#"{{ type = "field", id = "a", label = "A", actions = [{command}] }}"#),
+            format!(r#"{{ type = "value", id = "a", state = {ask} }}"#),
+        ] {
+            let remote = with(r#""command""#, &control).unwrap();
+            assert_eq!(Remote::from_toml(&remote.to_toml().unwrap()).unwrap(), remote);
+            assert!(remote.commands().next().is_some(), "{control}");
+            assert!(with("", &control).unwrap_err().contains("does not declare"), "{control}");
+        }
+        for (permission, control) in [
+            ("input", r#"{ type = "button", id = "a", label = "A", hold = "w" }"#),
+            ("input", r#"{ type = "keyboard" }"#),
+            ("media", r#"{ type = "now_playing", player = "vlc" }"#),
+            (
+                "windows",
+                r#"{ type = "button", id = "a", label = "A", actions = [{ do = "focus", app = "vlc" }] }"#,
+            ),
+            ("power", r#"{ type = "value", id = "a", state = { from = "brightness" } }"#),
+        ] {
+            with(&format!("{permission:?}"), control).unwrap();
+            assert!(with("", control).is_err(), "{control}");
+        }
+    }
+
+    #[test]
+    fn controls_that_cannot_work_are_refused() {
+        let key = r#"{ do = "keys", keys = "a" }"#;
+        let ask = r#"{ from = "command", argv = ["a"], every_s = 1 }"#;
+        for control in [
+            r#"{ type = "button", id = "a", label = "A" }"#.to_string(),
+            r#"{ type = "button", id = "a", label = "A", hold = "nope" }"#.into(),
+            format!(r#"{{ type = "button", id = "a", label = "A", hold = "w", actions = [{key}] }}"#),
+            format!(r#"{{ type = "slider", id = "a", label = "A", min = 1, max = 1, actions = [{key}] }}"#),
+            format!(r#"{{ type = "slider", id = "a", label = "A", min = 0, max = nan, actions = [{key}] }}"#),
+            format!(r#"{{ type = "list", id = "a", label = "A", actions = [{key}] }}"#),
+            format!(r#"{{ type = "value", id = "a", state = {ask} }}"#),
+            format!(
+                r#"{{ type = "field", id = "a", label = "A", actions = [{key}] }}, {{ type = "field", id = "a", label = "A", actions = [{key}] }}"#
+            ),
+        ] {
+            assert!(with(r#""input", "command""#, &control).is_err(), "{control}");
         }
     }
 

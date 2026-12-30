@@ -2,7 +2,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::remote::{Remote, RemoteSummary};
+use crate::computer::*;
+use crate::remote::{Remote, RemoteState, RemoteSummary, Value};
 
 /// What a paired device, or a remote, is allowed to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -17,16 +18,32 @@ pub enum Permission {
     Audio,
     /// Lock, suspend, reboot or shut down.
     Power,
-    /// Start installed applications.
+    /// List and start installed applications.
     Launch,
     /// Run commands and scripts.
     Command,
     /// Send HTTP requests from the computer.
     Http,
+    /// List, focus and close windows, switch desktops, see the active one.
+    Windows,
+    /// Browse the allowed folders, open, download and upload files.
+    Files,
+    /// List processes and end them.
+    Processes,
+    /// Read and write the clipboard.
+    Clipboard,
+    /// See the screen.
+    Screen,
+    /// Wake other computers in the network.
+    Wake,
+    /// Make links that press a button of a remote.
+    Links,
+    /// Save remotes, which still have to be approved on the computer.
+    Edit,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 7] = [
+    pub const ALL: [Permission; 15] = [
         Permission::Input,
         Permission::Media,
         Permission::Audio,
@@ -34,7 +51,20 @@ impl Permission {
         Permission::Launch,
         Permission::Command,
         Permission::Http,
+        Permission::Windows,
+        Permission::Files,
+        Permission::Processes,
+        Permission::Clipboard,
+        Permission::Screen,
+        Permission::Wake,
+        Permission::Links,
+        Permission::Edit,
     ];
+
+    /// What a device gets when it is paired. The rest is allowed on the computer.
+    pub fn usual() -> Vec<Permission> {
+        Permission::ALL.into_iter().filter(|p| !SENSITIVE.contains(p)).collect()
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -45,6 +75,14 @@ impl Permission {
             Permission::Launch => "launch",
             Permission::Command => "command",
             Permission::Http => "http",
+            Permission::Windows => "windows",
+            Permission::Files => "files",
+            Permission::Processes => "processes",
+            Permission::Clipboard => "clipboard",
+            Permission::Screen => "screen",
+            Permission::Wake => "wake",
+            Permission::Links => "links",
+            Permission::Edit => "edit",
         }
     }
 }
@@ -138,13 +176,193 @@ pub enum Request {
         action: PowerAction,
         #[serde(default)]
         dry_run: bool,
+        /// Do it later, at most a day. Replaces what was scheduled before.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after_s: Option<u32>,
     },
     #[serde(rename = "remotes.list")]
     RemotesList,
     #[serde(rename = "remotes.get")]
     RemotesGet { remote: String },
     #[serde(rename = "remotes.run")]
-    RemotesRun { remote: String, control: String },
+    RemotesRun {
+        remote: String,
+        control: String,
+        /// For toggles, sliders, lists and fields.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Value>,
+    },
+    /// Saves a remote. It stays disabled until approved on the computer.
+    #[serde(rename = "remotes.save")]
+    RemotesSave { remote: Box<Remote> },
+    /// Removes a remote that was saved this way.
+    #[serde(rename = "remotes.remove")]
+    RemotesRemove { remote: String },
+
+    /// Replaces what the connection watches. Each topic is reported now and
+    /// whenever it changes, as an `event`.
+    #[serde(rename = "watch")]
+    Watch {
+        topics: Vec<Topic>,
+        /// Whose values to report, for the topic `state`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        remote: Option<String>,
+    },
+
+    #[serde(rename = "apps.list")]
+    AppsList,
+    #[serde(rename = "apps.start")]
+    AppsStart { app: String },
+    #[serde(rename = "windows.list")]
+    WindowsList,
+    #[serde(rename = "windows.active")]
+    WindowsActive,
+    #[serde(rename = "windows.control")]
+    WindowsControl { window: String, action: WindowAction },
+    #[serde(rename = "desktops.switch")]
+    DesktopsSwitch { desktop: String },
+
+    /// An empty path lists the allowed folders. Otherwise it starts with the
+    /// name of one, parts are separated by `/`.
+    #[serde(rename = "files.list")]
+    FilesList {
+        #[serde(default)]
+        path: String,
+        /// Include names that start with a dot.
+        #[serde(default)]
+        hidden: bool,
+    },
+    /// Opens a file or folder on the computer.
+    #[serde(rename = "files.open")]
+    FilesOpen { path: String },
+    #[serde(rename = "files.download")]
+    FilesDownload { path: String },
+    /// Prepares an upload into an existing folder. Nothing is overwritten.
+    #[serde(rename = "files.upload")]
+    FilesUpload { folder: String, name: String, size: u64 },
+
+    #[serde(rename = "processes.list")]
+    ProcessesList,
+    #[serde(rename = "processes.end")]
+    ProcessesEnd {
+        process: String,
+        /// Without a chance to save anything.
+        #[serde(default)]
+        force: bool,
+    },
+
+    #[serde(rename = "clipboard.get")]
+    ClipboardGet,
+    #[serde(rename = "clipboard.set")]
+    ClipboardSet { text: String },
+
+    #[serde(rename = "media.set")]
+    MediaSet {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<String>,
+        #[serde(flatten)]
+        change: PlayerChange,
+    },
+    #[serde(rename = "audio.list")]
+    AudioList,
+    /// Volume of one output or program.
+    #[serde(rename = "audio.set")]
+    AudioSet {
+        sound: String,
+        #[serde(flatten)]
+        change: VolumeChange,
+    },
+    /// Chooses the output in use.
+    #[serde(rename = "audio.output")]
+    AudioOutput { sound: String },
+
+    #[serde(rename = "power.get")]
+    PowerGet,
+    /// Cancels what was scheduled with `after_s`.
+    #[serde(rename = "power.cancel")]
+    PowerCancel,
+    /// Exactly one of `level` and `delta`.
+    #[serde(rename = "brightness.set")]
+    BrightnessSet {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        level: Option<f64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        delta: Option<f64>,
+    },
+
+    #[serde(rename = "screen.monitors")]
+    ScreenMonitors,
+    /// Starts the picture of a monitor, instead of an earlier one.
+    #[serde(rename = "screen.start")]
+    ScreenStart {
+        monitor: String,
+        /// The picture is made smaller to fit, never larger.
+        max_width: u32,
+        /// 1 to 100.
+        quality: u8,
+    },
+    #[serde(rename = "screen.stop")]
+    ScreenStop,
+    /// Moves the pointer to a place on a monitor, both 0 to 1.
+    #[serde(rename = "pointer.move_to")]
+    PointerMoveTo { monitor: String, x: f64, y: f64 },
+
+    #[serde(rename = "wake.list")]
+    WakeList,
+    #[serde(rename = "wake.add")]
+    WakeAdd { name: String, mac: String },
+    #[serde(rename = "wake.remove")]
+    WakeRemove { machine: String },
+    #[serde(rename = "wake.send")]
+    WakeSend { machine: String },
+
+    #[serde(rename = "links.list")]
+    LinksList,
+    #[serde(rename = "links.create")]
+    LinksCreate {
+        name: String,
+        remote: String,
+        control: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Value>,
+    },
+    #[serde(rename = "links.remove")]
+    LinksRemove { link: String },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[serde(rename_all = "snake_case")]
+pub enum Topic {
+    /// As from `windows.active`.
+    Active,
+    /// As from `windows.list`.
+    Windows,
+    /// As from `media.players`.
+    Players,
+    /// As from `volume.get`.
+    Volume,
+    /// As from `audio.list`.
+    Audio,
+    /// As from `power.get`.
+    Power,
+    /// Values shown by the controls of one remote.
+    State,
+}
+
+/// Everything is optional, but something has to be given.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct PlayerChange {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shuffle: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<Repeat>,
+    /// Of the player itself, 0 to 1.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -239,6 +457,10 @@ pub enum PowerAction {
     Hibernate,
     Reboot,
     PowerOff,
+    /// Ends the session; programs may ask to save.
+    LogOut,
+    /// Until the next input.
+    ScreenOff,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -247,7 +469,16 @@ pub enum PowerAction {
 pub enum ServerMessage {
     /// First message on every connection.
     #[serde(rename = "hello")]
-    Hello { protocol: u32, server_id: String, server_name: String, nonce: String },
+    Hello {
+        protocol: u32,
+        server_id: String,
+        server_name: String,
+        /// For web pages only, which cannot see the certificate. Whoever can
+        /// see it must not trust this.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fingerprint: Option<String>,
+        nonce: String,
+    },
     #[serde(rename = "pair.challenge")]
     PairChallenge { nonce: String },
     /// The request is waiting for the person at the computer.
@@ -262,7 +493,13 @@ pub enum ServerMessage {
         /// Current `host:port` addresses of the computer, local network first.
         /// Clients remember them to switch between networks.
         addresses: Vec<String>,
+        /// Groups of requests that work on this computer, see the protocol.
+        #[serde(default)]
+        features: Vec<String>,
     },
+    /// Something watched has changed.
+    #[serde(rename = "event")]
+    Event { data: Reply },
     #[serde(rename = "result")]
     Result {
         id: u64,
@@ -291,6 +528,21 @@ pub enum Reply {
     Remotes(Vec<RemoteSummary>),
     Remote(Box<Remote>),
     Run(RunReport),
+    State(RemoteState),
+    Apps(Vec<App>),
+    Windows(Windows),
+    Active(Active),
+    Folder(Folder),
+    Transfer(Transfer),
+    Processes(Processes),
+    Clipboard(Clipboard),
+    Audio(Audio),
+    PowerState(PowerState),
+    Monitors(Vec<Monitor>),
+    Screen(Screen),
+    Wake(Wake),
+    Links(Vec<Link>),
+    Link(Link),
 }
 
 impl Reply {
@@ -299,7 +551,7 @@ impl Reply {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Player {
     pub id: String,
@@ -311,6 +563,23 @@ pub struct Player {
     pub artists: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub length_ms: Option<i64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub album: Option<String>,
+    /// At the moment of the message; while playing, the client counts on.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub position_ms: Option<i64>,
+    /// Picture of the album or film.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub art_url: Option<String>,
+    /// These three are absent if the player does not offer them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shuffle: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub repeat: Option<Repeat>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub volume: Option<f64>,
+    #[serde(default)]
+    pub can_seek: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -407,6 +676,30 @@ mod tests {
             serde_json::from_value::<ServerMessage>(json!({"type": "result", "id": 2})).unwrap(),
             empty
         );
+    }
+
+    #[test]
+    fn nested_changes_stay_flat() {
+        let e = parse(json!({"type": "audio.set", "sound": "51", "level": 0.5}));
+        let change = VolumeChange { level: Some(0.5), ..Default::default() };
+        assert_eq!(e.request, Request::AudioSet { sound: "51".into(), change });
+        let e = parse(json!({"type": "media.set", "repeat": "all"}));
+        let change = PlayerChange { repeat: Some(Repeat::All), ..Default::default() };
+        assert_eq!(e.request, Request::MediaSet { player: None, change });
+        let run = parse(json!({"type": "remotes.run", "remote": "a", "control": "b", "value": 0.5})).request;
+        let value = Some(Value::Number(0.5));
+        assert_eq!(run, Request::RemotesRun { remote: "a".into(), control: "b".into(), value });
+    }
+
+    #[test]
+    fn sensitive_permissions_are_not_usual() {
+        let usual = Permission::usual();
+        assert!(!usual.contains(&Permission::Files) && !usual.contains(&Permission::Screen));
+        assert!(!usual.contains(&Permission::Clipboard) && usual.contains(&Permission::Input));
+        assert_eq!(usual.len() + SENSITIVE.len(), Permission::ALL.len());
+        for p in Permission::ALL {
+            assert_eq!(serde_json::to_value(p).unwrap(), p.name());
+        }
     }
 
     #[test]
