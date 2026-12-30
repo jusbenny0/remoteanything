@@ -3,9 +3,24 @@
 Control your computer from your phone: mouse, keyboard, media, volume, power
 and your own remotes. Free and open source, with nothing behind a payment.
 
-Linux with KDE Plasma on Wayland is the first target. The phone uses a web page
-that the computer serves itself. That page is being written; so far there are
-the computer side and a small command line client.
+## Install
+
+On the computer, in a terminal, as yourself and not as root:
+
+```sh
+curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/install.sh | sh
+```
+
+It asks which network is your home and at most once for your password, then
+shows a QR code. Scan it with the camera of the phone. Nothing is installed on
+the phone: it opens a page that the computer serves itself.
+
+Linux with KDE Plasma on Wayland is the first target. The ready made programs
+are for x86_64 with glibc 2.35 or newer: Fedora, Arch, Debian from 12, Ubuntu
+from 22.04. [docs/SETUP.md](docs/SETUP.md) has the rest:
+building it yourself, what the password is for, removing it.
+
+## Documentation
 
 | | |
 |---|---|
@@ -22,12 +37,6 @@ Tried on KDE Plasma 6.8 on Wayland: pairing, mouse, keyboard including Czech,
 media, volume, remotes, MCP. Power actions were only tried as dry runs.
 Missing: web client, Windows, macOS. The agent already offers files, the screen,
 Wake on LAN and links, but nothing shows them yet.
-
-## Install
-
-```sh
-./install.sh
-```
 
 ## Parts
 

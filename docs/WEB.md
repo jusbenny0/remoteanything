@@ -12,7 +12,7 @@ a real one yet.
 | | |
 |---|---|
 | Source | `apps/web` |
-| Output | `apps/web/dist`, **committed**, so that `cargo build` and `install.sh` need no Node |
+| Output | `apps/web/dist`, **committed**, so that `cargo build` and `install.sh --build` need no Node |
 | Embedding | `build.rs` puts every file of `dist` into the binary |
 | Entry | `index.html`, also for `/`; every other path is a file or 404, routes of the client live in the fragment |
 | File names | fixed, without hashes; the agent sends an `ETag` and `Cache-Control: no-cache` |
