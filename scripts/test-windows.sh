@@ -1,6 +1,7 @@
 #!/bin/sh
-# Tests windows in an invisible KWin with its own D-Bus and settings, so that
-# the desktop of whoever runs this stays as it is. Needs KWin 6 and qml6.
+# Tests windows and the clipboard in an invisible KWin with its own D-Bus and settings, so that
+# the desktop of whoever runs this stays as it is. Needs KWin 6, qml6
+# and wl-clipboard.
 set -eu
 cd "$(dirname "$0")/.."
 cargo test -p remoteanything-cli --test windows --no-run
@@ -11,7 +12,7 @@ cat >"$dir/session" <<END
 #!/bin/sh
 export WAYLAND_DISPLAY=wayland-try QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=generic QT_QUICK_BACKEND=software \\
     REMOTEANYTHING_OWN_KWIN=1
-cargo test -p remoteanything-cli --test windows -- --ignored --nocapture
+cargo test -p remoteanything-cli --test windows -- --ignored --nocapture --test-threads=1
 echo \$? >"$dir/result"
 END
 chmod +x "$dir/session"
