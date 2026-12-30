@@ -49,13 +49,20 @@ Phones are let in from two places only, never from every network:
   plugged into that adapter; choose it only if it stays at home.
 - **Tailscale.** The port is opened for connections from a Tailscale address
   to a Tailscale address (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`).
-  `--no-tailscale` skips this, or closes it again. A few providers hand out
+  `--no-tailscale` skips this, or closes it again; that is remembered until
+  `--tailscale`. A few providers hand out
   `100.64.0.0/10` themselves; there the rule matches too, but the agent does not
   listen on such an address outside Tailscale.
 
-A café can have the same subnet as your home. The rule matches there too, but
-the agent does not listen in networks that are not chosen, so the open port leads
-nowhere. See "Network" below.
+Before asking for the password, the setup lists the subnets and ports. Look at
+them: a network with a wide subnet such as `10.0.0.0/8` lets in more devices.
+
+A café can have the same subnet as your home, and the rules match there too. The
+agent does not listen in networks that are not chosen, so TCP port 9797 leads
+nowhere, unless you use `interfaces` or `networks = "everywhere"` (see "Network"
+below). UDP port 5353 is a shared one: if Avahi or systemd-resolved answers mDNS
+on this computer, people in that café can ask it for the computer's name and what
+it offers. `discovery` below does not change that, it only concerns the agent.
 
 The subnet is known only while the network is connected, so run the setup at
 home. Run it again after:
@@ -67,7 +74,8 @@ home. Run it again after:
 Each time it adds what is missing and deletes its own rules that are not wanted
 any more, both in the saved configuration and in the one in force. It notes its
 rules in `/etc/remoteanything.firewall` and deletes nothing else: a rule that
-was there before stays, even if it is the same. Only root can see the rules, so
+was there before stays, even if it is the same. If yours held only until the next
+start of firewalld, it still does after the setup removes its own. Only root can see the rules, so
 the setup asks for the password in every run. If it stops halfway, run it again.
 
 A rule of yours that rejects the port, or a zone bound to the subnet itself,
@@ -84,6 +92,10 @@ remoteanything-setup --remove
 The uninstaller runs this first by itself. It deletes the rules noted in
 `/etc/remoteanything.firewall` and the files for the input permission. With
 `--print` it only shows the commands. Your settings and paired devices stay.
+
+A firewall that is off now, for example firewalld after a change to ufw, still
+has the rules saved. The setup then prints the commands that delete them, and the
+uninstaller stops before it deletes anything.
 
 ### Early versions
 
@@ -173,6 +185,14 @@ computer is in both, because the agent answers there only what arrives through
 an interface in a home network. If a cable and Wi-Fi both lead to your home,
 choose both. Programs on the computer itself use `127.0.0.1`.
 
+That needs Linux 5.7 or newer. On an older one the agent works only on the
+computer itself, and its log and `ractl doctor` say why.
+
+For the same reason a connection that comes through a VPN cannot use the address
+of the computer at home. Over Tailscale use its Tailscale address or name; that
+also holds if this computer is the subnet router itself. For a VPN of your own,
+name its interface in `interfaces` and use the address the computer has in it.
+
 If no home network is chosen, or without NetworkManager, only Tailscale works.
 Two settings change that:
 
@@ -185,10 +205,10 @@ Two settings change that:
 The agent also refuses connections whose `Host` is neither the address they
 arrived at nor its full Tailscale name. Short names, `name.local`, forwarded ports and other DNS names therefore do not work in a browser.
 
-**Tailscale subnet routes:** use the computer's local address. A subnet router
-normally replaces the sender by its own local address, so nothing has to be
+**Tailscale subnet routes** of another device: use the computer's local address.
+The subnet router normally replaces the sender by its own local address, so nothing has to be
 set. Without that (`--snat-subnet-routes=false`) the phone appears with its
-Tailscale address, which is accepted too. Not tested on a real subnet route yet.
+Tailscale address, which the agent accepts, but the firewall rules do not. Not tested on a real subnet route yet.
 
 ## Settings
 

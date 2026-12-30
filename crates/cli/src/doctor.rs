@@ -105,6 +105,11 @@ pub fn computer(status: Option<&Status>, port: u16, chosen: &[String]) -> Vec<Fi
             found.push(if elsewhere { note(text, &fix) } else { problem(text, &fix) });
         }
         let expected = |ip: &&IpAddr| s.local_problem.is_none() || !local.contains(ip);
+        let kernel = net::kernel_problem();
+        if let Some(p) = &kernel {
+            found.push(problem(format!("the agent is reachable only from this computer: {p}"), &[]));
+        }
+        let expected = |ip: &&IpAddr| expected(ip) && (kernel.is_none() || ip.is_loopback());
         for ip in addresses.iter().filter(|ip| !listening.contains(ip)).filter(expected) {
             found.push(problem(
                 format!("the agent does not listen on {ip}: another program may use port {port}, or config.toml excludes it"),
@@ -215,6 +220,10 @@ fn firewall_state(port: u16, state: &str, interface: &str, zone: &str, chosen: &
         );
         return note(text, &["remoteanything-setup"]);
     }
+    if state == "refused" {
+        let text = "the firewall stays closed for Tailscale, as chosen with --no-tailscale; remoteanything-setup --tailscale would open it";
+        return note(text, &[]);
+    }
     let text = format!(
         "the setup has not opened the firewall on {interface} ({place}); only the administrator can see whether something else did"
     );
@@ -312,6 +321,9 @@ mod tests {
         assert!(matches!(unknown.level, Level::Problem));
         assert_eq!(unknown.fix, ["remoteanything-setup --home 'NAME'"]);
         assert_eq!(state("unknown", "tailscale0").fix, ["remoteanything-setup"]);
+        // Chosen, so nothing to repair.
+        let refused = state("refused", "tailscale0");
+        assert!(matches!(refused.level, Level::Note) && refused.fix.is_empty());
         // Nothing the setup could do.
         assert!(state("unknown", "br0").fix.is_empty());
     }

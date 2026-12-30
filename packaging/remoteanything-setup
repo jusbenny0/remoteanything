@@ -4,7 +4,7 @@
 # root can see the rules of a firewall, so with one it asks in every run, also
 # when it then finds nothing to change.
 #
-#   remoteanything-setup [--home CONNECTION]... [--no-tailscale] [--print] [--port PORT]
+#   remoteanything-setup [--home CONNECTION]... [--no-tailscale | --tailscale] [--print] [--port PORT]
 #   remoteanything-setup --remove [--print]
 #   remoteanything-setup --check INTERFACE...
 #
@@ -16,15 +16,18 @@
 # given) and only for senders from the subnet of a home network, in the zone where
 # that network is. Rules that are not wanted any more are deleted, but only those
 # noted as made by this script. --remove deletes all of them and the access to
-# /dev/uinput. --print only shows the commands.
+# /dev/uinput. It ends with 3 and prints the commands if some belong to a firewall
+# that is off. --no-tailscale is remembered until --tailscale. --print only shows
+# the commands.
 #
 # --check changes nothing and prints a line for each interface, for `ractl doctor`:
-#   opened|unknown INTERFACE ZONE
+#   opened|refused|unknown INTERFACE ZONE
 # "opened" is what the last run did; whether it still holds only root can see.
+# "refused" is Tailscale after --no-tailscale.
 set -eu
 
 usage() {
-    echo "usage: remoteanything-setup [--home CONNECTION]... [--no-tailscale] [--print] [--port PORT]" >&2
+    echo "usage: remoteanything-setup [--home CONNECTION]... [--no-tailscale | --tailscale] [--print] [--port PORT]" >&2
     echo "       remoteanything-setup --remove [--print]" >&2
     exit 2
 }
@@ -35,12 +38,13 @@ etc=${REMOTEANYTHING_ETC:-/etc} # tests use another configuration
 case $etc in *[!A-Za-z0-9/._-]*) fail "unexpected characters in REMOTEANYTHING_ETC" ;; esac
 uinput=${REMOTEANYTHING_UINPUT:-/dev/uinput}
 
-print=no port=config homes= tailscale=yes check= remove=no
+print=no port=config homes= tailscale= check= remove=no
 while [ $# -gt 0 ]; do
     case $1 in
         --print) print=yes ;;
         --check) shift; check="$*"; [ $# -gt 0 ] || usage; break ;;
         --no-tailscale) tailscale=no ;;
+        --tailscale) tailscale=yes ;;
         --remove) remove=yes ;;
         --port) [ $# -gt 1 ] || usage; port=$2; shift ;;
         --home) [ $# -gt 1 ] || usage; homes="$homes$2$newline"; shift ;;
@@ -61,11 +65,16 @@ case $port in '' | 0* | *[!0-9]* | ??????*) fail "the port must be a number from
 [ "$port" -le 65535 ] || fail "the port must be a number from 1 to 65535"
 
 # Written by the part that runs as root, a line for each rule:
-#   ours|theirs NETWORK ZONE SOURCE PORT/PROTOCOL
+#   ours|saved|theirs NETWORK ZONE SOURCE PORT/PROTOCOL
 # NETWORK is a UUID or "tailscale", ZONE is "ufw" without firewalld. "theirs" was
-# there before, so it is never deleted. The last line is "done" unless a run stopped
-# halfway.
+# there before, so it is never deleted. Of "saved" only the rule in force was, not
+# the permanent one. The last line is "done" unless a run stopped halfway.
 ledger=$etc/remoteanything.firewall
+
+if [ -z "$tailscale" ]; then
+    tailscale=yes
+    ! grep -qx "# no tailscale" "$chosen" 2>/dev/null || tailscale=no
+fi
 
 commands=
 add() { commands="$commands$1$newline"; }
@@ -125,11 +134,18 @@ zone_of() {
         fail "firewalld does not tell the zone of $1"
 }
 # The private networks an interface is in, the same that the agent listens in.
-sources() {
-    case $1 in tailscale*) echo "100.64.0.0/10 fd7a:115c:a1e0::/48"; return ;; esac
+networks() {
+    case $1 in tailscale*) printf '%s\n' 100.64.0.0/10 fd7a:115c:a1e0::/48; return ;; esac
     nmcli --escape no --get-values IP4.ROUTE,IP6.ROUTE device show "$1" 2>/dev/null | tr '|' '\n' |
         sed -nE 's/^ *dst = ([0-9a-f.:]+\/[0-9]+), nh = (0\.0\.0\.0|::)(,.*)?$/\1/p' |
         grep -E '^(10|192\.168|172\.(1[6-9]|2[0-9]|3[01]))\.|^f[cd]' | grep -v '^fd7a:115c:a1e0:' | sort -u
+}
+sources() {
+    if [ "$firewall" = ufw ] && grep -qiE '^IPV6="?no' "$etc/default/ufw" 2>/dev/null; then
+        networks "$1" | grep -v : # ufw refuses such rules then
+    else
+        networks "$1"
+    fi
 }
 
 if [ -n "$check" ]; then
@@ -141,6 +157,7 @@ if [ -n "$check" ]; then
             cut -d ' ' -f 3- "$ledger" 2>/dev/null | grep -qxF "$zone $source $port/tcp" || { state=unknown; break; }
         done
         [ "$(tail -n 1 "$ledger" 2>/dev/null)" = done ] || state=unknown
+        case $tailscale,$interface in no,tailscale*) state=refused ;; esac
         echo "$state $interface $zone"
     done
     exit 0
@@ -186,12 +203,12 @@ home_networks() {
 $homes
 END
     # The firewall also has to fit those chosen earlier.
-    homes="$homes$(cut -d ' ' -f 1 "$chosen" 2>/dev/null || true)"
+    homes="$homes$(cut -d ' ' -f 1 "$chosen" 2>/dev/null | grep -v '^#' || true)"
 }
 
 # Runs as the person, also when this was called with sudo.
 save_homes() {
-    set -- sh -c 'mkdir -p "${1%/*}" && printf %s "$2" >>"$1"' sh "$chosen" "$remember"
+    set -- sh -c 'mkdir -p "${1%/*}" && printf "%s\n" "$2" >"$1.new" && mv "$1.new" "$1"' sh "$chosen" "$1"
     if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER-}" ]; then
         runuser -u "$SUDO_USER" -- "$@"
     else
@@ -199,16 +216,8 @@ save_homes() {
     fi
 }
 
-# The firewall part runs as root. It compares the saved rules and those in force
-# with $wanted, brings both in line, and can stop anywhere and run again.
-as_root() { cat <<'END'
-umask 022
-touch "$ledger"
-# Replaced in one step, so no line is ever half written.
-save() { cat >"$ledger.new"; mv "$ledger.new" "$ledger"; }
-forget() { grep -vxF "$1" "$ledger" | save; }
-note() { { grep -vxF "$1" "$ledger" || true; echo "$1"; } | save; }
-
+# Used here and by root.
+rule_code() { cat <<'END'
 rule_text() { # ZONE SOURCE PORT/PROTOCOL
     family=ipv4 to=
     case $2 in *:*) family=ipv6 ;; esac
@@ -221,6 +230,21 @@ rule_text() { # ZONE SOURCE PORT/PROTOCOL
         *) echo "rule family=$family source address=$2$to port port=${3%/*} protocol=${3#*/} accept" ;;
     esac
 }
+END
+}
+eval "$(rule_code)"
+
+# The firewall part runs as root. It compares the saved rules and those in force
+# with $wanted, brings both in line, and can stop anywhere and run again.
+as_root() { cat <<'END'
+umask 022
+touch "$ledger"
+# Replaced in one step, so no line is ever half written.
+save() { cat >"$ledger.new"; mv "$ledger.new" "$ledger"; }
+others() { awk -v entry="$1" 'substr($0, index($0, " ") + 1) != entry' "$ledger"; }
+forget() { others "$1" | save; }
+note() { { others "$2"; echo "$1 $2"; } | save; }
+
 there() { # --permanent|--quiet ZONE RULE
     if [ "$2" = ufw ]; then ufw show added | grep -qE "^ufw $3( |\$)"; return; fi
     code=0
@@ -232,18 +256,20 @@ there() { # --permanent|--quiet ZONE RULE
     esac
 }
 open() { # NETWORK ZONE SOURCE PORT/PROTOCOL
-    text=$(rule_text "$2" "$3" "$4") owner=ours new=
+    text=$(rule_text "$2" "$3" "$4") new=
     if [ "$2" != ufw ] && ! echo "$zones" | grep -qxF "$2"; then
         echo "firewalld has no saved zone \"$2\", so $3 stays closed. Give that network another zone." >&2
         return
     fi
+    owner=$(awk -v rule="$2 $3 $4" '$1 != "theirs" && $3 " " $4 " " $5 == rule { print $1; exit }' "$ledger")
+    # What nobody noted belongs to the person, for good or only until the next start.
     if there --permanent "$2" "$text"; then
-        cut -d ' ' -f 1,3- "$ledger" | grep -qxF "ours $2 $3 $4" || owner=theirs
+        owner=${owner:-theirs}
     else
         new=yes
+        [ -n "$owner" ] || ! there --quiet "$2" "$text" || owner=saved
     fi
-    forget "theirs $*"
-    note "$owner $*"
+    note "${owner:-ours}" "$*"
     if [ "$2" = ufw ]; then
         [ -z "$new" ] || ufw $text comment RemoteAnything
     else
@@ -252,17 +278,22 @@ open() { # NETWORK ZONE SOURCE PORT/PROTOCOL
     fi
     [ -z "$new" ] || echo "Opened port $4 for $3 ($2)."
 }
-close() { # ZONE SOURCE PORT/PROTOCOL
-    text=$(rule_text "$@") old=
-    if [ "$1" = ufw ]; then
+close() { # OWNER ZONE SOURCE PORT/PROTOCOL
+    text=$(rule_text "$2" "$3" "$4") old=
+    if [ "$2" = ufw ]; then
         # With another comment it is a rule of the person by now.
         ! ufw show added | grep -F "ufw $text " | grep -q RemoteAnything || { old=yes; ufw delete $text; }
     else
         for when in --permanent --quiet; do
-            ! there $when "$1" "$text" || { old=yes; firewall-cmd --quiet $when --zone="$1" --remove-rich-rule="$text"; }
+            if [ "$1$when" = saved--quiet ]; then
+                echo "Port $4 for $3 ($2) was open before until the next start of the firewall, and stays so."
+            elif there $when "$2" "$text"; then
+                old=yes
+                firewall-cmd --quiet $when --zone="$2" --remove-rich-rule="$text"
+            fi
         done
     fi
-    [ -z "$old" ] || echo "Closed port $3 for $2 ($1)."
+    [ -z "$old" ] || echo "Closed port $4 for $3 ($2)."
 }
 
 # Without "done", and without lines that are damaged.
@@ -275,7 +306,6 @@ $wanted
 WANTED
 entries=$(cat "$ledger")
 while read -r owner network zone source port; do
-    line="$owner $network $zone $source $port"
     case $firewall,$zone in
         *, | firewalld,ufw) continue ;; # nothing, or of a firewall that is off now
         ufw,ufw) ;;
@@ -283,28 +313,32 @@ while read -r owner network zone source port; do
     esac
     ! echo "$wanted" | grep -qxF "$network $zone $source $port" || continue
     # Two connections can lead to the same subnet.
-    if [ "$owner" = ours ] && ! echo "$wanted" | cut -d ' ' -f 2- | grep -qxF "$zone $source $port"; then
-        close "$zone" "$source" "$port"
+    if [ "$owner" != theirs ] && ! echo "$wanted" | cut -d ' ' -f 2- | grep -qxF "$zone $source $port"; then
+        close "$owner" "$zone" "$source" "$port"
     fi
-    forget "$line"
+    forget "$network $zone $source $port"
 done <<ENTRIES
 $entries
 ENTRIES
 # What is saved comes into force, also after a run that stopped.
 [ "$firewall" != ufw ] || ufw reload
-if [ -s "$ledger" ]; then note done; else rm "$ledger"; fi
+if [ -s "$ledger" ]; then { cat "$ledger"; echo done; } | save; else rm "$ledger"; fi
 END
 }
 
 wanted=
 want() { # NETWORK ZONE SOURCE
-    wanted="$wanted$1 $2 $3 $port/tcp$newline"
+    also=
     # The search for computers (mDNS). ufw lets it in by itself, Tailscale has none,
     # and over IPv6 its senders are not in the subnet.
-    case $1,$2,$3 in tailscale,* | *,ufw,* | *:*) ;; *) wanted="$wanted$1 $2 $3 5353/udp$newline" ;; esac
+    case $1,$2,$3 in tailscale,* | *,ufw,* | *:*) ;; *) also=" and UDP port 5353 (search)" ;; esac
+    wanted="$wanted$1 $2 $3 $port/tcp$newline"
+    [ -z "$also" ] || wanted="$wanted$1 $2 $3 5353/udp$newline"
+    echo "    from $3 to TCP port $port$also"
 }
 want_network() { # NETWORK NAME [INTERFACE]
     before=$wanted
+    echo "* let phones in from \"$2\":"
     if [ -n "$3" ]; then
         zone=$(zone_of "$3")
         case $zone in '' | *[!A-Za-z0-9_-]*) fail "unexpected zone name \"$zone\"" ;; esac
@@ -320,10 +354,11 @@ $(awk -v network="$1" -v ufw="$firewall" '
 END
     fi
     if [ "$wanted" != "$before" ]; then
-        echo "* let phones in from \"$2\" (TCP port $port)"
-    elif [ "$1" != tailscale ]; then
-        echo "Note: \"$2\" is not connected, so its subnet is not known and the firewall stays closed for it."
-        echo "Run remoteanything-setup again when it is."
+        return
+    elif [ -n "$3" ]; then
+        echo "    from nowhere, because it has no private subnet"
+    else
+        echo "    not yet, because it is not connected; run remoteanything-setup again when it is"
     fi
 }
 
@@ -343,15 +378,34 @@ END
     if [ "$tailscale" = yes ]; then
         interface=tailscale0
         [ -e /sys/class/net/tailscale0 ] || interface=
-        want_network tailscale Tailscale "$interface"
+        if [ -n "$interface" ] || grep -q ' tailscale ' "$ledger" 2>/dev/null; then
+            want_network tailscale Tailscale "$interface"
+        fi
     fi
 fi
+# Rules that end, and those of a firewall that is off now, which nobody can ask.
+left=
+while read -r owner network zone source what; do
+    [ -n "$what" ] && [ "$owner" != theirs ] || continue
+    now=$firewall
+    [ "$zone" = ufw ] || [ "$now" != ufw ] || now=none
+    case $now,$zone in
+        ufw,ufw | firewalld,*[!ufw]* | firewalld,?? | firewalld,?)
+            printf '%s' "$wanted" | cut -d ' ' -f 2- | grep -qxF "$zone $source $what" ||
+                echo "* close port $what for $source ($zone)" ;;
+        *,ufw) left="$left  sudo ufw delete $(rule_text "$zone" "$source" "$what")$newline" ;;
+        *) left="$left  sudo firewall-offline-cmd --zone=$zone --remove-rich-rule='$(rule_text "$zone" "$source" "$what")'$newline" ;;
+    esac
+done <<END
+$(awk 'NF == 5 && !/[^A-Za-z0-9_.:\/ -]/' "$ledger" 2>/dev/null)
+END
 if [ "$firewall" != none ] && { [ -n "$wanted" ] || [ -s "$ledger" ]; }; then
-    [ -n "$wanted" ] || echo "* close what this script opened in the firewall"
     add "firewall=$firewall ledger=$ledger wanted='${wanted%"$newline"}'"
+    add "$(rule_code)"
     add "$(as_root)"
-elif [ -s "$ledger" ]; then
-    echo "Note: no firewall is running. Its rules that this script made stay saved; start it and run this again."
+fi
+if [ -n "$left" ] && [ "$remove" = no ]; then
+    echo "Note: rules this script made stay saved in a firewall that is off now. Run it again when that is on."
 fi
 
 if [ -e "$etc/remoteanything.port" ] || [ -e "$etc/remoteanything.opened" ]; then
@@ -359,17 +413,31 @@ if [ -e "$etc/remoteanything.port" ] || [ -e "$etc/remoteanything.opened" ]; the
     echo "\"Early versions\" in docs/SETUP.md says how to undo it."
 fi
 
-if [ -n "$remember" ] && [ "$print" = yes ]; then
-    printf '\nAdded to %s:\n\n%s' "$chosen" "$remember"
-elif [ -n "$remember" ]; then
-    save_homes
+# The list for the agent, and whether Tailscale is refused.
+if [ "$remove" = no ]; then
+    old=$(cat "$chosen" 2>/dev/null || true)
+    new=$(printf '%s\n' "$old" "$remember" | grep -vx -e '# no tailscale' -e '' || true)
+    [ "$tailscale" = yes ] || new="${new:+$new$newline}# no tailscale"
+    if [ "$new" != "$(printf '%s\n' "$old" | grep -v '^$' || true)" ]; then
+        if [ "$print" = yes ]; then printf '\nIn %s:\n\n%s\n' "$chosen" "$new"; else save_homes "$new"; fi
+    fi
 fi
-if [ -z "$commands" ]; then
-    echo "Nothing to do, no administrator password is needed."
+# Says so after everything else, and that it is not done.
+finish() {
+    if [ -n "$left" ] && [ "$remove" = yes ]; then
+        echo "Not all is removed. These rules belong to a firewall that is off now and stay saved in it."
+        printf 'To delete them, run this while it is off:\n\n%s  sudo rm %s\n\n' "$left" "$ledger"
+        exit 3
+    fi
+    echo "$1"
     exit 0
+}
+if [ -z "$commands" ]; then
+    finish "Nothing to do, no administrator password is needed."
 fi
 if [ "$print" = yes ]; then
-    printf '\nAs root:\n\n%s' "$commands"
+    printf '\nAs root:\n\n%s\n' "$commands"
+    [ -z "$left" ] || finish
     exit 0
 fi
 if [ "$(id -u)" = 0 ]; then
@@ -378,4 +446,4 @@ else
     echo "This needs the administrator password once."
     sudo sh -euc "$commands"
 fi
-echo "Done."
+finish "Done."

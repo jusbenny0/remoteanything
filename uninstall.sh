@@ -6,8 +6,15 @@ set -eu
 prefix=$HOME/.local
 [ "${1:-}" != --prefix ] || prefix=$2
 systemctl --user disable --now remoteanything.service 2>/dev/null || true
-"$prefix/bin/remoteanything-setup" --remove ||
-    echo "Skipped the system part. packaging/remoteanything-setup --remove does it later." >&2
+setup=$prefix/bin/remoteanything-setup
+if [ -x "$setup" ] && ! "$setup" --remove; then
+    cat >&2 <<END
+Not removed yet. The agent is off, but the system part above is still there, and
+only remoteanything-setup knows what belongs to it. Run this again after that is
+solved. To leave the system part as it is, delete $setup first.
+END
+    exit 1
+fi
 rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/remoteanything.service"
 for p in remoteanythingd ractl remoteanything-mcp remoteanything-setup; do
     rm -f "$prefix/bin/$p"

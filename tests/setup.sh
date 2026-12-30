@@ -240,6 +240,26 @@ fd00:1::/64 9797"'
         check "a zone that does not exist is explained" 'run --home Home --no-tailscale; grep -q "no saved zone \"gone\"" "$work/out" && [ "$(state home0)" = unknown ]'
     fi
     if [ "$part" = rules ]; then
+        fresh; mine $now 192.168.1.0/24
+        check "a rule of the person that is not saved is used" 'run --home Home --no-tailscale; exactly "$home" && [ "$(state home0)" = opened ]'
+        run --no-tailscale
+        check "and stays until the next start, but is not saved" 'run --remove; [ "$(rules $now/public.xml)" = "192.168.1.0/24 9797" ] && [ -z "$(rules $zones/public.xml)" ] && grep -q "stays so" "$work/out"'
+        fresh; echo 10.0.0.0/8 >"$REMOTEANYTHING_ETC/home0"
+        check "it shows first whom it lets in and where" 'run --print --home Home --no-tailscale; sed "/^As root/,\$d" "$work/out" | grep -qx "    from 10.0.0.0/8 to TCP port 9797 and UDP port 5353 (search)"'
+        run --home Home --no-tailscale
+        check "and what it closes" 'run --print --port 9001 --no-tailscale; sed "/^As root/,\$d" "$work/out" | grep -qx "\* close port 9797/tcp for 10.0.0.0/8 (public)"'
+        fresh; echo 203.0.113.0/24 >"$REMOTEANYTHING_ETC/home0"; sed -i s/fd00:1/2001:db8:1/ "$work/bin/nmcli"
+        check "a network with public addresses only is explained" 'run --home Home --no-tailscale; exactly "" && grep -q "no private subnet" "$work/out"'
+        sed -i s/2001:db8:1/fd00:1/ "$work/bin/nmcli"
+
+        fresh; run --home Home --no-tailscale; touch "$REMOTEANYTHING_ETC/no-firewalld"
+        check "removing says what stays in a firewalld that is off" '! run --remove >/dev/null; [ "$(grep -c "^  sudo firewall-offline-cmd --zone=public --remove-rich-rule=" "$work/out")" = 3 ] && ! grep -q "^Done\|^Nothing" "$work/out"'
+        echo ENABLED=yes >"$REMOTEANYTHING_ETC/ufw/ufw.conf"
+        printf '#!/bin/sh\n' | stub ufw
+        check "also with ufw instead of it" '! run --remove >/dev/null; [ "$(grep -c "^  sudo firewall-offline-cmd" "$work/out")" = 3 ]'
+        rm "$REMOTEANYTHING_ETC/no-firewalld" "$REMOTEANYTHING_ETC/ufw/ufw.conf"
+        sed -n "s|^  sudo firewall-offline-cmd|unshare -r firewall-offline-cmd --system-config $REMOTEANYTHING_ETC/firewalld|p; s/^  sudo rm/rm/p" "$work/out" >"$work/by-hand"
+        check "those commands remove it" 'sh -eu "$work/by-hand" >/dev/null && [ -z "$(rules $zones/public.xml)" ] && [ ! -e "$ledger" ]'
         for where in both saved; do
             fresh; mine $zones 192.168.1.0/24; [ $where = saved ] || mine $now 192.168.1.0/24
             check "an equal rule of the person is used ($where)" 'run --home Home --no-tailscale; exactly "$home" && [ "$(state home0)" = opened ]'
@@ -293,12 +313,28 @@ check "a rule that somebody deleted comes back" 'grep -q "$rule 9797" "$rules"'
 setup --port 9001 --no-tailscale >/dev/null
 check "a new port replaces the previous one" 'grep -q "$rule 9001" "$rules" && ! grep -q 9797 "$rules"'
 sed -i "s/comment .*/comment 'mine'/" "$rules"
-check "a rule the person took over stays" 'setup --remove | grep -vq Closed; [ "$(grep -c mine "$rules")" = 2 ]'
+check "a rule the person took over stays" 'setup --remove >"$work/out" && ! grep Closed "$work/out" && [ "$(grep -c mine "$rules")" = 2 ] && [ ! -e "$work/etc/remoteanything.firewall" ]'
 echo "$rule 9797 proto tcp" >"$rules"
 setup --no-tailscale >/dev/null; setup --remove >/dev/null
 check "and so does an equal one that was there before" '[ "$(cat "$rules")" = "$rule 9797 proto tcp" ]'
 if [ $tailscale = yes ]; then
-    setup >/dev/null
+    check "--no-tailscale is remembered" '[ "$(state tailscale0)" = refused ] && setup >/dev/null && ! grep tailscale0 "$rules"'
+    setup --tailscale >/dev/null
     check "Tailscale is let in on its interface" '[ "$(grep -c "^ufw allow in on tailscale0 from .* to any port 9797 proto tcp" "$rules")" = 2 ]'
+    check "and that is remembered too" 'setup >/dev/null; [ "$(state tailscale0)" = opened ]'
 fi
+: >"$rules"; rm -f "$work/etc/remoteanything.firewall"
+mkdir -p "$work/etc/default"; echo IPV6=no >"$work/etc/default/ufw"
+setup --no-tailscale >/dev/null
+check "ufw without IPv6 gets no such rule" '[ "$(cut -d " " -f 1-10 "$rules")" = "$rule 9797 proto tcp" ] && [ "$(state home0)" = opened ]'
+
+# The firewall is off, or another one is used by now.
+mkdir -p "$work/prefix/bin"; cp "$script" "$work/prefix/bin/remoteanything-setup"; cp "$script" "$work/prefix/bin/ractl"
+uninstall() { sh "$here/uninstall.sh" --prefix "$work/prefix" </dev/null >"$work/out" 2>&1; }
+echo ENABLED=no >"$work/etc/ufw/ufw.conf"
+check "uninstalling does not claim to be done while ufw is off" '! uninstall && ! grep "^Removed" "$work/out" && [ -e "$work/prefix/bin/remoteanything-setup" ]'
+check "it says what is left" 'grep -qx "  sudo ufw delete allow from 192.168.1.0/24 to any port 9797 proto tcp" "$work/out"'
+sed -n 's/^  sudo //p' "$work/out" >"$work/by-hand"
+check "those commands remove it" 'sh -eu "$work/by-hand" && [ ! -s "$rules" ] && [ ! -e "$work/etc/remoteanything.firewall" ]'
+check "and then it is removed" 'uninstall && grep -q "^Removed" "$work/out" && [ -z "$(ls "$work/prefix/bin")" ]'
 exit $failed
