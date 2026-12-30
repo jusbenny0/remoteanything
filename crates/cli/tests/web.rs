@@ -145,6 +145,7 @@ async fn idle_connections_give_their_places_back() {
 }
 
 /// Stands for the local Tailscale service.
+#[cfg(unix)]
 async fn tailscale(socket: std::path::PathBuf, pem: String) {
     let listener = tokio::net::UnixListener::bind(socket).unwrap();
     loop {
@@ -163,6 +164,7 @@ async fn tailscale(socket: std::path::PathBuf, pem: String) {
     }
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn the_tailscale_name_gets_a_trusted_certificate() {
     use remoteanything_daemon::tailscale;

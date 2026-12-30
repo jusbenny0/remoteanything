@@ -1,0 +1,52 @@
+# Checked 2026-12-30 against documentation. Live testing: none.
+# https://support.microsoft.com/windows/keyboard-shortcuts-in-windows-dcc61a57-8ff0-cffe-9796-cb9706c75eec
+format = 1
+id = "windows-snap"
+name = "Windows: arrange"
+description = "Arranging windows and moving them to another monitor"
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "tile-left", label = "Tile left", icon = "left", actions = [{ do = "keys", keys = "meta+left" }] },
+  { type = "button", id = "tile-right", label = "Tile right", icon = "right", actions = [{ do = "keys", keys = "meta+right" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "minimize", label = "Minimize/restore", icon = "down", actions = [{ do = "keys", keys = "meta+down" }] },
+  { type = "button", id = "maximize", label = "Maximize", icon = "up", actions = [{ do = "keys", keys = "meta+up" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "monitor-left", label = "Monitor left", icon = "left", actions = [{ do = "keys", keys = "meta+shift+left" }] },
+  { type = "button", id = "monitor-right", label = "Monitor right", icon = "right", actions = [{ do = "keys", keys = "meta+shift+right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "desktop", label = "Desktop", actions = [{ do = "keys", keys = "meta+d" }] },
+  { type = "button", id = "switch", label = "Switch", actions = [{ do = "keys", keys = "alt+tab" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "close-window", label = "Close window", icon = "close", actions = [{ do = "keys", keys = "alt+f4" }] },
+]
+
+[translations.cs]
+"Windows: arrange" = "Windows: rozmístění"
+"Arranging windows and moving them to another monitor" = "Rozmístění oken a přesun na jiný monitor"
+"Tile left" = "Na levou půlku"
+"Tile right" = "Na pravou půlku"
+"Minimize/restore" = "Zmenšit/minimalizovat"
+"Maximize" = "Maximalizovat"
+"Monitor left" = "Monitor vlevo"
+"Monitor right" = "Monitor vpravo"
+"Desktop" = "Plocha"
+"Switch" = "Přepnout"
+"Close window" = "Zavřít okno"

@@ -9,11 +9,56 @@ permissions:
   contents: read
 
 jobs:
+  # What does not depend on each other runs at the same time.
   test:
     runs-on: windows-latest
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        packages:
+          - remoteanything-protocol remoteanything-local remoteanything-daemon
+          - remoteanything-cli remoteanything-mcp
+    env:
+      # The cryptography of rustls needs an assembler, or this.
+      AWS_LC_SYS_PREBUILT_NASM: 1
+      PACKAGES: ${{ matrix.packages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: cargo test -p remoteanything-protocol -p remoteanything-local
+      - shell: bash
+        run: cargo test --no-fail-fast $(printf -- '-p %s ' $PACKAGES)
+  programs:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      AWS_LC_SYS_PREBUILT_NASM: 1
+      # Nobody has to install the runtime of the compiler.
+      RUSTFLAGS: -C target-feature=+crt-static
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo build --release --locked --target x86_64-pc-windows-msvc -p remoteanything-daemon -p remoteanything-cli -p remoteanything-mcp
+      - name: Start the agent, ask it, and end it
+        shell: pwsh
+        working-directory: target/x86_64-pc-windows-msvc/release
+        run: |
+          $root = "$env:RUNNER_TEMP\agent"
+          Start-Process .\remoteanythingd.exe "--root", $root, "--power-dry-run"
+          foreach ($i in 1..50) {
+            Start-Sleep -Milliseconds 200
+            .\ractl.exe --root $root devices 2>$null
+            if ($LASTEXITCODE -eq 0) { break }
+          }
+          if ($LASTEXITCODE -ne 0) { Get-Content "$root\state\agent.log"; throw "the agent does not answer" }
+          Start-Process -Wait .\remoteanythingd.exe "--root", $root, "--quit"
+          if (Get-Process remoteanythingd -ErrorAction SilentlyContinue) { throw "the agent is still there" }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-x64
+          path: |
+            target/x86_64-pc-windows-msvc/release/remoteanythingd.exe
+            target/x86_64-pc-windows-msvc/release/ractl.exe
+          if-no-files-found: error

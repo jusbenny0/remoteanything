@@ -25,6 +25,12 @@ use std::io;
 use std::os::unix::fs::OpenOptionsExt;
 
 use tokio::signal::unix::{SignalKind, signal};
+use tracing_subscriber::fmt::writer::BoxMakeWriter;
+
+use crate::files::Dirs;
+
+/// Ready-made remotes for other systems.
+pub const ELSEWHERE: &[&str] = &["vlc-windows", "windows-desktops", "windows-snap"];
 
 /// Whether a group of requests works here at all.
 pub fn offers(_feature: &str) -> bool {
@@ -42,8 +48,16 @@ pub fn host_name() -> String {
     std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default()
 }
 
+/// What has to happen before everything else.
+pub fn start() {}
+
+/// Where messages go: the journal reads them there.
+pub fn log(_dirs: &Dirs) -> BoxMakeWriter {
+    BoxMakeWriter::new(io::stderr)
+}
+
 /// Waits until somebody asks the agent to end.
-pub fn end() -> io::Result<impl Future<Output = ()>> {
+pub fn end(_dirs: &Dirs) -> io::Result<impl Future<Output = ()>> {
     let (mut term, mut int) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
     Ok(async move {
         tokio::select! {

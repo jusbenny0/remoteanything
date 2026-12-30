@@ -20,16 +20,16 @@ use layouts::Layouts;
 pub use queue::InputHandle;
 use typing::{KEY_LEFTSHIFT, KEY_RIGHTALT, Keyboard, LayoutName, Letter, Stroke};
 
-const ABS_X: u16 = 0;
-const ABS_Y: u16 = 1;
+pub const ABS_X: u16 = 0;
+pub const ABS_Y: u16 = 1;
 /// Largest absolute position.
 pub const FAR: i32 = 65_535;
-const REL_X: u16 = 0;
-const REL_Y: u16 = 1;
+pub const REL_X: u16 = 0;
+pub const REL_Y: u16 = 1;
 const REL_HWHEEL: u16 = 6;
 const REL_WHEEL: u16 = 8;
-const REL_WHEEL_HI_RES: u16 = 11;
-const REL_HWHEEL_HI_RES: u16 = 12;
+pub const REL_WHEEL_HI_RES: u16 = 11;
+pub const REL_HWHEEL_HI_RES: u16 = 12;
 /// High resolution wheel units in one notch.
 const NOTCH: f64 = 120.0;
 /// Largest single pointer step, far beyond any screen.
@@ -47,6 +47,16 @@ pub enum Event {
 /// Something that performs input events; one call is one simultaneous frame.
 pub trait Sink: Send {
     fn emit(&mut self, frame: &[Event]) -> io::Result<()>;
+
+    /// Whether `write` works, so that texts need no keys.
+    fn can_write(&self) -> bool {
+        false
+    }
+
+    /// Types a character whatever the layout is.
+    fn write(&mut self, _c: char) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -182,6 +192,13 @@ impl Engine {
         Ok(())
     }
 
+    fn write(&mut self, c: char) -> Result<(), Failure> {
+        let result = self.sink.write(c);
+        self.broken |= result.is_err();
+        std::thread::sleep(self.pace.key);
+        Ok(result?)
+    }
+
     /// Presses keys in order and releases them in reverse. After an error the
     /// device is closed, which releases them too.
     fn tap(&mut self, codes: &[u16]) -> Result<(), Failure> {
@@ -288,6 +305,12 @@ impl Engine {
         let keep_shift = shift && shortcut && last.chars().all(|c| c.is_ascii_digit());
         let c = keys::sign(last, shift && !keep_shift)?;
         let current = self.refresh_layouts().ok()?;
+        if shortcut && let Some(key) = self.layouts.shortcut(&self.names[current], c) {
+            if keep_shift {
+                others.push("shift");
+            }
+            return Some((current, others, Stroke { key, shift: false, altgr: false }));
+        }
         let find = |layout: usize| Some((layout, self.keyboards.get(layout)?.single(c)?));
         // Some programs take Shift or AltGr for a part of the shortcut and some
         // do not, so another layout that can do without them is better.
@@ -317,7 +340,12 @@ impl Engine {
         let current = self.refresh_layouts().map_err(|e| {
             Failure::new(ErrorCode::Unavailable, format!("cannot read the keyboard layouts: {e}"))
         })?;
-        let letters = typing::plan(text, &self.keyboards, current).map_err(|missing| {
+        let letters = if self.sink.can_write() {
+            typing::plan_writing(text, current)
+        } else {
+            typing::plan(text, &self.keyboards, current)
+        };
+        let letters = letters.map_err(|missing| {
             Failure::new(ErrorCode::UnsupportedText, format!("no keyboard layout can type: {missing}"))
         })?;
         Ok((letters, current))

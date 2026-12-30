@@ -1,6 +1,8 @@
 //! Applications of a made up desktop. Alone in its file, because it changes
 //! the environment of the whole process.
 
+#![cfg(target_os = "linux")]
+
 use std::os::unix::fs::PermissionsExt;
 use std::sync::Arc;
 use std::time::Duration;

@@ -498,6 +498,8 @@ async fn redirects_are_not_followed() {
     }
 }
 
+// On Windows the tests of `remoteanything-local` look at this.
+#[cfg(unix)]
 #[tokio::test]
 async fn files_and_sockets_belong_to_the_user_only() {
     use std::os::unix::fs::PermissionsExt;
@@ -751,6 +753,7 @@ async fn a_device_sees_remotes_without_their_actions() {
     assert_eq!(code(c.receive().await.unwrap_err()), ErrorCode::BadRequest);
 }
 
+#[cfg(unix)]
 #[tokio::test]
 async fn processes_are_listed_and_ended() {
     let pc = computer().await;

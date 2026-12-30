@@ -972,6 +972,8 @@ mod tests {
         assert!(r.get("projector").unwrap().approved, "one yes covers later versions");
     }
 
+    // Windows has a test of its own next to `program`.
+    #[cfg(unix)]
     #[test]
     fn the_program_that_would_run_is_the_one_watched() {
         use std::os::unix::fs::{PermissionsExt, symlink};

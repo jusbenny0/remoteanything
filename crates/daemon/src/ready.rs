@@ -17,7 +17,7 @@ use serde_json::Value;
 use crate::error::Failure;
 use crate::remotes::{hash, missing_programs, on_path};
 use crate::windows::is_snap_of;
-use crate::{apps, files};
+use crate::{apps, files, sys};
 
 /// How long to believe which applications are installed.
 const FRESH: Duration = Duration::from_secs(30);
@@ -134,7 +134,7 @@ static ALL: LazyLock<BTreeMap<String, Supplied>> = LazyLock::new(|| {
         let earlier = earlier.filter(|(b, _)| *b == behaviour).map(|(_, text)| text).collect();
         (remote.id.clone(), Supplied { remote, toml, behaviour, earlier })
     };
-    texts.iter().map(read).collect()
+    texts.iter().map(read).filter(|(id, _)| !sys::ELSEWHERE.contains(&id.as_str())).collect()
 });
 
 pub fn find(id: &str) -> Option<&'static Supplied> {
@@ -227,6 +227,8 @@ impl Found {
         let fits = match remote.id.as_str() {
             "cmus" => true,
             "slides" => !has("impress"),
+            // Left out everywhere else.
+            "windows-desktops" | "windows-snap" => true,
             "youtube" => self.has_browser(),
             "plasma-desktops" | "plasma-windows" => self.is_desktop("KDE"),
             "windows" | "workspaces" => self.is_desktop("GNOME"),

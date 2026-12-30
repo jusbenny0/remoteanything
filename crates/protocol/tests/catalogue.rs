@@ -154,7 +154,7 @@ const SCREENS: [&str; 24] = [
 ];
 
 /// Keys for any window, or for a page that cannot be told from others in a browser.
-const KEYS_ANYWHERE: [&str; 18] = [
+const KEYS_ANYWHERE: [&str; 20] = [
     "digits",
     "function-keys",
     "google-slides",
@@ -171,6 +171,8 @@ const KEYS_ANYWHERE: [&str; 18] = [
     "teams",
     "vimeo",
     "windows",
+    "windows-desktops",
+    "windows-snap",
     "workspaces",
     "youtube",
 ];

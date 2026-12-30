@@ -1,5 +1,7 @@
 //! Windows, the clipboard, players and the screen in a KWin of their own, started by `scripts/test-windows.sh`.
 
+#![cfg(target_os = "linux")]
+
 use std::collections::HashMap;
 use std::process::{Child, Command};
 use std::sync::Arc;

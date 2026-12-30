@@ -1,6 +1,7 @@
 //! Files of a made up folder. Alone in its file, because it changes the
 //! environment of the whole process.
 
+#[cfg(unix)]
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::sync::Arc;
@@ -18,25 +19,45 @@ use remoteanything_protocol::computer::Transfer;
 use remoteanything_protocol::message::{ErrorCode, PairMethod, Permission, Reply, Request};
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
+/// Windows allows no quotation marks in names.
+const TEXT: &str = if cfg!(windows) { "žluťoučký 'kůň'.txt" } else { "žluťoučký \"kůň\".txt" };
 const BIG: u64 = 48 * 1024 * 1024;
 
 #[test]
-#[allow(unsafe_code)]
 fn files() {
     let dir = tempfile::tempdir().unwrap();
     let shared = dir.path().join("Shared");
     std::fs::create_dir_all(shared.join("sub")).unwrap();
     std::fs::create_dir(dir.path().join("bin")).unwrap();
-    std::fs::write(shared.join("žluťoučký \"kůň\".txt"), "0123456789").unwrap();
+    std::fs::write(shared.join(TEXT), "0123456789").unwrap();
     std::fs::write(shared.join("tool.sh"), "").unwrap();
     std::fs::File::create(shared.join("big")).unwrap().set_len(BIG).unwrap();
-    // Stands for the desktop: notes what it is asked to open.
-    let open = dir.path().join("bin/xdg-open");
-    std::fs::write(&open, format!("#!/bin/sh\necho \"$@\" >>{}/opened\n", dir.path().display())).unwrap();
+    #[cfg(unix)]
+    pretend_desktop(dir.path());
+    tokio::runtime::Runtime::new().unwrap().block_on(check(dir.path()));
+}
+
+/// Stands for the desktop: notes what it is asked to open.
+#[cfg(unix)]
+#[allow(unsafe_code)]
+fn pretend_desktop(dir: &Path) {
+    let open = dir.join("bin/xdg-open");
+    std::fs::write(&open, format!("#!/bin/sh\necho \"$@\" >>{}/opened\n", dir.display())).unwrap();
     std::fs::set_permissions(&open, std::fs::Permissions::from_mode(0o755)).unwrap();
     // SAFETY: no other thread exists yet.
-    unsafe { std::env::set_var("PATH", format!("{}:/usr/bin:/bin", dir.path().join("bin").display())) };
-    tokio::runtime::Runtime::new().unwrap().block_on(check(dir.path()));
+    unsafe { std::env::set_var("PATH", format!("{}:/usr/bin:/bin", dir.join("bin").display())) };
+}
+
+/// Free bytes where a folder is, as somebody else sees it.
+fn free(dir: &Path) -> u64 {
+    let script = format!("(Get-Item -LiteralPath '{}').PSDrive.Free", dir.display());
+    let out = if cfg!(windows) {
+        std::process::Command::new("powershell").args(["-NoProfile", "-Command", &script]).output()
+    } else {
+        std::process::Command::new("df").args(["-B1", "--output=avail"]).arg(dir).output()
+    };
+    let text = String::from_utf8(out.unwrap().stdout).unwrap();
+    text.lines().last().unwrap().trim().parse().unwrap()
 }
 
 async fn answer(phone: &mut Client, request: Request) -> Result<Reply, ErrorCode> {
@@ -97,9 +118,11 @@ async fn check(dir: &Path) {
     let list = Request::FilesList { path: "Shared".into(), hidden: false, after: None };
     let Ok(Reply::Folder(folder)) = answer(&mut phone, list).await else { panic!() };
     assert_eq!(folder.entries.len(), 4);
-    let text = format!("Shared/{}", "žluťoučký \"kůň\".txt");
+    let text = format!("Shared/{TEXT}");
     for (path, expected) in [
+        #[cfg(unix)]
         (text.as_str(), None),
+        #[cfg(unix)]
         ("Shared/sub", None),
         ("Shared/tool.sh", Some(ErrorCode::Forbidden)),
         ("Shared/../bin/xdg-open", Some(ErrorCode::NotFound)),
@@ -110,20 +133,28 @@ async fn check(dir: &Path) {
             "{path}"
         );
     }
-    let opened = std::fs::read_to_string(dir.join("opened")).unwrap();
-    let real = dir.canonicalize().unwrap().join("Shared");
-    assert_eq!(opened, format!("{}\n{}\n", dir.join(&text).display(), real.join("sub").display()));
+    #[cfg(unix)]
+    {
+        let opened = std::fs::read_to_string(dir.join("opened")).unwrap();
+        let real = dir.canonicalize().unwrap().join("Shared");
+        assert_eq!(opened, format!("{}\n{}\n", dir.join(&text).display(), real.join("sub").display()));
+    }
 
     // Downloads.
     let get = |path: &str| Request::FilesDownload { path: path.into(), version: None };
     let t = transfer(&mut phone, get(&text)).await;
-    assert_eq!((t.size, t.name.as_str()), (10, "žluťoučký \"kůň\".txt"));
+    assert_eq!((t.size, t.name.as_str()), (10, TEXT));
     assert!(http(&address, "PUT", &t.url, "", "").await.starts_with("HTTP/1.1 405"));
     let foreign = http(&address, "GET", &t.url, "Origin: https://example.org\r\n", "").await;
     assert!(foreign.starts_with("HTTP/1.1 403"));
     let got = http(&address, "GET", &t.url, "", "").await;
     assert!(got.starts_with("HTTP/1.1 200") && got.ends_with("\r\n\r\n0123456789"), "{got}");
-    for header in ["cache-control: no-store", "nosniff", "attachment; filename*=UTF-8''%C5%BElu", "%22k"] {
+    for header in [
+        "cache-control: no-store",
+        "nosniff",
+        "attachment; filename*=UTF-8''%C5%BElu",
+        if cfg!(windows) { "%27k" } else { "%22k" },
+    ] {
         assert!(got.contains(header), "{header} in {got}");
     }
     assert!(http(&address, "GET", &t.url, "", "").await.starts_with("HTTP/1.1 404"), "it works once");
@@ -146,10 +177,7 @@ async fn check(dir: &Path) {
     }
     assert_eq!(answer(&mut phone, put("huge", 1 << 60)).await.unwrap_err(), ErrorCode::Failed);
     // Each of these would fit, but not both. The first one is never sent.
-    let free = std::process::Command::new("df").args(["-B1", "--output=avail"]).arg(dir).output().unwrap();
-    let free = String::from_utf8(free.stdout).unwrap();
-    let free: u64 = free.lines().nth(1).unwrap().trim().parse().unwrap();
-    let most = (free - (1 << 30)) / 10 * 6;
+    let most = (free(dir) - (1 << 30)) / 10 * 6;
     transfer(&mut phone, put("one", most)).await;
     assert_eq!(answer(&mut phone, put("two", most)).await.unwrap_err(), ErrorCode::Failed);
     let sub = dir.join("Shared/sub");
@@ -158,6 +186,7 @@ async fn check(dir: &Path) {
     let done = http(&address, "PUT", &new, "Content-Length: 5\r\n", "hello").await;
     assert!(done.starts_with("HTTP/1.1 201"), "{done}");
     assert_eq!(std::fs::read_to_string(sub.join("new.txt")).unwrap(), "hello");
+    #[cfg(unix)]
     assert_eq!(sub.join("new.txt").metadata().unwrap().permissions().mode() & 0o133, 0, "not a program");
     let late = http(&address, "PUT", &twin, "Content-Length: 5\r\n", "other").await;
     assert!(late.starts_with("HTTP/1.1 400") && late.contains(r#""code":"failed""#), "{late}");

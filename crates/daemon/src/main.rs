@@ -1,3 +1,6 @@
+// Windows opens no black window for it then.
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -21,15 +24,47 @@ struct Args {
     /// Serve the web client from this directory, for work on it.
     #[arg(long, value_name = "DIR")]
     web: Option<PathBuf>,
+    /// Turn the start at login on or off, and do nothing else.
+    #[cfg(windows)]
+    #[arg(long, value_name = "on|off", value_parser = ["on", "off"])]
+    autostart: Option<String>,
+    /// End the running agent, and do nothing else.
+    #[cfg(windows)]
+    #[arg(long)]
+    quit: bool,
 }
 
 #[tokio::main]
 async fn main() -> Result<()> {
-    let filter = tracing_subscriber::EnvFilter::try_from_env("REMOTEANYTHING_LOG")
-        .unwrap_or_else(|_| "info,mdns_sd=error".into());
-    tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
+    sys::start();
     let args = Args::parse();
     let dirs = Dirs::new(args.root.as_deref())?;
+    #[cfg(windows)]
+    {
+        if let Some(on) = &args.autostart {
+            return Ok(sys::autostart::set(on == "on")?);
+        }
+        if args.quit {
+            anyhow::ensure!(sys::quit(&dirs), "the agent does not end");
+            return Ok(());
+        }
+    }
+    let filter = tracing_subscriber::EnvFilter::try_from_env("REMOTEANYTHING_LOG")
+        .unwrap_or_else(|_| "info,mdns_sd=error".into());
+    tracing_subscriber::fmt()
+        .with_env_filter(filter)
+        .with_ansi(cfg!(unix))
+        .with_writer(sys::log(&dirs))
+        .init();
+    // Nobody may see what is printed on Windows.
+    run(args, dirs).await.inspect_err(|e| {
+        if cfg!(windows) {
+            tracing::error!("{e:#}");
+        }
+    })
+}
+
+async fn run(args: Args, dirs: Dirs) -> Result<()> {
     let mut config = Config::load(&dirs.config)?;
     config.port = args.port.unwrap_or(config.port);
     config.web = args.web;
@@ -42,7 +77,7 @@ async fn main() -> Result<()> {
     let app = Arc::new(App::new(&dirs, config, input)?);
     local::start(app.clone(), &dirs).await?;
 
-    let end = sys::end()?;
+    let end = sys::end(&dirs)?;
     tokio::select! {
         () = server::listen(app.clone()) => {}
         () = end => {}

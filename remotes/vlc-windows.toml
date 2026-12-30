@@ -1,0 +1,55 @@
+# Checked 2026-12-30 against documentation. Live testing: none.
+# https://wiki.videolan.org/Hotkeys_table
+# VLC 3 does not tell Windows what it plays, so this one works with its keys.
+format = 1
+id = "vlc-windows"
+name = "VLC"
+description = "Films and music by keys"
+apps = ["org.videolan.VLC", "vlc"]
+permissions = ["input"]
+focus = true
+
+[[rows]]
+controls = [
+  { type = "button", id = "quieter", label = "Quieter", icon = "volume-down", repeat = true, actions = [{ do = "keys", keys = "ctrl+down" }] },
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "louder", label = "Louder", icon = "volume-up", repeat = true, actions = [{ do = "keys", keys = "ctrl+up" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back", label = "Back 10 s", icon = "rewind", repeat = true, actions = [{ do = "keys", keys = "alt+left" }] },
+  { type = "button", id = "play", label = "Play/pause", icon = "play-pause", actions = [{ do = "keys", keys = "space" }] },
+  { type = "button", id = "forward", label = "Forward 10 s", icon = "forward", repeat = true, actions = [{ do = "keys", keys = "alt+right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "previous", label = "Previous", icon = "previous", actions = [{ do = "keys", keys = "p" }] },
+  { type = "button", id = "stop", label = "Stop", icon = "stop", actions = [{ do = "keys", keys = "s" }] },
+  { type = "button", id = "next", label = "Next", icon = "next", actions = [{ do = "keys", keys = "n" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "fullscreen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+  { type = "button", id = "subtitles", label = "Subtitles", actions = [{ do = "keys", keys = "v" }] },
+  { type = "button", id = "audio-track", label = "Audio track", actions = [{ do = "keys", keys = "b" }] },
+]
+
+[translations.cs]
+"Films and music by keys" = "Filmy a hudba přes klávesy"
+"Quieter" = "Tišeji"
+"Mute" = "Ztlumit"
+"Louder" = "Hlasitěji"
+"Back 10 s" = "Zpět o 10 s"
+"Play/pause" = "Přehrát/pozastavit"
+"Forward 10 s" = "Vpřed o 10 s"
+"Previous" = "Předchozí"
+"Stop" = "Zastavit"
+"Next" = "Další"
+"Full screen" = "Celá obrazovka"
+"Subtitles" = "Titulky"
+"Audio track" = "Zvuková stopa"

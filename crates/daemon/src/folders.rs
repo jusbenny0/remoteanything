@@ -217,6 +217,7 @@ fn expand(path: &str, home: &Path) -> PathBuf {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
     use super::*;
@@ -234,6 +235,16 @@ mod tests {
         symlink("sub", root.join("inside")).unwrap();
         let folders = Folders::new(Some(&[root.display().to_string()]));
         (dir, folders)
+    }
+
+    /// `mklink` makes both kinds, and only administrators may.
+    #[cfg(windows)]
+    fn symlink(to: &str, link: PathBuf) -> std::io::Result<()> {
+        if to == "../secret" {
+            std::os::windows::fs::symlink_file(r"..\secret", link)
+        } else {
+            std::os::windows::fs::symlink_dir(to, link)
+        }
     }
 
     #[test]
@@ -260,6 +271,7 @@ mod tests {
         }
         assert!(f.file("Shared/sub").is_err() && f.folder("Shared/b.txt").is_err());
         // A pipe would block, and is no file.
+        #[cfg(unix)]
         rustix::fs::mknodat(
             rustix::fs::CWD,
             dir.path().join("Shared/pipe"),
@@ -268,7 +280,7 @@ mod tests {
             0,
         )
         .unwrap();
-        assert!(f.file("Shared/pipe").is_err());
+        assert!(f.file("Shared/pipe").is_err(), "also where there is none");
     }
 
     #[test]
