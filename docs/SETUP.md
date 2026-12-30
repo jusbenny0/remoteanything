@@ -32,8 +32,14 @@ the system may say that it does not know where they come from.
 A package starts nothing by itself: only a person who opens the window and
 continues there gets the agent. Removing the package ends it for those who are
 logged in and deletes the rules of the firewall and the access to the mouse and
-keyboard. Settings and paired phones stay. Use a package or the command above, not
-both; `remoteanything-uninstall` removes what the command installed.
+keyboard. Settings and paired phones stay.
+
+A package takes the place of a copy from the command above: it removes that copy
+and goes on with the same settings, phones and rules. The other way round,
+`install.sh` stops beside a package. If somebody has another copy anyway, removing
+the package leaves it, the rules and the access alone.
+
+[Signatures](#signatures) tells how to check a package before it is installed.
 
 ### Windows
 
@@ -380,11 +386,26 @@ it.
 
 ### Signatures
 
-`remoteanything-x86_64-linux.json` has the version and the sum of the archive.
+`remoteanything-x86_64-linux.json` has the version and the sums of all files of the
+release, also of the packages and the setup for Windows.
 `remoteanything-x86_64-linux.json.sig` is the Ed25519 signature of that file, 64
 bytes. The private key is not on GitHub, also not as a secret of a workflow. The
 public one is in `KEYS` in `crates/daemon/src/update.rs`. An agent refuses a
 release without a right signature, and does not offer it either.
+
+The agent checks the archive by itself. For any other file, download it with these
+two and look:
+
+```sh
+echo MCowBQYDK2VwAyEAspVK3eTUZ4nSfehA1YjSYUo3IreuZHPFur4+hCUit64= | base64 -d >key
+openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey key \
+    -in remoteanything-x86_64-linux.json -sigfile remoteanything-x86_64-linux.json.sig
+grep -c "\"remoteanything-amd64.deb\": \"$(sha256sum <remoteanything-amd64.deb | cut -c 1-64)\"" \
+    remoteanything-x86_64-linux.json
+```
+
+It is the right file if the first says *Signature Verified Successfully* and the
+second prints 1.
 
 There is a second, empty place for the next key. To change it, put the new public
 key there, publish that version signed with the old key, and sign with the new
@@ -408,7 +429,7 @@ scripts/sign-release.sh release KEY.pem
 gh release upload v0.2.0 release/remoteanything-x86_64-linux.json.sig
 ```
 
-The script needs OpenSSL 3. It compares the sums, signs, and writes the signature
+The script needs OpenSSL 3. It compares the sums of all files, signs, and writes the signature
 only if a public key in the source fits. It does not look into the archive: what
 you sign is what GitHub built from the tag, so look at the tag and at the run that
 built it first. A release that is published without the signature is refused by

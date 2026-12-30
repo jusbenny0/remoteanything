@@ -6,7 +6,7 @@ Summary: Control this computer from your phone
 License: MIT
 URL: https://github.com/jusbenny0/remoteanything
 # The programs find it at run time, so it is named here.
-Requires: libxkbcommon.so.0()(64bit), libc.so.6(GLIBC_2.35)(64bit), systemd
+Requires: libxkbcommon.so.0()(64bit), libc.so.6(GLIBC_2.35)(64bit), systemd, util-linux
 Recommends: polkit, xdg-utils, wireplumber, wl-clipboard
 AutoReqProv: no
 %global _build_id_links none
@@ -35,6 +35,4 @@ if [ "$1" = 0 ]; then set -- remove; else set -- upgrade; fi
 %{lua: print(io.open(rpm.expand("%{scripts}/before-remove.sh")):read("a"))}
 
 %post
-if [ "$1" -gt 1 ]; then
-%{lua: print(io.open(rpm.expand("%{scripts}/after-update.sh")):read("a"))}
-fi
+%{lua: print(io.open(rpm.expand("%{scripts}/after-install.sh")):read("a"))}

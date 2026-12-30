@@ -36,6 +36,8 @@ installed() { [ -e "$HOME/.local/bin/ractl" ]; }
 
 piped
 check "from a pipe, the download is installed" 'grep -q "^Downloading" "$work/out" && [ "$("$HOME/.local/bin/ractl")" = ractl ]'
+mkdir -p "$work/usr/share/remoteanything"; echo deb >"$work/usr/share/remoteanything/package"
+check "nothing is put beside a package" '! REMOTEANYTHING_USR="$work/usr" sh "$work/remoteanything/install.sh" --prefix "$work/beside" --no-start >"$work/second" 2>&1 && grep -q "sudo apt install ./remoteanything-amd64.deb" "$work/second" && [ ! -e "$work/beside" ]'
 check "with the setup and the service" '[ -x "$HOME/.local/bin/remoteanything-setup" ] && grep -q "$HOME/.local/bin/remoteanythingd" "$XDG_CONFIG_HOME/systemd/user/remoteanything.service"'
 check "and an entry in the menu of applications" 'grep -qx "Exec=\"$HOME/.local/bin/remoteanything\" --pair" "$HOME/.local/share/applications/remoteanything.desktop" && [ -s "$HOME/.local/share/icons/hicolor/scalable/apps/remoteanything.svg" ]'
 check "with icons for the panel" '[ -s "$HOME/.local/share/icons/hicolor/symbolic/apps/remoteanything-symbolic.svg" ] && [ -s "$HOME/.local/share/icons/hicolor/symbolic/apps/remoteanything-paused-symbolic.svg" ]'

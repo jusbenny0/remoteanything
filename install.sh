@@ -31,6 +31,16 @@ fail() { printf '%s\n' "$@" >&2; exit 1; }
 has() { command -v "$1" >/dev/null 2>&1; }
 
 [ "$(id -u)" != 0 ] || fail "Run this as the user who will be controlled, not as root."
+# A second copy would start instead of the one from the package.
+usr=${REMOTEANYTHING_USR:-/usr} # tests use another one
+if [ -e "$usr/share/remoteanything/package" ]; then
+    case $(cat "$usr/share/remoteanything/package") in
+        rpm) file=remoteanything-x86_64.rpm install="dnf install" ;;
+        *) file=remoteanything-amd64.deb install="apt install" ;;
+    esac
+    fail "RemoteAnything is installed here as a package. To update it:" "" \
+        "  curl -fLO $project/releases/latest/download/$file" "  sudo $install ./$file" "" "Nothing was changed."
+fi
 # Read from a pipe, the script lies nowhere.
 case ${0##*/} in install.sh) here=$(cd "$(dirname "$0")" && pwd) ;; *) here= ;; esac
 
@@ -197,7 +207,7 @@ cp -r "$here/examples/remotes" "$prefix/share/remoteanything/"
 # The menu of applications looks only here, whatever the prefix is.
 data=${XDG_DATA_HOME:-$HOME/.local/share}
 mkdir -p "$data/applications" "$data/icons/hicolor/scalable/apps" "$data/icons/hicolor/symbolic/apps"
-sed "s|@BINDIR@/remoteanything|\"$prefix/bin/remoteanything\"|" "$here/packaging/remoteanything.desktop" >"$data/applications/remoteanything.desktop"
+sed "s|^TryExec=.*|TryExec=$prefix/bin/remoteanything|; s|@BINDIR@/remoteanything|\"$prefix/bin/remoteanything\"|" "$here/packaging/remoteanything.desktop" >"$data/applications/remoteanything.desktop"
 install -m 644 "$here/packaging/remoteanything.svg" "$data/icons/hicolor/scalable/apps/remoteanything.svg"
 install -m 644 "$here"/packaging/remoteanything-*symbolic.svg "$data/icons/hicolor/symbolic/apps/"
 echo "Installed into $prefix/bin, remoteanything-uninstall removes it again."

@@ -24,12 +24,16 @@ install -m 644 "$from"/packaging/remoteanything-*symbolic.svg "$tree/usr/share/i
 cp -r "$from/examples/remotes" "$tree/usr/share/remoteanything/"
 cp -r "$from/LICENSE" "$from/README.md" "$from/docs" "$tree/usr/share/doc/remoteanything/"
 [ ! -f "$from/LICENSES-libraries.txt" ] || cp "$from/LICENSES-libraries.txt" "$tree/usr/share/doc/remoteanything/"
+install -m 755 "$from/uninstall.sh" "$from/packaging/linux/take-over.sh" "$tree/usr/share/remoteanything/"
+# Tells install.sh and the agent how it is updated.
+echo rpm >"$tree/usr/share/remoteanything/package"
 chmod -R u=rwX,go=rX "$tree"
 
 rpmbuild --quiet -bb --target x86_64 --define "_topdir $work/rpm" --define "version_ $version" \
     --define "tree $tree" --define "scripts $here/packaging/linux" "$here/packaging/linux/remoteanything.spec"
 cp "$work"/rpm/RPMS/x86_64/*.rpm "$out/remoteanything-x86_64.rpm"
 
+echo deb >"$tree/usr/share/remoteanything/package"
 mkdir "$tree/DEBIAN"
 cat >"$tree/DEBIAN/control" <<END
 Package: remoteanything
@@ -48,8 +52,7 @@ Description: Control this computer from your phone
  of applications to connect a phone.
 END
 cp "$here/packaging/linux/before-remove.sh" "$tree/DEBIAN/prerm"
-# With the version before it, which is there only after an update.
-{ printf '#!/bin/sh\n[ "$1" = configure ] && [ -n "${2-}" ] || exit 0\n'; tail -n +2 "$here/packaging/linux/after-update.sh"; } >"$tree/DEBIAN/postinst"
+{ printf '#!/bin/sh\n[ "$1" = configure ] || exit 0\n'; tail -n +2 "$here/packaging/linux/after-install.sh"; } >"$tree/DEBIAN/postinst"
 chmod 755 "$tree/DEBIAN/prerm" "$tree/DEBIAN/postinst"
 dpkg-deb --root-owner-group -Zxz --build "$tree" "$out/remoteanything-amd64.deb" >/dev/null
 (cd "$out" && for file in remoteanything-x86_64.rpm remoteanything-amd64.deb; do sha256sum "$file" >"$file.sha256"; done)
