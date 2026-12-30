@@ -98,7 +98,8 @@ rm /etc/remoteanything.port
 ## Pairing
 
 `ractl pair` shows a QR code for two minutes. The camera of the phone opens it
-in the browser, nothing has to be installed. The browser warns once, because
+in the browser, nothing has to be installed. It fits a
+window of 80 by 24 characters; if its top is cut off, make the letters smaller. The browser warns once, because
 the computer made its certificate itself; what that means and how to check it is
 in [WEB.md](WEB.md). The code holds an address, a one-time secret and the
 fingerprint of the certificate. Only a device that knows the secret can ask;
