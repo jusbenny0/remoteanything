@@ -30,6 +30,8 @@ type Outcome = Result<(), Failure>;
 pub struct Job {
     pub input: Input,
     pub gone: CancellationToken,
+    /// Nobody waits for its success, so movements may be added together.
+    quiet: bool,
     done: oneshot::Sender<Outcome>,
 }
 
@@ -79,7 +81,10 @@ impl State {
         let before = self.size();
         let connection = self.connections.entry(owner).or_default();
         // The first request may be in progress already.
-        if connection.jobs.len() > 1 && merge(&mut connection.jobs.back_mut().unwrap().input, &job.input) {
+        if connection.jobs.len() > 1
+            && let Some(last) = connection.jobs.back_mut().filter(|last| last.quiet && job.quiet)
+            && merge(&mut last.input, &job.input)
+        {
             let _ = job.done.send(Ok(()));
             return Ok(());
         }
@@ -194,7 +199,19 @@ impl InputHandle {
         input: Input,
         gone: &CancellationToken,
     ) -> impl Future<Output = Outcome> + Send + use<> {
-        let queued = self.queue(owner, input, gone);
+        self.perform_as(owner, input, gone, false)
+    }
+
+    /// The same for a request whose success nobody asked for, if `quiet`. A
+    /// movement may then be added to the one before, which reports for both.
+    pub fn perform_as(
+        &self,
+        owner: u64,
+        input: Input,
+        gone: &CancellationToken,
+        quiet: bool,
+    ) -> impl Future<Output = Outcome> + Send + use<> {
+        let queued = self.queue(owner, input, gone, quiet);
         async move {
             let stopped = |_| Err(Failure::new(ErrorCode::Failed, "input stopped"));
             queued?.await.unwrap_or_else(stopped)
@@ -206,6 +223,7 @@ impl InputHandle {
         owner: u64,
         input: Input,
         gone: &CancellationToken,
+        quiet: bool,
     ) -> Result<oneshot::Receiver<Outcome>, Failure> {
         input.check()?;
         let (done, outcome) = oneshot::channel();
@@ -215,7 +233,7 @@ impl InputHandle {
             return Err(Failure::disconnected());
         }
         if !state.closed {
-            state.accept(owner, Job { input, gone: gone.clone(), done }, self.limits)?;
+            state.accept(owner, Job { input, gone: gone.clone(), quiet, done }, self.limits)?;
         }
         drop(state);
         self.queue.0.changed.notify_all();

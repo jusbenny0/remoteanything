@@ -446,7 +446,7 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
             && let Some((Envelope { id, request }, size)) = waiting.pop_front()
         {
             waiting_bytes -= size;
-            let work = app.handle(caller, request);
+            let work = app.handle(caller, id, request);
             let answers = answers.clone();
             tokio::spawn(async move {
                 if let Some(m) = answer(id, work.await) {
@@ -489,7 +489,7 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
                 match serde_json::from_str::<Envelope>(&text) {
                     // Input has a queue of its own, which also keeps the order.
                     Ok(e) if app::is_input(&e.request) => {
-                        let mut work = app.handle(caller, e.request);
+                        let mut work = app.handle(caller, e.id, e.request);
                         if let Some(outcome) = (&mut work).now_or_never() {
                             if let Some(m) = answer(e.id, outcome) {
                                 send(socket, &m).await?;

@@ -21,12 +21,36 @@ struct Log {
     /// Layouts selected by the input thread.
     switches: Vec<usize>,
     no_device: bool,
-    /// The device refuses the next release.
-    refuse_release: bool,
+    /// The device refuses this event once.
+    refuse: Option<Event>,
+    /// Caps Lock is on when a text starts.
+    caps: bool,
+    /// Stops the thread at this place, twice.
+    pause: Option<(Place, Arc<Barrier>)>,
+    /// Ends connections while the thread does something slow.
+    cuts: Option<Cuts>,
     /// Stops the thread before the next release, twice.
     stop: Option<Arc<Barrier>>,
     /// Lets one in this many events fail.
     unreliable: Option<Random>,
+}
+
+/// Slow things that come before events.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Place {
+    Make,
+    Read,
+    Select,
+}
+
+/// Cancels connections on the input thread itself, so there is no doubt what
+/// it did afterwards.
+struct Cuts {
+    random: Random,
+    /// By slot.
+    live: Vec<CancellationToken>,
+    /// Slots that were cut, and how many events there had been.
+    made: Vec<(usize, usize)>,
 }
 
 #[derive(Clone, Default)]
@@ -50,9 +74,8 @@ impl Sink for Device {
             barrier.wait();
         }
         let mut log = self.0.0.lock().unwrap();
-        if up && std::mem::take(&mut log.refuse_release)
-            || log.unreliable.as_mut().is_some_and(|r| r.below(150) == 0)
-        {
+        let refused = log.refuse.take_if(|e| frame.contains(e)).is_some();
+        if refused || log.unreliable.as_mut().is_some_and(|r| r.below(150) == 0) {
             return Err(io::Error::other("broken"));
         }
         log.devices.last_mut().unwrap().extend_from_slice(frame);
@@ -62,13 +85,19 @@ impl Sink for Device {
 
 impl Layouts for Desktop {
     fn read(&mut self) -> Result<(Vec<LayoutName>, usize), String> {
+        self.pass(Place::Read);
         Ok((vec![LayoutName::parse("us"), LayoutName::parse("cz")], self.0.lock().unwrap().layout))
     }
     fn select(&mut self, index: usize) -> Result<(), String> {
-        let mut log = self.0.lock().unwrap();
-        log.layout = index;
-        log.switches.push(index);
+        self.set(|l| {
+            l.layout = index;
+            l.switches.push(index);
+        });
+        self.pass(Place::Select);
         Ok(())
+    }
+    fn caps_lock(&self) -> bool {
+        self.0.lock().unwrap().caps
     }
 }
 
@@ -80,6 +109,7 @@ impl Desktop {
     fn start_with(&self, key: Duration, limits: Limits) -> InputHandle {
         let desktop = self.clone();
         let make = Box::new(move || {
+            desktop.pass(Place::Make);
             let mut log = desktop.0.lock().unwrap();
             let fails = log.no_device || log.unreliable.as_mut().is_some_and(|r| r.below(4) == 0);
             if fails {
@@ -90,6 +120,23 @@ impl Desktop {
             Ok(Engine::new(Box::new(Device(desktop.clone())), Box::new(desktop.clone()), pace))
         });
         InputHandle::with_limits(make, limits)
+    }
+
+    /// Called by the input thread wherever a connection may end meanwhile.
+    fn pass(&self, place: Place) {
+        let pause = self.0.lock().unwrap().pause.take_if(|(at, _)| *at == place);
+        if let Some((_, barrier)) = pause {
+            barrier.wait();
+            barrier.wait();
+        }
+        let mut log = self.0.lock().unwrap();
+        let events = log.devices.iter().map(Vec::len).sum();
+        let Some(cuts) = &mut log.cuts else { return };
+        let slot = cuts.random.below(24) as usize;
+        if let Some(gone) = cuts.live.get(slot).filter(|gone| !gone.is_cancelled()) {
+            gone.cancel();
+            cuts.made.push((slot, events));
+        }
     }
 
     fn events(&self) -> Vec<Event> {
@@ -225,7 +272,7 @@ fn failures_give_all_places_back() {
     let (gone, stop) = (live(), Arc::new(Barrier::new(2)));
     run(&input, 1, key("shift", DOWN)).unwrap();
     run(&input, 2, key("ctrl", DOWN)).unwrap();
-    desktop.set(|l| (l.stop, l.refuse_release) = (Some(stop.clone()), true));
+    desktop.set(|l| (l.stop, l.refuse) = (Some(stop.clone()), Some(Event::Key(42, false))));
     let first = input.perform(1, key("shift", UP), &gone);
     stop.wait();
     let second = input.perform(1, key("shift", UP), &gone);
@@ -280,6 +327,86 @@ fn nothing_remembers_a_connection_that_left() {
         input.release(owner);
     }
     until(|| input.records() == 0);
+}
+
+// What the fifth review found.
+
+#[test]
+fn nothing_starts_after_the_connection_ended() {
+    let click = || left(Press::Click);
+    let combo = || Input::Combo("ctrl+z".into());
+    let cases = [
+        (Place::Make, click()),
+        (Place::Make, combo()),
+        (Place::Make, Input::Move { dx: 5.0, dy: 0.0 }),
+        (Place::Make, Input::Scroll { dx: 0.0, dy: 1.0 }),
+        (Place::Make, left(DOWN)),
+        (Place::Make, text("b")),
+        (Place::Read, combo()),
+        (Place::Read, key("z", Press::Click)),
+        (Place::Read, key("z", DOWN)),
+        (Place::Read, text("b")),
+        (Place::Select, text("ž")),
+    ];
+    let mut late = Vec::new();
+    // The connection is cancelled first and released a moment later.
+    let cases =
+        cases.into_iter().flat_map(|(place, what)| [(place, what.clone(), false), (place, what, true)]);
+    for (place, what, released) in cases {
+        let (input, desktop) = desk();
+        let (gone, stop) = (live(), Arc::new(Barrier::new(2)));
+        desktop.set(|l| (l.pause, l.caps) = (Some((place, stop.clone())), place == Place::Read));
+        let answer = input.perform(1, what.clone(), &gone);
+        stop.wait();
+        gone.cancel();
+        if released {
+            input.release(1);
+        }
+        stop.wait();
+        assert!(wait(answer).is_err());
+        // Performed after everything the connection might still cause.
+        run(&input, 2, Input::Move { dx: 0.0, dy: 7.0 }).unwrap();
+        if desktop.events() != [Event::Rel(REL_Y, 7)] {
+            late.push((place, what, desktop.events()));
+        }
+        assert_eq!(desktop.0.lock().unwrap().layout, 0);
+    }
+    assert!(late.is_empty(), "{late:#?}");
+}
+
+#[test]
+fn a_movement_with_an_id_is_not_answered_before_it_is_performed() {
+    let (input, desktop) = desk();
+    let (gone, stop) = (live(), Arc::new(Barrier::new(2)));
+    desktop.set(|l| l.stop = Some(stop.clone()));
+    let _first = input.perform(1, Input::Combo("b".into()), &gone);
+    stop.wait();
+    let scroll = || Input::Scroll { dx: 0.0, dy: 1.0 };
+    let mut answers = [(); 2].map(|()| Box::pin(input.perform(1, scroll(), &gone)));
+    let early = answers.iter_mut().filter_map(|a| a.now_or_never()).count();
+    // The first one breaks the device, and there is no other one.
+    desktop.set(|l| (l.refuse, l.no_device) = (Some(Event::Rel(REL_WHEEL_HI_RES, -120)), true));
+    stop.wait();
+    assert_eq!(early, 0, "answered before it was performed");
+    for answer in answers {
+        assert!(wait(answer).is_err());
+    }
+}
+
+#[test]
+fn a_device_that_breaks_while_caps_lock_is_restored_is_closed() {
+    let (input, desktop) = slow_desk();
+    let (gone, stop) = (live(), Arc::new(Barrier::new(2)));
+    desktop.set(|l| l.caps = true);
+    let _typing = input.perform(1, text("b".repeat(3000)), &gone);
+    until(|| desktop.events().len() > 5);
+    desktop.set(|l| (l.stop, l.refuse) = (Some(stop.clone()), Some(Event::Key(58, false))));
+    stop.wait();
+    gone.cancel();
+    input.release(1);
+    stop.wait();
+    until(|| desktop.0.lock().unwrap().refuse.is_none());
+    until(|| desktop.down().is_empty());
 }
 
 // How it works otherwise.
@@ -422,6 +549,21 @@ fn movements_merge_within_their_limits() {
     assert!(!merge(&mut last, &step(MAX_STEP, 0.0)) && !merge(&mut last, &step(f64::NAN, 0.0)));
     assert!(!merge(&mut last, &Input::Scroll { dx: 1.0, dy: 0.0 }) && last == step(1.5, -1.0));
     assert!(!merge(&mut text("a"), &text("b")));
+
+    // Only if nobody waits for the answer of either.
+    let (input, desktop) = desk();
+    let stop = Arc::new(Barrier::new(2));
+    desktop.set(|l| l.stop = Some(stop.clone()));
+    let _first = input.perform(1, Input::Combo("b".into()), &live());
+    stop.wait();
+    let sizes = [true, true, true, false, true, true].map(|quiet| {
+        drop(input.perform_as(1, step(1.0, 0.0), &live(), quiet));
+        input.size()
+    });
+    stop.wait();
+    assert_eq!(sizes, [2, 2, 2, 3, 4, 4]);
+    until(|| input.records() == 0);
+    assert_eq!(desktop.events()[2..], [3, 1, 2].map(|n| Event::Rel(REL_X, n)));
 }
 
 #[test]
@@ -523,15 +665,33 @@ fn chaos(seed: u64) -> (u64, u64) {
     if !seed.is_multiple_of(3) {
         desktop.set(|l| l.unreliable = Some(Random(seed + 77)));
     }
+    // Slots cut by the input thread, and between which events nothing may come.
+    let mut silent: Vec<(usize, std::ops::Range<usize>)> = Vec::new();
     let limits = Limits { total: 40, connection: 16 };
     let input = desktop.start_with(Duration::ZERO, limits);
     let mut owners: Vec<(u64, CancellationToken)> = (0..4).map(|i| (i, live())).collect();
+    let cuts = Cuts {
+        random: Random(seed + 99),
+        live: owners.iter().map(|(_, gone)| gone.clone()).collect(),
+        made: Vec::new(),
+    };
+    desktop.set(|l| l.cuts = Some(cuts));
     // Per connection: keys it asked for, in order, and what became of them.
     let mut asked: Vec<Vec<u16>> = vec![Vec::new(); 4];
     let mut answers = Vec::new();
     let mut next_owner = 4;
     for step in 0..400 {
         let slot = random.below(4) as usize;
+        let cuts = std::mem::take(&mut desktop.0.lock().unwrap().cuts.as_mut().unwrap().made);
+        for (slot, from) in cuts {
+            input.release(owners[slot].0);
+            owners[slot] = (next_owner, live());
+            next_owner += 1;
+            // Once this is answered, the turn of the cut connection is over.
+            let _ = wait(input.perform(owners[slot].0, Input::Move { dx: 1.0, dy: 0.0 }, &owners[slot].1));
+            silent.push((slot, from..desktop.events().len()));
+            desktop.set(|l| l.cuts.as_mut().unwrap().live[slot] = owners[slot].1.clone());
+        }
         let (owner, gone) = owners[slot].clone();
         let own = |random: &mut Random| random.pick(&OWN[slot][..5].chars().collect::<Vec<_>>());
         let what = match random.below(12) {
@@ -540,6 +700,7 @@ fn chaos(seed: u64) -> (u64, u64) {
                 input.release(owner);
                 owners[slot] = (next_owner, live());
                 next_owner += 1;
+                desktop.set(|l| l.cuts.as_mut().unwrap().live[slot] = owners[slot].1.clone());
                 None
             }
             1 => {
@@ -594,6 +755,11 @@ fn chaos(seed: u64) -> (u64, u64) {
     until(|| input.records() == 0);
     assert_eq!(input.size(), 0);
     assert!(desktop.down().is_empty(), "seed {seed}: {:?}", desktop.down());
+    for (slot, range) in silent {
+        let own = OWN[slot].chars().map(|c| Event::Key(keys::code(&c.to_string()).unwrap(), true));
+        let late: Vec<Event> = own.filter(|e| desktop.events()[range.clone()].contains(e)).collect();
+        assert!(late.is_empty(), "seed {seed}: {late:?} after the connection ended");
+    }
     for slot in 0..4 {
         let own: Vec<u16> = OWN[slot].chars().map(|c| keys::code(&c.to_string()).unwrap()).collect();
         let pressed: Vec<u16> = desktop

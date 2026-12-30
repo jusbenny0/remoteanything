@@ -9,6 +9,14 @@ pub trait Layouts: Send {
     /// All layouts and the index of the active one.
     fn read(&mut self) -> Result<(Vec<LayoutName>, usize), String>;
     fn select(&mut self, index: usize) -> Result<(), String>;
+
+    /// Whether Caps Lock is on, as the lights of the keyboards show it.
+    fn caps_lock(&self) -> bool {
+        std::fs::read_dir("/sys/class/leds").into_iter().flatten().flatten().any(|e| {
+            e.file_name().to_string_lossy().ends_with("::capslock")
+                && std::fs::read_to_string(e.path().join("brightness")).is_ok_and(|b| b.trim() != "0")
+        })
+    }
 }
 
 /// KDE Plasma, over the interface KWin offers on the session bus.

@@ -208,9 +208,11 @@ impl App {
 
     /// Checks and starts a request. Input is queued before this returns, which
     /// keeps it in order; everything else happens in the returned future.
+    /// Without an `id` nobody learns about success.
     pub fn handle(
         self: &Arc<Self>,
         caller: &Caller,
+        id: Option<u64>,
         request: Request,
     ) -> BoxFuture<'static, Result<Reply, Failure>> {
         match need(&request) {
@@ -245,7 +247,7 @@ impl App {
                 .boxed();
             }
         };
-        let done = self.input.perform(caller.owner, input, &caller.gone);
+        let done = self.input.perform_as(caller.owner, input, &caller.gone, id.is_none());
         async move { done.await.map(|()| Reply::Empty) }.boxed()
     }
 

@@ -80,9 +80,7 @@ impl Worker {
                     self.answer(owner, outcome);
                 }
             }
-            if self.engine.as_ref().is_some_and(|e| e.broken) {
-                self.replace_device();
-            }
+            self.replace_broken_device();
         }
     }
 
@@ -101,6 +99,7 @@ impl Worker {
                 if let Err(e) = self.give_back() {
                     tracing::warn!("cannot restore the keyboard layout: {e}");
                 }
+                self.replace_broken_device();
                 state = queue.lock();
                 continue;
             }
@@ -139,8 +138,8 @@ impl Worker {
     }
 
     fn start(&mut self, owner: u64, input: Input, gone: &CancellationToken) -> Option<Result<(), Failure>> {
-        if gone.is_cancelled() {
-            return Some(Err(Failure::disconnected()));
+        if let Err(e) = still_there(gone) {
+            return Some(Err(e));
         }
         if self.engine.is_none() {
             match (self.make)() {
@@ -149,28 +148,35 @@ impl Worker {
             }
         }
         if let Input::Text(text) = input {
-            return match self.start_text(owner, &text) {
+            return match self.start_text(owner, &text, gone) {
                 Ok(()) => None,
                 Err(e) => Some(Err(e)),
             };
         }
-        Some(self.act(owner, input))
+        Some(self.act(owner, input, gone))
     }
 
-    fn act(&mut self, owner: u64, input: Input) -> Result<(), Failure> {
+    /// Making the device and reading the layout take long enough for the
+    /// connection to end, so that is checked right before the first event.
+    fn act(&mut self, owner: u64, input: Input, gone: &CancellationToken) -> Result<(), Failure> {
         match (input.hold(), &input) {
             (Some((key, Press::Up)), _) => self.let_go(owner, key),
-            (Some((key, Press::Down)), _) => self.press(owner, key, &input),
+            (Some((key, Press::Down)), _) => self.press(owner, key, &input, gone),
             (_, Input::Combo(combo)) => {
                 let names = keys::parse_combo(combo).map_err(Failure::bad_request)?;
                 let codes = names.iter().map(|n| self.engine()?.code(n)).collect::<Result<Vec<_>, _>>()?;
+                still_there(gone)?;
                 self.chord(&codes)
             }
             (Some(_), _) => {
                 let code = self.engine()?.code_of(&input)?;
+                still_there(gone)?;
                 self.chord(&[code])
             }
-            (None, _) => self.engine()?.movement(&input),
+            (None, _) => {
+                still_there(gone)?;
+                self.engine()?.movement(&input)
+            }
         }
     }
 
@@ -180,8 +186,15 @@ impl Worker {
 
     /// The physical key is decided here, once, and written down before it is
     /// pressed. Everything later refers to that.
-    fn press(&mut self, owner: u64, key: u16, input: &Input) -> Result<(), Failure> {
+    fn press(
+        &mut self,
+        owner: u64,
+        key: u16,
+        input: &Input,
+        gone: &CancellationToken,
+    ) -> Result<(), Failure> {
         let code = self.engine()?.code_of(input)?;
+        still_there(gone)?;
         let mut state = self.queue.lock();
         let connection = state.connections.get_mut(&owner).filter(|c| !c.leaving);
         let connection = connection.ok_or_else(Failure::disconnected)?;
@@ -222,11 +235,12 @@ impl Worker {
         self.engine()?.tap(&free)
     }
 
-    fn start_text(&mut self, owner: u64, text: &str) -> Result<(), Failure> {
+    fn start_text(&mut self, owner: u64, text: &str, gone: &CancellationToken) -> Result<(), Failure> {
         let engine = self.engine()?;
         let (letters, current) = engine.plan(text)?;
+        let caps = engine.layouts.caps_lock();
+        still_there(gone)?;
         if self.borrowed.is_none() {
-            let caps = caps_lock_is_on();
             if caps {
                 self.chord(&[KEY_CAPSLOCK])?;
             }
@@ -237,24 +251,26 @@ impl Worker {
     }
 
     fn type_letter(&mut self, owner: u64, gone: &CancellationToken) -> Option<Result<(), Failure>> {
-        if gone.is_cancelled() {
-            return Some(Err(Failure::disconnected()));
+        if let Err(e) = still_there(gone) {
+            return Some(Err(e));
         }
         let typing = self.typing.get_mut(&owner)?;
         let Some(letter) = typing.letters.pop_front() else { return Some(Ok(())) };
         let typed = typing.typed;
         typing.typed += 1;
-        let result = self.letter(owner, &letter);
+        let result = self.letter(owner, &letter, gone);
         let explain =
             |e: Failure| Failure::new(e.code, format!("only the first {typed} characters were typed: {e}"));
         result.err().map(|e| Err(explain(e)))
     }
 
-    fn letter(&mut self, owner: u64, letter: &Letter) -> Result<(), Failure> {
+    fn letter(&mut self, owner: u64, letter: &Letter, gone: &CancellationToken) -> Result<(), Failure> {
         // Modifiers of others would turn it into something else, perhaps into
         // a shortcut. Its own ones may be intended.
         let others = self.queue.lock().codes(|o| o != owner);
         self.engine()?.switch(letter.layout)?;
+        // Switching takes a while. A started character is always finished.
+        still_there(gone)?;
         for stroke in &letter.strokes {
             let wanted = |code| match code {
                 KEY_LEFTSHIFT | 54 => stroke.shift,
@@ -281,7 +297,10 @@ impl Worker {
 
     /// Closing the device releases all its keys, so nobody holds anything any
     /// more. Texts end, because nobody knows how far they really got.
-    fn replace_device(&mut self) {
+    fn replace_broken_device(&mut self) {
+        if !self.engine.as_ref().is_some_and(|e| e.broken) {
+            return;
+        }
         for owner in std::mem::take(&mut self.typing).into_keys() {
             self.queue.finish(owner, Err(Failure::device()));
         }
@@ -294,9 +313,6 @@ impl Worker {
     }
 }
 
-fn caps_lock_is_on() -> bool {
-    std::fs::read_dir("/sys/class/leds").into_iter().flatten().flatten().any(|e| {
-        e.file_name().to_string_lossy().ends_with("::capslock")
-            && std::fs::read_to_string(e.path().join("brightness")).is_ok_and(|b| b.trim() != "0")
-    })
+fn still_there(gone: &CancellationToken) -> Result<(), Failure> {
+    if gone.is_cancelled() { Err(Failure::disconnected()) } else { Ok(()) }
 }

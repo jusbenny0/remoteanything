@@ -59,7 +59,7 @@ Pointer, key and text messages of one connection are performed in the order they
 were sent. Connections take turns, one request or one character of a text at a
 time. A connection has 256 places for them, all together 1024; a key or button
 that is down occupies one for its release, so letting go is always accepted.
-Movements and scrolling that have to wait are added together. Other requests run
+Movements and scrolling without an `id` that have to wait are added together. Other requests run
 side by side, 32 at a time, and 256 more may wait. Beyond these limits the answer
 is `rate_limited`. Answers may overtake each other.
 Receivers ignore unknown fields. Unknown message types are `bad_request`.
