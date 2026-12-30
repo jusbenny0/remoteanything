@@ -218,6 +218,7 @@ for (const engine of ["chromium", "firefox"] as const) {
       phone.agent.permissions = ["input", "media"];
       await phone.pair("#remotes");
       await button(`New version ${NEW}`).click();
+      await shown(/tick “Updating RemoteAnything”/);
       await shown("ractl allow ID update");
       assert.equal(await button("Update").count(), 0);
       assert.equal(installs(), 0);

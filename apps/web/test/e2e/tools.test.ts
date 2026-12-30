@@ -247,6 +247,7 @@ for (const engine of ["chromium", "firefox"] as const) {
       phone.agent.permissions = ["input"];
       await phone.pair("#remotes");
       await phone.row("Files").click();
+      await phone.page.getByText("click this phone and tick “Files”").waitFor();
       await phone.page.getByText("ractl allow ID files").waitFor();
     });
   });

@@ -1,6 +1,4 @@
-import type { Connection } from "../link/connection.ts";
 import { computer } from "../state/link.ts";
-import { inTurn, outOfTurn } from "../state/turn.ts";
 import { settings } from "../state/settings.ts";
 import { tick } from "../ui/feel.ts";
 import type { Hand } from "./gestures.ts";
@@ -10,8 +8,8 @@ import { gain } from "./pace.ts";
 export const NOTCH = 42;
 
 /**
- * Fingers on a touchpad, passed on to the computer without waiting for a frame.
- * What presses something waits for text before it, which would end up elsewhere.
+ * Fingers on a touchpad, passed on to the computer without waiting for a frame
+ * or for text before them: a late click would hit something else.
  */
 export const hand: Hand = {
   move(dx, dy, speed) {
@@ -24,25 +22,23 @@ export const hand: Hand = {
     computer()?.scroll(dx * notches, dy * notches);
   },
   zoom(steps) {
-    const send = (connection: Connection) => {
-      connection.keyDown("ctrl");
-      connection.scroll(0, -steps);
-    };
-    inTurn(computer(), send, ["key ctrl"]);
+    const connection = computer();
+    connection?.keyDown("ctrl");
+    connection?.scroll(0, -steps);
   },
   zoomDone() {
-    outOfTurn(computer(), "key ctrl", (connection) => connection.keyUp("ctrl"));
+    computer()?.keyUp("ctrl");
   },
   click(button) {
     tick();
-    inTurn(computer(), (connection) => connection.tell({ type: "pointer.button", button, action: "click" }));
+    computer()?.tell({ type: "pointer.button", button, action: "click" });
   },
   press(button) {
     tick(16);
-    inTurn(computer(), (connection) => connection.buttonDown(button), [button]);
+    computer()?.buttonDown(button);
   },
   release(button) {
-    outOfTurn(computer(), button, (connection) => connection.buttonUp(button));
+    computer()?.buttonUp(button);
   },
 };
 

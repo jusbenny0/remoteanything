@@ -220,19 +220,32 @@ class Phone:
 
     def tiles(self):
         """Shows the one of the app, as a person would find it."""
-        self.shell("cmd statusbar expand-settings")
-        time.sleep(2)
-        self.shell("input swipe 540 400 540 1900 300")
-        time.sleep(2)
-        if not self.find("Play or pause.*"):
+        for _ in range(4):
+            self.shell("cmd statusbar expand-settings")
+            time.sleep(3)
+            self.shell("input swipe 540 400 540 1900 300")
+            time.sleep(3)
+            if self.find("Play or pause.*"):
+                return
             # New ones are at the end, on the next page.
             self.shell("input swipe 950 1130 100 1130 200")
+            time.sleep(3)
+            if self.find("Play or pause.*"):
+                return
+            # A slow emulator misses some of it.
+            self.shell("cmd statusbar collapse")
             time.sleep(2)
-        self.wait("Play or pause.*")
+        raise AssertionError("the tile is not there")
 
     def unlock(self):
         self.shell("locksettings", "clear", "--old", PIN)
-        self.shell("cmd statusbar collapse; input keyevent WAKEUP; wm dismiss-keyguard")
+        self.shell("cmd statusbar collapse")
+        for _ in range(5):
+            if "isKeyguardShowing=true" not in self.shell("dumpsys window"):
+                return
+            # Asleep it also closes what is open above the locked screen.
+            self.shell("input keyevent SLEEP; sleep 3; input keyevent WAKEUP; sleep 2; wm dismiss-keyguard; sleep 2")
+        raise AssertionError("the phone stays locked")
 
     def quit(self):
         """Ends the app as Android does when it needs the memory, so nothing of the page is left."""
@@ -375,6 +388,9 @@ def removed(computer, phone):
     computer.ractl("revoke", computer.ractl("devices").split()[0])
     phone.home()
     time.sleep(3)
+    if not phone.find("Play or pause"):
+        # The home screen shows its first page, and the widget may be on the next.
+        phone.shell("input swipe 950 900 100 900 200")
     before = computer.heard.read_text()
     phone.tap("Play or pause")
     phone.wait("Open the app and pair the computer")
@@ -407,7 +423,8 @@ def main():
                     print("on the phone:", [text for text in seen if text], flush=True)
                     if part is pairing:
                         break
-                phone.unlock()
+                if part is locked:
+                    phone.unlock()
         finally:
             with open(phone.pictures / "phone.log", "w") as file:
                 subprocess.run(["adb", "logcat", "-d"], stdout=file)
