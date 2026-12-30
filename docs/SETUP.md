@@ -118,6 +118,7 @@ window for the QR code never accepts pairing by code.
 A new device may control the computer. Files, the clipboard and the screen are
 asked about separately; later `ractl allow ID files clipboard screen` allows
 them and `ractl deny ID …` takes any permission away, both at once.
+The clipboard also needs the package `wl-clipboard`.
 
 `ractl devices` lists devices with their permissions. `ractl revoke ID` removes one: its connections
 end and whatever it was typing or running stops at once.

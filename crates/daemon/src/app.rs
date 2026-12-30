@@ -34,12 +34,12 @@ use crate::runlog::RunLog;
 use crate::tailscale::Tailscale;
 use crate::transfer::{Activity, Transfers};
 use crate::windows::Desk;
-use crate::{apps, audio, power, process, processes, web};
+use crate::{apps, audio, clipboard, power, process, processes, web};
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
 /// Groups of requests that already work, as named in `docs/PROTOCOL.md`.
-pub const FEATURES: &[&str] = &["apps", "files", "processes", "watch", "windows"];
+pub const FEATURES: &[&str] = &["apps", "clipboard", "files", "processes", "watch", "windows"];
 const MAX_OUTPUT: usize = 16 * 1024;
 const MAX_ICON: u64 = 512 * 1024;
 
@@ -454,6 +454,22 @@ impl App {
                 result?;
                 Reply::Empty
             }
+            // The log says that it happened, not what it was.
+            Request::ClipboardGet => {
+                let started = Instant::now();
+                let result = clipboard::get().await;
+                let outcome = result.as_ref().map(|_| String::new()).map_err(Clone::clone);
+                self.record(&caller, "clipboard/get".into(), started, &outcome);
+                Reply::Clipboard(result?)
+            }
+            Request::ClipboardSet { text } => {
+                let started = Instant::now();
+                let result = clipboard::set(&text).await;
+                let outcome = result.as_ref().map(|()| String::new()).map_err(Clone::clone);
+                self.record(&caller, "clipboard/set".into(), started, &outcome);
+                result?;
+                Reply::Empty
+            }
             Request::WindowsList => {
                 let now = self.desk.now().await?;
                 Reply::Windows(self.windows(&caller, &now).await)
@@ -513,8 +529,6 @@ impl App {
             | Request::RemotesDraft { .. }
             | Request::RemotesSave { .. }
             | Request::RemotesRemove { .. }
-            | Request::ClipboardGet
-            | Request::ClipboardSet { .. }
             | Request::MediaSet { .. }
             | Request::AudioList
             | Request::AudioSet { .. }

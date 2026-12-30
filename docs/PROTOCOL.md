@@ -284,7 +284,7 @@ measures what it is about to send, tells the person when a text or a remote is
 too long and never shortens it by itself: a longer message ends the connection.
 A remote in a file may have 256 KiB; one that does not fit into a message can
 only be edited on the computer. `clipboard.get` answers `too_long` instead of
-the text above 512 KiB. A list of files has at most 500 entries, then `next`
+the text above 512 KiB, or 1000 KiB as JSON. A list of files has at most 500 entries, then `next`
 says how to get the following ones; a list of processes 200, the rest is found
 with `search`.
 
@@ -334,7 +334,10 @@ its own, `point`. Without it the picture is only for looking, and the pointer is
 moved as with a touchpad.
 
 **Clipboard.** Nothing is ever read by itself, only for a `clipboard.get`, and
-not while the session is locked.
+not while the session is locked. What a password manager marks as secret is
+answered like an empty clipboard. An empty text clears it. The computer needs
+`wl-clipboard` and a Wayland desktop that shares the clipboard with it, such as
+KDE Plasma, else the answer is `unavailable`.
 
 **Files.** Paths start with the name of an allowed folder, `Downloads/a/b.pdf`,
 and are never absolute. Which folders are allowed is set on the computer.
