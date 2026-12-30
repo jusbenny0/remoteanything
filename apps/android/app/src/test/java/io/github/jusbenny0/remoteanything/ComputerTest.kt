@@ -43,8 +43,22 @@ class ComputerTest {
     }
 
     @Test
+    fun `found addresses take the place of found ones only`() {
+        val own = Address("desk.example", 1234)
+        var now = computer.learned(listOf(home, away)).added(own)
+        for (i in 1..20) now = now.found(Address("192.0.2.$i", 1))
+        assertTrue(now.addresses().containsAll(listOf(home, away, own, Address("192.0.2.20", 1))))
+        assertEquals(5, now.places.size)
+        // Told by the computer, it is no longer one of them.
+        now = now.learned(listOf(Address("192.0.2.20", 1)))
+        for (i in 30..40) now = now.found(Address("192.0.2.$i", 1))
+        assertTrue(Address("192.0.2.20", 1) in now.addresses())
+        assertEquals(computer.without(home), computer.without(home).found(home))
+    }
+
+    @Test
     fun `it is read as it was written`() {
-        val all = computer.learned(listOf(Address("fd7a:115c:a1e0::7", 9797))).added(away).without(home)
+        val all = computer.found(Address("192.0.2.9", 1)).learned(listOf(Address("fd7a:115c:a1e0::7", 9797))).added(away).without(home)
         assertEquals(all, Computer.read(fingerprint, all.authority, all.written()))
     }
 

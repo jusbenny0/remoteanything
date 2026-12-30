@@ -33,7 +33,7 @@ class TunnelTest {
 
     private fun TlsServer.at(host: String = "127.0.0.1") = Address(host, port)
     private fun use(vararg addresses: Address) {
-        tunnel.computer = Computer(own.fingerprint, authority, addresses.map(::Place))
+        tunnel.computer = Computer(own.fingerprint, authority, addresses.map { Place(it) })
     }
 
     private fun page(fingerprint: Fingerprint = own.fingerprint) =
@@ -55,6 +55,76 @@ class TunnelTest {
         assertEquals("ok", page())
         assertEquals(own.at(), tunnel.current)
         assertEquals(0, other.requests.size)
+    }
+
+    @Test
+    fun `a certificate without its key is not enough`() {
+        val copy = server { own.copied() }
+        use(copy.at())
+        assertThrows(IOException::class.java) { page() }
+        assertEquals("lost false", next())
+        assertNull(tunnel.current)
+        use(copy.at(), own.at())
+        assertEquals("ok", page())
+        assertEquals("found ${own.at()}", next())
+        assertEquals(0, copy.requests.size)
+    }
+
+    @Test
+    fun `a way that turned bad is left for another`() {
+        val second = server { own.again("127.0.0.2", 0) }
+        use(own.at())
+        page()
+        val port = own.port
+        own.close()
+        val copy = server { own.copied(port = port) }
+        use(own.at(), second.at("127.0.0.2"))
+        // The tunnel leads there until it finds out.
+        assertEquals("ok", (1..3).firstNotNullOfOrNull { runCatching { page() }.getOrNull() })
+        assertEquals(second.at("127.0.0.2"), tunnel.current)
+        assertEquals(0, copy.requests.size)
+    }
+
+    @Test
+    fun `where the page does not get through is the last choice`() {
+        val second = server { own.again("127.0.0.2", 0) }
+        val addresses = listOf(own.at(), second.at("127.0.0.2"))
+        use(*addresses.toTypedArray())
+        page()
+        val first = tunnel.current!!
+        tunnel.failed()
+        page()
+        assertEquals((addresses - first).single(), tunnel.current)
+        // Alone it is still better than none.
+        use(first)
+        page()
+        tunnel.failed()
+        assertEquals("ok", page())
+    }
+
+    @Test
+    fun `an address is proven only by the computer itself`() {
+        val proven = LinkedBlockingQueue<Address>()
+        val other = server { TlsServer() }
+        val copy = server { own.copied() }
+        for (address in listOf(other.at(), copy.at(), own.at())) tunnel.prove(address, own.fingerprint) { proven += address }
+        assertEquals(own.at(), proven.poll(8, TimeUnit.SECONDS))
+        assertNull(proven.poll(1, TimeUnit.SECONDS))
+    }
+
+    @Test
+    fun `who does not say where to go loses the place`() {
+        use(own.at())
+        val slow = List(64) { Socket(InetAddress.getByName("127.0.0.1"), tunnel.port) }
+        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        var answer: String? = null
+        while (answer == null && System.nanoTime() < end) {
+            slow.forEach { runCatching { it.getOutputStream().write('C'.code) } }
+            Thread.sleep(200)
+            answer = runCatching { page() }.getOrNull()
+        }
+        slow.forEach { it.close() }
+        assertEquals("ok", answer)
     }
 
     @Test
@@ -103,7 +173,6 @@ class TunnelTest {
         val port = own.port
         own.close()
         val forger = server { TlsServer(port = port) }
-        // The way is known, so the tunnel leads there, but the certificate is wrong.
         assertThrows(IOException::class.java) { page() }
         assertEquals(0, forger.requests.size)
     }

@@ -1,7 +1,6 @@
 package io.github.jusbenny0.remoteanything
 
 import java.io.IOException
-import java.io.InputStream
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
@@ -33,10 +32,18 @@ class Tunnel(private val on: Events) {
     private class Way(val address: Address, val target: InetSocketAddress)
 
     private val workers = Executors.newCachedThreadPool { Thread(it, "tunnel").apply { isDaemon = true } }
+    /** For addresses from the network around, so that many of them do not hold up the rest. */
+    private val provers = Executors.newFixedThreadPool(4) { Thread(it, "prover").apply { isDaemon = true } }
     private val door = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     private val open = ConcurrentHashMap.newKeySet<Socket>()
     private val searching = Any()
     @Volatile private var way: Way? = null
+    /** The last connection there was short, so the way is looked at again before the next one. */
+    @Volatile private var isDoubtful = false
+    /** Where the page did not get through, and until when others are preferred. */
+    @Volatile private var avoided: Pair<Address, Long>? = null
+    /** What [Events] heard last. */
+    @Volatile private var told: Address? = null
     /** When the last search ended with nothing. */
     @Volatile private var failedAt = 0L
 
@@ -47,7 +54,11 @@ class Tunnel(private val on: Events) {
             val isGone = value?.places?.none { it.address == way?.address } != false
             field = value
             failedAt = 0
-            if (isOther || isGone) leave()
+            if (isOther) avoided = null
+            if (isOther || isGone) {
+                told = null
+                leave()
+            }
         }
 
     val port get() = door.localPort
@@ -69,16 +80,34 @@ class Tunnel(private val on: Events) {
         for (socket in open) if (isStranded(socket)) shut(socket)
         synchronized(searching) {
             val before = way
-            val now = search() ?: return@synchronized
-            if (before?.target != now.target) leave()
+            val now = search()
+            if (now != null && before?.target != now.target) leave()
             way = now
         }
+    }
+
+    /** The page did not get through, although the way looked right. Another one is taken if there is any. */
+    fun failed() {
+        val address = way?.address ?: return
+        avoided = address to System.nanoTime() + TimeUnit.MINUTES.toNanos(1)
+        way = null
+    }
+
+    /** Runs [then] only if the computer answers there. */
+    fun prove(address: Address, fingerprint: Fingerprint, then: () -> Unit) = provers.execute {
+        val isThere = try {
+            InetAddress.getAllByName(address.host).take(3).any { Pinned.answers(it, address.port, fingerprint, PATIENCE) == true }
+        } catch (_: IOException) {
+            false
+        }
+        if (isThere) then()
     }
 
     fun close() {
         door.close()
         leave()
         workers.shutdownNow()
+        provers.shutdownNow()
     }
 
     private fun leave() {
@@ -90,9 +119,8 @@ class Tunnel(private val on: Events) {
         open += client
         try {
             client.tcpNoDelay = true
-            client.soTimeout = PATIENCE
             val output = client.getOutputStream()
-            val asked = Regex("CONNECT ([^ ]+) HTTP/1\\.[01]").matchEntire(head(client.getInputStream()))?.groupValues?.get(1)
+            val asked = Regex("CONNECT ([^ ]+) HTTP/1\\.[01]").matchEntire(head(client))?.groupValues?.get(1)
             if (asked == null || asked != computer?.authority) {
                 output.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".toByteArray())
                 return shut(client)
@@ -105,7 +133,12 @@ class Tunnel(private val on: Events) {
             open += server
             client.soTimeout = 0
             output.write("HTTP/1.1 200 OK\r\n\r\n".toByteArray())
-            workers.execute { pass(server, client) }
+            val start = System.nanoTime()
+            workers.execute {
+                val count = pass(server, client)
+                val isShort = System.nanoTime() - start < TimeUnit.SECONDS.toNanos(3)
+                if ((isShort || count < LITTLE) && server.remoteSocketAddress == way?.target) isDoubtful = true
+            }
             pass(client, server)
         } catch (_: IOException) {
             shut(client)
@@ -113,9 +146,15 @@ class Tunnel(private val on: Events) {
     }
 
     /** The first line. The rest is read too, or it would get to the computer. */
-    private fun head(input: InputStream): String {
+    private fun head(client: Socket): String {
+        val input = client.getInputStream()
         val bytes = StringBuilder()
+        val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(HEAD_PATIENCE)
         while (!bytes.endsWith("\r\n\r\n")) {
+            // For all of it, or whoever sends it slowly could keep the place.
+            val left = TimeUnit.NANOSECONDS.toMillis(end - System.nanoTime())
+            if (left <= 0) throw IOException("too slow")
+            client.soTimeout = left.toInt()
             val next = input.read()
             if (next < 0 || bytes.length > 8192) throw IOException("not a request")
             bytes.append(next.toChar())
@@ -123,7 +162,8 @@ class Tunnel(private val on: Events) {
         return bytes.lineSequence().first()
     }
 
-    private fun pass(from: Socket, to: Socket) {
+    private fun pass(from: Socket, to: Socket): Long {
+        var all = 0L
         try {
             val (input, output) = from.getInputStream() to to.getOutputStream()
             val bytes = ByteArray(32 * 1024)
@@ -131,12 +171,14 @@ class Tunnel(private val on: Events) {
                 val count = input.read(bytes)
                 if (count < 0) break
                 output.write(bytes, 0, count)
+                all += count
             }
         } catch (_: IOException) {
             // Either end is gone, so both are.
         }
         shut(from)
         shut(to)
+        return all
     }
 
     private fun shut(socket: Socket) {
@@ -150,10 +192,10 @@ class Tunnel(private val on: Events) {
             try { NetworkInterface.getByInetAddress(socket.localAddress) == null } catch (_: IOException) { true }
 
     private fun connect(): Socket? {
-        way?.let { known -> dial(known)?.let { return it } }
+        way?.takeIf { !isDoubtful }?.let { known -> dial(known)?.let { return it } }
         return synchronized(searching) {
             // Somebody else may have found it, or found nothing, while this one waited.
-            way?.let { known -> dial(known)?.let { return@synchronized it } }
+            way?.takeIf { !isDoubtful }?.let { known -> dial(known)?.let { return@synchronized it } }
             if (System.nanoTime() - failedAt < TimeUnit.SECONDS.toNanos(1) && failedAt != 0L) return@synchronized null
             way = search()
             way?.let(::dial)
@@ -172,22 +214,24 @@ class Tunnel(private val on: Events) {
         }
     }
 
-    /** Tries all addresses at once and takes the first that shows the right certificate, a local one if it can. */
+    /** Tries all addresses at once and takes the first where the computer answers, a local one if it can. */
     private fun search(): Way? {
         val computer = computer ?: return null
         val race = ExecutorCompletionService<Way?>(workers)
         val isForged = AtomicBoolean()
+        val worse = avoided?.takeIf { it.second - System.nanoTime() > 0 }?.first
         val tries = computer.places.map { (address) ->
             race.submit {
                 if (address.isTailscale && computer.places.any { !it.address.isTailscale }) Thread.sleep(HEAD_START)
+                if (address == worse && computer.places.size > 1) Thread.sleep(SECOND_CHOICE)
                 InetAddress.getAllByName(address.host).take(3).firstNotNullOfOrNull { ip ->
-                    val seen = try { Pinned.look(ip, address.port, PATIENCE) } catch (_: IOException) { null }
-                    if (seen != null && seen != computer.fingerprint) isForged.set(true)
-                    if (seen == computer.fingerprint) Way(address, InetSocketAddress(ip, address.port)) else null
+                    val isThere = Pinned.answers(ip, address.port, computer.fingerprint, PATIENCE)
+                    if (isThere == false) isForged.set(true)
+                    if (isThere == true) Way(address, InetSocketAddress(ip, address.port)) else null
                 }
             }
         }
-        val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PATIENCE + HEAD_START)
+        val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(PATIENCE + HEAD_START + SECOND_CHOICE)
         var found: Way? = null
         for (ignored in tries) {
             val done = race.poll(end - System.nanoTime(), TimeUnit.NANOSECONDS) ?: break
@@ -198,7 +242,11 @@ class Tunnel(private val on: Events) {
         // A person chose another computer meanwhile.
         if (computer.fingerprint != this.computer?.fingerprint) return null
         failedAt = if (found == null) System.nanoTime() else 0
-        if (found == null) on.lost(isForged.get()) else on.found(found.address)
+        isDoubtful = false
+        val before = told
+        told = found?.address
+        // Only news, or the page would be asked for again and again.
+        if (found == null) on.lost(isForged.get()) else if (before != found.address) on.found(found.address)
         return found
     }
 
@@ -207,5 +255,11 @@ class Tunnel(private val on: Events) {
         const val PATIENCE = 3_000
         /** For local addresses, which are faster and work without Tailscale. */
         const val HEAD_START = 300L
+        /** For all the others before one where the page did not get through. */
+        const val SECOND_CHOICE = 1_000L
+        /** For the page to say where it wants to go. */
+        const val HEAD_PATIENCE = 2_000L
+        /** Less than this is hardly more than a handshake. */
+        const val LITTLE = 4_096
     }
 }

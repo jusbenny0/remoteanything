@@ -4,9 +4,12 @@ import android.annotation.SuppressLint
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.net.Proxy
+import java.net.Socket
 import java.net.URL
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSocket
@@ -16,6 +19,7 @@ import javax.net.ssl.X509TrustManager
 /** Connections of the app itself. Those of the page are checked in [Client]. */
 object Pinned {
     private const val PATIENCE = 8_000
+    private val clock = Executors.newSingleThreadScheduledExecutor { Thread(it, "patience").apply { isDaemon = true } }
 
     /** Accepts one certificate and no other, whoever issued it. */
     @SuppressLint("CustomX509TrustManager")
@@ -60,5 +64,29 @@ object Pinned {
             if (seen == null) throw error
         }
         return seen ?: throw java.io.IOException("no certificate")
+    }
+
+    /**
+     * Whether the computer answers at an address: `false` if it is another one,
+     * `null` if it is not known. The handshake is finished, because everybody can
+     * show a certificate, but only its owner has the key. Nothing is sent after it.
+     */
+    fun answers(ip: InetAddress, port: Int, fingerprint: Fingerprint, patience: Int): Boolean? {
+        var isOther = false
+        val sockets = factory { certificate -> fingerprint.fits(certificate.encoded).also { isOther = !it } }
+        val socket = Socket()
+        // For all of it together, however slowly the other side goes on.
+        val end = clock.schedule({ socket.close() }, patience.toLong(), TimeUnit.MILLISECONDS)
+        return try {
+            socket.connect(InetSocketAddress(ip, port), patience)
+            socket.soTimeout = patience
+            (sockets.createSocket(socket, ip.hostAddress, port, true) as SSLSocket).startHandshake()
+            true
+        } catch (_: java.io.IOException) {
+            if (isOther) false else null
+        } finally {
+            end.cancel(false)
+            socket.close()
+        }
     }
 }

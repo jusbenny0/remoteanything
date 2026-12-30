@@ -3,6 +3,7 @@ package io.github.jusbenny0.remoteanything
 import java.io.File
 import java.net.InetAddress
 import java.net.Socket
+import java.security.KeyPairGenerator
 import java.security.KeyStore
 import java.util.Collections
 import javax.net.ssl.KeyManagerFactory
@@ -50,6 +51,15 @@ class TlsServer(address: String = "127.0.0.1", port: Int = 0, private val keys: 
     }
 
     fun again(address: String, port: Int) = TlsServer(address, port, keys)
+
+    /** Shows the certificate of this one, but has only a key of its own. */
+    fun copied(port: Int = 0): TlsServer {
+        val other = KeyPairGenerator.getInstance("EC").apply { initialize(256) }.generateKeyPair().private
+        return TlsServer(port = port, keys = KeyStore.getInstance("PKCS12").apply {
+            load(null, PASSWORD)
+            setKeyEntry("a", other, PASSWORD, arrayOf(keys.getCertificate("a")))
+        })
+    }
 
     companion object {
         private val PASSWORD = "password".toCharArray()

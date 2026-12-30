@@ -34,6 +34,7 @@
     <string name="not_saved">%1$s could not be saved</string>
     <string name="places_why">The app uses whichever of these addresses works.</string>
     <string name="not_connected">The computer does not answer at any of these addresses.</string>
+    <string name="lost_fixed">%1$s\n\nScan its code once more, and the app will find it by itself from then on, also away from home.</string>
     <string name="fixed_why">This computer can be reached at one address only. Update RemoteAnything on it and scan its code again, then it works away from home too.</string>
     <string name="local">Local network</string>
     <string name="in_use">in use</string>

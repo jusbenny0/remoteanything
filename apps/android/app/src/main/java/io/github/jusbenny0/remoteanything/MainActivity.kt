@@ -90,7 +90,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
         store = Store(this)
         tunnel = Tunnel(this)
         networks = Networks(this) { tunnel.refresh() }
-        finder = Finder(this) { address -> learned(listOf(address)); tunnel.refresh() }
+        finder = Finder(this, ::discovered)
         root = FrameLayout(this)
         panel = ScrollView(this).apply { isFillViewport = true }
         root.addView(panel, MATCH_PARENT, MATCH_PARENT)
@@ -321,6 +321,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
 
     override fun unreachable() {
         isLost = true
+        tunnel.failed()
         showLost()
         clock.removeCallbacksAndMessages(retry)
         clock.postDelayed({ if (isLost) client?.again() }, retry, 4_000)
@@ -329,6 +330,18 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
     override fun learned(addresses: List<Address>) {
         // An older agent answers only by the address the page was opened from.
         store.computer?.takeIf { !it.isFixed }?.let { remember(it.learned(addresses)) }
+    }
+
+    /** Kept only if the computer really answers there. */
+    private fun discovered(address: Address) {
+        val fingerprint = store.computer?.fingerprint ?: return
+        tunnel.prove(address, fingerprint) {
+            runOnUiThread {
+                val computer = store.computer?.takeIf { !isDestroyed && it.fingerprint == fingerprint && !it.isFixed } ?: return@runOnUiThread
+                remember(computer.found(address))
+                tunnel.refresh()
+            }
+        }
     }
 
     // What the tunnel reports, from its own threads
@@ -377,6 +390,11 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
             button(R.string.change) { setup() }
         }
         if (isForged) return showForged(computer.name)
+        // Its address may have changed, and only a new pairing can find it then.
+        if (computer.isFixed) return show(R.string.lost, getString(R.string.lost_fixed, computer.name), null) {
+            button(R.string.scan, isMain = true, onPress = ::scan)
+            button(R.string.change) { setup() }
+        }
         waiting(R.string.lost, getString(R.string.lost_why, computer.name))
     }
 
@@ -397,6 +415,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
 
     override fun forged() {
         val name = store.computer?.name ?: return
+        tunnel.failed()
         // Closed only after the page was told that the connection is refused.
         clock.post {
             drop(client)

@@ -21,15 +21,20 @@ or to forget this one. The same button is there while the computer does not answ
 One pairing serves all addresses of the computer. After every login the agent
 tells its present ones, in the local network and in Tailscale. The app tries all
 of them at once, gives the local ones a head start of 0.3 s, and takes the first
-that shows the right certificate. It looks again when a network comes or goes.
+where the computer proves that it has the key of the right certificate. It looks
+again when a network comes or goes and after a connection that ended early. An
+address where the page did not get through is the last choice for a minute.
 
 If none answers, for example because a new router gave the computer another
 address, the app looks for it with DNS-SD. It goes by the announced fingerprint,
-never by the name, and even that is only a hint: the certificate decides.
+never by the name, and even that is only a hint: the address is kept after the
+computer answered there. The last two are kept, beside those that it told itself.
 
 This needs an agent that knows the `Host` name `<server id>.remoteanything.internal`.
 With an older one the app keeps to the address it was paired at. After updating
-the agent, scan its code once more.
+the agent, scan its code once more; the app offers it when the computer does not
+answer. The phone then counts as a new device, and `ractl revoke` takes the old
+one away.
 
 ### Setting up Tailscale
 

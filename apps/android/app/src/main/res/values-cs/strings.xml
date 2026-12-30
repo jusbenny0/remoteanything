@@ -33,6 +33,7 @@
     <string name="not_saved">%1$s se nepodařilo uložit</string>
     <string name="places_why">Aplikace použije tu z adres, která zrovna funguje.</string>
     <string name="not_connected">Počítač neodpovídá na žádné z těchto adres.</string>
+    <string name="lost_fixed">%1$s\n\nNaskenujte jednou znovu jeho kód a aplikace ho pak najde sama, i mimo domov.</string>
     <string name="fixed_why">Tento počítač jde najít jen na jedné adrese. Aktualizujte na něm RemoteAnything a znovu naskenujte kód, pak to půjde i mimo domov.</string>
     <string name="local">Místní síť</string>
     <string name="in_use">používá se</string>
