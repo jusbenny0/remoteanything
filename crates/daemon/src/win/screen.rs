@@ -105,7 +105,7 @@ async fn ask(who: &str) -> Result<bool, Failure> {
     if ASKING.swap(true, Ordering::SeqCst) {
         return Err(Failure::unavailable("another question waits for an answer on the computer"));
     }
-    let who = crate::text::visible(who, false);
+    let who = remoteanything_protocol::text::visible(who, false);
     let text = format!(
         "May {who} see the screen of this computer?\n\nYes is remembered and also holds for other paired devices that \
          may see the screen."
@@ -139,7 +139,8 @@ struct Banner {
 
 impl Banner {
     fn show(monitor: &Monitor, who: &str) -> Result<Banner, Failure> {
-        let text = HSTRING::from(format!("{} sees this screen", crate::text::visible(who, false)));
+        let text =
+            HSTRING::from(format!("{} sees this screen", remoteanything_protocol::text::visible(who, false)));
         let (x, y) = (monitor.x + (monitor.width as i32 - BANNER.0) / 2, monitor.y);
         let (sender, made) = std::sync::mpsc::channel();
         std::thread::spawn(move || unsafe {
