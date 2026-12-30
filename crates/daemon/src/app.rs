@@ -39,6 +39,7 @@ use crate::runlog::RunLog;
 use crate::screen::Screens;
 use crate::tailscale::Tailscale;
 use crate::transfer::{Activity, Transfers};
+use crate::update::Updates;
 use crate::windows::Desk;
 use crate::{apps, audio, brightness, clipboard, http, net, power, process, processes, wake, web};
 
@@ -103,6 +104,7 @@ pub struct App {
     pub certificate_problem: Mutex<Option<String>>,
     /// Settings that are read again while running.
     pub config_dir: PathBuf,
+    pub updates: Arc<Updates>,
     next_owner: AtomicU64,
 }
 
@@ -158,6 +160,8 @@ fn need(request: &Request) -> Need {
         Request::Ping | Request::RemotesList | Request::RemotesGet { .. } | Request::RemotesRun { .. } => {
             Need::Paired
         }
+        Request::UpdateGet => Need::Paired,
+        Request::UpdateInstall => Need::Permission(Permission::Update),
         // Every topic has its own permission, checked when it is handled.
         Request::Watch { .. } => Need::Paired,
         Request::RemotesDraft { .. }
@@ -223,6 +227,7 @@ impl App {
     pub fn new(dirs: &Dirs, config: Config, input: InputHandle) -> Result<App> {
         let folders = Folders::new(config.folders.as_deref());
         dirs.create()?;
+        let updates = Updates::new(dirs, config.updates)?.with_root(config.root.clone());
         let devices = Arc::new(Devices::load(&dirs.state)?);
         Ok(App {
             identity: Identity::load_or_create(&dirs.state)?,
@@ -256,6 +261,7 @@ impl App {
             local_problem: Mutex::default(),
             certificate_problem: Mutex::default(),
             config_dir: dirs.config.clone(),
+            updates: Arc::new(updates),
             next_owner: AtomicU64::new(1),
         })
     }
@@ -265,7 +271,8 @@ impl App {
         let ready = (self.remotes.ready_allowed() == Some(true)).then_some("catalogue");
         // Without a light there is nothing to show.
         let lights = self.lights.any().then_some("lights");
-        FEATURES.iter().copied().chain(ready).chain(lights).map(str::to_string).collect()
+        let update = self.updates.is_on().then_some("update");
+        FEATURES.iter().copied().chain(ready).chain(lights).chain(update).map(str::to_string).collect()
     }
 
     /// Turns a remote that comes with the agent on or off for a device.
@@ -565,6 +572,14 @@ impl App {
             Request::LinksRemove { link } => {
                 self.remove_link(&caller, &link)?;
                 Reply::Empty
+            }
+            Request::UpdateGet => Reply::Update(self.updates.get().await?),
+            Request::UpdateInstall => {
+                let started = Instant::now();
+                let result = self.updates.install().await;
+                let outcome = result.as_ref().map(|_| String::new()).map_err(Clone::clone);
+                self.record(&caller, "update/install".into(), started, &outcome);
+                Reply::Update(result?)
             }
             Request::WakeList => Reply::Wake(self.machines.list()),
             Request::WakeAdd { name, mac } => {

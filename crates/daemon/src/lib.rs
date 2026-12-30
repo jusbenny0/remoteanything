@@ -37,6 +37,7 @@ pub mod session;
 pub mod tailscale;
 pub mod text;
 pub mod transfer;
+pub mod update;
 pub mod wake;
 pub mod web;
 pub mod windows;

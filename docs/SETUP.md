@@ -13,6 +13,10 @@ again.
 The sum finds a damaged download. It lies next to the archive, so it does not
 protect from somebody who can change the release.
 
+Each version is in a directory of its own below `~/.local/lib/remoteanything`.
+The link `current` leads to the one in use, and the programs in `~/.local/bin`
+are links to it. The version before stays until the next update.
+
 Needed: a systemd desktop session, libxkbcommon, WirePlumber (`wpctl`) for the
 volume. The ready made programs run on x86_64 with glibc 2.35 or newer.
 
@@ -303,6 +307,7 @@ discovery = "home"          # or "everywhere", "off", see below
 tailscale_https = false     # no browser warnings, but see "Tailscale" in WEB.md
 power_dry_run = false       # only pretend to suspend, reboot…
 layouts = ["cz:qwerty"]     # desktops other than KDE Plasma
+updates = true              # look for a new version once a day, see "Updates"
 folders = ["~/Downloads", "/data/Films"]  # for devices with the permission "files"
 ```
 
@@ -319,9 +324,98 @@ computer is not in one.
 at home. The QR code contains the address and works without all this. After a
 change of network, the choice is made again within five seconds.
 
+## Updates
+
+Once a day the agent asks GitHub whether there is a newer release. It downloads
+nothing else and installs nothing by itself. GitHub sees the address of the
+computer, as with any visit, and nothing about it or you. `updates = false` in the
+settings turns all of this off.
+
+A phone with the permission `update` can then ask for the update. New phones have
+it; to one that was paired before, give it with `ractl allow PHONE update`. The
+phone says only yes. Where the release comes from and what the files are called
+is part of the program. The agent
+
+1. looks for the newest release again and stops unless it is signed with the key
+   of the project and newer than itself; until then it downloads two small files,
+2. downloads the archive over HTTPS and compares its SHA-256 sum with the signed one,
+3. unpacks it, unless it has more than 500 MB or 2000 files, and starts the new
+   program once, to see that it runs and is the version announced,
+4. lets a helper outside of its own service run `install.sh` of the new version,
+   which changes all programs in one step, and restart the service,
+5. goes back to the version before, with its service file, unless the new one
+   answers within 45 seconds, listens if the old one did, and still runs five
+   seconds later. One that crashes again and again is not given that long.
+
+Settings, paired devices and approvals are left alone, also when it goes back.
+
+If the computer is turned off or you log out in the middle, the update ends at the
+next login. A new version that was being watched then has two minutes to show that
+it works, and stays. If it does not work, or was only half installed, the version
+before comes back. For that the agent writes `update-pending.json` into its state
+directory and adds the user service `remoteanything-update.service` before it
+changes anything, and removes both at the end. Until then no other update begins.
+
+If the agent does not start even so, run the command from the top of this page.
+
+No step needs the administrator. When a new version needs
+`remoteanything-setup` again, the phone says so, and you run it at the computer.
+
+An agent that runs from anywhere else than where this `install.sh` puts it only
+tells that there is a newer version. The command from the top of this page updates
+it.
+
+### What this protects from
+
+| | |
+|---|---|
+| A download that is damaged or stops halfway | Yes, by the sum. |
+| Somebody in the network who changes it | Yes, by HTTPS. |
+| A phone, lost or taken over, that wants to install something else | Yes. It can only start the update to the newest release. But a phone that may type can do as much as you, see the permissions in [PROTOCOL.md](PROTOCOL.md#requests). |
+| An older version with known problems | Yes. The number is part of what is signed, and only a higher one is installed. |
+| A version that does not start | Yes, it goes back. Not from one that starts and has other faults. |
+| Somebody who can publish releases of the project, or GitHub itself | Yes, for updates: they do not have the key. **Not** if the maintainer signs what they put into the draft, and not for `install.sh` from the internet, which checks no signature. |
+| Somebody who has the private key and can publish releases | **No.** |
+| Another program of the same user on this computer | No. It could replace the programs without any update. |
+
+### Signatures
+
+`remoteanything-x86_64-linux.json` has the version and the sum of the archive.
+`remoteanything-x86_64-linux.json.sig` is the Ed25519 signature of that file, 64
+bytes. The private key is not on GitHub, also not as a secret of a workflow. The
+public one is in `KEYS` in `crates/daemon/src/update.rs`. An agent refuses a
+release without a right signature, and does not offer it either.
+
+There is a second, empty place for the next key. To change it, put the new public
+key there, publish that version signed with the old key, and sign with the new
+one only when the agents have updated. Agents from before have to be updated with
+the command from the top of this page. The same is the only way when the private
+key is lost or stolen.
+
 ## Making a release
 
 For maintainers. Set `version` in `Cargo.toml`, commit it, and push a tag with the same
 number, such as `v0.2.0`. GitHub builds the web client, checks that it is the
 one in the repository, builds the programs in Ubuntu 22.04 and attaches them to
 a draft of the release. Nobody can download it until you publish the draft.
+
+Sign it before that, on the computer with the private key and from the source of
+the tag:
+
+```sh
+gh release download v0.2.0 --dir release
+scripts/sign-release.sh release KEY.pem
+gh release upload v0.2.0 release/remoteanything-x86_64-linux.json.sig
+```
+
+The script needs OpenSSL 3. It compares the sums, signs, and writes the signature
+only if a public key in the source fits. It does not look into the archive: what
+you sign is what GitHub built from the tag, so look at the tag and at the run that
+built it first. A release that is published without the signature is refused by
+every agent until it is uploaded.
+
+When everybody has to run `remoteanything-setup` again, raise `level` in
+that script; never otherwise. What a version writes into the state directory has
+to be readable by the version before, or going back does not work.
+`python3 tests/update.py` tries updates that work, fail and are refused, and
+`tests/sign.sh` the script above, both with keys of their own.

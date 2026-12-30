@@ -153,6 +153,11 @@ enum ClientCommands {
         #[arg(value_enum, long, default_value_t = Really::No)]
         really: Really,
     },
+    /// Show the versions of the agent, or install the newest one.
+    Update {
+        #[arg(long)]
+        install: bool,
+    },
     Remotes,
     Run {
         remote: String,
@@ -614,6 +619,8 @@ async fn client(args: ClientArgs) -> Result<()> {
             })
         }
         ClientCommands::Power { action, really } => Request::Power { action, dry_run: really == Really::No },
+        ClientCommands::Update { install: false } => Request::UpdateGet,
+        ClientCommands::Update { install: true } => Request::UpdateInstall,
         ClientCommands::Remotes => Request::RemotesList,
         ClientCommands::Run { remote, control } => Request::RemotesRun { remote, control, value: None },
     };

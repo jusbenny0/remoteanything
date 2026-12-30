@@ -1373,6 +1373,7 @@ version = "0.2.0"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
+ "base64 0.22.1",
  "clap",
  "ed25519-dalek",
  "evdev",
