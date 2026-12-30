@@ -125,6 +125,31 @@ fn check_czech(remote: &Remote) {
     }
 }
 
+/// Where a button lies in the first rows, from 0 to 1.
+fn sides(remote: &Remote, wanted: &str) -> Option<(f32, f32)> {
+    remote.rows.iter().filter(|row| !row.more).find_map(|row| {
+        let (mut left, mut found) = (0.0, None);
+        for control in &row.controls {
+            let Control::Button { id, width, .. } = control else { return None };
+            let right = left + f32::from(*width);
+            if id == wanted {
+                found = Some((left, right));
+            }
+            left = right;
+        }
+        found.map(|(from, to)| (from / left, to / left))
+    })
+}
+
+// People press Next without looking, so nothing that ends the show is above it.
+fn check_end(remote: &Remote) {
+    for end in ["end", "exit"] {
+        if let (Some(end), Some(next)) = (sides(remote, end), sides(remote, "next")) {
+            assert!(end.0 == 0.0 && end.1 < next.0, "{}: End is too close to Next", remote.id);
+        }
+    }
+}
+
 #[test]
 fn catalogue_is_valid_and_distinct() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -156,6 +181,7 @@ fn catalogue_is_valid_and_distinct() {
             "{id}: missing verification record"
         );
         check_czech(&remote);
+        check_end(&remote);
         if let Some(other) = layouts.insert(check_controls(&remote), id.clone()) {
             panic!("{id} duplicates the controls of {other}");
         }
