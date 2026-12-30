@@ -314,7 +314,15 @@ async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Resu
 /// for phones and let the code fit a window of 24 lines.
 fn picture(text: &str) -> Result<Vec<String>> {
     const MARGIN: usize = 2;
-    let code = qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::L)?;
+    const FITS: usize = 23 * 2 - 2 * MARGIN;
+    let encode = |text: &str| qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::L);
+    let mut code = encode(text)?;
+    if let Some((host, rest)) = text.strip_prefix("https://").and_then(|t| t.split_once('/'))
+        && code.width() > FITS
+    {
+        // Capital letters take less room in the code, and in a host they mean the same.
+        code = encode(&format!("https://{}/{rest}", host.to_uppercase()))?;
+    }
     let (size, colors) = (code.width(), code.to_colors());
     let dark = |x: usize, y: usize| {
         let inside = (MARGIN..size + MARGIN).contains(&x) && (MARGIN..size + MARGIN).contains(&y);
@@ -585,7 +593,12 @@ mod tests {
 
     #[test]
     fn the_code_fits_a_small_window() {
-        for host in ["192.168.100.100", "a-long-host-name.tailnet-name.ts.net"] {
+        for host in [
+            "192.168.100.100",
+            "a-long-host-name.tailnet-name.ts.net",
+            "a-long-name-of-a-workstation-or-laptop.tail0a1b2c.ts.net",
+            "[2001:db8:1234:5678:9abc:def0:1234:5678]",
+        ] {
             let uri = format!("https://{host}:9797/#pair?v=1&fp={}&s={}", "a".repeat(43), "b".repeat(22));
             let lines = picture(&uri).unwrap();
             // One more line tells what to do with it.
