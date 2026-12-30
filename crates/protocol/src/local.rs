@@ -22,6 +22,12 @@ pub enum HostRequest {
     },
     /// Waits for a device to ask, or for the window to close.
     PairWait,
+    /// Checks the typed digits for `pin`. Wrong ones refuse the device; after
+    /// right ones it still waits for `pair_decide` with the same digits.
+    PairCheck {
+        device_id: String,
+        code: String,
+    },
     PairDecide {
         device_id: String,
         accept: bool,

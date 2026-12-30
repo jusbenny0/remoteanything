@@ -69,7 +69,7 @@ async fn check(dir: &std::path::Path) {
         let e = phone.request(Request::AppsStart { app: unknown.into() }).await.unwrap_err();
         assert_eq!(e.downcast::<Refused>().unwrap().code, ErrorCode::NotFound, "{unknown:?}");
     }
-    assert_eq!(std::fs::read_to_string(dir.join("started")).unwrap(), "--application try\n");
+    assert_eq!(std::fs::read_to_string(dir.join("started")).unwrap(), "--application=try\n");
     assert_eq!(app.log.tail(5).last().unwrap().target, "apps/try");
 
     let get = async |path: &str, more: &str| {

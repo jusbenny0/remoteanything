@@ -11,6 +11,8 @@ Types for TypeScript and other languages come from the JSON Schema in
 npx json-schema-to-typescript docs/protocol.schema.json > protocol.ts
 ```
 
+Fields without a value are left out, never `null`.
+
 After changing a message, regenerate it with `scripts/update-schema.sh`.
 
 ## Connection
@@ -311,7 +313,8 @@ worker must not keep them either.
   `files.upload`, and again at the end if it has appeared meanwhile.
 - *Both:* two at a time for each device, others get 429. A transfer without
   progress for 30 seconds ends. An upload is refused if it would leave less than
-  1 GiB free. If only the connection is lost, a transfer that has started goes
+  1 GiB free after all others that wait or run, and ends if that happens on the
+  way. If only the connection is lost, a transfer that has started goes
   on; nothing new starts with an old address. If the device is removed or loses
   `files`, it stops at once.
 - *Screen:* `GET <url>?after=<number>` with the header `X-Key: <key>` from the
@@ -333,11 +336,11 @@ position needs a desktop that takes absolute positions, so it has a feature of
 its own, `point`. Without it the picture is only for looking, and the pointer is
 moved as with a touchpad.
 
-At most two devices look at the same time. `forbidden` also means that the person
+At most two pictures are sent at the same time, counted by connection. `forbidden` also means that the person
 refused, or did not choose this monitor. After an end the address is 404. The
 list of monitors comes from KWin so far; on other desktops it is `unavailable`,
 and so are the picture and the place. `pointer.move_to` uses the last list and
-does not need a picture, but `screen.monitors` needs the permission `screen`.
+does not need a picture; before the first list it is `not_found`. But `screen.monitors` needs the permission `screen`.
 
 **Clipboard.** Nothing is ever read by itself, only for a `clipboard.get`, and
 not while the session is locked. What a password manager marks as secret is

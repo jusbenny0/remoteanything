@@ -90,6 +90,8 @@ pub struct App {
     connections: Mutex<HashMap<u64, Caller>>,
     pub listening: Mutex<Vec<IpAddr>>,
     pub tailscale: Mutex<Option<Tailscale>>,
+    /// Told after every look at the networks, when `tailscale` is right.
+    pub looked: tokio::sync::Notify,
     pub discovery_problem: Mutex<Option<String>>,
     /// Why nobody in the local network can connect.
     pub local_problem: Mutex<Option<String>>,
@@ -238,6 +240,7 @@ impl App {
             connections: Mutex::default(),
             listening: Mutex::default(),
             tailscale: Mutex::default(),
+            looked: tokio::sync::Notify::new(),
             discovery_problem: Mutex::default(),
             local_problem: Mutex::default(),
             certificate_problem: Mutex::default(),

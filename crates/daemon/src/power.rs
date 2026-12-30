@@ -1,5 +1,6 @@
 //! Locks the session or asks logind to change the power state, now or later.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -118,6 +119,7 @@ pub async fn set_panel(name: &str, value: u32) -> Result<(), Failure> {
 }
 
 struct Plan {
+    id: u64,
     action: PowerAction,
     at: Instant,
     /// Who wanted it. Empty for an assistant.
@@ -129,13 +131,14 @@ struct Plan {
 /// and time in which the computer sleeps does not count.
 pub struct Later {
     plan: Mutex<Option<Plan>>,
+    next: AtomicU64,
     /// Tells those who watch.
     changed: watch::Sender<()>,
 }
 
 impl Default for Later {
     fn default() -> Later {
-        Later { plan: Mutex::default(), changed: watch::channel(()).0 }
+        Later { plan: Mutex::default(), next: AtomicU64::new(1), changed: watch::channel(()).0 }
     }
 }
 
@@ -153,6 +156,16 @@ impl Later {
     /// The device was removed or has other permissions now.
     pub fn stop(&self, device: &str) {
         self.drop_if(|p| p.device == device);
+    }
+
+    /// The time of a plan has come. False if another one has replaced it just
+    /// now: that one stays, and the old one must not happen.
+    fn due(&self, id: u64) -> bool {
+        let due = self.plan.lock().unwrap().take_if(|p| p.id == id).is_some();
+        if due {
+            self.changed.send_replace(());
+        }
+        due
     }
 
     fn drop_if(&self, fits: impl Fn(&Plan) -> bool) {
@@ -195,13 +208,15 @@ impl App {
         let at = Instant::now() + Duration::from_secs(after_s.into());
         let (app, caller) = (Arc::downgrade(self), caller.clone());
         let device = caller.device.clone();
+        let id = self.later.next.fetch_add(1, Ordering::Relaxed);
         let mut plan = self.later.plan.lock().unwrap();
         // It waits for this lock, so it cannot come before its plan.
         let task = tokio::spawn(async move {
             tokio::time::sleep_until(at).await;
             let Some(app) = app.upgrade() else { return };
-            app.later.plan.lock().unwrap().take();
-            app.later.changed.send_replace(());
+            if !app.later.due(id) {
+                return;
+            }
             // From here on nothing cancels it.
             let known = app.devices.get(&caller.device);
             let may = known.is_some_and(|d| d.permissions.contains(&Permission::Power));
@@ -212,7 +227,7 @@ impl App {
             };
             app.record_power(&caller, action, std::time::Instant::now(), &result);
         });
-        let new = Plan { action, at, device, task: task.abort_handle() };
+        let new = Plan { id, action, at, device, task: task.abort_handle() };
         if let Some(old) = plan.replace(new) {
             old.task.abort();
         }
@@ -238,6 +253,7 @@ mod tests {
     async fn one_plan_at_a_time() {
         let later = Later::default();
         let plan = |device: &str, s| Plan {
+            id: s,
             action: PowerAction::Suspend,
             at: Instant::now() + Duration::from_secs(s),
             device: device.into(),
@@ -254,5 +270,11 @@ mod tests {
         changes.mark_unchanged();
         later.cancel();
         assert!(!changes.has_changed().unwrap());
+
+        // The timer of the first one had already gone off when it was replaced.
+        *later.plan.lock().unwrap() = Some(plan("a", 1));
+        *later.plan.lock().unwrap() = Some(plan("a", 2));
+        assert!(!later.due(1) && later.scheduled().is_some());
+        assert!(later.due(2) && later.scheduled().is_none());
     }
 }

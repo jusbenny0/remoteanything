@@ -294,6 +294,10 @@ async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Resu
         PairMethod::Pin => {
             let typed = question("Type the six digits shown on the device, or nothing to refuse:")?;
             let code: String = typed.chars().filter(|c| !c.is_whitespace()).collect();
+            if !code.is_empty() {
+                let device_id = ask.device_id.clone();
+                agent.call(&HostRequest::PairCheck { device_id, code: code.clone() }).await?;
+            }
             (!code.is_empty(), code)
         }
     };
@@ -370,8 +374,9 @@ async fn check(dirs: &Dirs, connect: Option<String>) -> Result<()> {
                 .as_ref()
                 .and_then(|s| s.listening.first()?.parse::<std::net::SocketAddr>().ok())
                 .map_or_else(|| Config::load(&dirs.config).map(|c| c.port), |a| Ok(a.port()))?;
+            let chosen = Config::load(&dirs.config).map(|c| c.interfaces).unwrap_or_default();
             // The checks use blocking calls with their own small runtimes.
-            tokio::task::spawn_blocking(move || doctor::computer(status.as_ref(), port)).await?
+            tokio::task::spawn_blocking(move || doctor::computer(status.as_ref(), port, &chosen)).await?
         }
     };
     let mut problems = 0;

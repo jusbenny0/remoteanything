@@ -133,7 +133,8 @@ impl App {
         let known = self.known.get().await;
         let app = owner(window, &known);
         let fits = |wanted: &String| window.belongs_to(wanted) || app == Some(wanted);
-        let remotes = self.remotes.list().into_iter().filter(|r| r.apps.iter().any(fits)).map(|r| r.id);
+        let remotes =
+            self.remotes.list().into_iter().filter(|r| r.approved && r.apps.iter().any(fits)).map(|r| r.id);
         Active { remotes: remotes.collect(), window: Some(describe(window, &known, &encode(&caller.secret))) }
     }
 

@@ -22,7 +22,6 @@ const ISSUE: Duration = Duration::from_secs(120);
 /// Tailscale keeps the certificate and renews it; this only fetches it.
 const RENEW: Duration = Duration::from_secs(12 * 3600);
 const RETRY: Duration = Duration::from_secs(600);
-const LOOK: Duration = Duration::from_secs(5);
 const MAX_ANSWER: usize = 4 * 1024 * 1024;
 
 /// This computer in its tailnet.
@@ -81,6 +80,8 @@ pub async fn keep_certificate(app: Arc<App>) {
     let mut next = tokio::time::Instant::now();
     let mut last = None;
     loop {
+        // Before the first look nobody knows whether Tailscale is there.
+        app.looked.notified().await;
         let now = app.tailscale.lock().unwrap().clone();
         if now != last || tokio::time::Instant::now() >= next {
             let outcome = match &now {
@@ -94,7 +95,6 @@ pub async fn keep_certificate(app: Arc<App>) {
             *app.certificate_problem.lock().unwrap() = outcome.err();
             last = now;
         }
-        tokio::time::sleep(LOOK).await;
     }
 }
 

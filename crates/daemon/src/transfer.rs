@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::os::fd::OwnedFd;
 use std::process::Stdio;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
 
@@ -34,6 +35,8 @@ const PER_DEVICE: usize = 2;
 const MAX_TICKETS: usize = 32;
 /// An upload has to leave this much room.
 const SPARE: u64 = 1024 * 1024 * 1024;
+/// How often an upload looks again, because others fill the disk too.
+const LOOK_EVERY: u64 = 64 * 1024 * 1024;
 const CHUNK: usize = 64 * 1024;
 
 enum Kind {
@@ -59,6 +62,8 @@ pub struct Transfers {
 pub struct Moving {
     pub stop: CancellationToken,
     last: Mutex<Instant>,
+    /// Bytes of an upload that are still to come.
+    left: AtomicU64,
 }
 
 impl Moving {
@@ -105,6 +110,17 @@ impl Transfers {
         if tickets.values().filter(|t| t.owner == caller.owner).count() >= MAX_TICKETS {
             return Err(Failure::new(ErrorCode::RateLimited, "too many transfers are waiting"));
         }
+        if let Kind::Upload { folder, size } = &kind {
+            // Other uploads have been promised their room too. Which of them go to
+            // another disk is not looked at.
+            let waiting = tickets.values().map(|t| match t.kind {
+                Kind::Upload { size, .. } => size,
+                Kind::Download(_) => 0,
+            });
+            let moving = self.moving.lock().unwrap();
+            let running = moving.iter().filter_map(|(_, m)| Some(m.upgrade()?.left.load(Ordering::Relaxed)));
+            has_room(folder, waiting.chain(running).fold(*size, u64::saturating_add))?;
+        }
         let secret = encode(&files::random::<32>());
         let (owner, device) = (caller.owner, caller.device.clone());
         tickets.insert(secret.clone(), Ticket { owner, device, name: name.into(), kind, until: now + START });
@@ -143,7 +159,11 @@ impl Transfers {
             return Err(web::failure(StatusCode::TOO_MANY_REQUESTS, ErrorCode::RateLimited, text));
         }
         let ticket = tickets.remove(secret).expect("found above");
-        let new = Arc::new(Moving { stop: CancellationToken::new(), last: Mutex::new(Instant::now()) });
+        let left = AtomicU64::new(match ticket.kind {
+            Kind::Upload { size, .. } => size,
+            Kind::Download(_) => 0,
+        });
+        let new = Arc::new(Moving { stop: CancellationToken::new(), last: Mutex::new(Instant::now()), left });
         moving.push((ticket.device.clone(), Arc::downgrade(&new)));
         Ok((ticket, new))
     }
@@ -168,10 +188,6 @@ impl App {
         let folder = self.folders.folder(folder)?.handle;
         if rustix::fs::statat(&folder, name, AtFlags::SYMLINK_NOFOLLOW).is_ok() {
             return Err(exists(name));
-        }
-        let space = rustix::fs::fstatvfs(&folder).map_err(Failure::failed)?;
-        if size.saturating_add(SPARE) > space.f_bavail.saturating_mul(space.f_frsize) {
-            return Err(Failure::failed("there is not enough room on the computer"));
         }
         let url = self.transfers.offer(caller, name, Kind::Upload { folder, size })?;
         Ok(Transfer { url, name: name.into(), size, version: None })
@@ -228,6 +244,15 @@ impl App {
             }
         }
     }
+}
+
+/// Whether so many bytes fit and leave some room.
+fn has_room(folder: &OwnedFd, bytes: u64) -> Result<(), Failure> {
+    let space = rustix::fs::fstatvfs(folder).map_err(Failure::failed)?;
+    if bytes.saturating_add(SPARE) > space.f_bavail.saturating_mul(space.f_frsize) {
+        return Err(Failure::failed("there is not enough room on the computer"));
+    }
+    Ok(())
 }
 
 fn exists(name: &str) -> Failure {
@@ -340,11 +365,16 @@ async fn receive(
     let file = rustix::fs::openat(&folder, &part.name, flags, mode)
         .map_err(|e| Failure::failed(format!("this folder cannot be written to: {e}")))?;
     let mut file = tokio::fs::File::from_std(std::fs::File::from(file));
-    let mut left = size;
+    let (mut left, mut look) = (size, size);
     while let Some(frame) = tokio::time::timeout(STALLED, body.frame()).await.map_err(|_| wrong())? {
         let Ok(bytes) = frame.map_err(|_| wrong())?.into_data() else { continue };
+        if left <= look {
+            has_room(&folder, left)?;
+            look = left.saturating_sub(LOOK_EVERY);
+        }
         left = left.checked_sub(bytes.len() as u64).ok_or_else(wrong)?;
         file.write_all(&bytes).await.map_err(Failure::failed)?;
+        moving.left.store(left, Ordering::Relaxed);
         moving.progress();
     }
     if left > 0 {

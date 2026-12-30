@@ -1019,3 +1019,28 @@ async fn a_phone_makes_a_remote_that_waits_for_approval() {
     let e = phone.request(Request::RemotesRemove { remote: "mine".into() }).await.unwrap_err();
     assert_eq!(code(e), ErrorCode::NotFound);
 }
+
+#[tokio::test]
+async fn the_active_application_brings_only_approved_remotes() {
+    use remoteanything_daemon::windows::{Window, Windows};
+    let pc = computer().await;
+    let toml = "format = 1\nid = \"mine\"\nname = \"Mine\"\napps = [\"some.editor\"]\n[[rows]]\n\
+                controls = [{ type = \"label\", text = \"hi\" }]";
+    let loaded = pc.app.remotes.import(toml).unwrap();
+    let window = Window {
+        id: "1".into(),
+        title: "Text".into(),
+        app: "some.editor".into(),
+        window_class: String::new(),
+        active: true,
+        minimized: false,
+        maximized: false,
+        fullscreen: false,
+        desktops: Vec::new(),
+    };
+    let now = Windows { windows: vec![window], ..Windows::default() };
+    let assistant = pc.app.connect_assistant();
+    assert!(pc.app.active(&assistant.caller, &now).await.remotes.is_empty());
+    pc.app.remotes.approve("mine", &loaded.hash).unwrap();
+    assert_eq!(pc.app.active(&assistant.caller, &now).await.remotes, ["mine"]);
+}
