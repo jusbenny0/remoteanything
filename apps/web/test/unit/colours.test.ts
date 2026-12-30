@@ -43,6 +43,7 @@ for (const [theme, of, kind] of [["light", LIGHT, "deep"], ["dark", DARK, "pale"
       see(`${name}: star beside the title`, colour, blend(colour, of("ground"), 0.14), 3);
       // On and off, and how far a slider is.
       see(`${name}: on beside off`, colour, of("key"), 3);
+      see(`${name}: while it runs`, colour, blend(colour, of("key"), 0.12), 4.5);
       see(`${name}: slider`, colour, of("track"), 3);
       see(`${name}: sign on the disc`, "#ffffff", both.deep, 4.5);
     }

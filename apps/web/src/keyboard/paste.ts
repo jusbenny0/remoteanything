@@ -1,7 +1,7 @@
 import type { Connection } from "../link/connection.ts";
 import { Refused } from "../protocol/messages.ts";
 import { computer, link, session } from "../state/link.ts";
-import { enqueue, enqueueFirst } from "../state/turn.ts";
+import { answered, enqueue, enqueueFirst, sendsText } from "../state/turn.ts";
 
 /** No layout of a keyboard has these. */
 const PICTURE = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
@@ -45,6 +45,7 @@ export async function type(
     if (before) return paste(connection, text, before);
     // It may hold a picture, which could not be put back. Perhaps keys can do it after all.
   }
+  const isAnswered = sendsText();
   try {
     await fly(connection.do({ type: "text.type", text }));
     for (const character of text) typed.add(character);
@@ -56,9 +57,37 @@ export async function type(
     if (!canPaste()) throw error;
     // Among several nobody knows which one it was.
     if (suspect && others.length === 0 && suspect > "\u007f") refused.add(suspect);
-    // Others behind it may be on their way too, and those that are refused come in this order.
-    await enqueueFirst(async () => paste(connection, text, await copied(connection)));
+    const isPasted = pasteWithOthers(connection, text);
+    isAnswered();
+    await isPasted;
+  } finally {
+    isAnswered();
   }
+}
+
+/** Texts that were refused one after another, until they are put in together. */
+interface Refusals {
+  connection: Connection;
+  text: string;
+  isPasted: Promise<void>;
+}
+
+let refusals: Refusals | null = null;
+
+/** Pasting takes long, so everything on its way that is refused as well goes in at once. */
+function pasteWithOthers(connection: Connection, text: string): Promise<void> {
+  if (refusals?.connection === connection) {
+    refusals.text += text;
+    return refusals.isPasted;
+  }
+  const mine: Refusals = { connection, text, isPasted: Promise.resolve() };
+  mine.isPasted = enqueueFirst(async () => {
+    await answered();
+    if (refusals === mine) refusals = null;
+    await paste(connection, mine.text, await copied(connection));
+  });
+  refusals = mine;
+  return mine.isPasted;
 }
 
 /** The clipboard is only the way around; the person has to know what went wrong at first. */

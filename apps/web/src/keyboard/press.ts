@@ -4,7 +4,7 @@ import { Refused } from "../protocol/messages.ts";
 import type { Touch } from "../state/letgo.ts";
 import { whileHeld } from "../state/letgo.ts";
 import { computer } from "../state/link.ts";
-import { caughtUp, enqueue, inTurn, isLast, isWaiting, outOfTurn } from "../state/turn.ts";
+import { caughtUp, enqueue, inTurn, isLast, isWaiting, outOfTurn, settled } from "../state/turn.ts";
 import { say } from "../state/notice.ts";
 import { Value } from "../state/value.ts";
 import { tick } from "../ui/feel.ts";
@@ -209,6 +209,8 @@ function writeText(connection: Connection, text: string, isDrawn: boolean): Prom
     const turn = enqueue(async () => {
       // What is typed meanwhile still goes with it.
       await room();
+      // It may need the clipboard, or be written while something before it is refused.
+      if (mustWait(mine.text)) await settled();
       if (growing === mine) growing = null;
       if (isStopped()) return resolve("refused");
       const waits = mine.text.length > BATCH || mustWait(mine.text);
@@ -227,6 +229,8 @@ function writeKey(connection: Connection, key: string, times: number, isDrawn: b
     const isStopped = stopping(isDrawn);
     enqueue(async () => {
       await room();
+      // Unlike a letter, a key is never refused, so it would overtake a text that is.
+      await settled();
       if (isStopped()) return resolve("refused");
       const click = { type: "key.event", key, action: "click" } as const;
       const outcomes: Promise<Outcome>[] = [];

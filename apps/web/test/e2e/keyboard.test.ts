@@ -93,12 +93,83 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await typed("abc");
       let go = () => {};
       agent.hold = new Promise((resolve) => (go = resolve));
-      await page.keyboard.type("defghijklmnop".repeat(6));
+      const text = "defghijklmnop".repeat(6);
+      await page.keyboard.type(text);
       await key("Esc").click();
       // Somebody has changed the layout meanwhile.
       world.unwritable = /./;
+      const start = Date.now();
       go();
-      await phone.asked(() => world.typed.startsWith("abcde"), "the first letters through the clipboard");
+      await phone.asked((log) => log.some((r) => r.type === "key.event" && r.key === "esc"), "the key behind it");
+      assert.equal(world.typed, `abc${text}`);
+      assert.ok(Date.now() - start < 2_000, "what was refused goes in at once");
+      await phone.asked(() => world.computer.clipboard.text === "Meet at the station at 8:05", "what was copied before");
+      assert.equal(await page.locator(".stranded").count(), 0);
+    });
+
+    for (const lag of [0, 120]) test(`keys between letters that are refused stay where they were pressed, ${lag} ms away`, async () => {
+      const { agent, page } = phone;
+      const { world } = agent;
+      const perform = world.perform.bind(world);
+      const marks: Record<string, string> = { left: "<", tab: ">", "ctrl+b": "|" };
+      world.perform = (request) => {
+        const isKey = (request.type === "key.event" && request.action !== "up") || request.type === "key.combo";
+        const mark = isKey && marks[request.type === "key.event" ? request.key : request.keys];
+        const answer = perform(request);
+        if (mark) world.typed += mark;
+        return answer;
+      };
+      await page.keyboard.type("abc");
+      await typed("abc");
+      agent.lag = lag;
+      const write = async () => {
+        await page.keyboard.type("defg");
+        await page.keyboard.press("Enter");
+        await page.keyboard.type("hijk");
+        await page.keyboard.press("Backspace");
+        await page.keyboard.type("lm");
+        await key("Tab").click();
+        await page.keyboard.type("no");
+        await page.keyboard.press("Control+KeyB");
+        await page.keyboard.type("pq");
+      };
+      await write();
+      world.unwritable = /./;
+      await write();
+      const line = "defg\nhijlm>no|pq";
+      // Every piece between two keys takes its own way through the clipboard.
+      for (let i = 0; i < 400 && world.typed.length < 3 + 2 * line.length; i++) await page.waitForTimeout(20);
+      await page.waitForTimeout(600);
+      assert.equal(world.typed, `abc${line}${line}`);
+      assert.equal(await page.locator(".stranded").count(), 0);
+    });
+
+    test("refused letters are neither lost nor written twice when the connection ends", async () => {
+      const { agent, page } = phone;
+      const { world } = agent;
+      await page.keyboard.type("abc");
+      await typed("abc");
+      let go = () => {};
+      agent.hold = new Promise((resolve) => (go = resolve));
+      const text = "defghijklmnop".repeat(3);
+      await page.keyboard.type(text);
+      world.unwritable = /./;
+      agent.ignores.add("clipboard.set");
+      go();
+      await phone.asked((log) => log.some((r) => r.type === "clipboard.get"), "the clipboard");
+      await page.waitForTimeout(100);
+      agent.disconnect();
+      agent.ignores.clear();
+      const send = key("Send");
+      await send.waitFor();
+      assert.equal(world.typed, "abc");
+      assert.ok((await page.locator(".stranded").innerText()).includes(text));
+      await page.waitForTimeout(1_000);
+      await send.click();
+      await typed(`abc${text}`);
+      await page.waitForTimeout(600);
+      assert.equal(world.typed, `abc${text}`);
+      assert.equal(await page.locator(".stranded").count(), 0);
     });
 
     test("a modifier waits for the next key", async () => {

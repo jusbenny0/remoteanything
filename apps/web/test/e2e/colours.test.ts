@@ -75,6 +75,55 @@ for (const engine of ["chromium", "firefox"] as const) {
       assert.equal(await accent(), deep("violet"));
     });
 
+    test("the frame of the keyboard is seen on a chosen button too", async () => {
+      await phone.pair("#own/windows");
+      const { page } = phone;
+      const chosen = page.locator('.joined .control[aria-pressed="true"]').first();
+      await chosen.waitFor();
+      await page.keyboard.press("Tab");
+      await chosen.focus();
+      const [outline, background] = await chosen.evaluate((node) => {
+        const { outlineColor, backgroundColor } = getComputedStyle(node);
+        return [outlineColor, backgroundColor];
+      });
+      assert.equal(outline, "rgb(255, 255, 255)");
+      assert.notEqual(outline, background);
+    });
+
+    test("the main button is paler while the computer works on it", async () => {
+      await phone.pair("#remote/slides");
+      const main = phone.page.locator(".control.main");
+      await main.waitFor();
+      const before = await painted(".control.main");
+      let go = () => {};
+      phone.agent.hold = new Promise((resolve) => (go = resolve));
+      await main.click();
+      await phone.page.locator('.control.main[aria-busy="true"]').waitFor();
+      assert.notEqual(await painted(".control.main"), before);
+      go();
+      await phone.page.locator('.control.main[aria-busy="false"]').waitFor();
+      assert.equal(await painted(".control.main"), before);
+    });
+
+    test("every colour is large enough for a finger", async () => {
+      await phone.pair("#settings");
+      const { page } = phone;
+      for (const width of [320, 360, 412]) {
+        await page.setViewportSize({ width, height: 800 });
+        const boxes = await page.locator(".swatches input").evaluateAll((all) =>
+          all.map((node) => {
+            const { left, right, top, bottom } = node.getBoundingClientRect();
+            return { left, right, top, bottom };
+          }),
+        );
+        for (const [i, a] of boxes.entries()) {
+          assert.ok(a.right - a.left >= 48 && a.bottom - a.top >= 48 && a.left >= 0 && a.right <= width, `${width}: ${JSON.stringify(a)}`);
+          const over = boxes.slice(i + 1).find((b) => a.left < b.right - 0.1 && b.left < a.right - 0.1 && a.top < b.bottom - 0.1 && b.top < a.bottom - 0.1);
+          assert.equal(over, undefined, `${width}`);
+        }
+      }
+    });
+
     test("a colour that nobody knows is blue", async () => {
       await phone.prefer({ colour: "plaid" });
       await phone.pair("#settings");
