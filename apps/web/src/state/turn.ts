@@ -1,19 +1,27 @@
 import type { Connection } from "../link/connection.ts";
+import { say } from "./notice.ts";
 
-/** What waits for its turn, with the names of the keys and buttons that it presses or needs. */
+/** What waits for its turn, with the names of the keys that it presses or needs. */
 interface Turn {
   uses: readonly string[];
+  /** Gives it up. Only for a key that is not sent yet. */
+  drop?: (() => void) | undefined;
 }
 
-/** Text, keys and clicks that are not sent yet, one after another. */
+/** How long a key waits for a computer that does not answer. Later it could do harm. */
+const PATIENCE = 1_000;
+/** More of it for each character that the computer is typing. */
+const TYPING = 10;
+
+/** Text and keys that are not sent yet, one after another. */
 let queue: Promise<unknown> = Promise.resolve();
 const waiting: Turn[] = [];
 
 /** Text that was sent and may still be refused. It would then be written later, behind whatever has overtaken it. */
 const underway = new Set<Promise<void>>();
 
-/** Whether a key or click has to wait, or could be sent at once. */
-export const isWaiting = (): boolean => waiting.length > 0 || underway.size > 0;
+/** Whether a key has to wait, or could be sent at once. */
+export const isWaiting = (): boolean => waiting.length > 0;
 
 /** Whether nothing came after it. */
 export const isLast = (turn: Turn): boolean => waiting.at(-1) === turn;
@@ -23,6 +31,56 @@ export function enqueue(job: () => unknown, uses: readonly string[] = []): Turn 
   waiting.push(turn);
   queue = queue.then(caughtUp).then(job).catch(() => {}).then(() => leave(turn));
   return turn;
+}
+
+/** Until then the computer has time for its next answer. */
+let due = 0;
+
+/** The computer goes on, now with a text of this length. */
+export function goesOn(length = 0): void {
+  due = performance.now() + PATIENCE + length * TYPING;
+}
+
+interface Key {
+  uses?: readonly string[];
+  /** What it needs besides its turn. */
+  ready?: () => Promise<void>;
+  /** Told at once when it is given up. */
+  late?: () => void;
+}
+
+/**
+ * A key that waits for its turn, but not long. If one is given up, so are all
+ * others that wait: they were pressed for what it would have done.
+ */
+export function enqueueKey(job: (isLate: boolean) => unknown, { uses = [], ready, late }: Key = {}): void {
+  let isLate = false;
+  let end = performance.now() + PATIENCE;
+  let timer = setTimeout(function look() {
+    end = Math.max(end, due);
+    const left = end - performance.now();
+    if (left > 0) timer = setTimeout(look, left);
+    else dropKeys();
+  }, PATIENCE);
+  const turn: Turn = enqueue(async () => {
+    await ready?.();
+    clearTimeout(timer);
+    turn.drop = undefined;
+    await job(isLate);
+  }, uses);
+  turn.drop = () => {
+    clearTimeout(timer);
+    isLate = true;
+    // It will not be pressed, so letting go of it has nothing to wait for.
+    turn.uses = [];
+    turn.drop = undefined;
+    late?.();
+  };
+}
+
+function dropKeys(): void {
+  for (const turn of waiting) turn.drop?.();
+  say((text) => text.notArrived(""));
 }
 
 const leave = (turn: Turn): void => void waiting.splice(waiting.indexOf(turn), 1);
@@ -59,28 +117,7 @@ export async function answered(): Promise<void> {
   while (underway.size > 0) await Promise.all(underway);
 }
 
-/** Until all text before is where it belongs. */
-export async function settled(): Promise<void> {
-  await answered();
-  await caughtUp();
-}
-
-/**
- * Keys and clicks go out at once, unless there is text before them that has to be
- * written first. They belong to the connection of this moment: if it ends, so do they.
- */
-export function inTurn(connection: Connection | null, send: (connection: Connection) => void, uses: readonly string[] = []): void {
-  if (!connection) return;
-  if (!isWaiting()) send(connection);
-  else {
-    enqueue(async () => {
-      await settled();
-      if (connection.isOpen) send(connection);
-    }, uses);
-  }
-}
-
-/** Letting go waits only for what needs the key or button. Text without an answer must not hold it down. */
+/** Letting go waits only for what needs the key. Text without an answer must not hold it down. */
 export function outOfTurn(connection: Connection | null, name: string, send: (connection: Connection) => void): void {
   if (!connection) return;
   if (waiting.some(({ uses }) => uses.includes(name))) enqueue(() => connection.isOpen && send(connection));

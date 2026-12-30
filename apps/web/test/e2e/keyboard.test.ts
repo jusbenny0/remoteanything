@@ -107,7 +107,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       assert.equal(await page.locator(".stranded").count(), 0);
     });
 
-    for (const lag of [0, 120]) test(`keys between letters that are refused stay where they were pressed, ${lag} ms away`, async () => {
+    for (const lag of [0, 120]) test(`keys between letters stay where they were pressed once some were refused, ${lag} ms away`, async () => {
       const { agent, page } = phone;
       const { world } = agent;
       const perform = world.perform.bind(world);
@@ -134,13 +134,17 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
         await page.keyboard.type("pq");
       };
       await write();
-      world.unwritable = /./;
-      await write();
       const line = "defg\nhijlm>no|pq";
+      await typed(`abc${line}`);
+      world.unwritable = /./;
+      await page.keyboard.type("r");
+      await page.waitForTimeout(lag + 20);
+      await write();
       // Every piece between two keys takes its own way through the clipboard.
-      for (let i = 0; i < 400 && world.typed.length < 3 + 2 * line.length; i++) await page.waitForTimeout(20);
+      const whole = `abc${line}r${line}`;
+      for (let i = 0; i < 400 && world.typed.length < whole.length; i++) await page.waitForTimeout(20);
       await page.waitForTimeout(600);
-      assert.equal(world.typed, `abc${line}${line}`);
+      assert.equal(world.typed, whole);
       assert.equal(await page.locator(".stranded").count(), 0);
     });
 
@@ -250,28 +254,61 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       assert.deepEqual(agent.world.heldAtEnd, []);
     });
 
-    test("a tap waits for the text before it, the pointer does not", async () => {
+    test("neither a tap nor a drag waits for text without an answer", async () => {
+      const { agent, page } = phone;
+      agent.ignores.add("text.type");
+      await page.keyboard.type("hi");
+      const pad = (await page.getByRole("application").boundingBox())!;
+      const [x, y] = [pad.x + pad.width / 2, pad.y + pad.height / 2];
+      const buttons = () => agent.log.flatMap((r) => (r.type === "pointer.button" ? [r.action] : []));
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.up();
+      // The tap is certain once it could no longer become a double tap.
+      await page.waitForTimeout(500);
+      assert.deepEqual(buttons(), ["click"]);
+      await page.mouse.down();
+      await page.waitForTimeout(700);
+      await page.mouse.move(x + 60, y, { steps: 5 });
+      await page.mouse.up();
+      await page.waitForTimeout(100);
+      assert.deepEqual(buttons().slice(-2), ["down", "up"]);
+    });
+
+    test("keys do not wait for the answer to letters that the computer types", async () => {
+      const { agent, page } = phone;
+      await page.keyboard.type("abc");
+      await typed("abc");
+      agent.ignores.add("text.type");
+      await page.keyboard.type("de");
+      await page.keyboard.press("Backspace");
+      await key("Esc").click();
+      await page.keyboard.press("Control+KeyS");
+      await page.waitForTimeout(200);
+      const keys = agent.log.flatMap((r) => (r.type === "key.event" ? [r.key] : r.type === "key.combo" ? [r.keys] : []));
+      assert.deepEqual([...new Set(keys)], ["backspace", "esc", "ctrl+s"]);
+    });
+
+    test("a key behind text without an answer is given up soon and never pressed late", async () => {
       const { agent, page } = phone;
       let answer = () => {};
       agent.hold = new Promise((resolve) => (answer = resolve));
       await page.keyboard.type("hi");
-      const pad = (await page.getByRole("application").boundingBox())!;
-      const [x, y] = [pad.x + pad.width / 2, pad.y + pad.height / 2];
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-      await page.mouse.up();
-      await page.mouse.down();
-      await page.mouse.move(x + 30, y, { steps: 5 });
-      await page.mouse.up();
-      // The tap is certain once it could no longer become a double tap.
-      await page.waitForTimeout(500);
-      assert.equal(agent.log.length, 0);
+      await page.keyboard.press("Enter");
+      await key("Tab").click();
+      await page.keyboard.press("Control+KeyS");
+      await page.getByText("Did not arrive", { exact: true }).waitFor({ timeout: 1_900 });
       answer();
-      await phone.asked((log) => log.some((r) => r.type === "pointer.button"), "the tap");
-      const types = agent.log.map((r) => (r.type === "text.type" ? r.text : r.type));
-      assert.ok(types.indexOf("i") < types.indexOf("pointer.button"), String(types));
-      assert.ok(types.indexOf("pointer.move") < types.indexOf("pointer.button"), String(types));
-      assert.ok(types.indexOf("pointer.move") >= 0);
+      await typed("hi");
+      await page.waitForTimeout(500);
+      assert.equal(agent.world.typed, "hi");
+      assert.ok(!agent.log.some((r) => r.type === "key.event" || r.type === "key.combo"), "a late key");
+      // The line that did not end is still in the field.
+      await key("Send").click();
+      await typed("hi\n");
+      await key("Tab").click();
+      await phone.asked((log) => log.some((r) => r.type === "key.event" && r.key === "tab" && r.action === "up"), "the next key");
+      assert.deepEqual(agent.world.heldAtEnd, []);
     });
 
     test("a key that waits is not left down when the connection ends", async () => {

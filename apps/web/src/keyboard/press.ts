@@ -4,7 +4,7 @@ import { Refused } from "../protocol/messages.ts";
 import type { Touch } from "../state/letgo.ts";
 import { whileHeld } from "../state/letgo.ts";
 import { computer } from "../state/link.ts";
-import { caughtUp, enqueue, inTurn, isLast, isWaiting, outOfTurn, settled } from "../state/turn.ts";
+import { caughtUp, enqueue, enqueueKey, goesOn, isLast, isWaiting, outOfTurn } from "../state/turn.ts";
 import { say } from "../state/notice.ts";
 import { Value } from "../state/value.ts";
 import { tick } from "../ui/feel.ts";
@@ -18,8 +18,8 @@ import { LONGEST } from "./writer.ts";
 /** Modifiers that wait for the next key after a tap. */
 export const latched = new Value<ReadonlySet<Modifier>>(new Set());
 
-/** Modifiers under a finger right now, and the connection on which another key used them. */
-const held = new Map<Modifier, Connection | null>();
+/** Modifiers under a finger right now, and the connection on which another key used them, or `late` if that was given up. */
+const held = new Map<Modifier, Connection | "late" | null>();
 
 /** What the computer could not type, until the next try. */
 export const unwritable = new Value(false);
@@ -35,10 +35,11 @@ const flying = new Map<Promise<unknown>, number>();
 
 /** Only for what the computer answers by itself. Something that has to wait for its turn here would never get it. */
 function fly<T>(answer: Promise<T>, places = 1): Promise<T> {
-  const settled: Promise<void> = answer.then(
-    () => void flying.delete(settled),
-    () => void flying.delete(settled),
-  );
+  const land = () => {
+    flying.delete(settled);
+    goesOn();
+  };
+  const settled: Promise<void> = answer.then(land, land);
   flying.set(settled, places);
   return answer;
 }
@@ -59,7 +60,13 @@ const nameOf = (key: string) => `key ${key}`;
 /** After the text before it, and not at all if that fails. */
 function afterText(connection: Connection, send: () => void, uses: string[] = []): void {
   const isStopped = stopping();
-  inTurn(connection, () => isStopped() || send(), [...uses, ...[...held.keys()].map(nameOf)]);
+  if (!isWaiting()) return send();
+  const press = (isLate: boolean) => {
+    // Text behind it would end up in the wrong place.
+    if (isLate) failures++;
+    else if (connection.isOpen && !isStopped()) send();
+  };
+  enqueueKey(press, { uses: [...uses, ...[...held.keys()].map(nameOf)] });
 }
 
 /** Sends a key if the computer is there, else says that it is not. */
@@ -111,7 +118,8 @@ function touchModifier(name: Modifier): Touch {
       latched.set(next);
     },
     end() {
-      keyUp(held.get(name) ?? null, name);
+      const used = held.get(name);
+      if (used && used !== "late") keyUp(used, name);
       held.delete(name);
     },
   };
@@ -119,10 +127,14 @@ function touchModifier(name: Modifier): Touch {
 
 function useHeld(): void {
   for (const [name, used] of held) {
-    if (used) continue;
+    if (used && used !== "late") continue;
     const connection = computer();
-    inTurn(connection, (computer) => computer.keyDown(name), [nameOf(name)]);
+    if (!connection) continue;
     held.set(name, connection);
+    const late = () => held.has(name) && held.set(name, "late");
+    const press = () => connection.keyDown(name);
+    if (isWaiting()) enqueueKey((isLate) => !isLate && connection.isOpen && press(), { uses: [nameOf(name)], late });
+    else press();
   }
 }
 
@@ -209,8 +221,6 @@ function writeText(connection: Connection, text: string, isDrawn: boolean): Prom
     const turn = enqueue(async () => {
       // What is typed meanwhile still goes with it.
       await room();
-      // It may need the clipboard, or be written while something before it is refused.
-      if (mustWait(mine.text)) await settled();
       if (growing === mine) growing = null;
       if (isStopped()) return resolve("refused");
       const waits = mine.text.length > BATCH || mustWait(mine.text);
@@ -227,10 +237,9 @@ function writeText(connection: Connection, text: string, isDrawn: boolean): Prom
 function writeKey(connection: Connection, key: string, times: number, isDrawn: boolean): Promise<Outcome> {
   return new Promise((resolve) => {
     const isStopped = stopping(isDrawn);
-    enqueue(async () => {
-      await room();
-      // Unlike a letter, a key is never refused, so it would overtake a text that is.
-      await settled();
+    const send = async (isLate: boolean) => {
+      if (isLate && !isDrawn) failures++;
+      if (isLate) return resolve("refused");
       if (isStopped()) return resolve("refused");
       const click = { type: "key.event", key, action: "click" } as const;
       const outcomes: Promise<Outcome>[] = [];
@@ -245,7 +254,8 @@ function writeKey(connection: Connection, key: string, times: number, isDrawn: b
       }
       // Not waited for: the next letter must not wait until this one is written.
       resolve(Promise.all(outcomes).then((all) => all.find((outcome) => outcome !== "done") ?? "done"));
-    });
+    };
+    enqueueKey(send, { ready: room });
   });
 }
 

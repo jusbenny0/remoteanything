@@ -1,7 +1,7 @@
 import type { Connection } from "../link/connection.ts";
 import { Refused } from "../protocol/messages.ts";
 import { computer, link, session } from "../state/link.ts";
-import { answered, enqueue, enqueueFirst, sendsText } from "../state/turn.ts";
+import { answered, enqueue, enqueueFirst, goesOn, sendsText } from "../state/turn.ts";
 
 /** No layout of a keyboard has these. */
 const PICTURE = /\p{Extended_Pictographic}|\p{Regional_Indicator}/u;
@@ -46,14 +46,15 @@ export async function type(
     // It may hold a picture, which could not be put back. Perhaps keys can do it after all.
   }
   const isAnswered = sendsText();
+  goesOn(text.length);
   try {
     await fly(connection.do({ type: "text.type", text }));
     for (const character of text) typed.add(character);
   } catch (error) {
     if (!(error instanceof Refused) || error.code !== "unsupported_text") throw error;
     const [suspect, ...others] = unknownIn(text);
-    // The layouts of the computer have changed.
-    if (!suspect) typed.clear();
+    // The layouts of the computer may have changed. Until it types again, what follows waits for its answer.
+    typed.clear();
     if (!canPaste()) throw error;
     // Among several nobody knows which one it was.
     if (suspect && others.length === 0 && suspect > "\u007f") refused.add(suspect);
@@ -97,6 +98,7 @@ const asUnsupported = (error: unknown): unknown =>
 /** The text in the clipboard. Empty if there is something else in it. */
 async function copied(connection: Connection): Promise<string> {
   try {
+    goesOn();
     return (await connection.ask({ type: "clipboard.get" }, "clipboard")).text ?? "";
   } catch (error) {
     throw asUnsupported(error);
@@ -105,8 +107,11 @@ async function copied(connection: Connection): Promise<string> {
 
 async function paste(connection: Connection, text: string, before: string): Promise<void> {
   try {
+    goesOn();
     await connection.do({ type: "clipboard.set", text });
+    goesOn();
     await connection.do({ type: "key.combo", keys: "ctrl+v" });
+    goesOn();
     await new Promise((resolve) => setTimeout(resolve, TAKEN));
   } catch (error) {
     throw asUnsupported(error);
@@ -118,6 +123,7 @@ async function paste(connection: Connection, text: string, before: string): Prom
 /** What was copied before is there again, if need be when the computer is back. */
 async function giveBack(connection: Connection, text: string, before: string): Promise<void> {
   try {
+    goesOn();
     await connection.do({ type: "clipboard.set", text: before });
   } catch (error) {
     if (!(error instanceof Refused)) void giveBackLater(connection, text, before);
