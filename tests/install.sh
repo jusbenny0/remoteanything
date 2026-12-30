@@ -38,6 +38,7 @@ piped
 check "from a pipe, the download is installed" 'grep -q "^Downloading" "$work/out" && [ "$("$HOME/.local/bin/ractl")" = ractl ]'
 check "with the setup and the service" '[ -x "$HOME/.local/bin/remoteanything-setup" ] && grep -q "$HOME/.local/bin/remoteanythingd" "$XDG_CONFIG_HOME/systemd/user/remoteanything.service"'
 check "and an entry in the menu of applications" 'grep -qx "Exec=\"$HOME/.local/bin/remoteanything\" --pair" "$HOME/.local/share/applications/remoteanything.desktop" && [ -s "$HOME/.local/share/icons/hicolor/scalable/apps/remoteanything.svg" ]'
+check "with icons for the panel" '[ -s "$HOME/.local/share/icons/hicolor/symbolic/apps/remoteanything-symbolic.svg" ] && [ -s "$HOME/.local/share/icons/hicolor/symbolic/apps/remoteanything-paused-symbolic.svg" ]'
 check "it says how to call the programs" 'grep -q "$HOME/.local/bin/ractl instead" "$work/out"'
 check "nothing temporary stays" '[ -z "$(ls -A "$TMPDIR")" ]'
 piped --prefix "$work/other place"

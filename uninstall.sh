@@ -24,7 +24,8 @@ fi
 units=${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user data=${XDG_DATA_HOME:-$HOME/.local/share}
 rm -f "${units:?}/remoteanything-update.service" "${units:?}/graphical-session.target.wants/remoteanything-update.service"
 rm -f "$units/remoteanything.service" "$units/remoteanything-tray.service" \
-    "$data/applications/remoteanything.desktop" "$data/icons/hicolor/scalable/apps/remoteanything.svg"
+    "$data/applications/remoteanything.desktop" "$data/icons/hicolor/scalable/apps/remoteanything.svg" \
+    "$data/icons/hicolor/symbolic/apps/remoteanything-symbolic.svg" "$data/icons/hicolor/symbolic/apps/remoteanything-paused-symbolic.svg"
 for p in remoteanythingd ractl remoteanything-mcp remoteanything remoteanything-setup remoteanything-uninstall; do
     rm -f "$prefix/bin/$p"
 done

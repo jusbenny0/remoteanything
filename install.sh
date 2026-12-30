@@ -196,9 +196,10 @@ done
 cp -r "$here/examples/remotes" "$prefix/share/remoteanything/"
 # The menu of applications looks only here, whatever the prefix is.
 data=${XDG_DATA_HOME:-$HOME/.local/share}
-mkdir -p "$data/applications" "$data/icons/hicolor/scalable/apps"
+mkdir -p "$data/applications" "$data/icons/hicolor/scalable/apps" "$data/icons/hicolor/symbolic/apps"
 sed "s|@BINDIR@/remoteanything|\"$prefix/bin/remoteanything\"|" "$here/packaging/remoteanything.desktop" >"$data/applications/remoteanything.desktop"
 install -m 644 "$here/packaging/remoteanything.svg" "$data/icons/hicolor/scalable/apps/remoteanything.svg"
+install -m 644 "$here"/packaging/remoteanything-*symbolic.svg "$data/icons/hicolor/symbolic/apps/"
 echo "Installed into $prefix/bin, remoteanything-uninstall removes it again."
 
 [ "$start" = yes ] || { say_path; exit 0; }

@@ -27,6 +27,7 @@ cp -a %{tree}/. %{buildroot}/
 /usr/lib/systemd/user/remoteanything*.service
 /usr/share/applications/remoteanything.desktop
 /usr/share/icons/hicolor/scalable/apps/remoteanything.svg
+/usr/share/icons/hicolor/symbolic/apps/remoteanything*.svg
 /usr/share/remoteanything
 
 %preun

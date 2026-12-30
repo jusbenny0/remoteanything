@@ -24,6 +24,7 @@ check "the versions fit" '[ "$(ractl --version | cut -d " " -f 2)" = "$(remotean
 check "the units are valid" '! systemd-analyze --user verify /usr/lib/systemd/user/remoteanything.service /usr/lib/systemd/user/remoteanything-tray.service 2>&1 | grep -i "remoteanything.*\(unknown\|not executable\|failed\)"'
 check "nobody gets it started without asking" '[ -z "$(find /etc/systemd /usr/lib/systemd -path "*wants*" -name "*remoteanything*")" ]'
 check "the menu has it" 'grep -qx "Exec=/usr/bin/remoteanything" /usr/share/applications/remoteanything.desktop'
+check "the panel has its icons" '[ -s /usr/share/icons/hicolor/symbolic/apps/remoteanything-symbolic.svg ] && [ -s /usr/share/icons/hicolor/symbolic/apps/remoteanything-paused-symbolic.svg ]'
 check "all belongs to root and only root may change it" '[ -z "$(find $(listed) \( ! -user root -o -perm /022 \) ! -type l)" ]'
 
 # What the setup left, without a firewall.

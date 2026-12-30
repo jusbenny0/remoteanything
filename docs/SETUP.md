@@ -195,8 +195,8 @@ clock.
 Closing the window does not end the agent. While a code is valid and the window is
 closed, a phone that asks brings up a notification that opens it again.
 
-The icon is blue when the agent runs, and grey with two bars when it does not. Its
-menu connects a phone, pauses (the agent ends until you resume it or log in
+The icon has the color of the panel or taskbar and is struck through when the agent
+does not run. Its menu connects a phone, pauses (the agent ends until you resume it or log in
 again) and quits both. Some desktops, for example GNOME, show no such icons;
 everything else works without it.
 

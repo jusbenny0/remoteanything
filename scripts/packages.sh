@@ -12,13 +12,15 @@ tree=$work/tree
 umask 022
 
 mkdir -p "$tree/usr/bin" "$tree/usr/lib/systemd/user" "$tree/usr/share/applications" \
-    "$tree/usr/share/icons/hicolor/scalable/apps" "$tree/usr/share/remoteanything" "$tree/usr/share/doc/remoteanything"
+    "$tree/usr/share/icons/hicolor/scalable/apps" "$tree/usr/share/icons/hicolor/symbolic/apps" \
+    "$tree/usr/share/remoteanything" "$tree/usr/share/doc/remoteanything"
 install -m 755 "$from"/bin/* "$from/packaging/remoteanything-setup" "$tree/usr/bin/"
 for unit in remoteanything.service remoteanything-tray.service; do
     sed 's|@BINDIR@|/usr/bin|' "$from/packaging/$unit" >"$tree/usr/lib/systemd/user/$unit"
 done
 sed 's|@BINDIR@|/usr/bin|' "$from/packaging/remoteanything.desktop" >"$tree/usr/share/applications/remoteanything.desktop"
 install -m 644 "$from/packaging/remoteanything.svg" "$tree/usr/share/icons/hicolor/scalable/apps/"
+install -m 644 "$from"/packaging/remoteanything-*symbolic.svg "$tree/usr/share/icons/hicolor/symbolic/apps/"
 cp -r "$from/examples/remotes" "$tree/usr/share/remoteanything/"
 cp -r "$from/LICENSE" "$from/README.md" "$from/docs" "$tree/usr/share/doc/remoteanything/"
 [ ! -f "$from/LICENSES-libraries.txt" ] || cp "$from/LICENSES-libraries.txt" "$tree/usr/share/doc/remoteanything/"
