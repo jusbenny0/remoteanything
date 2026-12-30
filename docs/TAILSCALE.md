@@ -145,7 +145,7 @@ tells whether the two reach each other at all. If they do, and the page still do
 not open, the cause is on the side of RemoteAnything: the firewall, the address, or
 the agent is not running. `ractl doctor` finds these.
 
-It works but it is slow? Tailscale sends the data over a server of its own when
+It works but it is slow? Tailscale sends the data over another computer when
 the two cannot reach each other directly. `tailscale status` then says `relay`
 or `peer-relay` instead of `direct`. That depends on the networks in between.
 [More about it](https://tailscale.com/docs/reference/connection-types).
