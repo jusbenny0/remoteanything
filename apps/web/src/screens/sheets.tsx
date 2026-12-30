@@ -1,6 +1,9 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
+import { canPoint, mayPoint } from "../pointer/air.ts";
+import { canBeWhole, canStayAwake, installing, isWhole, setWhole } from "../state/device.ts";
 import { computer, link, session } from "../state/link.ts";
+import { say } from "../state/notice.ts";
 import { close } from "../state/route.ts";
 import type { Settings } from "../state/settings.ts";
 import { change, settings } from "../state/settings.ts";
@@ -94,8 +97,33 @@ function Fact({ label, children }: { label: string; children: ComponentChildren 
   );
 }
 
+/** The browser may ask whether the page may feel how the phone moves. */
+function AirSwitch() {
+  const text = useText();
+  const { airMouse } = useValue(settings);
+  return (
+    <label class="row">
+      <span>{text.airMouse}</span>
+      <input
+        type="checkbox"
+        role="switch"
+        checked={airMouse}
+        onChange={async (event) => {
+          const box = event.currentTarget;
+          const wanted = !airMouse && (await mayPoint());
+          if (!airMouse && !wanted) say((text) => text.noSensors);
+          change({ airMouse: wanted });
+          box.checked = wanted;
+        }}
+      />
+    </label>
+  );
+}
+
 function SettingsSheet() {
   const text = useText();
+  const whole = useValue(isWhole);
+  const prompt = useValue(installing);
   return (
     <>
       <Slider name="pointerSpeed" label={text.pointerSpeed} />
@@ -103,6 +131,14 @@ function SettingsSheet() {
       <Switch name="naturalScroll" label={text.naturalScroll} />
       <Switch name="mouseButtons" label={text.mouseButtons} />
       {"vibrate" in navigator && <Switch name="vibration" label={text.vibration} />}
+      {canPoint && <AirSwitch />}
+      {canStayAwake && <Switch name="stayAwake" label={text.stayAwake} />}
+      {canBeWhole && (
+        <label class="row">
+          <span>{text.wholeScreen}</span>
+          <input type="checkbox" role="switch" checked={whole} onChange={() => void setWhole(!whole)} />
+        </label>
+      )}
       <Choice
         name="theme"
         label={text.theme}
@@ -113,6 +149,11 @@ function SettingsSheet() {
         label={text.language}
         options={{ auto: text.automatic, cs: "Čeština", en: "English" }}
       />
+      {prompt && (
+        <button type="button" class="button" onClick={() => void prompt.prompt().then(() => installing.set(null))}>
+          {text.install}
+        </button>
+      )}
     </>
   );
 }
@@ -134,7 +175,7 @@ function Slider({ name, label }: { name: "pointerSpeed" | "scrollSpeed"; label: 
   );
 }
 
-function Switch({ name, label }: { name: "naturalScroll" | "mouseButtons" | "vibration"; label: string }) {
+function Switch({ name, label }: { name: "naturalScroll" | "mouseButtons" | "vibration" | "stayAwake"; label: string }) {
   const value = useValue(settings)[name];
   return (
     <label class="row">

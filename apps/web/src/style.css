@@ -286,6 +286,14 @@ button {
   padding: 0 var(--edge);
 }
 
+.mouse-buttons.air ~ .mouse-buttons .mouse-button.mouse-button.mouse-button {
+  border-radius: 12px;
+}
+
+.mouse-buttons.air {
+  margin-bottom: var(--gap);
+}
+
 .mouse-button {
   flex: 1;
   border-radius: 12px;
@@ -361,6 +369,22 @@ button {
   padding: 8px 20px;
   background: none;
   caret-color: var(--accent);
+}
+
+.writing:has(.voice) textarea {
+  padding-right: 64px;
+}
+
+.voice {
+  position: absolute;
+  right: 10px;
+  bottom: 4px;
+  color: var(--ink-2);
+}
+
+.voice[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .writing-hint {

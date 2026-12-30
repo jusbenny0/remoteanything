@@ -90,6 +90,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
 
     test("says when the computer has no key for a character", async () => {
       phone.agent.world.unwritable = /😀/;
+      phone.agent.refuses.set("clipboard.get", "unavailable");
       await phone.page.keyboard.type("a");
       await phone.page.getByRole("textbox").fill("\u200ba😀");
       await phone.page.getByText("does not have this character").waitFor();
@@ -137,8 +138,8 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
 
         test("a shortcut while composing leaves nothing behind", async () => {
           await key("Ctrl").click();
-          await compose("v");
-          await phone.asked((log) => log.some((r) => r.type === "key.combo" && r.keys === "ctrl+v"), "the shortcut");
+          await compose("b");
+          await phone.asked((log) => log.some((r) => r.type === "key.combo" && r.keys === "ctrl+b"), "the shortcut");
           await commit("ano");
           await typed("ano");
         });

@@ -11,6 +11,9 @@ export interface Settings {
   naturalScroll: boolean;
   mouseButtons: boolean;
   vibration: boolean;
+  /** A button that moves the pointer with the phone itself. */
+  airMouse: boolean;
+  stayAwake: boolean;
   /** Draw a whole keyboard instead of using the one of the phone. */
   fullKeyboard: boolean;
 }
@@ -23,6 +26,8 @@ const DEFAULTS: Settings = {
   naturalScroll: true,
   mouseButtons: true,
   vibration: true,
+  airMouse: false,
+  stayAwake: false,
   fullKeyboard: false,
 };
 

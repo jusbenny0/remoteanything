@@ -80,6 +80,10 @@ export class World {
         if (request.action !== "up") this.#key(request.key);
         return null;
       case "key.combo":
+        if (request.keys === "ctrl+v") {
+          this.typed += this.computer.clipboard.text ?? "";
+          return null;
+        }
         this.#key(request.keys);
         return null;
       case "media.players":

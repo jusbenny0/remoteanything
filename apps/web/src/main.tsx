@@ -13,6 +13,7 @@ import { Remote } from "./screens/remote.tsx";
 import { Remotes } from "./screens/remotes.tsx";
 import { parseRun, Run } from "./screens/run.tsx";
 import { Sheets } from "./screens/sheets.tsx";
+import { startDevice } from "./state/device.ts";
 import { feed } from "./state/feed.ts";
 import { link, session, startSession } from "./state/link.ts";
 import { partsOf, place, startRouting } from "./state/route.ts";
@@ -85,6 +86,7 @@ async function begin(): Promise<void> {
   followKeyboard();
   await startSession();
   feed.start();
+  startDevice();
   session.subscribe(() => void (session.state.is === "ready" && refresh()));
   render(<App />, document.body);
   if (invitation) void session.pair(invitation);

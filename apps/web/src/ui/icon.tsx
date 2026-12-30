@@ -23,6 +23,7 @@ import light from "@phosphor-icons/core/regular/lightbulb.svg";
 import list from "@phosphor-icons/core/regular/list.svg";
 import lock from "@phosphor-icons/core/regular/lock.svg";
 import mediaFill from "@phosphor-icons/core/fill/music-notes-fill.svg";
+import microphone from "@phosphor-icons/core/fill/microphone-fill.svg";
 import mouse from "@phosphor-icons/core/fill/mouse-fill.svg";
 import muted from "@phosphor-icons/core/fill/speaker-slash-fill.svg";
 import next from "@phosphor-icons/core/fill/skip-forward-fill.svg";
@@ -80,6 +81,7 @@ export const icons = {
   list,
   lock,
   mediaFill,
+  microphone,
   mouse,
   muted,
   next,

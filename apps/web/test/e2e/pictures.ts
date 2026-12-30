@@ -29,6 +29,11 @@ const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unknown>> = 
     await page.getByRole("button", { name: /^(Keyboard|Klávesnice)$/ }).click();
     await page.keyboard.type("Tak zítra v osm u nádraží, ten vlak jede jenom jednou");
   },
+  "mouse-air": async (page) => {
+    await page.evaluate(() => localStorage.setItem("settings", '{"airMouse":true}'));
+    await page.reload();
+    await page.locator(".air").waitFor();
+  },
   "keyboard-stranded": async (page, phone) => {
     await page.getByRole("button", { name: /^(Keyboard|Klávesnice)$/ }).click();
     await page.keyboard.type("Tak zítra ");
@@ -124,6 +129,7 @@ for (const [device, options] of Object.entries(DEVICES)) {
     const names = Object.keys(SCREENS).filter((screen) => `${screen}-${device}-${colorScheme}`.includes(wanted));
     if (names.length === 0) continue;
     const phone = await Phone.open(browser, { ...options, colorScheme, locale });
+    await phone.page.addInitScript("globalThis.webkitSpeechRecognition ??= class {}");
     await phone.pair();
     for (const screen of names) {
       await phone.page.evaluate(RESET);

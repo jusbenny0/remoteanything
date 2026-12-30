@@ -9,6 +9,7 @@ import { Value } from "../state/value.ts";
 import { tick } from "../ui/feel.ts";
 import type { Key, Modifier } from "./keys.ts";
 import { isModifier, keyOf } from "./keys.ts";
+import { isPasted, type } from "./paste.ts";
 import type { Step } from "./typist.ts";
 import type { Outcome } from "./writer.ts";
 
@@ -165,17 +166,19 @@ function whatHappened(error: unknown): Outcome {
 /** Every step has an answer, or stands before one that has. */
 async function sendAll(connection: Connection, steps: Step[]): Promise<Promise<void>[]> {
   const answers: Promise<void>[] = [];
-  const ask = (request: Request) => {
-    const answer = connection.do(request);
+  const keep = (answer: Promise<void>) => {
     answers.push(answer);
     return answer.catch(() => {});
   };
+  const ask = (request: Request) => keep(connection.do(request));
   for (const step of steps) {
     if ("type" in step) {
       const characters = [...step.type];
       for (let from = 0; from < characters.length; from += BATCH * 5) {
-        const answered = ask({ type: "text.type", text: characters.slice(from, from + BATCH * 5).join("") });
-        if (characters.length > BATCH) await answered;
+        const text = characters.slice(from, from + BATCH * 5).join("");
+        const mustWait = characters.length > BATCH || isPasted(text);
+        const answered = keep(type(connection, text));
+        if (mustWait) await answered;
       }
     } else {
       for (let i = 1; i <= step.times; i++) {

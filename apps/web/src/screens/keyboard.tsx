@@ -4,10 +4,12 @@ import type { Key } from "../keyboard/keys.ts";
 import { BAR, comboOf, fullKeyboard, isModifier } from "../keyboard/keys.ts";
 import { combination, isShortcut, latched, shortcut, touchKey, typeDrawn, unwritable, write } from "../keyboard/press.ts";
 import { GUARD, Typist } from "../keyboard/typist.ts";
+import { canListen, listen } from "../keyboard/voice.ts";
 import { Writer } from "../keyboard/writer.ts";
 import { Touchpad } from "../pointer/touchpad.tsx";
-import { useHold } from "../state/letgo.ts";
+import { useHold, whileHeld } from "../state/letgo.ts";
 import { link } from "../state/link.ts";
+import { say as notify } from "../state/notice.ts";
 import { change, settings } from "../state/settings.ts";
 import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
@@ -79,6 +81,14 @@ export function Phone({ last, children }: { last: ComponentChildren; children: C
     if (writer.stranded) render(null);
   };
 
+  /** Puts spoken words behind what is written. */
+  const say = (words: string) => {
+    const area = field.current!;
+    const before = area.value.replace(GUARD, "");
+    area.value = `${area.value}${/\S$/.test(before) ? " " : ""}${words}`;
+    follow(false);
+  };
+
   return (
     <div class="keyboard">
       {/* Room that is left points at the next field to write into. */}
@@ -122,6 +132,7 @@ export function Phone({ last, children }: { last: ComponentChildren; children: C
             leave();
           }}
         />
+        {canListen && <Voice heard={say} />}
         {empty && <p class="writing-hint">{refused ? text.errors.unsupported_text : text.writeHere}</p>}
       </div>
       <div class="keys" onPointerDown={leave}>
@@ -132,6 +143,46 @@ export function Phone({ last, children }: { last: ComponentChildren; children: C
         ))}
       </div>
     </div>
+  );
+}
+
+/** Writes what is said, until it is pressed again or nobody speaks. */
+function Voice({ heard }: { heard(words: string): void }) {
+  const text = useText();
+  const stop = useRef<(() => void) | null>(null);
+  const [isOn, setOn] = useState(false);
+  // The words belong into the field as it is when they come.
+  const latest = useRef(heard);
+  latest.current = heard;
+  const end = () => {
+    stop.current?.();
+    stop.current = null;
+    setOn(false);
+  };
+  useEffect(() => whileHeld(end), []);
+  useEffect(() => end, []);
+  const start = () => {
+    stop.current = listen(
+      (words) => latest.current(words),
+      (error) => {
+        stop.current = null;
+        setOn(false);
+        if (error) notify((text) => (error === "not-allowed" ? text.noMicrophone : text.failed));
+      },
+    );
+    setOn(true);
+  };
+  return (
+    <button
+      type="button"
+      class="round voice"
+      aria-label={text.voice}
+      aria-pressed={isOn}
+      onMouseDown={(event) => event.preventDefault()}
+      onClick={() => (isOn ? end() : start())}
+    >
+      <Icon name="microphone" />
+    </button>
   );
 }
 
