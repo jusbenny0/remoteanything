@@ -136,7 +136,8 @@ Routers sometimes give a computer another address, for example after a power cut
 The old page then stops working. The phone has to be connected again, because a
 browser keeps what belongs to one address away from all others.
 
-1. Run `ractl pair` and scan the new code.
+1. Open RemoteAnything on the computer, choose *Connect a phone* and scan the new
+   code. In a terminal it is `ractl pair`.
 2. Remove the old entry: `ractl devices` shows the list, `ractl revoke ID` removes
    one.
 

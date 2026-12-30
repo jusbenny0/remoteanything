@@ -28,13 +28,13 @@ installed on the phone: it opens a page that your computer serves.
    curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/install.sh | sh
    ```
 
-2. **Answer its questions.** Choose your home network. It may ask for your
-   password once.
-3. **Scan the code** it shows with the camera of the phone, which has to be on the
+2. **A window opens.** Choose your home network. It may ask for your password
+   once.
+3. **Choose *Connect a phone*** and scan the code with the camera of the phone, which has to be on the
    same Wi-Fi. The browser warns once; [this is why](docs/TROUBLESHOOTING.md#the-browser-warns-about-the-certificate).
    Then confirm the phone on the computer.
 
-To connect another phone later, run `ractl pair`. The phone tells you when there
+To connect another phone later, open RemoteAnything from the menu of applications. The phone tells you when there
 is a new version and installs it if you agree. To remove everything, run
 `remoteanything-uninstall`.
 

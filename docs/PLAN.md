@@ -36,7 +36,6 @@ media, volume, remotes and MCP. Power actions were only tried as dry runs.
 - What a page in a browser cannot do, so it needs the app: widgets, tiles in the
   quick settings, a remote floating over other apps, infrared, a watch, finding
   computers by itself, and going over from Wi-Fi to Tailscale without pairing again.
-- Pairing in a window instead of a terminal.
 
 ## Goal for the setup
 

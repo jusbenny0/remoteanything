@@ -29,6 +29,7 @@
 | `crates/daemon` | `remoteanythingd`, the agent that runs on the computer |
 | `crates/cli` | `ractl`, the command for pairing, devices, approvals and checks |
 | `crates/local` | how programs on the same computer reach the agent |
+| `crates/window` | the window and the icon next to the clock |
 | `crates/mcp` | `remoteanything-mcp`, lets an assistant use and draft remotes |
 | [`apps/web`](../apps/web/README.md) | the page on the phone |
 | `apps/android` | the Android app |
