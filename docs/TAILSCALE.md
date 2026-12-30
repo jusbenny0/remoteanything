@@ -5,7 +5,7 @@ At home the phone reaches the computer over your Wi-Fi. Anywhere else it needs
 one private network over the internet. You install it on the computer and on the
 phone and sign in on both. You do not have to change anything in your router.
 
-You need about a quarter of an hour, **at home, with both devices at hand**. The
+Do this **at home, with both devices at hand**. The
 phone has to be connected to the computer once before you leave.
 
 Tailscale is a separate service by another company. It is

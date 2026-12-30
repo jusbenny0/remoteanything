@@ -4,7 +4,7 @@ RemoteAnything turns your phone into a remote control for your computer.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.webp">
-  <img src="docs/images/phone-light.webp" alt="Three screens on a phone: the list of remotes, the touchpad, and a music player with volume">
+  <img src="docs/images/phone-light.webp" alt="Three screens on a phone: the list of remotes, the remote for VLC, and a music player with volume">
 </picture>
 
 ## What it does
@@ -39,12 +39,12 @@ To connect another phone later, run `ractl pair`. To remove everything, run
 
 ## Where it works today
 
-| | |
+| | Does it work? |
 |---|---|
 | Linux with KDE Plasma on Wayland | Yes. It is made and tried here. |
 | Linux with another desktop | Partly, and not tried much. Switching windows, logging out and noticing which program you use need Plasma. Typing needs [one setting](docs/SETUP.md#settings). |
 | Windows, macOS | No. |
-| Phone | A browser on Android. |
+| Android phone | Yes, in the browser. So far only first tries. |
 | iPhone | Not tried. Safari may refuse the connection without [a certificate from Tailscale](docs/TAILSCALE.md#without-the-browser-warning). |
 
 The ready-made programs need a 64-bit Intel or AMD computer with Fedora, Arch,

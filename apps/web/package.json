@@ -10,7 +10,8 @@
     "build": "npm run types && node build.ts",
     "test": "node --test \"test/unit/*.test.ts\"",
     "e2e": "node --test --test-concurrency=2 \"test/e2e/*.test.ts\"",
-    "agent": "node test/agent/main.ts"
+    "agent": "node test/agent/main.ts",
+    "readme": "node test/e2e/readme.ts"
   },
   "dependencies": {
     "@noble/curves": "^2.5.2",

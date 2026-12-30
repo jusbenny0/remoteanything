@@ -113,7 +113,7 @@ The first command shows the names, the second one takes yours.
 - A Wi-Fi without a password cannot be a home network, because anybody could imitate
   it.
 - If the computer uses both a cable and Wi-Fi at home, choose both.
-- In a foreign network use [Tailscale](TAILSCALE.md). It works everywhere.
+- In a foreign network use [Tailscale](TAILSCALE.md).
 - Without NetworkManager only Tailscale works, unless you
   [name the network card yourself](SETUP.md#network).
 
