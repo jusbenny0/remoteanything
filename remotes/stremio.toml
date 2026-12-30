@@ -1,0 +1,71 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://github.com/Stremio/stremio-web/blob/e5a556f9b4b08bdcc61583029b44ae2835f7e5dd/src/common/Shortcuts/shortcuts.json
+format = 1
+id = "stremio"
+name = "Stremio Web"
+description = "Watch video with the Stremio Web player in focus."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "subtitles", label = "Subtitles", actions = [{ do = "keys", keys = "c" }] },
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
+  { type = "button", id = "ahead", label = "Ahead", actions = [{ do = "keys", keys = "right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "keys", keys = "down" }] },
+  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "up" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "audio", label = "Audio", actions = [{ do = "keys", keys = "a" }] },
+  { type = "button", id = "subtitle-menu", label = "Subtitle menu", actions = [{ do = "keys", keys = "s" }] },
+  { type = "button", id = "speed", label = "Speed", actions = [{ do = "keys", keys = "r" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "slower", label = "Slower", actions = [{ do = "keys", keys = "[" }] },
+  { type = "button", id = "faster", label = "Faster", actions = [{ do = "keys", keys = "]" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "scale", label = "Scale", actions = [{ do = "keys", keys = "v" }] },
+  { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "shift+n" }] },
+  { type = "button", id = "info", label = "Info", actions = [{ do = "keys", keys = "i" }] },
+]
+
+[translations.cs]
+"Stremio Web" = "Stremio na webu"
+"Watch video with the Stremio Web player in focus." = "Sledování videa v přehrávači Stremio Web, který musí být aktivní."
+"Subtitles" = "Titulky"
+"Full screen" = "Celá obrazovka"
+"Back" = "Zpět"
+"Play/pause" = "Přehrát/pauza"
+"Ahead" = "Vpřed"
+"Quieter" = "Tišeji"
+"Mute" = "Ztlumit"
+"Louder" = "Hlasitěji"
+"Audio" = "Zvuk"
+"Subtitle menu" = "Nabídka titulků"
+"Speed" = "Rychlost"
+"Slower" = "Pomaleji"
+"Faster" = "Rychleji"
+"Scale" = "Měřítko"
+"Next" = "Další"
+"Info" = "Informace"

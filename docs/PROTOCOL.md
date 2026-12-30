@@ -11,6 +11,8 @@ Types for TypeScript and other languages come from the JSON Schema in
 npx json-schema-to-typescript docs/protocol.schema.json > protocol.ts
 ```
 
+Fields without a value are left out, never `null`.
+
 After changing a message, regenerate it with `scripts/update-schema.sh`.
 
 ## Connection
@@ -20,8 +22,8 @@ After changing a message, regenerate it with `scripts/update-schema.sh`.
 | URL | `wss://<address>:9797/` |
 | Discovery | only in networks the person allowed: DNS-SD `_remoteanything._tcp`, TXT `v=2`, `id=<server id>`, `fp=<certificate fingerprint>` |
 | Messages | from the client up to 64 KiB, from the server up to 1 MiB, UTF-8 JSON; binary frames are an error |
-| Keep-alive | WebSocket ping from the server after 15 s of silence; a client silent for 45 s is disconnected. While it holds a key or button down, the server pings every second and disconnects after 5 s, which releases everything |
-| `Host` header | the address used, or the computer's own name; anything else is refused |
+| Keep-alive | WebSocket ping from the server after 15 s of silence; a client silent for 45 s is disconnected. **While it holds a key or button down it has to send some message at least every 2 s**, for example `ping` with an `id`; after 5 s without one it is disconnected, which releases everything. Pongs do not count, browsers send them for frozen pages too |
+| `Host` header | exactly the address used, or the full Tailscale name, with the port; anything else is refused |
 | `Origin` header | absent, or `https://` plus the `Host` header, as the client served by the agent itself sends it; anything else is refused, so that no other web page can use a browser as a bridge |
 
 The server certificate is self-signed. **Clients pin its fingerprint** (SHA-256
@@ -99,7 +101,7 @@ three attempts). A request with the other method gets `pairing_closed`.
 | 1. client | `pair.request` with `protocol`, `method` (`qr` or `pin`), `device_name` (1 to 64 characters), `device_key`, `commitment` = `H("remoteanything/1 commit", client_nonce)` |
 | 2. server | `pair.challenge` with `nonce`, or `error` |
 | 3. client | `pair.reveal` with `nonce` = client_nonce, `signature` = Ed25519 over the transcript, and for `qr` also `proof` = HMAC-SHA256(secret, transcript) |
-| 4. server | `pair.pending`; the computer shows the device name |
+| 4. server | `pair.pending`; the computer shows the device name and, for `qr`, the `code` below. The client shows `code` too |
 | 5. server | `pair.done` with `device_id` and `permissions`, or `error` `pairing_rejected` |
 
 ```
@@ -114,7 +116,11 @@ one from the QR code, or from `hello` when pairing by code.
 **QR.** The code contains
 `https://<host:port>/#pair?v=1&fp=<fingerprint>&s=<16 byte secret>`, which opens
 the web client. A native client connects to `host:port` and must refuse any other
-certificate. The secret works once and dies with the window.
+certificate. It must not send the real name of the computer in the TLS handshake
+(SNI) but a fixed one such as `remoteanything.local`: for its Tailscale name the
+computer may show another certificate, made for browsers. The secret works once and dies with the window. Whoever photographs
+the code could be faster than its owner, therefore both screens show the same
+`code` and the person compares them before accepting. Nobody types it.
 
 **PIN.** For devices that cannot scan. The client does not know the
 certificate yet, so after step 4 it shows `code` and the person **types it on
@@ -151,8 +157,9 @@ changes the permissions of a device, its connections are closed; it connects
 again and learns the new ones.
 
 Before this, everything except `pair.*` and `auth` is `unauthorized` and ends
-the connection. Connections that neither pair nor authenticate are closed after
-10 seconds. One address may have 16 such connections, all addresses together
+the connection. A connection that neither pairs nor authenticates is closed
+after 10 seconds without a message. After `pair.pending` that time does not run,
+the person has as long as the pairing window is open. One address may have 16 such connections, all addresses together
 48, with 16 more places for addresses where a paired device was seen since the
 agent started. An authenticated device may have 8 connections. Five failures from one address within a minute block it for a
 minute (`rate_limited`). When a device is removed or a connection ends, its
@@ -245,6 +252,13 @@ that has `input` or runs approved commands. Whoever types can open a terminal
 and act as the person who is logged in. Pair only devices of people you would
 let sit at the computer.
 
+**Translations.** `remotes.list` (name and description) and `remotes.get` (every
+text) can have `translations`: language, original text, translated text, such as
+`{ "cs": { "Next": "Další" } }`. The texts themselves stay original. A client
+shows `translations[language][text]` and, when any part of that is missing, the
+text. A client that edits a remote from `remotes.draft` sends the field back
+with `remotes.save`, otherwise it is lost.
+
 **Remotes.** A device sees remotes, not their insides: commands, scripts,
 addresses, headers and passwords in them never leave the computer. `remotes.get`
 answers `not_approved` until a person has approved the remote. `remotes.save`
@@ -279,7 +293,7 @@ measures what it is about to send, tells the person when a text or a remote is
 too long and never shortens it by itself: a longer message ends the connection.
 A remote in a file may have 256 KiB; one that does not fit into a message can
 only be edited on the computer. `clipboard.get` answers `too_long` instead of
-the text above 512 KiB. A list of files has at most 500 entries, then `next`
+the text above 512 KiB, or 1000 KiB as JSON. A list of files has at most 500 entries, then `next`
 says how to get the following ones; a list of processes 200, the rest is found
 with `search`.
 
@@ -306,7 +320,8 @@ worker must not keep them either.
   `files.upload`, and again at the end if it has appeared meanwhile.
 - *Both:* two at a time for each device, others get 429. A transfer without
   progress for 30 seconds ends. An upload is refused if it would leave less than
-  1 GiB free. If only the connection is lost, a transfer that has started goes
+  1 GiB free after all others that wait or run, and ends if that happens on the
+  way. If only the connection is lost, a transfer that has started goes
   on; nothing new starts with an old address. If the device is removed or loses
   `files`, it stops at once.
 - *Screen:* `GET <url>?after=<number>` with the header `X-Key: <key>` from the
@@ -328,14 +343,55 @@ position needs a desktop that takes absolute positions, so it has a feature of
 its own, `point`. Without it the picture is only for looking, and the pointer is
 moved as with a touchpad.
 
+At most two pictures are sent at the same time, counted by connection. `forbidden` also means that the person
+refused, or did not choose this monitor. After an end the address is 404. The
+list of monitors comes from KWin so far; on other desktops it is `unavailable`,
+and so are the picture and the place. `pointer.move_to` uses the last list and
+does not need a picture; before the first list it is `not_found`. But `screen.monitors` needs the permission `screen`.
+
 **Clipboard.** Nothing is ever read by itself, only for a `clipboard.get`, and
-not while the session is locked.
+not while the session is locked. What a password manager marks as secret is
+answered like an empty clipboard. An empty text clears it. The computer needs
+`wl-clipboard` and a Wayland desktop that shares the clipboard with it, such as
+KDE Plasma, else the answer is `unavailable`.
+
+**Players and sounds.** `art_url` is there if the player names a picture in a
+file; pictures from the internet are left out, because the computer would have
+to load any address that a web page tells a player. `media.set` answers
+`unavailable` if the player does not offer one of the changes, and then changes
+nothing. IDs of sounds come from PipeWire and are never used twice; the number of
+a program changes when it opens its sound again.
+
+**Power.** One thing can be scheduled at a time, for everybody: a new one
+replaces it and every device with `power` can cancel it. It is given up when the
+device that wanted it is removed or its permissions change, and when the agent
+ends. Time in which the computer sleeps does not count. `log_out` and
+`screen_off` work on KDE Plasma; `actions` says what works here. `brightness` is
+never set below 1 percent. Changes by others are reported on KDE Plasma only.
 
 **Files.** Paths start with the name of an allowed folder, `Downloads/a/b.pdf`,
 and are never absolute. Which folders are allowed is set on the computer.
 Nothing outside of them is reachable: `..` and symbolic links are `not_found`,
 also if one appears between the check and the use. The `name` of an upload is a
-single name. `files.open` refuses programs, scripts and `.desktop` files.
+single name that does not begin with a dot. `files.open` refuses programs,
+scripts and `.desktop` files, judged by the ending and the first bytes. It shows
+the file with the application the desktop uses for it. That application gets a
+path, so for `files.open` alone, a program that already runs as the same user
+could still replace the file between the check and the use.
+
+**Processes.** Only names are sent, never command lines, which may contain
+passwords. `cpu` is measured for 0.3 seconds, so the answer takes that long.
+`memory` leaves out what is shared with other programs. Threads of the kernel are
+missing. `can_end` is false for programs of other users, for the agent and what
+it runs in, and for the desktop itself: ending that would end the session.
+`processes.end` asks the program to end; the next list says whether it did.
+
+**Wake on LAN.** The computer that runs the agent wakes others, so it has to be on
+and in the same local network. The list belongs to the computer, not to one
+device. Packets go only into networks where the agent listens. Nobody answers
+them: the empty result means that they were sent. The other computer has to allow
+it in its firmware and for its network card. `own` helps to add this computer to
+another one.
 
 **Links.** `links.create` returns `/#run?s=<secret>`, once; the computer stores
 only its hash. Behind the address of the computer this is a link for a shortcut,
@@ -352,10 +408,11 @@ the same without showing a page.
 
 The link belongs to the version of the remote that was approved when it was
 made, to the value, and to the device that made it. If the remote changes, is
-switched off, or the device is removed or loses a permission that the remote
-needs, the link stops working for good, also if the change is taken back. The
-answer is then 404, as for a wrong secret, and wrong ones count as failed
-attempts. The list shows `broken` and when a link was last used, and the log
+switched off, or the device is removed or loses the permission `links` or one
+that the remote needs, the link stops working for good, also if the change is taken back. The
+answer is then 404, as for a wrong secret. Unknown secrets count as failed
+attempts, old ones do not. If a press fails, the answer is 502 and the reason is
+in the log of the computer. The list shows `broken` and when a link was last used, and the log
 has an entry for every press.
 
 ### Details

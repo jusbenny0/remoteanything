@@ -5,12 +5,13 @@
 //! whoever makes it, switches the remote off again. The hash also covers the
 //! user's own programs and scripts that the remote names.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use anyhow::{Context, Result};
+use remoteanything_protocol::message::ErrorCode;
 use remoteanything_protocol::remote::{Remote, RemoteSummary, valid_id};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
@@ -19,14 +20,19 @@ use crate::error::Failure;
 use crate::files;
 
 const MAX_BYTES: u64 = 256 * 1024;
+/// Drafts of one device that wait for approval.
+const MAX_DRAFTS: usize = 50;
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 struct Approvals {
     /// Remote ID to the approved hash.
     approved: BTreeMap<String, String>,
-    /// Drafts of assistants that no person has touched, with the hash of the
-    /// text as the assistant wrote it.
+    /// Drafts that nobody at the computer has touched, with the hash of the
+    /// text as an assistant or a device wrote it.
     drafts: BTreeMap<String, String>,
+    /// Devices that wrote these drafts. Those of assistants are not here.
+    #[serde(default)]
+    authors: BTreeMap<String, String>,
 }
 
 pub struct Remotes {
@@ -47,6 +53,24 @@ pub struct Loaded {
 
 fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Advisory only. Never run a program to check whether it is available.
+fn missing_programs(remote: &Remote) -> BTreeSet<String> {
+    let path = std::env::var_os("PATH").unwrap_or_default();
+    let mut names: BTreeSet<_> = remote
+        .commands()
+        .filter_map(|argv| argv.first())
+        .filter(|name| !name.contains('/'))
+        .cloned()
+        .collect();
+    names.retain(|name| {
+        !std::env::split_paths(&path).any(|dir| {
+            let file = dir.join(name);
+            file.is_file() && rustix::fs::access(&file, rustix::fs::Access::EXEC_OK).is_ok()
+        })
+    });
+    names
 }
 
 /// Files run by commands that this user, and so any program of the
@@ -144,7 +168,13 @@ impl Remotes {
             .flatten()
             .filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".toml")?.to_string()))
             .filter_map(|id| match self.get(&id) {
-                Ok(l) => Some(l.remote.summary(l.approved)),
+                Ok(l) => {
+                    let mut summary = l.remote.summary(l.approved);
+                    if l.approved {
+                        summary.missing_programs = missing_programs(&l.remote);
+                    }
+                    Some(summary)
+                }
                 Err(e) => {
                     tracing::warn!("{e}");
                     None
@@ -159,31 +189,72 @@ impl Remotes {
     pub fn import(&self, toml: &str) -> Result<Loaded, Failure> {
         let remote = Remote::from_toml(toml).map_err(Failure::bad_request)?;
         let mut approvals = self.approvals.lock().unwrap();
-        self.store(&mut approvals, &remote.id, toml, None)?;
+        self.store(&mut approvals, &remote.id, toml, None, "")?;
         drop(approvals);
         self.get(&remote.id)
     }
 
-    /// Stores a remote made by an assistant. It must not touch anything a
-    /// person wrote, changed, approved or switched off.
-    pub fn create(&self, remote: &Remote) -> Result<Loaded, Failure> {
+    /// Stores a remote made by a device, or by an assistant if `author` is empty.
+    /// It must not touch anything that somebody else wrote, or that a person
+    /// changed, approved or switched off.
+    pub fn create(&self, remote: &Remote, author: &str) -> Result<Loaded, Failure> {
         remote.validate().map_err(Failure::bad_request)?;
         let toml = remote.to_toml().map_err(Failure::bad_request)?;
         let mut approvals = self.approvals.lock().unwrap();
-        let existing = files::read_optional(&self.dir.join(format!("{}.toml", remote.id)));
-        let untouched = match existing.map_err(Failure::failed)? {
-            None => true,
-            Some(bytes) => approvals.drafts.get(&remote.id) == Some(&hash(&bytes)),
-        };
-        if !untouched {
-            return Err(Failure::new(
-                remoteanything_protocol::message::ErrorCode::Forbidden,
-                format!("remote {:?} exists and belongs to the user, choose another id", remote.id),
-            ));
+        match self.untouched(&approvals, &remote.id, author)? {
+            Some(true) => {}
+            Some(false) => {
+                let text =
+                    format!("remote {:?} exists and belongs to somebody else, choose another id", remote.id);
+                return Err(Failure::new(ErrorCode::Forbidden, text));
+            }
+            None if self.waiting(&approvals, author) >= MAX_DRAFTS => {
+                return Err(Failure::bad_request("too many remotes wait for approval"));
+            }
+            None => {}
         }
-        self.store(&mut approvals, &remote.id, &toml, Some(hash(toml.as_bytes())))?;
+        self.store(&mut approvals, &remote.id, &toml, Some(hash(toml.as_bytes())), author)?;
         drop(approvals);
         self.get(&remote.id)
+    }
+
+    /// Drafts of this author. A person may have deleted some of the files.
+    fn waiting(&self, approvals: &Approvals, author: &str) -> usize {
+        let its = approvals.authors.iter().filter(|(_, a)| *a == author);
+        its.filter(|(id, _)| self.dir.join(format!("{id}.toml")).exists()).count()
+    }
+
+    /// Whether the file is still the draft of this author. `None` without a file.
+    fn untouched(&self, approvals: &Approvals, id: &str, author: &str) -> Result<Option<bool>, Failure> {
+        let file = files::read_optional(&self.dir.join(format!("{id}.toml"))).map_err(Failure::failed)?;
+        let Some(bytes) = file else { return Ok(None) };
+        let its = approvals.authors.get(id).map_or("", String::as_str) == author;
+        Ok(Some(its && approvals.drafts.get(id) == Some(&hash(&bytes))))
+    }
+
+    /// A draft of this device, complete.
+    pub fn draft(&self, id: &str, author: &str) -> Result<Remote, Failure> {
+        let loaded = self.get(id)?;
+        let approvals = self.approvals.lock().unwrap();
+        if self.untouched(&approvals, id, author)? != Some(true) {
+            return Err(Failure::not_found(format!("this device has no draft {id:?}")));
+        }
+        Ok(loaded.remote)
+    }
+
+    /// Deletes a draft of this device.
+    pub fn remove(&self, id: &str, author: &str) -> Result<(), Failure> {
+        // Also checks the ID, before it becomes a path.
+        self.draft(id, author)?;
+        let mut approvals = self.approvals.lock().unwrap();
+        if self.untouched(&approvals, id, author)? != Some(true) {
+            return Err(Failure::not_found(format!("this device has no draft {id:?}")));
+        }
+        std::fs::remove_file(self.dir.join(format!("{id}.toml")))?;
+        self.change(&mut approvals, |a| {
+            a.drafts.remove(id);
+            a.authors.remove(id);
+        })
     }
 
     fn store(
@@ -192,16 +263,29 @@ impl Remotes {
         id: &str,
         toml: &str,
         draft: Option<String>,
+        author: &str,
     ) -> Result<(), Failure> {
         if toml.len() as u64 > MAX_BYTES {
             return Err(Failure::bad_request("the remote is too large"));
         }
+        let before = approvals.clone();
+        // First, so that no new file is ever there with an old approval.
         self.change(approvals, |a| {
             a.approved.remove(id);
             a.drafts.remove(id);
+            a.authors.remove(id);
             a.drafts.extend(draft.map(|hash| (id.to_string(), hash)));
+            if !author.is_empty() {
+                a.authors.insert(id.to_string(), author.to_string());
+            }
         })?;
-        files::write_private(&self.dir.join(format!("{id}.toml")), toml.as_bytes()).map_err(Failure::failed)
+        files::write_private(&self.dir.join(format!("{id}.toml")), toml.as_bytes()).map_err(|e| {
+            // The old file is still there, and so is what was known about it.
+            if let Err(e) = self.change(approvals, |a| *a = before) {
+                tracing::warn!("cannot restore the approvals: {e}");
+            }
+            Failure::failed(e)
+        })
     }
 
     /// Approves the content the person has seen, identified by its hash.
@@ -212,6 +296,7 @@ impl Remotes {
         }
         self.change(&mut self.approvals.lock().unwrap(), |a| {
             a.drafts.remove(id);
+            a.authors.remove(id);
             a.approved.insert(id.to_string(), loaded.hash);
         })
     }
@@ -220,6 +305,7 @@ impl Remotes {
         self.get(id)?;
         self.change(&mut self.approvals.lock().unwrap(), |a| {
             a.drafts.remove(id);
+            a.authors.remove(id);
             a.approved.remove(id);
         })
     }
@@ -251,6 +337,24 @@ mod tests {
     }
 
     #[test]
+    fn only_approved_remotes_report_missing_programs() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        let file = TOML.replace("[[rows]]", "permissions = [\"command\"]\n[[rows]]").replace(
+            r#"{ type = "label", text = "hi" }"#,
+            r#"{ type = "button", id = "test", label = "Test", actions = [
+                { do = "command", argv = ["remoteanything-no-such-tool"] },
+                { do = "command", argv = ["remoteanything-no-such-tool", "arg"] },
+                { do = "command", argv = ["/example/tool"] }
+            ] }"#,
+        );
+        let loaded = r.import(&file).unwrap();
+        assert!(r.list()[0].missing_programs.is_empty());
+        r.approve("demo", &loaded.hash).unwrap();
+        assert_eq!(r.list()[0].missing_programs, ["remoteanything-no-such-tool".to_string()].into());
+    }
+
+    #[test]
     fn any_change_withdraws_the_approval() {
         let dir = tempfile::tempdir().unwrap();
         let r = store(dir.path());
@@ -272,15 +376,61 @@ mod tests {
         let r = store(dir.path());
         let mut remote = Remote::from_toml(TOML).unwrap();
         r.import(TOML).unwrap();
-        assert!(r.create(&remote).is_err(), "written by a person");
+        assert!(r.create(&remote, "").is_err(), "written by a person");
         remote.id = "draft".into();
-        r.create(&remote).unwrap();
+        r.create(&remote, "").unwrap();
         remote.name = "Better".into();
-        let second = r.create(&remote).unwrap();
+        let second = r.create(&remote, "").unwrap();
         assert!(!second.approved);
         r.approve("draft", &second.hash).unwrap();
-        assert!(r.create(&remote).is_err(), "approved by a person");
+        assert!(r.create(&remote, "").is_err(), "approved by a person");
         assert_eq!(r.list().len(), 2);
+    }
+
+    #[test]
+    fn devices_keep_to_their_own_drafts() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        let mut remote = Remote::from_toml(TOML).unwrap();
+        r.create(&remote, "a").unwrap();
+        assert!(r.create(&remote, "b").is_err() && r.create(&remote, "").is_err());
+        assert!(r.draft("demo", "b").is_err() && r.remove("demo", "b").is_err());
+        let r = store(dir.path());
+        assert_eq!(r.draft("demo", "a").unwrap(), remote);
+        r.remove("demo", "a").unwrap();
+        assert!(r.get("demo").is_err() && r.remove("../demo", "a").is_err());
+
+        let loaded = r.create(&remote, "a").unwrap();
+        r.approve("demo", &loaded.hash).unwrap();
+        assert!(r.draft("demo", "a").is_err() && r.remove("demo", "a").is_err());
+        assert!(r.create(&remote, "a").is_err());
+        for i in 0..MAX_DRAFTS {
+            remote.id = format!("d{i}");
+            r.create(&remote, "a").unwrap();
+        }
+        remote.id = "more".into();
+        assert!(r.create(&remote, "a").is_err());
+        r.create(&remote, "b").unwrap();
+
+        // Deleted by hand, so it waits no longer.
+        std::fs::remove_file(dir.path().join("d0.toml")).unwrap();
+        remote.id = "instead".into();
+        r.create(&remote, "a").unwrap();
+    }
+
+    #[test]
+    fn a_failed_write_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        let mut remote = Remote::from_toml(TOML).unwrap();
+        r.create(&remote, "a").unwrap();
+        // In the way of the temporary file.
+        std::fs::create_dir(dir.path().join("demo.tmp")).unwrap();
+        remote.name = "Better".into();
+        assert!(r.create(&remote, "a").is_err());
+        assert_eq!(store(dir.path()).draft("demo", "a").unwrap().name, "Demo");
+        std::fs::remove_dir(dir.path().join("demo.tmp")).unwrap();
+        r.create(&remote, "a").unwrap();
     }
 
     #[test]
@@ -297,17 +447,17 @@ mod tests {
         let mut remote = Remote::from_toml(TOML).unwrap();
         for id in ["edited", "disabled"] {
             remote.id = id.into();
-            r.create(&remote).unwrap();
+            r.create(&remote, "").unwrap();
         }
         let path = dir.path().join("edited.toml");
         let text = std::fs::read_to_string(&path).unwrap().replace("hi", "mine");
         std::fs::write(&path, &text).unwrap();
         remote.id = "edited".into();
-        assert!(r.create(&remote).is_err());
+        assert!(r.create(&remote, "").is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
         r.disable("disabled").unwrap();
         remote.id = "disabled".into();
-        assert!(r.create(&remote).is_err());
+        assert!(r.create(&remote, "").is_err());
     }
 
     #[test]

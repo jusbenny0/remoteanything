@@ -30,12 +30,16 @@ use tokio_tungstenite::tungstenite::protocol::{Message, Role, WebSocketConfig};
 
 use crate::admission::Ticket;
 use crate::app::{self, App, Caller};
-use crate::config::Announce;
-use crate::discovery::{self, Discovery, HomeNetworks};
+use crate::config::{Announce, Networks};
+use crate::discovery::{self, Discovery};
 use crate::error::Failure;
+use crate::events::Latest;
+use crate::home::HomeNetworks;
+use crate::net::Places;
 use crate::pairing::Refusal;
 use crate::text::brief;
-use crate::{files, net, web};
+use crate::transfer::Activity;
+use crate::{files, net, tailscale, web};
 
 type Socket = WebSocketStream<TokioIo<Upgraded>>;
 
@@ -50,11 +54,13 @@ const TICK: Duration = Duration::from_secs(1);
 /// Ticks between pings, and ticks without any sign of life that end a connection.
 const PING_EVERY: u32 = 15;
 const SILENCE: u32 = 45;
-/// The same while the device holds a key or button down, which would otherwise
-/// stay pressed long after the signal was lost.
-const PING_EVERY_HOLDING: u32 = 1;
+/// Ticks without a message while the device holds a key or button down, which
+/// would otherwise stay pressed long after the signal was lost. Answers to pings
+/// do not count: a browser sends them even for a page that is frozen.
 const SILENCE_HOLDING: u32 = 5;
 const RESCAN: Duration = Duration::from_secs(5);
+/// Scans between two questions to Tailscale if the addresses stay the same.
+const ASK_TAILSCALE: u32 = 6;
 /// Requests of one connection that may be in progress at a time.
 const MAX_RUNNING: usize = 32;
 /// Requests of one connection that may wait for that, and their size in bytes.
@@ -67,9 +73,22 @@ const FAREWELL: Duration = Duration::from_secs(2);
 pub async fn listen(app: Arc<App>) {
     let mut listeners: HashMap<IpAddr, JoinHandle<()>> = HashMap::new();
     let mut discovery = None;
-    let mut home = HomeNetworks::default();
+    let mut home = HomeNetworks::new(&app.config_dir);
+    let mut asked = 0;
+    if app.config.tailscale_https {
+        tokio::spawn(tailscale::keep_certificate(app.clone()));
+    }
     loop {
-        let interfaces = net::listen_interfaces(&app.config.interfaces).unwrap_or_else(|e| {
+        let config = &app.config;
+        let only_home = config.networks == Networks::Home && config.interfaces.is_empty();
+        let (at_home, mut problem) = if only_home || config.discovery == Announce::Home {
+            home.interfaces().await.map_or_else(|e| (BTreeSet::new(), Some(e)), |h| (h, None))
+        } else {
+            (BTreeSet::new(), None)
+        };
+        *app.local_problem.lock().unwrap() = problem.clone().filter(|_| only_home);
+        let places = Places { interfaces: &config.interfaces, everywhere: !only_home, home: at_home.clone() };
+        let interfaces = net::listen_interfaces(&places).unwrap_or_else(|e| {
             tracing::error!("cannot list network interfaces: {e}");
             Vec::new()
         });
@@ -97,19 +116,25 @@ pub async fn listen(app: Arc<App>) {
         }
         let active: Vec<IpAddr> = wanted.into_iter().filter(|ip| listeners.contains_key(ip)).collect();
         let mode = app.config.discovery;
-        let (home, mut problem) = match mode {
-            Announce::Home => {
-                home.interfaces().await.map_or_else(|e| (BTreeSet::new(), Some(e)), |h| (h, None))
-            }
-            _ => (BTreeSet::new(), None),
-        };
-        let mut local = discovery::addresses(mode, &interfaces, &home);
+        problem = problem.filter(|_| mode == Announce::Home);
+        let mut local = discovery::addresses(mode, &interfaces, &at_home);
         local.retain(|ip| active.contains(ip));
         if discovery.is_some() || !local.is_empty() {
             problem = announce(&mut discovery, &app, local).err().or(problem);
         }
         *app.discovery_problem.lock().unwrap() = problem;
+        let changed = *app.listening.lock().unwrap() != active;
+        if active.iter().any(|ip| net::is_tailscale(*ip)) {
+            if changed || asked == 0 {
+                *app.tailscale.lock().unwrap() = tailscale::read(&app.config.tailscale_socket).await;
+            }
+            asked = (asked + 1) % ASK_TAILSCALE;
+        } else {
+            *app.tailscale.lock().unwrap() = None;
+            asked = 0;
+        }
         *app.listening.lock().unwrap() = active;
+        app.looked.notify_one();
         tokio::time::sleep(RESCAN).await;
     }
 }
@@ -150,6 +175,7 @@ pub async fn serve(app: Arc<App>, stream: TcpStream, peer: IpAddr) -> anyhow::Re
     let mut first = [0];
     timeout(IDLE, stream.peek(&mut first)).await??;
     if first[0] != TLS_HANDSHAKE {
+        let own = &app.own(own);
         let redirect = service_fn(|request| async move { web::redirect(&request, own) });
         return Ok(timeout(PAGES, http().keep_alive(false).serve_connection(TokioIo::new(stream), redirect))
             .await??);
@@ -157,8 +183,30 @@ pub async fn serve(app: Arc<App>, stream: TcpStream, peer: IpAddr) -> anyhow::Re
     let tls = timeout(HANDSHAKE, TlsAcceptor::from(app.identity.tls.clone()).accept(stream)).await??;
     // Goes with the WebSocket if this becomes one, and ends with the pages otherwise.
     let ticket = Mutex::new(Some(ticket));
-    let service = service_fn(|request| answer_http(&app, request, own, peer, &ticket));
-    Ok(timeout(PAGES, http().serve_connection(TokioIo::new(tls), service).with_upgrades()).await??)
+    let activity = Activity::default();
+    let service = service_fn(|request| answer_http(&app, request, own, peer, &ticket, &activity));
+    tokio::select! {
+        result = http().serve_connection(TokioIo::new(tls), service).with_upgrades() => Ok(result?),
+        () = overtime(&activity) => anyhow::bail!("this took too long"),
+    }
+}
+
+/// Returns when the connection should end: pages have a fixed time, a file as
+/// long as it makes progress and the device may have it.
+async fn overtime(activity: &Activity) {
+    loop {
+        match activity.current() {
+            Some(moving) => {
+                let _ = timeout(TICK, moving.stop.cancelled()).await;
+                if moving.stop.is_cancelled() || moving.is_stalled() {
+                    return;
+                }
+                activity.go_on();
+            }
+            None if activity.since().elapsed() >= PAGES => return,
+            None => tokio::time::sleep(TICK).await,
+        }
+    }
 }
 
 fn http() -> http1::Builder {
@@ -174,12 +222,16 @@ async fn answer_http(
     own: SocketAddr,
     peer: IpAddr,
     ticket: &Mutex<Option<Ticket>>,
+    activity: &Activity,
 ) -> Result<web::Response, Infallible> {
-    if !web::is_allowed(request.headers(), own) {
+    if !web::is_allowed(request.headers(), &app.own(own)) {
         return Ok(web::foreign());
     }
-    if let Some(path) = request.uri().path().strip_prefix("/t/") {
-        return Ok(app.private(request.method(), path).await);
+    if request.uri().path().starts_with("/t/") {
+        return Ok(app.private(request, activity).await);
+    }
+    if request.uri().path() == "/run" {
+        return Ok(app.use_link(request, peer, activity).await);
     }
     if request.uri().path() != "/" || !request.headers().contains_key(header::UPGRADE) {
         return Ok(app.web.serve(request.method(), request.uri(), request.headers()));
@@ -390,6 +442,7 @@ async fn pair(app: &App, socket: &mut Socket, request: Request, peer: IpAddr) ->
         device_id: id.clone(),
         device_name: device_name.clone(),
         method,
+        code: (method == PairMethod::Qr).then(|| handshake::comparison_code(&transcript)),
         peer: peer.to_canonical().to_string(),
     };
     let accepted = tokio::select! {
@@ -469,22 +522,24 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
     let mut tick = tokio::time::interval(TICK);
     // A late tick must not count the time this loop was busy as silence.
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
-    let mut silent = 0;
+    // Ticks since anything arrived, and since the last message.
+    let (mut silent, mut quiet) = (0, 0);
     // What the device watches; replaced as a whole.
     let watching = Arc::new(tokio::sync::Mutex::new(JoinSet::new()));
+    let events = Arc::new(Latest::default());
     loop {
         while !waiting.is_empty()
             && let Ok(slot) = running.clone().try_acquire_owned()
             && let Some((Envelope { id, request }, size)) = waiting.pop_front()
         {
             waiting_bytes -= size;
-            if let Request::Watch { topics, .. } = request {
+            if let Request::Watch { topics, remote } = request {
                 let (app, caller, answers) = (app.clone(), caller.clone(), answers.clone());
-                let watching = watching.clone();
+                let (watching, events) = (watching.clone(), events.clone());
                 tokio::spawn(async move {
                     // Held until the answer, so that the last request wins.
                     let mut watching = watching.lock().await;
-                    let outcome = app.observe(&caller, topics, answers.clone()).await;
+                    let outcome = app.observe(&caller, topics, remote, events).await;
                     let outcome = outcome.map(|new| *watching = new).map(|()| Reply::Empty);
                     if let Some(m) = answer(id, outcome) {
                         let _ = answers.send(m).await;
@@ -506,17 +561,13 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
             // Answers go before new requests, so they cannot pile up.
             biased;
             _ = tick.tick() => {
-                let (every, limit) = if app.input.holds(caller.owner) {
-                    (PING_EVERY_HOLDING, SILENCE_HOLDING)
-                } else {
-                    (PING_EVERY, SILENCE)
-                };
                 silent += 1;
-                if silent > limit {
+                quiet += 1;
+                if silent > SILENCE || quiet > SILENCE_HOLDING && app.input.holds(caller.owner) {
                     // Ending the connection releases what it holds.
                     anyhow::bail!("the device went silent");
                 }
-                if silent % every == 0 {
+                if silent % PING_EVERY == 0 {
                     timeout(HANDSHAKE, socket.send(Message::Ping(Vec::new().into()))).await??;
                 }
             }
@@ -533,6 +584,7 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
                     }
                     Some(Err(e)) => return Err(e.into()),
                 };
+                quiet = 0;
                 match serde_json::from_str::<Envelope>(&text) {
                     // Input has a queue of its own, which also keeps the order.
                     Ok(e) if app::is_input(&e.request) => {
@@ -567,6 +619,8 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
             }
             // Only wakes the loop, which then starts what is waiting.
             _ = running.acquire(), if !waiting.is_empty() => {}
+            // Last, so that watching never delays what the person does.
+            event = events.next() => send(socket, &event).await?,
         }
     }
 }

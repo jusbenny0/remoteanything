@@ -26,6 +26,7 @@ the command and stop there. Prefer the narrowest actions: keys, media, volume an
 struct RunArgs {
     remote: String,
     control: String,
+    value: Option<remoteanything_protocol::remote::Value>,
 }
 
 #[derive(Deserialize)]
@@ -67,10 +68,17 @@ fn tools() -> Value {
         },
         {
             "name": "run_remote",
-            "description": "Presses one button of an approved remote. This acts on the real computer.",
+            "description": "Uses one control of an approved remote. This acts on the real computer.",
             "inputSchema": {
                 "type": "object",
-                "properties": {"remote": id, "control": {"type": "string", "description": "ID of the button"}},
+                "properties": {
+                    "remote": id,
+                    "control": {"type": "string", "description": "ID of the control"},
+                    "value": {
+                        "type": ["boolean", "number", "string"],
+                        "description": "For a toggle, slider, list or field; not for a button"
+                    }
+                },
                 "required": ["remote", "control"]
             },
             "annotations": {"destructiveHint": true, "openWorldHint": true}
@@ -129,7 +137,8 @@ fn script(args: ScriptArgs) -> Remote {
         apps: Default::default(),
         permissions: BTreeSet::from([Permission::Command]),
         http_hosts: BTreeSet::new(),
-        rows: vec![Row { controls: vec![run] }],
+        rows: vec![Row { more: false, controls: vec![run] }],
+        translations: Default::default(),
     }
 }
 
@@ -141,8 +150,8 @@ fn request(name: &str, args: Value) -> Result<AgentRequest> {
             AgentRequest::RemoteShow { remote: serde_json::from_value::<ShowArgs>(args)?.remote }
         }
         "run_remote" => {
-            let RunArgs { remote, control } = serde_json::from_value(args)?;
-            AgentRequest::RemoteRun { remote, control }
+            let RunArgs { remote, control, value } = serde_json::from_value(args)?;
+            AgentRequest::RemoteRun { remote, control, value }
         }
         "create_remote" => AgentRequest::RemoteCreate { remote: Box::new(serde_json::from_value(args)?) },
         "create_script" => {

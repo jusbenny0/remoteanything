@@ -248,7 +248,7 @@ fn question(text: &str) -> Result<String> {
 async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Result<()> {
     let method = if by_code { PairMethod::Pin } else { PairMethod::Qr };
     let reply = agent.call(&HostRequest::PairOpen { method, address }).await?;
-    let LocalReply::PairingOpen { uri, address, others, fingerprint, seconds } = reply else {
+    let LocalReply::PairingOpen { uri, address, trusted, others, fingerprint, seconds } = reply else {
         bail!("unexpected answer from the agent");
     };
     if let Some(uri) = uri {
@@ -265,26 +265,43 @@ async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Resu
     if !others.is_empty() {
         println!("Other addresses, chosen with --address: {}", others.join(" "));
     }
-    let fingerprint: Hash = decode(&fingerprint).map_err(anyhow::Error::msg)?;
-    println!(
-        "\nThe browser warns once, because this computer made its certificate itself. Continue only if\n\
+    if trusted {
+        println!(
+            "\nThis is the Tailscale name, so the device needs Tailscale turned on. The browser must not\n\
+             warn; if it does, do not continue."
+        );
+    } else {
+        let fingerprint: Hash = decode(&fingerprint).map_err(anyhow::Error::msg)?;
+        println!(
+            "\nThe browser warns once, because this computer made its certificate itself. Continue only if\n\
          the details of the certificate show this SHA-256 fingerprint:\n{}",
-        readable(&fingerprint)
-    );
+            readable(&fingerprint)
+        );
+    }
     let LocalReply::PairingAsk(ask) = agent.call(&HostRequest::PairWait).await? else {
         bail!("no device paired in time, run `ractl pair` again");
     };
     println!("\n\"{}\" from {} wants to control this computer.", visible(&ask.device_name, false), ask.peer);
-    println!("It will be able to control this computer and to run approved remotes.");
+    if let Some(code) = &ask.code {
+        println!("It shows the number {} {}. If yours shows another one, refuse.", &code[..3], &code[3..]);
+    }
+    println!(
+        "It will act as you: move the mouse, type, start programs and use approved remotes. Whoever can\n\
+         type can open anything, so allow only devices of people who may sit at this computer."
+    );
     let (accept, code) = match ask.method {
         PairMethod::Qr => (confirm("Allow?")?, String::new()),
         PairMethod::Pin => {
             let typed = question("Type the six digits shown on the device, or nothing to refuse:")?;
             let code: String = typed.chars().filter(|c| !c.is_whitespace()).collect();
+            if !code.is_empty() {
+                let device_id = ask.device_id.clone();
+                agent.call(&HostRequest::PairCheck { device_id, code: code.clone() }).await?;
+            }
             (!code.is_empty(), code)
         }
     };
-    let sensitive = accept && confirm("Also allow it to see your files, the clipboard and the screen?")?;
+    let sensitive = accept && confirm("Also show it your files, the clipboard and the screen directly?")?;
     agent.call(&HostRequest::PairDecide { device_id: ask.device_id, accept, code, sensitive }).await?;
     println!("{}", if accept { "paired" } else { "refused" });
     Ok(())
@@ -339,6 +356,9 @@ fn print_remotes(remotes: &[RemoteSummary]) {
         let state = if r.approved { "approved" } else { "WAITING FOR APPROVAL" };
         let permissions: Vec<&str> = r.permissions.iter().map(|p| p.name()).collect();
         println!("{}  {}  [{}]  {state}", r.id, visible(&r.name, false), permissions.join(", "));
+        for name in &r.missing_programs {
+            println!("  missing program: {}", visible(name, false));
+        }
     }
 }
 
@@ -357,8 +377,9 @@ async fn check(dirs: &Dirs, connect: Option<String>) -> Result<()> {
                 .as_ref()
                 .and_then(|s| s.listening.first()?.parse::<std::net::SocketAddr>().ok())
                 .map_or_else(|| Config::load(&dirs.config).map(|c| c.port), |a| Ok(a.port()))?;
+            let chosen = Config::load(&dirs.config).map(|c| c.interfaces).unwrap_or_default();
             // The checks use blocking calls with their own small runtimes.
-            tokio::task::spawn_blocking(move || doctor::computer(status.as_ref(), port)).await?
+            tokio::task::spawn_blocking(move || doctor::computer(status.as_ref(), port, &chosen)).await?
         }
     };
     let mut problems = 0;

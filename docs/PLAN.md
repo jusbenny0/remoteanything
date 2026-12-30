@@ -13,20 +13,20 @@
 
 1. Nothing is behind a payment. No ads.
 2. Pairing is required. Each device has its own key and can be revoked.
-3. The agent listens on the local network and Tailscale only, never on a public address by default.
+3. The agent listens in the networks chosen as home and on Tailscale only, never on a public address.
 4. Remotes and scripts created through MCP stay disabled until approved on the computer.
 5. Linux on Wayland is a first-class target. Windows and macOS follow.
 
 ## Easy setup
 
-Goal: from download to moving the mouse in under two minutes, with no address or port to type.
+Goal: from download to moving the mouse in under two minutes, with no address or port to type. Not measured yet; building from source alone takes minutes, so this needs ready made programs for the common distributions.
 
 1. Install the agent with one package or one command. It asks for the administrator password at most once (input permission) and offers to start at login.
-2. The agent opens a window with a QR code. The code carries a one-time pairing secret, the agent's key fingerprint and its local and Tailscale addresses.
+2. The agent opens a window with a QR code. The code carries a one-time pairing secret, the agent's key fingerprint and one address: the Tailscale name if browsers trust its certificate, else the local one. `ractl pair` shows the same in a terminal.
 3. The phone scans the code and shows a working touchpad straight away.
 
-- The phone tries the local network first and Tailscale second, and switches on its own when the network changes.
-- Computers on the same network appear by themselves. Typing an address stays as a fallback, also for subnet routes.
+- A native app tries the local network first and Tailscale second, and switches on its own when the network changes. The web client cannot, it belongs to the address it was opened from; see [WEB.md](WEB.md).
+- In a native app, computers on the same network appear by themselves. Typing an address stays as a fallback, also for subnet routes.
 - When something fails, a check names the exact cause (firewall, input permission, different network, Tailscale off) and offers a fix.
 - Remotes for apps installed on the computer are suggested after pairing.
 - Setup for Claude is one command to copy, shown in the agent.

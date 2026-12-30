@@ -15,6 +15,10 @@ const MAX_WAIT_MS: u64 = 10_000;
 const MIN_EVERY_S: u16 = 2;
 const MAX_ITEMS: usize = 200;
 
+/// Language code, such as `cs`, to the original text to its translation. A text
+/// that is not there is shown as it is.
+pub type Translations = BTreeMap<String, BTreeMap<String, String>>;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -41,12 +45,18 @@ pub struct Remote {
     pub http_hosts: BTreeSet<String>,
     /// Rows from top to bottom, controls from left to right.
     pub rows: Vec<Row>,
+    /// The name, the description and the labels in other languages.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub translations: Translations,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
 pub struct Row {
+    /// Reveal this row only when the user expands the remote.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub more: bool,
     pub controls: Vec<Control>,
 }
 
@@ -196,6 +206,12 @@ pub enum Action {
     Media {
         command: MediaCommand,
         /// Beginning of the player's ID, such as `vlc`; else the one in use.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        player: Option<String>,
+    },
+    /// Relative MPRIS seek, in milliseconds.
+    MediaSeek {
+        offset_ms: i64,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         player: Option<String>,
     },
@@ -393,11 +409,17 @@ pub struct View {
     pub apps: BTreeSet<String>,
     pub permissions: BTreeSet<Permission>,
     pub rows: Vec<ViewRow>,
+    /// Of every text that this contains.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub translations: Translations,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct ViewRow {
+    /// Shown only when the person expands the remote.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub more: bool,
     pub controls: Vec<Face>,
 }
 
@@ -495,13 +517,19 @@ pub struct RemoteSummary {
     pub permissions: BTreeSet<Permission>,
     /// False until a person approves this exact content on the computer.
     pub approved: bool,
+    /// Bare command names not found on the agent's PATH for an approved remote.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub missing_programs: BTreeSet<String>,
+    /// Of the name and the description.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub translations: Translations,
 }
 
 impl Action {
     pub fn permission(&self) -> Option<Permission> {
         Some(match self {
             Action::Keys { .. } | Action::Text { .. } => Permission::Input,
-            Action::Media { .. } => Permission::Media,
+            Action::Media { .. } | Action::MediaSeek { .. } => Permission::Media,
             Action::Volume { .. } => Permission::Audio,
             Action::Power { .. } => Permission::Power,
             Action::Launch { .. } => Permission::Launch,
@@ -518,6 +546,16 @@ impl Action {
             Action::Text { text } if text.chars().count() > crate::MAX_TEXT_CHARS => {
                 Err("text is too long".into())
             }
+            Action::MediaSeek { offset_ms, .. }
+                if *offset_ms == 0 || offset_ms.checked_mul(1000).is_none() =>
+            {
+                Err("offset_ms must be nonzero and fit in MPRIS microseconds".into())
+            }
+            Action::Media { player: Some(id), .. } | Action::MediaSeek { player: Some(id), .. }
+                if id.trim().is_empty() =>
+            {
+                Err("empty player ID".into())
+            }
             Action::Volume { set } => set.validate(),
             Action::Launch { app } | Action::Focus { app } => app_id(app),
             Action::Command { argv, .. } if argv.first().is_none_or(|a| a.is_empty()) => {
@@ -533,6 +571,57 @@ impl Action {
             _ => Ok(()),
         }
     }
+}
+
+impl Value {
+    /// As actions get it.
+    pub fn text(&self) -> String {
+        match self {
+            Value::Bool(b) => b.to_string(),
+            // Without what is left over from computing with steps such as 0.1.
+            Value::Number(n) => ((n * 1e6).round() / 1e6 + 0.0).to_string(),
+            Value::Text(t) => t.clone(),
+        }
+    }
+}
+
+const PLACE: &str = "{value}";
+
+impl Action {
+    /// Puts the value where `{value}` stands, only in places meant for it.
+    fn fill(&self, value: &str) -> Result<Action, String> {
+        let mut action = self.clone();
+        match &mut action {
+            Action::Text { text } => {
+                *text = text.replace(PLACE, value);
+                if text.chars().count() > crate::MAX_TEXT_CHARS {
+                    return Err("text is too long".into());
+                }
+            }
+            // Never the program itself.
+            Action::Command { argv, .. } => {
+                argv.iter_mut().skip(1).for_each(|a| *a = a.replace(PLACE, value));
+            }
+            Action::Http { url, body, .. } => {
+                // Escaping does not help there: these lead to another folder.
+                if matches!(value, "." | "..") && url.contains(PLACE) {
+                    return Err("this value is not allowed in an address".into());
+                }
+                *url = url.replace(PLACE, &escape(value));
+                if let Some(body) = body {
+                    *body = body.replace(PLACE, value);
+                }
+            }
+            _ => {}
+        }
+        Ok(action)
+    }
+}
+
+/// For any part of an address.
+fn escape(text: &str) -> String {
+    let plain = |b: u8| b.is_ascii_alphanumeric() || b"-._~".contains(&b);
+    text.bytes().map(|b| if plain(b) { char::from(b).to_string() } else { format!("%{b:02X}") }).collect()
 }
 
 impl Source {
@@ -645,6 +734,34 @@ impl Remote {
         actions.chain(sources)
     }
 
+    /// Every text of the file that a client shows. Those that a `source` prints
+    /// are not known here.
+    pub fn texts(&self) -> BTreeSet<&str> {
+        let labels = self.controls().flat_map(|control| match control {
+            Control::Label { text, .. } => vec![text.as_str()],
+            Control::Button { label, .. }
+            | Control::Toggle { label, .. }
+            | Control::Slider { label, .. }
+            | Control::Field { label, .. }
+            | Control::Value { label, .. } => vec![label.as_str()],
+            Control::List { label, items, .. } => {
+                items.iter().map(|i| i.label.as_str()).chain([label.as_str()]).collect()
+            }
+            Control::Touchpad { .. }
+            | Control::Volume { .. }
+            | Control::NowPlaying { .. }
+            | Control::Keyboard { .. } => vec![],
+        });
+        labels.chain([self.name.as_str(), &self.description]).filter(|t| !t.is_empty()).collect()
+    }
+
+    fn translated(&self, texts: &BTreeSet<&str>) -> Translations {
+        let mut found = self.translations.clone();
+        found.values_mut().for_each(|words| words.retain(|text, _| texts.contains(text.as_str())));
+        found.retain(|_, words| !words.is_empty());
+        found
+    }
+
     pub fn summary(&self, approved: bool) -> RemoteSummary {
         RemoteSummary {
             id: self.id.clone(),
@@ -654,11 +771,14 @@ impl Remote {
             apps: self.apps.clone(),
             permissions: self.permissions.clone(),
             approved,
+            missing_programs: BTreeSet::new(),
+            translations: self.translated(&[self.name.as_str(), &self.description].into()),
         }
     }
 
     pub fn view(&self) -> View {
-        let row = |r: &Row| ViewRow { controls: r.controls.iter().map(Control::face).collect() };
+        let row =
+            |r: &Row| ViewRow { more: r.more, controls: r.controls.iter().map(Control::face).collect() };
         View {
             id: self.id.clone(),
             name: self.name.clone(),
@@ -667,6 +787,7 @@ impl Remote {
             apps: self.apps.clone(),
             permissions: self.permissions.clone(),
             rows: self.rows.iter().map(row).collect(),
+            translations: self.translated(&self.texts()),
         }
     }
 
@@ -683,7 +804,18 @@ impl Remote {
         if !(1..=MAX_CONTROLS).contains(&self.controls().count()) {
             return Err(format!("a remote needs 1 to {MAX_CONTROLS} controls"));
         }
+        if !self.rows.iter().any(|row| !row.more && !row.controls.is_empty()) {
+            return Err("a remote needs a visible row".into());
+        }
         self.apps.iter().try_for_each(|app| app_id(app))?;
+        for (language, words) in &self.translations {
+            if !(2..=3).contains(&language.len()) || !language.bytes().all(|b| b.is_ascii_lowercase()) {
+                return Err(format!("language {language:?} must be a code such as \"cs\""));
+            }
+            if let Some((text, _)) = words.iter().find(|(_, t)| t.trim().is_empty()) {
+                return Err(format!("the translation of {text:?} to {language:?} is empty"));
+            }
+        }
         let mut seen = BTreeSet::new();
         for control in self.controls() {
             let name = control.name();
@@ -767,6 +899,26 @@ impl Control {
         }
     }
 
+    /// What to do for a value that `accepts` allows, with `{value}` replaced, and
+    /// the value as a text for scripts.
+    pub fn actions_with(&self, value: Option<&Value>) -> Result<(Vec<Action>, Option<String>), String> {
+        let actions = match (self, value) {
+            (Control::Toggle { on, .. }, Some(Value::Bool(true))) => on,
+            (Control::Toggle { off, .. }, _) => off,
+            (
+                Control::Button { actions, .. }
+                | Control::Slider { actions, .. }
+                | Control::List { actions, .. }
+                | Control::Field { actions, .. },
+                _,
+            ) => actions,
+            _ => return Err("nothing happens when this is used".into()),
+        };
+        let Some(value) = value.map(Value::text) else { return Ok((actions.clone(), None)) };
+        let filled = actions.iter().map(|a| a.fill(&value)).collect::<Result<_, _>>()?;
+        Ok((filled, Some(value)))
+    }
+
     /// Whether `remotes.run` and links may use it with this value. `items` are
     /// those last read from the `source` of a list.
     pub fn accepts(&self, value: Option<&Value>, items: &[Item]) -> Result<(), String> {
@@ -829,7 +981,7 @@ impl Control {
         first.into_iter().chain(second)
     }
 
-    fn permissions(&self) -> BTreeSet<Permission> {
+    pub fn permissions(&self) -> BTreeSet<Permission> {
         let own = match self {
             Control::Touchpad { .. } | Control::Keyboard { .. } => Some(Permission::Input),
             Control::Button { hold: Some(_), .. } => Some(Permission::Input),
@@ -933,6 +1085,75 @@ mod tests {
         Remote::from_toml(&format!(
             "format = 1\nid = \"x\"\nname = \"X\"\npermissions = [{permissions}]\n[[rows]]\ncontrols = [{control}]"
         ))
+    }
+
+    #[test]
+    fn translations_belong_to_the_texts_of_the_file() {
+        let text = r#"
+            format = 1
+            id = "video"
+            name = "Video"
+            description = "Plays"
+            [[rows]]
+            controls = [{ type = "label", text = "Back" }]
+            [translations.cs]
+            "Video" = "Přehrávač"
+            "Back" = "Zpět"
+            "Gone" = "Pryč"
+        "#;
+        let r = Remote::from_toml(text).unwrap();
+        assert_eq!(Remote::from_toml(&r.to_toml().unwrap()).unwrap(), r);
+        let json = |t: &Translations| serde_json::to_string(t).unwrap();
+        assert_eq!(json(&r.summary(true).translations), r#"{"cs":{"Video":"Přehrávač"}}"#);
+        assert_eq!(json(&r.view().translations), r#"{"cs":{"Back":"Zpět","Video":"Přehrávač"}}"#);
+        for bad in [text.replace(".cs]", ".Czech]"), text.replace("Zpět", " ")] {
+            assert!(Remote::from_toml(&bad).is_err(), "{bad}");
+        }
+        let plain = Remote::from_toml(text.split_once("[translations").unwrap().0).unwrap();
+        assert!(!serde_json::to_string(&plain.view()).unwrap().contains("translations"));
+    }
+
+    #[test]
+    fn more_rows_are_optional_and_use_the_same_permissions() {
+        let old = Remote::from_toml(SAMPLE).unwrap();
+        assert!(!old.rows[0].more);
+        assert!(!old.to_toml().unwrap().contains("more"));
+        let text = r#"
+            format = 1
+            id = "video"
+            name = "Video"
+            apps = ["vlc"]
+            permissions = ["media"]
+            [[rows]]
+            controls = [{ type = "button", id = "play", label = "Play", actions = [{ do = "media", command = "play", player = "vlc" }] }]
+            [[rows]]
+            more = true
+            controls = [{ type = "button", id = "back", label = "Back", actions = [{ do = "media_seek", offset_ms = -5000, player = "vlc" }] }]
+        "#;
+        let r = Remote::from_toml(text).unwrap();
+        assert!(r.rows[1].more);
+        assert_eq!(r.view().rows.iter().map(|row| row.more).collect::<Vec<_>>(), [false, true]);
+        assert_eq!(
+            r.actions_of("back").unwrap(),
+            &[Action::MediaSeek { offset_ms: -5000, player: Some("vlc".into()) }]
+        );
+        assert_eq!(Remote::from_toml(&r.to_toml().unwrap()).unwrap(), r);
+        assert_eq!(serde_json::from_str::<Remote>(&serde_json::to_string(&r).unwrap()).unwrap(), r);
+        for bad in [
+            text.replace("-5000", "0"),
+            text.replace("-5000", "9223372036854775807"),
+            text.replace("player = \"vlc\"", "player = \"\""),
+            text.replace("id = \"back\"", "id = \"play\""),
+            text.replacen("[[rows]]", "[[rows]]\nmore = true", 1),
+            text.replace("do = \"media_seek\"", "do = \"media\""),
+        ] {
+            assert!(Remote::from_toml(&bad).is_err(), "{bad}");
+        }
+        let hidden = text.replace(
+            "do = \"media_seek\", offset_ms = -5000, player = \"vlc\"",
+            "do = \"keys\", keys = \"a\"",
+        );
+        assert!(Remote::from_toml(&hidden).unwrap_err().contains("does not declare"));
     }
 
     #[test]
@@ -1082,5 +1303,46 @@ mod tests {
         ] {
             Remote::from_toml(text).unwrap();
         }
+    }
+
+    #[test]
+    fn values_reach_only_their_places() {
+        let text = r#"
+            format = 1
+            id = "a"
+            name = "A"
+            permissions = ["command", "http", "input"]
+            http_hosts = ["lamp.local"]
+            [[rows]]
+            controls = [
+              { type = "field", id = "f", label = "F", actions = [
+                { do = "command", argv = ["{value}", "--to={value}", "{value}{value}"] },
+                { do = "http", method = "POST", url = "http://lamp.local/{value}?q={value}", headers = { X = "{value}" }, body = "{value}" },
+                { do = "script", interpreter = "sh", source = "echo {value}" },
+                { do = "text", text = "<{value}>" } ] },
+              { type = "toggle", id = "t", label = "T", on = [{ do = "keys", keys = "a" }], off = [{ do = "keys", keys = "b" }] },
+            ]
+        "#;
+        let r = Remote::from_toml(text).unwrap();
+        let (field, toggle) = (&r.rows[0].controls[0], &r.rows[0].controls[1]);
+        let value = Value::Text("a/&ž".into());
+        let (actions, value) = field.actions_with(Some(&value)).unwrap();
+        assert_eq!(value.as_deref(), Some("a/&ž"));
+        let Action::Command { argv, .. } = &actions[0] else { panic!() };
+        assert_eq!(argv, &["{value}", "--to=a/&ž", "a/&ža/&ž"]);
+        let Action::Http { url, headers, body, .. } = &actions[1] else { panic!() };
+        assert_eq!(url, "http://lamp.local/a%2F%26%C5%BE?q=a%2F%26%C5%BE");
+        assert_eq!((headers["X"].as_str(), body.as_deref()), ("{value}", Some("a/&ž")));
+        assert!(matches!(&actions[2], Action::Script { source, .. } if source == "echo {value}"));
+        assert_eq!(actions[3], Action::Text { text: "<a/&ž>".into() });
+        assert!(field.actions_with(Some(&Value::Text("..".into()))).is_err());
+        assert!(field.actions_with(Some(&Value::Text("x".repeat(crate::MAX_TEXT_CHARS)))).is_err());
+        let keys = |on| toggle.actions_with(Some(&Value::Bool(on))).unwrap().0;
+        assert_eq!(keys(true), [Action::Keys { keys: "a".into() }]);
+        assert_eq!(keys(false), [Action::Keys { keys: "b".into() }]);
+        let number = |n| Value::Number(n).text();
+        assert_eq!([number(5.0), number(0.1 + 0.2), number(-0.0)], ["5", "0.3", "0"]);
+        // A host cannot depend on a value.
+        assert!(Remote::from_toml(&text.replace("http://lamp.local/", "http://{value}/")).is_err());
     }
 }

@@ -26,8 +26,14 @@ function report() {
     const desktops = workspace.desktops.map((d) => ({
         id: d.id, name: d.name, active: d === workspace.currentDesktop,
     }));
+    const monitors = workspace.screens.map((s) => ({
+        id: s.name,
+        name: [s.manufacturer, s.model].filter((t) => t).join(" ") || s.name,
+        x: Math.round(s.geometry.x), y: Math.round(s.geometry.y),
+        width: Math.round(s.geometry.width), height: Math.round(s.geometry.height),
+    }));
     callDBus("SERVICE", "/windows", "io.github.remoteanything.Windows", "Report",
-        JSON.stringify({ windows, desktops }));
+        JSON.stringify({ windows, desktops, monitors }));
 }
 
 const timer = new QTimer();
@@ -63,5 +69,7 @@ workspace.windowAdded.connect((w) => { follow(w); changed(); });
 workspace.windowRemoved.connect(changed);
 workspace.currentDesktopChanged.connect(changed);
 workspace.desktopsChanged.connect(changed);
+workspace.screensChanged.connect(changed);
+workspace.virtualScreenGeometryChanged.connect(changed);
 workspace.windowList().forEach(follow);
 report();

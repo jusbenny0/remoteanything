@@ -1,6 +1,7 @@
 #!/bin/sh
-# Tests windows in an invisible KWin with its own D-Bus and settings, so that
-# the desktop of whoever runs this stays as it is. Needs KWin 6 and qml6.
+# Tests windows, the clipboard, players and the screen in an invisible KWin with its own
+# D-Bus and settings, so that the desktop of whoever runs this stays as it is. Needs KWin 6, qml6,
+# wl-clipboard, PipeWire, WirePlumber and GStreamer with its PipeWire plugin.
 set -eu
 cd "$(dirname "$0")/.."
 cargo test -p remoteanything-cli --test windows --no-run
@@ -11,8 +12,10 @@ cat >"$dir/session" <<END
 #!/bin/sh
 export WAYLAND_DISPLAY=wayland-try QT_QPA_PLATFORM=wayland QT_QPA_PLATFORMTHEME=generic QT_QUICK_BACKEND=software \\
     REMOTEANYTHING_OWN_KWIN=1
-cargo test -p remoteanything-cli --test windows -- --ignored --nocapture
+pipewire & wireplumber --profile policy &
+cargo test -p remoteanything-cli --test windows -- --ignored --nocapture --test-threads=1
 echo \$? >"$dir/result"
+kill %1 %2
 END
 chmod +x "$dir/session"
 # A bus that starts no services of the desktop.

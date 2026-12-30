@@ -165,11 +165,12 @@ fn theme() -> Option<String> {
 pub async fn launch(app: &str) -> Result<(), Failure> {
     let app = app.strip_suffix(".desktop").unwrap_or(app);
     let wait = Duration::from_secs(10);
-    match process::run(&["kstart", "--application", app], wait).await {
-        Err(e) if e.code == ErrorCode::Unavailable => process::run(&["gtk-launch", app], wait).await,
+    match process::hand_over(&["kstart", &format!("--application={app}")], wait).await {
+        Err(e) if e.code == ErrorCode::Unavailable => {
+            process::hand_over(&["gtk-launch", "--", app], wait).await
+        }
         other => other,
     }
-    .map(|_| ())
 }
 
 #[cfg(test)]

@@ -4,8 +4,8 @@ The agent serves the client itself. A phone needs an address or the QR code,
 nothing from a store. This page is the contract between the client
 (`apps/web`) and the agent; messages are in [PROTOCOL.md](PROTOCOL.md).
 
-The certificate from Tailscale and links are agreed, but not written yet.
-Everything else here works.
+The certificate from Tailscale is written and tested with a stand-in, not with
+a real one yet.
 
 ## Build and embedding
 
@@ -22,10 +22,11 @@ Everything else here works.
 A pull request that changes the source also contains the rebuilt `dist`.
 
 For development `remoteanythingd --web apps/web/dist` serves the directory
-instead of the embedded files and reads it again for every request. A
-development server with hot reload has to proxy the WebSocket and set `Host` and
-`Origin` to the address of the agent; the agent has no switch that allows other
-origins.
+instead of the embedded files and reads it again for every request. This is the
+way to work on the client. The agent has no switch that allows other origins. A
+development server that proxies the WebSocket and replaces `Host` and `Origin`
+opens the computer to every page in the same browser, unless it first compares
+both with its own exact address and refuses everything else, `null` included.
 
 ## One port
 
@@ -37,10 +38,16 @@ Port 9797 answers three things:
 | HTTPS `GET /` with `Upgrade: websocket` | the protocol |
 | other HTTPS | files of the client, `/t/…` and `POST /run` |
 
-`Host` has to be the address the connection arrived at or a name of this
-computer, for all three. `Origin`, if sent, has to be `https://` plus that same
-`Host`. Nothing sends CORS headers. So a foreign page, or a foreign name that
-points here, gets 403.
+`Host` has to be exactly the address the connection arrived at, or on a Tailscale
+address the full name that the local Tailscale service gives this computer, with
+the port, for all three. Short names and `desk.local` are refused: a network or a
+neighbour decides who that is. `Origin`, if sent, has to be `https://` plus that
+same `Host`, never `null`. Nothing sends CORS headers.
+
+So a foreign page cannot open a WebSocket here, and a foreign name that points
+here gets 403 for everything. A browser may leave `Origin` out for a plain `GET`,
+such as an `<img>` in a foreign page. That gets its file or picture, which the
+foreign page cannot read, and changes nothing.
 
 `/t/<ticket>` carries what does not fit into messages: files, pictures, icons
 and the screen. The client never builds such an address, it receives it in an
@@ -48,8 +55,12 @@ answer and uses it as it is; the rules are under *Large data* in the protocol.
 `/#run?s=…` opens the client for a link, see *Links* there. No `GET` has any
 effect besides its answer. Cookies are never used.
 
-An address may have 16 connections that are not authenticated; idle ones are
-closed after 5 seconds, others that only load the client after a minute. Requests with a valid ticket do not count.
+An address may have 16 connections that are not authenticated, pages and
+WebSockets together. For pages: idle ones are closed after 5 seconds, all of them
+after a minute. For a WebSocket, from the upgrade on: only the limits in the
+protocol, so 10 seconds until it pairs or authenticates, and as long as the
+pairing window is open while a person decides. Afterwards it does not count any
+more.
 
 Headers of every page:
 
@@ -82,50 +93,98 @@ The client
 1. reads the fragment and removes it at once with `history.replaceState`,
 2. connects to `wss://<location.host>/`,
 3. pairs with the method `qr` as in the protocol, with `fp` as the fingerprint,
-4. waits for the person to confirm on the computer, then sends `auth`.
+4. shows the number from the protocol, which the computer shows next to the name
+   of the phone, while the person compares both and confirms on the computer,
+5. sends `auth` and opens the mouse at once.
+
+Before step 2 it checks that the browser can do what is needed: a secure context,
+random numbers, a key, storing it, reading it back and signing with it. If not,
+it says so instead of using up the code.
 
 There is one host in the code, because everything a browser stores belongs to
 one origin. `ractl pair` picks the Tailscale name if its certificate is in use,
-else the first address in the local network; `ractl pair --address HOST` picks another
-one, and the possible ones are listed below the code.
+because browsers do not warn there and hold nothing back, else the first address
+in the local network; `ractl pair --address HOST` picks another one, and the
+possible ones are listed below the code.
 
 ## Pairing by code
 
 The person opens `https://<address>:9797/` and `ractl pair --pin` runs on the
 computer. The client pairs with the method `pin`, takes the fingerprint from
 `hello.fingerprint` and shows the six digits, which are typed on the computer.
+After `pair.done` it asks whether the computer said "paired" and stores
+everything only after a yes.
+
+An agent without `hello.fingerprint` is too old for this: the client stops and
+says that it has to be updated. With a QR code it uses the fingerprint from the
+code, and later the one it stored, never that from `hello`.
 
 ## Keys and storage
 
 - The client creates its Ed25519 key per origin and keeps it in IndexedDB. If
-  WebCrypto offers Ed25519, the private key is not extractable; otherwise a
-  library bundled with the client does the same work with a stored key.
+  WebCrypto offers Ed25519, the private key is not extractable: a script can use
+  it while the page is open, but not take it away.
+- Otherwise a library bundled with the client does the same work with a key it
+  can read, and so can any other script that ever runs in this origin, which may
+  copy it and use it later from elsewhere. With the certificate from Tailscale
+  that needs a hole in the client. With the own certificate it only needs a
+  warning accepted in the wrong network. So there the client keeps such a key in
+  memory only, pairs again after it was closed, and says why.
+- After a warning that came unexpectedly, or in a foreign network, the device
+  should be removed with `ractl revoke` and paired again at home.
 - `crypto.getRandomValues` exists everywhere. Everything else that needs a
   trusted certificate must have a fallback or be left out quietly: service
   worker, installation, `crypto.subtle`, clipboard, motion sensors, microphone,
-  wake lock.
+  wake lock. Clipboard, motion and microphone also need a tap and a yes in the
+  browser with the best certificate; without them there is a text field to copy
+  from, the touchpad, and dictation of the phone's keyboard.
 - Next to the key it stores the fingerprint and `server_id`. If `hello` later
   shows another `server_id`, it does not send `auth` and says that this is a
-  different computer.
-- The store may vanish (private window, cleared data). Then the client pairs
-  again; the old entry is removed with `ractl revoke`.
+  different computer. This finds a mistake, such as an address that now belongs
+  to another computer. It does **not** stop a forgery, which repeats the
+  `server_id` it has seen.
+- The store may vanish (private window, cleared data). Then the client offers
+  pairing again and says that the old entry can be removed with `ractl revoke`.
+  A key is never carried over in a link.
+- A page put on the home screen may have a store of its own, on iPhones for
+  example. So pair where it will be used: first put it on the home screen, then
+  pair in there.
 
 ## Reconnecting
 
+When the page is hidden, the client ends all gestures and lets go of every key
+and button it holds, before it may be frozen. While something is held it sends
+`ping` with a new `id` every second; the agent releases everything if nothing
+comes for 5 seconds, and does not count the pongs that a browser sends by itself.
+
 After a sleep the client reconnects by itself: at once on `visibilitychange`,
 `online` and `pageshow`, otherwise after 0.5, 1, 2, 4 and then every 5 seconds.
-A phone often keeps a dead socket, so after waking up it sends `ping` and
-opens a new connection if no answer comes within 1.5 seconds. Keys held before
-have been released by the agent.
+These events often come together and must lead to **one** new connection. A phone
+often keeps a dead socket, so after waking up it sends `ping` with an `id` and
+opens a new connection if no `result` with that `id` comes within 1.5 seconds. It then
+watches the same topics again, asks for new addresses below `/t/` and, if it had
+one, for a wake lock. Presses that got no answer are not repeated: nobody knows
+whether they happened.
+
+A page cannot tell a refused certificate from a computer that is off. So after
+three failures without a single `hello`, the client stops saying "connecting" and
+shows what to check: is the computer on, is the phone in the same network, and,
+if it knows one, the address with a trusted certificate as a link.
 
 `auth.ok.addresses` is of no use to a page: another address is another origin,
 with its own certificate question, storage and pairing, and the agent refuses
 the origin of the first one. For the same reason one page controls one
 computer. The list of computers consists of links to their own pages.
 
-If the computer gets another address, the old one stops working and the phone
-has to pair at the new one. A fixed address in the router avoids that, the
-Tailscale name does too and also works away from home.
+The client offers to bookmark its address or put it on the home screen, which is
+the way back to this computer.
+
+If the computer gets another address, the old one stops working. The new one is a
+new origin, and a browser gives it neither the key nor anything else stored for
+the old one, although the computer is the same. A link that carries the key over
+would be a key for everybody who sees it. So the phone is paired again, which
+is one scan and one yes. A fixed address in the router avoids that, the Tailscale
+name does too and also works away from home.
 
 ## Certificates: what protects against what
 
@@ -146,12 +205,21 @@ clients do it, is therefore impossible in a page.
 Whoever gets between the phone and the computer and has the warning accepted
 delivers the page too, so no check inside the page can help: neither the
 fingerprint in the QR code nor the six digits. The attacker could use the
-one-time secret to pair a device of their own, or use the key of the phone while
-the page is open. Two things remain. The computer shows the name and address of
-whoever wants to pair and nothing happens without a yes. And `ractl pair` prints
+one-time secret to pair a device of their own, use the key of the phone while
+the page is open, and copy it if the browser cannot protect it. The number shown
+on both screens does not help here either, a forged page shows any number; it
+helps against somebody who only photographed the code. Two things remain. The
+computer shows the name, number and address of whoever wants to pair and nothing
+happens without a yes. And `ractl pair` prints
 the fingerprint, which can be compared with the certificate shown by the browser
 before accepting; that comparison is a real protection. Pairing at home, in a
 network of people one trusts, is the reasonable use of the own certificate.
+
+Away from home the agent does not listen in the local network at all, only on
+Tailscale. So `https://192.0.2.5:9797` in a café, where the same private address
+may belong to anybody, is never this computer, and a page or a warning that
+appears there is not to be trusted. The client does not switch from the trusted
+name to a local address by itself, it says that the name cannot be reached.
 
 The command line client and the MCP server are not affected, they pin the
 certificate.
@@ -175,6 +243,10 @@ else gets its own certificate, whose fingerprint remains the identity of the
 computer in `hello`, pairing and `auth`, whichever certificate was used. Renewal
 therefore does not unpair anything.
 
+While it is in use, `ractl pair` leads to that name. A phone without Tailscale
+cannot open it; `ractl pair --address` with a local address is for those.
+`ractl doctor` says why there is no certificate.
+
 ## Tried in browsers
 
 With the own certificate, after accepting the warning, on a computer:
@@ -190,5 +262,4 @@ With the own certificate, after accepting the warning, on a computer:
 
 Not tried yet: any phone. Chrome for Android has the same engine as above.
 **Safari on iPhones is doubtful:** it is said to refuse `wss:` with such a
-certificate. If so, iPhones need the certificate from Tailscale. Whether phones
-resolve `desk.local` is open too, so the QR code carries an address.
+certificate. If so, iPhones need the certificate from Tailscale.

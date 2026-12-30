@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use futures_util::StreamExt;
-use remoteanything_protocol::computer::{Desktop, WindowAction};
+use remoteanything_protocol::computer::{Desktop, Monitor, WindowAction};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, watch};
@@ -45,10 +45,12 @@ pub struct Window {
 pub struct Windows {
     pub windows: Vec<Window>,
     pub desktops: Vec<Desktop>,
+    #[serde(default)]
+    pub monitors: Vec<Monitor>,
 }
 
 /// The last report, or why there is none.
-type Report = Result<Arc<Windows>, String>;
+pub type Report = Result<Arc<Windows>, String>;
 
 struct Attached {
     bus: zbus::Connection,
@@ -115,6 +117,11 @@ impl Desk {
         let receiver = self.watch().await?;
         let report = receiver.borrow().clone();
         report.map_err(Failure::unavailable)
+    }
+
+    /// The last report, without asking or waiting.
+    pub fn last(&self) -> Report {
+        self.report.borrow().clone()
     }
 
     async fn attach(&self) -> Result<tokio::sync::MutexGuard<'_, Option<Attached>>, Failure> {

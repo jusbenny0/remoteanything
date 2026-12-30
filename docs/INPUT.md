@@ -10,7 +10,7 @@ uinput.
 | Works on | every desktop, also while the screen is locked (not tested) | desktops whose portal offers it; Plasma does (interface version 2, keyboard, pointer and touch) |
 | Permission | access to `/dev/uinput`, set up once by the administrator | a dialog; how long a stored consent lasts on Plasma is not verified |
 | Phone use | works right after login, nobody has to be at the computer | the dialog must be answered at the computer first |
-| Pointer | relative, goes through the desktop's acceleration | relative and absolute |
+| Pointer | relative, goes through the desktop's acceleration; a second device with absolute positions only for taps on the picture of the screen | relative and absolute |
 | Text | key positions only | key positions, with the keymap provided by the desktop; whether Plasma accepts characters directly is not verified |
 | Risk | any program of the user can create input devices | limited to the program that was allowed |
 

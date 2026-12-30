@@ -37,7 +37,8 @@ Consequence: every program of the logged in user may create input devices.
 
 ### Firewall
 
-Phones are let in from two places only, never from every network:
+Phones are let in from two places only, never from every network. The agent
+listens only there too, so this also holds without a firewall:
 
 - **Your home network.** The setup asks which of the connected networks that
   is; `--home NAME` answers in advance. With firewalld this NetworkManager
@@ -61,14 +62,13 @@ firewalld, which drops rules that were set only until the next start.
 
 **ufw** has no notion of networks, so the setup opens only the interface
 `tailscale0`. On a computer that never leaves home you can add the local
-network yourself, with its real range:
+network yourself, with its real range. The agent does not listen in networks
+that are not chosen as home, so the open port leads nowhere there:
 
 ```sh
 sudo ufw allow from 192.168.1.0/24 to any port 9797 proto tcp
 sudo ufw allow from 192.168.1.0/24 to any port 5353 proto udp
 ```
-
-On a laptop do not: many foreign networks use the same range.
 
 ### Removing
 
@@ -102,12 +102,13 @@ in the browser, nothing has to be installed. The browser warns once, because
 the computer made its certificate itself; what that means and how to check it is
 in [WEB.md](WEB.md). The code holds an address, a one-time secret and the
 fingerprint of the certificate. Only a device that knows the secret can ask;
-confirm it in the terminal.
+compare the number on both screens and confirm it in the terminal.
 
 The code leads to the first address in the local network.
 `ractl pair --address HOST` takes another one, for example the Tailscale name.
 A browser treats every address as another site, so the phone is paired with the
-one it was opened from.
+one it was opened from. If the address changes, pair again and remove the old entry
+with `ractl revoke`.
 
 `ractl pair --pin` is for devices that cannot scan. Open the printed address
 there. The device shows six
@@ -117,6 +118,14 @@ window for the QR code never accepts pairing by code.
 A new device may control the computer. Files, the clipboard and the screen are
 asked about separately; later `ractl allow ID files clipboard screen` allows
 them and `ractl deny ID …` takes any permission away, both at once.
+The clipboard also needs the package `wl-clipboard`.
+
+The picture of the screen needs GStreamer: `gst-launch-1.0`, the usual plugins
+(base and good) and the one for PipeWire (`gst-plugin-pipewire` on Arch,
+`gstreamer1.0-pipewire` on Debian and Ubuntu, `pipewire-gstreamer` on Fedora).
+The first time, the desktop asks on the computer which monitors may be shared.
+Choose all that you want to see and let it remember the answer, or it asks every
+time. While a phone looks, Plasma shows that the screen is shared and can stop it.
 
 `ractl devices` lists devices with their permissions. `ractl revoke ID` removes one: its connections
 end and whatever it was typing or running stops at once.
@@ -132,14 +141,26 @@ and nftables cannot be read without the administrator.
 
 ## Network
 
-The agent listens on loopback, on private addresses of real network cards and
-on Tailscale. It never listens on public addresses and refuses peers with one.
-Containers and virtual machines are left out. New networks are picked up
-within five seconds.
+The agent listens on loopback, on Tailscale, and in the networks chosen as home.
+In a café, a hotel or a train nobody around can reach it, and Tailscale still
+works. The setup asks which network is home and keeps the answer in
+`~/.config/remoteanything/home-networks`, one NetworkManager UUID per line; to
+add another one run `remoteanything-setup --home NAME`, to forget one delete its
+line. Changes and new networks are picked up within five seconds.
+
+It never listens on public addresses and refuses peers with one.
+
+If no home network is chosen, or without NetworkManager, only Tailscale works.
+Two settings change that:
+
+- `interfaces = ["br0"]` names interfaces to listen on in whatever network, for
+  example a bridge, or a computer that stays at home and uses systemd-networkd.
+  Add `"tailscale0"` if it should stay reachable there.
+- `networks = "everywhere"` listens on private addresses of all real network
+  cards, in foreign networks too. Containers and virtual machines are left out.
 
 The agent also refuses connections whose `Host` is neither the address they
-arrived at nor the computer's own name (`name`, `name.local`,
-`name.….ts.net`). Forwarded ports and other DNS names therefore do not work.
+arrived at nor its full Tailscale name. Short names, `name.local`, forwarded ports and other DNS names therefore do not work in a browser.
 
 **Tailscale subnet routes:** use the computer's local address. A subnet router
 normally replaces the sender by its own local address, so nothing has to be
@@ -153,17 +174,24 @@ Tailscale address, which is accepted too. Not tested on a real subnet route yet.
 ```toml
 name = "desk"               # shown on the phone, default: host name
 port = 9797
-interfaces = ["enp8s0"]     # instead of all; include "tailscale0" if wanted
+networks = "home"           # or "everywhere", see "Network"
+interfaces = ["eth0"]       # exactly these instead; include "tailscale0" if wanted
 discovery = "home"          # or "everywhere", "off", see below
+tailscale_https = false     # no browser warnings, but see "Tailscale" in WEB.md
 power_dry_run = false       # only pretend to suspend, reboot…
 layouts = ["cz:qwerty"]     # desktops other than KDE Plasma
+folders = ["~/Downloads", "/data/Films"]  # for devices with the permission "files"
 ```
+
+Without `folders`, these are Downloads, Documents, Pictures, Music, Videos and
+Desktop, wherever the desktop has them. `folders = []` allows none. A new device
+does not have the permission `files`; it is given on the computer. Symbolic links
+in these folders are not followed, so add the folder they lead to instead.
 
 `discovery` decides where the computer announces itself over mDNS. Everybody in
 that network then sees its name, address and certificate fingerprint. `"home"`
-means the networks chosen in `remoteanything-setup`, which are recognised by
-their firewalld zone `remoteanything`; without firewalld nothing is announced.
-`ractl doctor` says when that is the case.
+means the networks chosen in `remoteanything-setup`. `ractl doctor` says when the
+computer is not in one.
 `"everywhere"` includes foreign Wi-Fi, so use it only on a computer that stays
 at home. The QR code contains the address and works without all this. After a
 change of network, the choice is made again within five seconds.

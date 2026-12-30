@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::message::{PairMethod, Permission, RunReport};
-use crate::remote::{Remote, RemoteSummary};
+use crate::remote::{Remote, RemoteSummary, Value};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -22,6 +22,12 @@ pub enum HostRequest {
     },
     /// Waits for a device to ask, or for the window to close.
     PairWait,
+    /// Checks the typed digits for `pin`. Wrong ones refuse the device; after
+    /// right ones it still waits for `pair_decide` with the same digits.
+    PairCheck {
+        device_id: String,
+        code: String,
+    },
     PairDecide {
         device_id: String,
         accept: bool,
@@ -74,6 +80,8 @@ pub enum AgentRequest {
     RemoteRun {
         remote: String,
         control: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        value: Option<Value>,
     },
     /// Creates a remote, or replaces one that an assistant made and nobody approved yet.
     RemoteCreate {
@@ -95,6 +103,9 @@ pub enum LocalReply {
         uri: Option<String>,
         /// `host:port` that the code leads to.
         address: String,
+        /// Browsers accept the certificate there without a warning.
+        #[serde(default)]
+        trusted: bool,
         /// Where else the computer can be reached.
         others: Vec<String>,
         fingerprint: String,
@@ -128,14 +139,23 @@ pub struct Status {
     /// Why keyboard and mouse do not work, if they do not.
     pub input_problem: Option<String>,
     pub discovery_problem: Option<String>,
+    /// Why the certificate for the Tailscale name is missing, if it is wanted.
+    #[serde(default)]
+    pub certificate_problem: Option<String>,
+    /// Why nobody in the local network can connect, if that is so.
+    #[serde(default)]
+    pub local_problem: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct PairingAsk {
     pub device_id: String,
     pub device_name: String,
-    /// For `pin` the code is left out on purpose: it has to be typed.
     pub method: PairMethod,
+    /// The number that the device shows too, only for `qr`. For `pin` it is left
+    /// out on purpose: there it has to be typed.
+    #[serde(default)]
+    pub code: Option<String>,
     pub peer: String,
 }
 

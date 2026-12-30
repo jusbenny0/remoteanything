@@ -1,0 +1,50 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+# https://flathub.org/apps/org.kde.gwenview
+# https://invent.kde.org/graphics/gwenview/-/blob/master/lib/documentview/abstractimageview.cpp
+# https://invent.kde.org/graphics/gwenview/-/blob/master/app/mainwindow.cpp
+# Arrows change pictures while the image fits the window. They pan when zoomed in.
+format = 1
+id = "gwenview"
+name = "Gwenview"
+description = "Show photos from the current folder. Previous and Next work while the picture fits the window."
+apps = ["org.kde.gwenview"]
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "thumbnails", label = "Thumbnails", actions = [{ do = "keys", keys = "ctrl+b" }] },
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "ctrl+shift+f" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "browse", label = "Browse", actions = [{ do = "keys", keys = "esc" }] },
+  { type = "button", id = "parent", label = "Parent", actions = [{ do = "keys", keys = "alt+up" }] },
+  { type = "button", id = "sidebar", label = "Sidebar", actions = [{ do = "keys", keys = "f4" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "location", label = "Location", actions = [{ do = "keys", keys = "f6" }] },
+  { type = "keyboard" },
+]
+
+[translations.cs]
+"Show photos from the current folder. Previous and Next work while the picture fits the window." = "Ukazuje fotky ze současné složky. Předchozí a Další fungují, když se obrázek vejde do okna."
+"Thumbnails" = "Miniatury"
+"Full screen" = "Celá obrazovka"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Browse" = "Procházet"
+"Parent" = "Nadřazená složka"
+"Sidebar" = "Postranní panel"
+"Location" = "Umístění"

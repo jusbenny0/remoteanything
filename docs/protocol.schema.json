@@ -66,16 +66,35 @@
             },
             "player": {
               "description": "Beginning of the player's ID, such as `vlc`; else the one in use.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           "additionalProperties": false,
           "required": [
             "do",
             "command"
+          ]
+        },
+        {
+          "description": "Relative MPRIS seek, in milliseconds.",
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "media_seek"
+            },
+            "offset_ms": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "player": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "offset_ms"
           ]
         },
         {
@@ -209,10 +228,7 @@
           "type": "object",
           "properties": {
             "body": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "do": {
               "type": "string",
@@ -272,14 +288,7 @@
         },
         "window": {
           "description": "Absent if no window is active, for example on an empty desktop.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Window"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/Window"
         }
       }
     },
@@ -291,10 +300,7 @@
           "type": "string"
         },
         "icon_url": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "id": {
           "description": "Desktop file ID without the ending, such as `org.kde.dolphin`.",
@@ -345,10 +351,7 @@
       "properties": {
         "text": {
           "description": "Absent if there is no text, or a password manager marked it as secret.",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "too_long": {
           "description": "There is a text, but it is too long to be sent.",
@@ -370,17 +373,11 @@
             },
             "hold": {
               "description": "Instead of actions: a key that is down as long as the button is.\nThe client sends `key.event`. Needs `input`.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "icon": {
               "description": "Icon name; a client without that icon shows the label.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "id": {
               "type": "string"
@@ -416,10 +413,7 @@
           "type": "object",
           "properties": {
             "icon": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "id": {
               "type": "string"
@@ -441,21 +435,11 @@
             },
             "on_when": {
               "description": "The text of `state` that means on, else `true`, `on`, `yes` or `1`.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "state": {
               "description": "Shows whether it is on; without it nobody knows.",
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Source"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/$defs/Source"
             },
             "type": {
               "type": "string",
@@ -502,14 +486,7 @@
               "format": "double"
             },
             "state": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Source"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/$defs/Source"
             },
             "step": {
               "type": "number",
@@ -562,25 +539,11 @@
             },
             "source": {
               "description": "One item per line, `value` or `value<Tab>label`.",
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Source"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/$defs/Source"
             },
             "state": {
               "description": "Which item is chosen now.",
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Source"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/$defs/Source"
             },
             "type": {
               "type": "string",
@@ -673,10 +636,7 @@
           "properties": {
             "player": {
               "description": "Beginning of the player's ID, such as `vlc`.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "type": {
               "type": "string",
@@ -838,10 +798,7 @@
       "type": "object",
       "properties": {
         "id": {
-          "type": [
-            "integer",
-            "null"
-          ],
+          "type": "integer",
           "format": "uint64",
           "minimum": 0
         }
@@ -891,10 +848,7 @@
             },
             "proof": {
               "description": "Proof that the client knows the QR secret; required for `qr`.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "signature": {
               "description": "Signature of the transcript by the device key.",
@@ -1086,10 +1040,7 @@
               "$ref": "#/$defs/MediaCommand"
             },
             "player": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "type": {
               "type": "string",
@@ -1109,10 +1060,7 @@
               "format": "int64"
             },
             "player": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "type": {
               "type": "string",
@@ -1254,14 +1202,7 @@
             },
             "value": {
               "description": "For toggles, sliders, lists and fields.",
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Value"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/$defs/Value"
             }
           },
           "required": [
@@ -1310,10 +1251,7 @@
           "properties": {
             "remote": {
               "description": "Whose values to report, for the topic `state`.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "topics": {
               "type": "array",
@@ -1425,10 +1363,7 @@
           "properties": {
             "after": {
               "description": "Go on behind this entry, from `next`.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "hidden": {
               "description": "Include names that start with a dot.",
@@ -1477,10 +1412,7 @@
             },
             "version": {
               "description": "Only if this is still the content, see `Transfer`.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           "required": [
@@ -1585,34 +1517,18 @@
           "type": "object",
           "properties": {
             "player": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "position_ms": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "int64",
               "minimum": 0
             },
             "repeat": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Repeat"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/$defs/Repeat"
             },
             "shuffle": {
-              "type": [
-                "boolean",
-                "null"
-              ]
+              "type": "boolean"
             },
             "type": {
               "type": "string",
@@ -1620,10 +1536,7 @@
             },
             "volume": {
               "description": "Of the player itself, 0 to 1.",
-              "type": [
-                "number",
-                "null"
-              ],
+              "type": "number",
               "format": "double",
               "maximum": 1,
               "minimum": 0
@@ -1673,33 +1586,20 @@
           "properties": {
             "delta": {
               "description": "Relative change, -1.0 to 1.0.",
-              "type": [
-                "number",
-                "null"
-              ],
+              "type": "number",
               "format": "double",
               "maximum": 1,
               "minimum": -1
             },
             "level": {
               "description": "Absolute volume, 0.0 to 1.0.",
-              "type": [
-                "number",
-                "null"
-              ],
+              "type": "number",
               "format": "double",
               "maximum": 1,
               "minimum": 0
             },
             "mute": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Mute"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/$defs/Mute"
             },
             "sound": {
               "type": "string"
@@ -1784,19 +1684,13 @@
           "type": "object",
           "properties": {
             "delta": {
-              "type": [
-                "number",
-                "null"
-              ],
+              "type": "number",
               "format": "double",
               "maximum": 1,
               "minimum": -1
             },
             "level": {
-              "type": [
-                "number",
-                "null"
-              ],
+              "type": "number",
               "format": "double",
               "maximum": 1,
               "minimum": 0
@@ -2009,14 +1903,7 @@
               "minimum": 60
             },
             "value": {
-              "anyOf": [
-                {
-                  "$ref": "#/$defs/Value"
-                },
-                {
-                  "type": "null"
-                }
-              ]
+              "$ref": "#/$defs/Value"
             }
           },
           "required": [
@@ -2102,16 +1989,10 @@
           "properties": {
             "hold": {
               "description": "Use `key.event` with this key, not `remotes.run`.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "icon": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "id": {
               "type": "string"
@@ -2148,10 +2029,7 @@
               "type": "boolean"
             },
             "icon": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "id": {
               "type": "string"
@@ -2316,10 +2194,7 @@
           "type": "object",
           "properties": {
             "player": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "type": {
               "type": "string",
@@ -2431,10 +2306,7 @@
         },
         "next": {
           "description": "There are more: ask again with this as `after`.",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "path": {
           "description": "As in the request.",
@@ -2502,10 +2374,7 @@
           "type": "string"
         },
         "last_used": {
-          "type": [
-            "integer",
-            "null"
-          ],
+          "type": "integer",
           "format": "uint64",
           "minimum": 0
         },
@@ -2517,10 +2386,7 @@
         },
         "url": {
           "description": "`/#run?s=<secret>`. Only in the answer to `links.create`, once.",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "valid_until": {
           "description": "When it stops working, in the same units.",
@@ -2714,17 +2580,11 @@
       "type": "object",
       "properties": {
         "album": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "art_url": {
           "description": "Picture of the album or film.",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "artists": {
           "type": "array",
@@ -2740,10 +2600,7 @@
           "type": "string"
         },
         "length_ms": {
-          "type": [
-            "integer",
-            "null"
-          ],
+          "type": "integer",
           "format": "int64"
         },
         "name": {
@@ -2751,43 +2608,24 @@
         },
         "position_ms": {
           "description": "At the moment of the message; while playing, the client counts on.",
-          "type": [
-            "integer",
-            "null"
-          ],
+          "type": "integer",
           "format": "int64"
         },
         "repeat": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Repeat"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/Repeat"
         },
         "shuffle": {
           "description": "These three are absent if the player does not offer them.",
-          "type": [
-            "boolean",
-            "null"
-          ]
+          "type": "boolean"
         },
         "status": {
           "type": "string"
         },
         "title": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "volume": {
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": "number",
           "format": "double"
         }
       },
@@ -2878,21 +2716,11 @@
         },
         "brightness": {
           "description": "Of the screen, 0 to 1. Absent if it cannot be changed.",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": "number",
           "format": "double"
         },
         "scheduled": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Scheduled"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/Scheduled"
         }
       },
       "required": [
@@ -3018,10 +2846,7 @@
         },
         "icon": {
           "description": "Icon name; a client without that icon shows the first letters.",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "id": {
           "description": "Lowercase letters, digits and dashes; also the file name.",
@@ -3044,6 +2869,16 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/Row"
+          }
+        },
+        "translations": {
+          "description": "The name, the description and the labels in other languages.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
@@ -3111,13 +2946,18 @@
           "type": "string"
         },
         "icon": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "id": {
           "type": "string"
+        },
+        "missing_programs": {
+          "description": "Bare command names not found on the agent's PATH for an approved remote.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
         },
         "name": {
           "type": "string"
@@ -3128,6 +2968,16 @@
             "$ref": "#/$defs/Permission"
           },
           "uniqueItems": true
+        },
+        "translations": {
+          "description": "Of the name and the description.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
         }
       },
       "required": [
@@ -3443,6 +3293,10 @@
           "items": {
             "$ref": "#/$defs/Control"
           }
+        },
+        "more": {
+          "description": "Reveal this row only when the user expands the remote.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -3525,10 +3379,7 @@
           "properties": {
             "fingerprint": {
               "description": "For web pages only, which cannot see the certificate. Whoever can\nsee it must not trust this.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "nonce": {
               "type": "string"
@@ -3693,10 +3544,7 @@
               "$ref": "#/$defs/ErrorCode"
             },
             "id": {
-              "type": [
-                "integer",
-                "null"
-              ],
+              "type": "integer",
               "format": "uint64",
               "minimum": 0
             },
@@ -3825,10 +3673,7 @@
             },
             "pointer": {
               "description": "JSON pointer into the answer, such as `/state/on`.",
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             },
             "url": {
               "type": "string"
@@ -3852,10 +3697,7 @@
               "const": "player"
             },
             "player": {
-              "type": [
-                "string",
-                "null"
-              ]
+              "type": "string"
             }
           },
           "additionalProperties": false,
@@ -3963,10 +3805,7 @@
         },
         "version": {
           "description": "For downloads: names this content of the file. To go on with a broken\ndownload, `files.download` takes it and refuses if the file has changed.",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         }
       },
       "required": [
@@ -4005,10 +3844,7 @@
           "type": "string"
         },
         "icon": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "id": {
           "type": "string"
@@ -4028,6 +3864,16 @@
           "items": {
             "$ref": "#/$defs/ViewRow"
           }
+        },
+        "translations": {
+          "description": "Of every text that this contains.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
         }
       },
       "required": [
@@ -4045,6 +3891,10 @@
           "items": {
             "$ref": "#/$defs/Face"
           }
+        },
+        "more": {
+          "description": "Shown only when the person expands the remote.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -4073,33 +3923,20 @@
       "properties": {
         "delta": {
           "description": "Relative change, -1.0 to 1.0.",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": "number",
           "format": "double",
           "maximum": 1,
           "minimum": -1
         },
         "level": {
           "description": "Absolute volume, 0.0 to 1.0.",
-          "type": [
-            "number",
-            "null"
-          ],
+          "type": "number",
           "format": "double",
           "maximum": 1,
           "minimum": 0
         },
         "mute": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Mute"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "$ref": "#/$defs/Mute"
         }
       },
       "anyOf": [
@@ -4156,17 +3993,11 @@
         },
         "app": {
           "description": "Desktop file ID, if the window tells it.",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "app_name": {
           "description": "Name of the application, for people.",
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "desktops": {
           "description": "IDs of the virtual desktops it is on; none means all of them.",
@@ -4179,10 +4010,7 @@
           "type": "boolean"
         },
         "icon_url": {
-          "type": [
-            "string",
-            "null"
-          ]
+          "type": "string"
         },
         "id": {
           "type": "string"

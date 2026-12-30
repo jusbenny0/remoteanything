@@ -1,0 +1,60 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://support.google.com/docs/answer/1696717?hl=en
+format = 1
+id = "google-slides"
+name = "Google Slides"
+description = "Present in slideshow mode with a laser pointer."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "end", label = "End", actions = [{ do = "keys", keys = "esc" }] },
+  { type = "button", id = "pointer", label = "Pointer", width = 2, actions = [{ do = "keys", keys = "l" }] },
+  { type = "button", id = "black", label = "Black", width = 2, actions = [{ do = "keys", keys = "b" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "first", label = "First", actions = [{ do = "keys", keys = "home" }] },
+  { type = "button", id = "last", label = "Last", actions = [{ do = "keys", keys = "end" }] },
+  { type = "button", id = "white", label = "White", actions = [{ do = "keys", keys = "w" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "notes", label = "Notes", actions = [{ do = "keys", keys = "s" }] },
+  { type = "button", id = "audience", label = "Audience", actions = [{ do = "keys", keys = "a" }] },
+  { type = "button", id = "captions", label = "Captions", actions = [{ do = "keys", keys = "ctrl+shift+c" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "play-video", label = "Play video", actions = [{ do = "keys", keys = "k" }] },
+]
+
+[translations.cs]
+"Google Slides" = "Prezentace Google"
+"Present in slideshow mode with a laser pointer." = "Promítání prezentace s laserovým ukazovátkem."
+"Pointer" = "Ukazovátko"
+"Black" = "Černá"
+"End" = "Ukončit"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"First" = "První"
+"Last" = "Poslední"
+"White" = "Bílá"
+"Notes" = "Poznámky"
+"Audience" = "Otázky publika"
+"Captions" = "Titulky"
+"Full screen" = "Celá obrazovka"
+"Play video" = "Přehrát video"

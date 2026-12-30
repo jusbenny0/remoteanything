@@ -79,8 +79,9 @@ impl Computer {
     async fn pair(&self, key: &SigningKey) -> Client {
         let secret = self.app.pairing.open(PairMethod::Qr);
         let mut c = Client::connect(&self.address, Some(self.app.identity.fingerprint)).await.unwrap();
-        c.request_pairing(key, "Phone", Some(&secret)).await.unwrap();
+        let shown = c.request_pairing(key, "Phone", Some(&secret)).await.unwrap();
         let ask = self.app.pairing.wait_for_ask().await.unwrap();
+        assert_eq!(ask.code, Some(shown), "both screens show the same number");
         assert_eq!(ask.device_name, "Phone");
         assert_eq!(self.app.pairing.decide(&ask.device_id, true, ""), Decision::Accepted);
         assert_eq!(c.finish_pairing().await.unwrap(), ask.device_id);
@@ -134,20 +135,9 @@ async fn a_new_device_cannot_see_anything_private() {
     ] {
         assert_eq!(code(c.request(private.clone()).await.unwrap_err()), ErrorCode::Forbidden, "{private:?}");
     }
-    // Agreed, but not written yet.
-    let value = Some(remoteanything_protocol::remote::Value::Bool(true));
-    for unknown in [
-        Request::PointerMoveTo { monitor: "x".into(), x: 0.0, y: 0.0 },
-        Request::PowerSchedule { action: PowerAction::PowerOff, after_s: 1 },
-        Request::Power { action: PowerAction::LogOut, dry_run: false },
-        Request::RemotesRun { remote: "x".into(), control: "x".into(), value },
-    ] {
-        assert_eq!(
-            code(c.request(unknown.clone()).await.unwrap_err()),
-            ErrorCode::Unavailable,
-            "{unknown:?}"
-        );
-    }
+    // Moving to a place works without seeing the monitor, but only to a known one.
+    let place = Request::PointerMoveTo { monitor: "x".into(), x: 0.0, y: 0.0 };
+    assert_eq!(code(c.request(place).await.unwrap_err()), ErrorCode::NotFound);
     assert!(pc.input.0.lock().unwrap().is_empty());
 }
 
@@ -177,6 +167,7 @@ async fn pairing_by_code_needs_the_code_from_the_device() {
         let mut c = pc.connect().await;
         let shown = c.request_pairing(&key(), "Phone", None).await.unwrap();
         let ask = pc.app.pairing.wait_for_ask().await.unwrap();
+        assert_eq!(ask.code, None, "whoever types it has to read it from the device");
         let typed =
             if right { shown } else { format!("{:06}", (shown.parse::<u32>().unwrap() + 1) % 1_000_000) };
         let decision = pc.app.pairing.decide(&ask.device_id, true, &typed);
@@ -348,7 +339,7 @@ async fn everything_stops(end: impl AsyncFnOnce(&Computer, &SigningKey, Client))
         match e {
             Event::Key(code, true) => drop(down.insert(*code)),
             Event::Key(code, false) => drop(down.remove(code)),
-            Event::Rel(..) => {}
+            Event::Rel(..) | Event::Abs(..) => {}
         }
     }
     assert!(down.is_empty(), "still pressed: {down:?}");
@@ -499,7 +490,7 @@ async fn redirects_are_not_followed() {
     let loaded = pc.app.remotes.import(&toml).unwrap();
     pc.app.remotes.approve("web", &loaded.hash).unwrap();
     let assistant = pc.app.connect_assistant();
-    let run = pc.app.run(&assistant.caller, "web", "go");
+    let run = pc.app.run(&assistant.caller, "web", "go", None);
     tokio::select! {
         _ = target.accept() => panic!("the redirect was followed"),
         result = run => { result.unwrap(); }
@@ -514,7 +505,7 @@ async fn files_and_sockets_belong_to_the_user_only() {
     local::start(pc.app.clone(), &dirs).await.unwrap();
     drop(pc.pair(&key()).await);
     let assistant = pc.app.connect_assistant();
-    let _ = pc.app.run(&assistant.caller, "nothing", "go").await;
+    let _ = pc.app.run(&assistant.caller, "nothing", "go", None).await;
     pc.app.remotes.import(&SCRIPT.replace("MARK", "x")).unwrap();
     let mode = |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o777;
     for dir in [&dirs.state, &dirs.runtime, &dirs.config, &dirs.remotes()] {
@@ -602,15 +593,18 @@ async fn a_release_is_performed_behind_a_full_queue() {
     assert_eq!((sum(0), sum(1)), (400, 200), "no movement was lost");
 }
 
-/// A phone that lost its signal lets go; one that answers may hold for long.
+/// A phone that lost its signal, or whose page is frozen, lets go. One that
+/// still says something may hold for long.
 #[tokio::test]
 async fn silence_releases_what_is_held() {
     let pc = computer_with(Duration::from_millis(1)).await;
     let mut typist = pc.pair(&key()).await;
     let mut quiet = pc.pair(&key()).await;
+    let mut frozen = pc.pair(&key()).await;
     let mut live = pc.pair(&key()).await;
     quiet.request(Request::PointerButton { button: Button::Left, action: Press::Down }).await.unwrap();
     live.request(Request::KeyEvent { key: "f1".into(), action: Press::Down }).await.unwrap();
+    frozen.request(Request::KeyEvent { key: "f2".into(), action: Press::Down }).await.unwrap();
     // Keeps the input thread busy for longer than this test takes.
     for _ in 0..3 {
         typist.send(Request::TextType { text: "ř".repeat(4000) }).await.unwrap();
@@ -618,10 +612,19 @@ async fn silence_releases_what_is_held() {
     // Sent, but the button goes up only after its own text, so it still counts as held.
     quiet.send(Request::TextType { text: "ř".repeat(4000) }).await.unwrap();
     quiet.send(Request::PointerButton { button: Button::Left, action: Press::Up }).await.unwrap();
-    // Receiving answers pings. The quiet one stays connected, but does nothing.
-    assert!(tokio::time::timeout(Duration::from_secs(9), live.receive()).await.is_err());
+    // Receiving answers pings, as a browser does by itself.
+    let frozen = tokio::spawn(async move { frozen.receive().await });
+    let speaking = async {
+        loop {
+            tokio::time::sleep(Duration::from_secs(1)).await;
+            live.request(Request::Ping).await.unwrap();
+        }
+    };
+    assert!(tokio::time::timeout(Duration::from_secs(9), speaking).await.is_err());
+    assert!(frozen.await.unwrap().is_err(), "the frozen one was disconnected");
     let events = pc.input.0.lock().unwrap().clone();
     assert!(events.contains(&Event::Key(0x110, false)), "the button is still down");
+    assert!(events.contains(&Event::Key(60, false)), "the frozen connection still holds its key");
     assert!(!events.contains(&Event::Key(59, false)), "the living connection lost its key");
     live.request(Request::KeyEvent { key: "f1".into(), action: Press::Up }).await.unwrap();
     let events = pc.input.0.lock().unwrap().clone();
@@ -656,8 +659,8 @@ async fn permissions_change_at_once() {
         c.authenticate(&device).await.unwrap();
         c
     };
-    let list = || Request::FilesList { path: String::new(), hidden: false, after: None };
-    assert_eq!(code(connect().await.request(list()).await.unwrap_err()), ErrorCode::Unavailable);
+    let list = || Request::FilesList { path: "no such folder".into(), hidden: false, after: None };
+    assert_eq!(code(connect().await.request(list()).await.unwrap_err()), ErrorCode::NotFound);
     assert!(pc.app.permit(&id, &private, false).unwrap());
     let mut c = connect().await;
     assert_eq!(code(c.request(list()).await.unwrap_err()), ErrorCode::Forbidden);
@@ -745,4 +748,299 @@ async fn a_device_sees_remotes_without_their_actions() {
     // Out of range, and refused before anybody asks whether it is written yet.
     raw(&mut c, r#"{"id": 900, "type": "power.schedule", "action": "power_off", "after_s": 86401}"#).await;
     assert_eq!(code(c.receive().await.unwrap_err()), ErrorCode::BadRequest);
+}
+
+#[tokio::test]
+async fn processes_are_listed_and_ended() {
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let mut child = std::process::Command::new("sleep").arg("60").spawn().unwrap();
+    let list = Request::ProcessesList { search: "sleep".into() };
+    let Reply::Processes(found) = phone.request(list).await.unwrap() else { panic!() };
+    let process = found.processes.iter().find(|p| p.pid == child.id()).unwrap().id.clone();
+    phone.request(Request::ProcessesEnd { process: process.clone(), force: false }).await.unwrap();
+    assert!(!child.wait().unwrap().success());
+    let again = phone.request(Request::ProcessesEnd { process, force: true }).await.unwrap_err();
+    assert_eq!(code(again), ErrorCode::NotFound);
+    let log = pc.app.log.tail(2);
+    assert!(log.iter().all(|e| e.target == "processes/end") && log[0].ok && !log[1].ok);
+}
+
+#[tokio::test]
+async fn power_is_scheduled_cancelled_and_given_up() {
+    let pc = computer().await;
+    // Everything is only pretended here.
+    assert!(pc.app.config.power_dry_run);
+    let mut phone = pc.pair(&key()).await;
+    let Reply::PowerState(state) = phone.request(Request::PowerGet).await.unwrap() else { panic!() };
+    let Some(&action) = state.actions.iter().find(|a| **a == PowerAction::PowerOff) else {
+        eprintln!("this computer cannot be turned off, scheduling was not tested");
+        return;
+    };
+    let schedule = |after_s| Request::PowerSchedule { action, after_s };
+    let scheduled = async |phone: &mut Client| {
+        let Reply::PowerState(s) = phone.request(Request::PowerGet).await.unwrap() else { panic!() };
+        s.scheduled
+    };
+    let count = || pc.app.log.tail(100).iter().filter(|e| e.target == "power/power_off").count();
+    assert_eq!(code(phone.request(schedule(0)).await.unwrap_err()), ErrorCode::BadRequest);
+    phone.request(schedule(5000)).await.unwrap();
+    phone.request(schedule(1)).await.unwrap();
+    assert_eq!(scheduled(&mut phone).await.unwrap().in_s, 1);
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!((scheduled(&mut phone).await, count()), (None, 1));
+
+    phone.request(schedule(1)).await.unwrap();
+    phone.request(Request::PowerCancel).await.unwrap();
+    phone.request(schedule(1)).await.unwrap();
+    let id = pc.app.devices.list()[0].id.clone();
+    assert!(pc.app.revoke(&id).unwrap());
+    tokio::time::sleep(Duration::from_millis(1500)).await;
+    assert_eq!(count(), 1);
+}
+
+#[tokio::test]
+async fn controls_take_values_and_show_them() {
+    use remoteanything_protocol::remote::{RemoteState, Value};
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let dir = tempfile::tempdir().unwrap();
+    let file = |name: &str| dir.path().join(name).display().to_string();
+    std::fs::write(file("lamp"), "off").unwrap();
+    std::fs::write(file("rooms"), "k\tKitchen\nb\tBath").unwrap();
+    let (lamp, rooms, log) = (file("lamp"), file("rooms"), file("log"));
+    let toml = format!(
+        r#"
+        format = 1
+        id = "home"
+        name = "Home"
+        permissions = ["command"]
+        [[rows]]
+        controls = [
+          {{ type = "toggle", id = "lamp", label = "Lamp", state = {{ from = "command", argv = ["cat", "{lamp}"], every_s = 3600 }},
+             on = [{{ do = "script", interpreter = "sh", source = "echo on >{lamp}" }}],
+             off = [{{ do = "script", interpreter = "sh", source = "echo off >{lamp}" }}] }},
+          {{ type = "slider", id = "level", label = "Level", min = 0, max = 1, step = 0.1,
+             actions = [{{ do = "command", argv = ["tee", "{log}"] }}, {{ do = "command", argv = ["echo", "level {{value}}"] }}] }},
+          {{ type = "list", id = "room", label = "Room", source = {{ from = "command", argv = ["cat", "{rooms}"] }},
+             actions = [{{ do = "script", interpreter = "sh", source = "echo \"$VALUE\"" }}] }},
+          {{ type = "field", id = "say", label = "Say", actions = [{{ do = "command", argv = ["printf", "%s", "{{value}}"] }}] }},
+          {{ type = "value", id = "text", state = {{ from = "command", argv = ["cat", "{lamp}"], every_s = 3600 }} }},
+          {{ type = "value", id = "broken", state = {{ from = "command", argv = ["cat", "/secret/path"] }} }},
+        ]
+        "#
+    );
+    let run =
+        |control: &str, value| Request::RemotesRun { remote: "home".into(), control: control.into(), value };
+    let loaded = pc.app.remotes.import(&toml).unwrap();
+    let watch = || Request::Watch { topics: vec![Topic::State], remote: Some("home".into()) };
+    assert_eq!(code(phone.request(watch()).await.unwrap_err()), ErrorCode::NotApproved);
+    pc.app.remotes.approve("home", &loaded.hash).unwrap();
+    let nothing = Request::Watch { topics: vec![Topic::State], remote: None };
+    assert_eq!(code(phone.request(nothing).await.unwrap_err()), ErrorCode::BadRequest);
+
+    let text = |t: &str| Some(Value::Text(t.into()));
+    for (control, value, expected) in [
+        ("level", Some(Value::Number(0.1 + 0.2)), "level 0.3\n"),
+        ("room", text("b"), "b\n"),
+        ("say", text("$(id); --x"), "$(id); --x"),
+    ] {
+        let Reply::Run(report) = phone.request(run(control, value)).await.unwrap() else { panic!() };
+        assert_eq!(report.output, expected);
+    }
+    for (control, value) in [
+        ("level", Some(Value::Number(0.25))),
+        ("level", Some(Value::Number(2.0))),
+        ("level", None),
+        ("room", text("garden")),
+        ("say", text("two\nlines")),
+        ("lamp", text("on")),
+        ("text", None),
+    ] {
+        let e = phone.request(run(control, value.clone())).await.unwrap_err();
+        assert_eq!(code(e), ErrorCode::BadRequest, "{control} {value:?}");
+    }
+    assert_eq!(code(phone.request(run("none", None)).await.unwrap_err()), ErrorCode::NotFound);
+
+    let caller = pc.app.connect_device(&pc.app.devices.list()[0]).unwrap();
+    let events = Arc::new(remoteanything_daemon::events::Latest::default());
+    let topics = vec![Topic::State];
+    let _watch = pc.app.observe(&caller.caller, topics, Some("home".into()), events.clone()).await.unwrap();
+    let until = async |fits: &dyn Fn(&RemoteState) -> bool| {
+        let work = async {
+            loop {
+                let event = events.next().await;
+                let ServerMessage::Event { data: Reply::State(s) } = event else { panic!("{event:?}") };
+                if fits(&s) {
+                    return s;
+                }
+            }
+        };
+        tokio::time::timeout(Duration::from_secs(5), work).await.expect("this state does not come")
+    };
+    let first = until(&|s| s.errors.contains_key("broken")).await;
+    assert_eq!(first.values["lamp"], Value::Bool(false));
+    assert_eq!(first.values["text"], Value::Text("off".into()));
+    assert_eq!(first.items["room"][1].label, "Bath");
+    assert!(!first.errors["broken"].contains("secret"), "{first:?}");
+    // Read again at once after an action, although it is not due for an hour.
+    phone.request(run("lamp", Some(Value::Bool(true)))).await.unwrap();
+    let now = until(&|s| s.values.get("lamp") == Some(&Value::Bool(true))).await;
+    assert_eq!(now.errors.len(), 1);
+    // Nothing is read any more once the approval is gone.
+    pc.app.remotes.disable("home").unwrap();
+    phone.request(run("lamp", Some(Value::Bool(false)))).await.unwrap_err();
+    let end = until(&|s| s.values.is_empty()).await;
+    assert_eq!(end.errors["lamp"], "not approved");
+}
+
+#[tokio::test]
+async fn computers_to_wake_are_kept() {
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let add = |mac: &str| Request::WakeAdd { name: "Server".into(), mac: mac.into() };
+    assert_eq!(code(phone.request(add("x")).await.unwrap_err()), ErrorCode::BadRequest);
+    let Reply::Wake(list) = phone.request(add("02:00:00:00:00:01")).await.unwrap() else { panic!() };
+    let machine = list.machines[0].id.clone();
+    // It listens nowhere but on loopback, so nothing is sent.
+    let e = phone.request(Request::WakeSend { machine: machine.clone() }).await.unwrap_err();
+    assert_eq!(code(e), ErrorCode::Unavailable);
+    phone.request(Request::WakeRemove { machine: machine.clone() }).await.unwrap();
+    assert_eq!(code(phone.request(Request::WakeSend { machine }).await.unwrap_err()), ErrorCode::NotFound);
+}
+
+impl Computer {
+    /// Uses a link like a shortcut on a phone. Returns the status and the body.
+    async fn run(&self, body: &str) -> (u16, String) {
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let (mut tls, _) = remoteanything_client::secure(&self.address, None).await.unwrap();
+        let head = format!("POST /run HTTP/1.1\r\nHost: {}\r\nConnection: close\r\n", self.address);
+        let request = format!("{head}Content-Length: {}\r\n\r\n{body}", body.len());
+        tls.write_all(request.as_bytes()).await.unwrap();
+        let mut answer = Vec::new();
+        let _ = tls.read_to_end(&mut answer).await;
+        let answer = String::from_utf8(answer).unwrap();
+        let (head, body) = answer.split_once("\r\n\r\n").unwrap();
+        (head[9..12].parse().unwrap(), body.into())
+    }
+}
+
+#[tokio::test]
+async fn links_press_one_button_until_something_changes() {
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let device = pc.app.devices.list()[0].id.clone();
+    let toml = |label: &str| {
+        format!(
+            "format = 1\nid = \"keys\"\nname = \"Keys\"\npermissions = [\"input\"]\n[[rows]]\ncontrols = [\
+             {{ type = \"button\", id = \"a\", label = \"{label}\", actions = [{{ do = \"keys\", keys = \"a\" }}] }}]"
+        )
+    };
+    let approve = |label: &str| {
+        let loaded = pc.app.remotes.import(&toml(label)).unwrap();
+        pc.app.remotes.approve("keys", &loaded.hash).unwrap();
+        pc.app.check_links();
+    };
+    approve("A");
+    let create = |control: &str| Request::LinksCreate {
+        name: "Door".into(),
+        remote: "keys".into(),
+        control: control.into(),
+        value: None,
+        valid_s: 3600,
+    };
+    assert_eq!(code(phone.request(create("none")).await.unwrap_err()), ErrorCode::NotFound);
+    let Reply::Link(link) = phone.request(create("a")).await.unwrap() else { panic!() };
+    let secret = link.url.unwrap().strip_prefix("/#run?s=").unwrap().to_string();
+    let (look, press) =
+        (format!(r#"{{"secret":"{secret}"}}"#), format!(r#"{{"secret":"{secret}","press":true}}"#));
+
+    let (status, body) = pc.run(&look).await;
+    assert!(status == 200 && body.contains("\"Door\"") && !body.contains("keys"), "{body}");
+    assert!(pc.input.0.lock().unwrap().is_empty(), "looking presses nothing");
+    assert_eq!(pc.run(&press).await.0, 200);
+    assert!(!pc.input.0.lock().unwrap().is_empty());
+    let Reply::Links(list) = phone.request(Request::LinksList).await.unwrap() else { panic!() };
+    assert!(list[0].last_used.is_some() && list[0].url.is_none() && !list[0].broken);
+    let stored = std::fs::read_to_string(pc.dir.path().join("state/links.json")).unwrap();
+    assert!(!stored.contains(&secret));
+    assert!(pc.app.log.tail(5).iter().any(|e| e.target == "keys/a" && e.actor.contains("Door")));
+
+    // Changed and changed back.
+    pc.input.0.lock().unwrap().clear();
+    approve("B");
+    approve("A");
+    for _ in 0..6 {
+        assert_eq!(pc.run(&press).await.0, 404, "a broken link blocks nobody");
+    }
+
+    // Lost a permission and got it back.
+    let Reply::Link(link) = phone.request(create("a")).await.unwrap() else { panic!() };
+    let second = link.url.unwrap().replace("/#run?s=", "");
+    let second = format!(r#"{{"secret":"{second}","press":true}}"#);
+    pc.app.permit(&device, &[Permission::Input], false).unwrap();
+    pc.app.permit(&device, &[Permission::Input], true).unwrap();
+    assert_eq!(pc.run(&second).await.0, 404);
+    assert!(pc.input.0.lock().unwrap().is_empty());
+
+    assert_eq!(pc.run("{}").await.0, 400);
+    assert_eq!(pc.run(&"x".repeat(5000)).await.0, 400);
+    let guess = format!(r#"{{"secret":"{}"}}"#, encode(&random::<32>()));
+    for _ in 0..5 {
+        assert_eq!(pc.run(&guess).await.0, 404);
+    }
+    assert_eq!(pc.run(&guess).await.0, 429);
+    pc.app.revoke(&device).unwrap();
+    assert_eq!(std::fs::read_to_string(pc.dir.path().join("state/links.json")).unwrap(), "[]");
+}
+
+#[tokio::test]
+async fn a_phone_makes_a_remote_that_waits_for_approval() {
+    let pc = computer().await;
+    let device = key();
+    let mut phone = pc.pair(&device).await;
+    let toml = "format = 1\nid = \"mine\"\nname = \"Mine\"\npermissions = [\"input\"]\n[[rows]]\ncontrols = [\
+                { type = \"button\", id = \"a\", label = \"A\", actions = [{ do = \"keys\", keys = \"a\" }] }]";
+    let remote = Box::new(remoteanything_protocol::remote::Remote::from_toml(toml).unwrap());
+    let run = || Request::RemotesRun { remote: "mine".into(), control: "a".into(), value: None };
+    phone.request(Request::RemotesSave { remote: remote.clone() }).await.unwrap();
+    assert_eq!(code(phone.request(run()).await.unwrap_err()), ErrorCode::NotApproved);
+    let draft = phone.request(Request::RemotesDraft { remote: "mine".into() }).await.unwrap();
+    assert_eq!(draft, Reply::Draft(remote.clone()));
+
+    let mut other = pc.pair(&key()).await;
+    let e = other.request(Request::RemotesSave { remote: remote.clone() }).await.unwrap_err();
+    assert_eq!(code(e), ErrorCode::Forbidden);
+
+    let hash = pc.app.remotes.get("mine").unwrap().hash;
+    pc.app.remotes.approve("mine", &hash).unwrap();
+    phone.request(run()).await.unwrap();
+    assert_eq!(code(phone.request(Request::RemotesSave { remote }).await.unwrap_err()), ErrorCode::Forbidden);
+    let e = phone.request(Request::RemotesRemove { remote: "mine".into() }).await.unwrap_err();
+    assert_eq!(code(e), ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn the_active_application_brings_only_approved_remotes() {
+    use remoteanything_daemon::windows::{Window, Windows};
+    let pc = computer().await;
+    let toml = "format = 1\nid = \"mine\"\nname = \"Mine\"\napps = [\"some.editor\"]\n[[rows]]\n\
+                controls = [{ type = \"label\", text = \"hi\" }]";
+    let loaded = pc.app.remotes.import(toml).unwrap();
+    let window = Window {
+        id: "1".into(),
+        title: "Text".into(),
+        app: "some.editor".into(),
+        window_class: String::new(),
+        active: true,
+        minimized: false,
+        maximized: false,
+        fullscreen: false,
+        desktops: Vec::new(),
+    };
+    let now = Windows { windows: vec![window], ..Windows::default() };
+    let assistant = pc.app.connect_assistant();
+    assert!(pc.app.active(&assistant.caller, &now).await.remotes.is_empty());
+    pc.app.remotes.approve("mine", &loaded.hash).unwrap();
+    assert_eq!(pc.app.active(&assistant.caller, &now).await.remotes, ["mine"]);
 }
