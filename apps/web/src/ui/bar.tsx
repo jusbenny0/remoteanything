@@ -14,6 +14,7 @@ import type { Text } from "../state/text.ts";
 import { language, useText } from "../state/text.ts";
 import { updating } from "../state/update.ts";
 import { useValue } from "../state/value.ts";
+import { lights } from "../tools/lamps.ts";
 import { isAllowed, isTool, nameOf } from "../tools/tools.ts";
 import { helpFor } from "./help.tsx";
 import { Icon } from "./icon.tsx";
@@ -24,6 +25,10 @@ const PATIENCE = 2;
 
 function titleOf(here: Place, text: Text): string | null {
   const own = partsOf(here);
+  if (own?.tool === "lights") {
+    const known = lights.get() ?? [];
+    return (known.length === 1 ? known[0] : known.find(({ id }) => id === own.path))?.name ?? text.tools.lights;
+  }
   if (own) return own.path.split("/").at(-1) || (isTool(own.tool) ? nameOf(own.tool, text) : null);
   if (here === "remotes/ready") return text.readyRemotes;
   const [section, id] = here.split("/");
@@ -49,10 +54,11 @@ async function add(): Promise<void> {
 
 /** What can be done with the remote or tool that is open. */
 function About({ here, name }: { here: Place; name: string }) {
+  const text = useText();
   const own = partsOf(here);
   if (own) return isTool(own.tool) && !own.path && isAllowed(own.tool) ? (
       <div class="bar-more">
-        <Star id={`own:${own.tool}`} name={name} />
+        <Star id={`own:${own.tool}`} name={nameOf(own.tool, text)} />
       </div>
     ) : null;
   if (here === "mouse" || here === "keyboard" || here === "media") return <Missed id={`own:${here}`} name={name} />;
@@ -104,6 +110,7 @@ export function Bar() {
   const isUpdating = useValue(updating);
   useValue(remotes);
   useValue(actions);
+  useValue(lights);
   useValue(settings);
   const title = titleOf(here, text);
   const lost = state.is === "connecting" && state.attempts >= PATIENCE;

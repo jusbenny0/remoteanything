@@ -1,5 +1,6 @@
 import type { Page } from "playwright-core";
-import type { Update } from "../../src/protocol/messages.ts";
+import type { Light, Update } from "../../src/protocol/messages.ts";
+import { Computer } from "../agent/computer.ts";
 import type { Phone } from "./phone.ts";
 
 const open = (page: Page, route: string) =>
@@ -24,6 +25,16 @@ async function write(page: Page): Promise<void> {
   await page.evaluate((text) => localStorage.setItem("draft", text), JSON.stringify(draft));
   await page.reload();
   await page.locator(".stage").waitFor();
+}
+
+const COLOURED = { level: 0.72, temperature: undefined, color: { hue: 265, saturation: 0.7 } };
+
+/** The only light of a computer. */
+async function lit(page: Page, phone: Phone, more: Partial<Light>): Promise<void> {
+  const { computer } = phone.agent.world;
+  computer.lights = [{ ...computer.lights[0]!, ...more }] as typeof computer.lights;
+  await open(page, "own/lights");
+  await page.locator(".lamp").waitFor();
 }
 
 /** Chooses something for the quick actions, the way a person does it. */
@@ -147,10 +158,26 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
     await open(page, "own/windows");
     await page.locator(".list-main").nth(1).click();
   },
-  "own-light-open": async (page) => {
+  "own-light-off": (page, phone) => lit(page, phone, { on: false }),
+  "own-light-white": (page, phone) => lit(page, phone, {}),
+  "own-light-colour": (page, phone) => lit(page, phone, COLOURED),
+  "own-light-dimmed": (page, phone) => lit(page, phone, { ...COLOURED, level: 0.05 }),
+  "own-light-away": (page, phone) => lit(page, phone, { available: false, on: false }),
+  "own-light-plain": (page, phone) => lit(page, phone, { has_level: false, has_temperature: false, has_color: false, level: undefined, temperature: undefined }),
+  "own-light-one": async (page) => {
     await open(page, "own/lights");
-    await page.locator(".list-main[aria-expanded]").first().click();
-    await page.locator(".light").waitFor();
+    await page.locator(".lamp-tiles button").first().click();
+    await page.locator(".lamp-tiles").waitFor({ state: "detached" });
+  },
+  "own-light-wheel": async (page, phone) => {
+    await lit(page, phone, COLOURED);
+    await page.locator(".lamp-more").click();
+    await page.locator(".lamp-wheel").waitFor();
+  },
+  "own-light-warmth": async (page, phone) => {
+    await lit(page, phone, {});
+    await page.locator(".lamp-more").click();
+    await page.locator(".lamp-whites").waitFor();
   },
   "own-power-sure": async (page) => {
     await open(page, "own/power");
@@ -258,6 +285,7 @@ export async function leave(phone: Phone, name: string): Promise<void> {
     phone.agent.world.players.pop();
     phone.agent.world.computer.audio.outputs[0]!.name = "Speakers";
   }
+  if (name.startsWith("own-light-")) phone.agent.world.computer.lights = new Computer().lights;
   phone.agent.world.update = { version: "0.2.0", possible: true };
   if (name === "settings-forbidden") for (const device of phone.agent.devices.values()) device.permissions = [...device.permissions, "update"];
   if (name === "keyboard-stranded") await phone.agent.listen(Number(new URL(phone.address).port));

@@ -64,6 +64,7 @@ import microphone from "@phosphor-icons/core/fill/microphone-fill.svg";
 import mouse from "@phosphor-icons/core/fill/mouse-fill.svg";
 import muted from "@phosphor-icons/core/fill/speaker-slash-fill.svg";
 import next from "@phosphor-icons/core/fill/skip-forward-fill.svg";
+import palette from "@phosphor-icons/core/regular/palette.svg";
 import pause from "@phosphor-icons/core/fill/pause-fill.svg";
 import phone from "@phosphor-icons/core/regular/device-mobile.svg";
 import play from "@phosphor-icons/core/fill/play-fill.svg";
@@ -159,6 +160,7 @@ export const icons = {
   mouse,
   muted,
   next,
+  palette,
   pause,
   phone,
   play,
