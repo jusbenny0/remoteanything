@@ -15,6 +15,7 @@ pub mod folders;
 pub mod http;
 pub mod identity;
 pub mod input;
+pub mod lights;
 pub mod limiter;
 pub mod links;
 pub mod local;
