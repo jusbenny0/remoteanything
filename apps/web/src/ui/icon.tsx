@@ -6,6 +6,7 @@ import wheel from "@phosphor-icons/core/regular/mouse-scroll.svg";
 import grab from "@phosphor-icons/core/regular/hand-grabbing.svg";
 import tap from "@phosphor-icons/core/regular/hand-tap.svg";
 import tick from "@phosphor-icons/core/bold/check-bold.svg";
+import move from "@phosphor-icons/core/regular/arrows-out-cardinal.svg";
 import copy from "@phosphor-icons/core/regular/copy.svg";
 import link from "@phosphor-icons/core/regular/link.svg";
 import logOut from "@phosphor-icons/core/regular/sign-out.svg";
@@ -101,6 +102,7 @@ export const icons = {
   tap,
   copy,
   tick,
+  move,
   link,
   logOut,
   maximize,

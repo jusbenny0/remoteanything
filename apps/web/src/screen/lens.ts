@@ -1,3 +1,5 @@
+import { Value } from "../state/value.ts";
+
 export interface Spot {
   x: number;
   y: number;
@@ -8,6 +10,9 @@ interface Size {
 }
 
 const CLOSEST = 6;
+
+/** Whether the picture on the screen was brought closer. One finger moves it then. */
+export const isClose = new Value(false);
 
 /** Where the picture lies in its view: whole at first, then closer. Lengths are in CSS pixels. */
 export class Lens {
