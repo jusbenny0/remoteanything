@@ -20,6 +20,7 @@ use crate::admission::Admission;
 use crate::config::Config;
 use crate::devices::Devices;
 use crate::error::Failure;
+use crate::events::Known;
 use crate::files::{self, Dirs};
 use crate::identity::Identity;
 use crate::input::{self, Input, InputHandle};
@@ -28,12 +29,13 @@ use crate::media::Media;
 use crate::pairing::Pairing;
 use crate::remotes::Remotes;
 use crate::runlog::RunLog;
+use crate::windows::Desk;
 use crate::{apps, audio, power, process, web};
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
 /// Groups of requests that already work, as named in `docs/PROTOCOL.md`.
-pub const FEATURES: &[&str] = &["apps"];
+pub const FEATURES: &[&str] = &["apps", "watch", "windows"];
 const MAX_OUTPUT: usize = 16 * 1024;
 const MAX_ICON: u64 = 512 * 1024;
 
@@ -49,6 +51,8 @@ pub struct App {
     pub log: RunLog,
     pub admission: Admission,
     pub web: web::Client,
+    pub desk: Desk,
+    pub known: Known,
     /// Authenticated connections by owner.
     connections: Mutex<HashMap<u64, Caller>>,
     pub listening: Mutex<Vec<IpAddr>>,
@@ -70,7 +74,7 @@ pub struct Caller {
     /// done for this caller has to stop then.
     pub gone: CancellationToken,
     /// Beginning of the addresses below `/t/` that belong to this connection.
-    secret: [u8; 32],
+    pub secret: [u8; 32],
 }
 
 /// A caller while its connection lasts. Dropping it stops its requests and
@@ -171,6 +175,8 @@ impl App {
             input,
             media: Media::default(),
             admission: Admission::default(),
+            desk: Desk::new(&dirs.runtime),
+            known: Known::default(),
             connections: Mutex::default(),
             listening: Mutex::default(),
             discovery_problem: Mutex::default(),
@@ -362,6 +368,22 @@ impl App {
                 result?;
                 Reply::Empty
             }
+            Request::WindowsList => {
+                let now = self.desk.now().await?;
+                Reply::Windows(self.windows(&caller, &now).await)
+            }
+            Request::WindowsActive => {
+                let now = self.desk.now().await?;
+                Reply::Active(self.active(&caller, &now).await)
+            }
+            Request::WindowsControl { window, action } => {
+                self.desk.control(&window, action).await?;
+                Reply::Empty
+            }
+            Request::DesktopsSwitch { desktop } => {
+                self.desk.switch(&desktop).await?;
+                Reply::Empty
+            }
             Request::VolumeGet => Reply::Volume(audio::get().await?),
             Request::VolumeSet(change) => Reply::Volume(audio::change(&change).await?),
             Request::Power { after_s: Some(_), .. } => return Err(missing_feature("after_s")),
@@ -393,14 +415,10 @@ impl App {
             | Request::KeyCombo { .. }
             | Request::KeyEvent { .. }
             | Request::PointerMoveTo { .. }
+            | Request::Watch { .. }
             | Request::TextType { .. } => unreachable!("handled before"),
             Request::RemotesSave { .. }
             | Request::RemotesRemove { .. }
-            | Request::Watch { .. }
-            | Request::WindowsList
-            | Request::WindowsActive
-            | Request::WindowsControl { .. }
-            | Request::DesktopsSwitch { .. }
             | Request::FilesList { .. }
             | Request::FilesOpen { .. }
             | Request::FilesDownload { .. }
@@ -477,7 +495,7 @@ impl App {
             Action::Text { text } => {
                 self.input.perform(caller.owner, Input::Text(text.clone()), &caller.gone).await.map(nothing)
             }
-            Action::Focus { .. } => Err(missing_feature("focus")),
+            Action::Focus { app } => self.focus(caller, app).await.map(nothing),
             Action::Media { player: Some(_), .. } => Err(missing_feature("a chosen player")),
             Action::Media { command, player: None } => self.media.control(None, *command).await.map(nothing),
             Action::Volume { set } => audio::change(set).await.map(|_| String::new()),
@@ -552,7 +570,9 @@ impl App {
         let Some(caller) = caller else { return nothing() };
         let allowed = |p| caller.permissions.contains(&p);
         match what.split_once('/') {
-            Some(("app", id)) if method == Method::GET && allowed(Permission::Launch) => {
+            Some(("app", id))
+                if method == Method::GET && (allowed(Permission::Launch) || allowed(Permission::Windows)) =>
+            {
                 let id = id.to_string();
                 let picture = tokio::task::spawn_blocking(move || {
                     let path = apps::icon(&apps::installed().get(&id)?.icon)?;
@@ -595,11 +615,11 @@ fn failed(e: Failure) -> BoxFuture<'static, Result<Reply, Failure>> {
 }
 
 /// Agreed in the protocol, but not written yet.
-fn missing_feature(what: &str) -> Failure {
+pub fn missing_feature(what: &str) -> Failure {
     Failure::unavailable(format!("{what} is not implemented yet"))
 }
 
-fn missing(p: Permission) -> Failure {
+pub fn missing(p: Permission) -> Failure {
     Failure::new(ErrorCode::Forbidden, format!("the permission {:?} is missing", p.name()))
 }
 

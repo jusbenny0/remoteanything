@@ -21,7 +21,7 @@ use remoteanything_protocol::message::{
 use remoteanything_protocol::{MAX_MESSAGE_BYTES, PROTOCOL_VERSION};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, mpsc};
-use tokio::task::JoinHandle;
+use tokio::task::{JoinHandle, JoinSet};
 use tokio::time::{Instant, MissedTickBehavior, timeout, timeout_at};
 use tokio_rustls::TlsAcceptor;
 use tokio_tungstenite::WebSocketStream;
@@ -470,12 +470,29 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
     // A late tick must not count the time this loop was busy as silence.
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     let mut silent = 0;
+    // What the device watches; replaced as a whole.
+    let watching = Arc::new(tokio::sync::Mutex::new(JoinSet::new()));
     loop {
         while !waiting.is_empty()
             && let Ok(slot) = running.clone().try_acquire_owned()
             && let Some((Envelope { id, request }, size)) = waiting.pop_front()
         {
             waiting_bytes -= size;
+            if let Request::Watch { topics, .. } = request {
+                let (app, caller, answers) = (app.clone(), caller.clone(), answers.clone());
+                let watching = watching.clone();
+                tokio::spawn(async move {
+                    // Held until the answer, so that the last request wins.
+                    let mut watching = watching.lock().await;
+                    let outcome = app.observe(&caller, topics, answers.clone()).await;
+                    let outcome = outcome.map(|new| *watching = new).map(|()| Reply::Empty);
+                    if let Some(m) = answer(id, outcome) {
+                        let _ = answers.send(m).await;
+                    }
+                    drop(slot);
+                });
+                continue;
+            }
             let work = app.handle(caller, id, request);
             let answers = answers.clone();
             tokio::spawn(async move {

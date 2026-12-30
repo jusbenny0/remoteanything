@@ -45,7 +45,7 @@ relative to the other controls in the row.
 | `keys` | `keys`, for example `ctrl+l` | `input` |
 | `text` | `text` | `input` |
 | `media` | `command`, as in the protocol; optional `player`¹: beginning of its ID, such as `vlc` | `media` |
-| `focus`¹ | `app`: brings its window to the front or starts it | `windows` |
+| `focus` | `app`: brings its last used window to the front, or starts it if the device has `launch` too | `windows` |
 | `volume` | `set = { level, delta, mute }` | `audio` |
 | `power` | `action` | `power` |
 | `launch` | `app`: desktop file ID such as `org.kde.dolphin` | `launch` |
