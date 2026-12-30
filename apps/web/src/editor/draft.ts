@@ -64,8 +64,8 @@ const ofAction: Record<Action["do"], Permission[]> = {
   text: ["input"],
   media: ["media"],
   media_seek: ["media"],
-  // It starts the application if there is no window yet.
-  focus: ["windows", "launch"],
+  // It starts the application only for a device that has `launch` itself.
+  focus: ["windows"],
   volume: ["audio"],
   power: ["power"],
   launch: ["launch"],
