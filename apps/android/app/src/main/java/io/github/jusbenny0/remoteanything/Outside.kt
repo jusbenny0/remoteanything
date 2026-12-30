@@ -36,9 +36,13 @@ object Outside {
     /** The connection of the notification, while it has one. */
     @Volatile var live: Link? = null
 
+    /** For the main thread only, where presses come from too. */
+    val buttons = Buttons()
+
     /** Tells on the main thread what went wrong, or `null`. */
     fun press(context: Context, press: Press, done: (problem: Int?) -> Unit) {
         val app = context.applicationContext
+        buttons.pressed(press, SystemClock.elapsedRealtime())
         worker.execute {
             val problem = try {
                 val link = connected(app)

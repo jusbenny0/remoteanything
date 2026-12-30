@@ -69,6 +69,8 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
     private val retry = Retry(clock::postDelayed, clock::removeCallbacks, ::attempt)
     /** Marks the next question how to wake the computer in [clock]. */
     private val asking = Any()
+    /** Until that question, longer each time while nobody pairs. */
+    private var pause = ASKING
     /** What came of waking the computer, for the screen that says it does not answer. */
     private var note: Int? = null
     /** The text of that screen while it is there. */
@@ -447,6 +449,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
     /** Not at once, the page comes first. */
     private fun soon() {
         clock.removeCallbacksAndMessages(asking)
+        pause = ASKING
         clock.postDelayed(::learn, asking, 3_000)
     }
 
@@ -459,7 +462,11 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
                 wake.learn(computer)
                 runOnUiThread(::allowOutside)
             } catch (_: Unpaired) {
-                clock.postDelayed(::learn, asking, 10_000)
+                clock.post {
+                    clock.removeCallbacksAndMessages(asking)
+                    clock.postDelayed(::learn, asking, pause)
+                    pause *= 2
+                }
             } catch (_: IOException) {
                 // The next start asks again.
             }
@@ -733,6 +740,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
 
     private companion object {
         const val TAILSCALE = "com.tailscale.ipn"
+        const val ASKING = 10_000L
         const val CHANGE = "io.github.jusbenny0.remoteanything.CHANGE"
     }
 }
