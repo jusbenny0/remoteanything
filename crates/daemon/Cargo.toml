@@ -48,4 +48,5 @@ xkbcommon = { version = "0.9", default-features = false }
 zbus = { version = "5", default-features = false, features = ["tokio", "blocking-api"] }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"

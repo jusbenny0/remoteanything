@@ -15,7 +15,7 @@ use remoteanything_daemon::pairing::Decision;
 use remoteanything_daemon::server;
 use remoteanything_protocol::computer::{Repeat, Window, WindowAction, Windows};
 use remoteanything_protocol::message::{
-    ErrorCode, PairMethod, Player, PlayerChange, Reply, Request, ServerMessage, Topic,
+    ErrorCode, PairMethod, Player, PlayerChange, PowerAction, Reply, Request, ServerMessage, Topic,
 };
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use zbus::zvariant::{ObjectPath, Value};
@@ -58,7 +58,8 @@ async fn until(client: &mut Client, title: &str, fits: impl Fn(Option<&Window>) 
 async fn desktop(dir: &std::path::Path) -> (Arc<App>, Client, String) {
     // Never the windows or the clipboard of whoever runs the tests.
     assert!(std::env::var_os("REMOTEANYTHING_OWN_KWIN").is_some(), "use scripts/test-windows.sh");
-    let config = Config { discovery: Announce::Off, ..Config::default() };
+    // Nor the power of the computer.
+    let config = Config { discovery: Announce::Off, power_dry_run: true, ..Config::default() };
     let input = InputHandle::start(Box::new(|| Err("no input here".into())));
     let app = Arc::new(App::new(&Dirs::new(Some(dir)).unwrap(), config, input).unwrap());
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
@@ -161,6 +162,57 @@ async fn windows() {
     let next = tokio::time::timeout(Duration::from_secs(2), events.next()).await.unwrap();
     assert!(!serde_json::to_string(&next).unwrap().contains("\"Two\""));
     app.desk.close().await;
+}
+
+/// Stands for the service of KDE Plasma.
+struct Brightness(i32);
+
+#[zbus::interface(name = "org.kde.Solid.PowerManagement.Actions.BrightnessControl")]
+impl Brightness {
+    #[zbus(name = "brightness")]
+    fn now(&self) -> i32 {
+        self.0
+    }
+    #[zbus(name = "brightnessMax")]
+    fn most(&self) -> i32 {
+        200
+    }
+    #[zbus(name = "setBrightness")]
+    async fn set(&mut self, value: i32, #[zbus(signal_emitter)] e: zbus::object_server::SignalEmitter<'_>) {
+        self.0 = value;
+        Self::changed(&e, value).await.unwrap();
+    }
+    #[zbus(signal, name = "brightnessChanged")]
+    async fn changed(e: &zbus::object_server::SignalEmitter<'_>, value: i32) -> zbus::Result<()>;
+}
+
+#[tokio::test]
+#[ignore = "needs a bus of its own, see scripts/test-windows.sh"]
+async fn power() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, mut phone, _) = desktop(dir.path()).await;
+    let path = "/org/kde/Solid/PowerManagement/Actions/BrightnessControl";
+    let builder = zbus::connection::Builder::session().unwrap().serve_at(path, Brightness(100)).unwrap();
+    let _bus = builder.name("org.kde.Solid.PowerManagement").unwrap().build().await.unwrap();
+    let Reply::PowerState(state) = phone.request(Request::PowerGet).await.unwrap() else { panic!() };
+    // Also makes sure that the real screen is not touched below.
+    assert_eq!(state.brightness, Some(0.5));
+    assert!(!state.actions.contains(&PowerAction::LogOut), "there is no session manager here");
+
+    let caller = app.connect_device(&app.devices.list()[0]).unwrap();
+    let events = Arc::new(remoteanything_daemon::events::Latest::default());
+    let _watch = app.observe(&caller.caller, vec![Topic::Power], events.clone()).await.unwrap();
+    let next = async || {
+        let event = tokio::time::timeout(Duration::from_secs(3), events.next()).await.unwrap();
+        let ServerMessage::Event { data: Reply::PowerState(s) } = event else { panic!("{event:?}") };
+        s.brightness.unwrap()
+    };
+    assert_eq!(next().await, 0.5);
+    for (level, delta, expected) in [(Some(0.8), None, 0.8), (None, Some(-0.1), 0.7), (Some(0.0), None, 0.01)]
+    {
+        phone.request(Request::BrightnessSet { level, delta }).await.unwrap();
+        while next().await != expected {}
+    }
 }
 
 /// A player of the test, on its own bus.

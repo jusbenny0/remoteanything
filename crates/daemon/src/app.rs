@@ -12,7 +12,9 @@ use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
 use hyper::{Method, StatusCode};
 use remoteanything_protocol::local::{Device, LogEntry, Status};
-use remoteanything_protocol::message::{ErrorCode, Permission, Reply, Request, RunReport};
+use remoteanything_protocol::message::{
+    ErrorCode, Permission, PowerAction, PowerReport, Reply, Request, RunReport,
+};
 use remoteanything_protocol::remote::Action;
 use remoteanything_protocol::{computer, handshake};
 use tokio_util::sync::CancellationToken;
@@ -34,13 +36,13 @@ use crate::runlog::RunLog;
 use crate::tailscale::Tailscale;
 use crate::transfer::{Activity, Transfers};
 use crate::windows::Desk;
-use crate::{apps, audio, clipboard, power, process, processes, web};
+use crate::{apps, audio, brightness, clipboard, power, process, processes, web};
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
 /// Groups of requests that already work, as named in `docs/PROTOCOL.md`.
 pub const FEATURES: &[&str] =
-    &["apps", "audio", "clipboard", "files", "player", "processes", "watch", "windows"];
+    &["apps", "audio", "clipboard", "files", "player", "power", "processes", "watch", "windows"];
 const MAX_OUTPUT: usize = 16 * 1024;
 const MAX_ICON: u64 = 512 * 1024;
 
@@ -61,6 +63,7 @@ pub struct App {
     pub known: Known,
     pub folders: Folders,
     pub transfers: Transfers,
+    pub later: power::Later,
     /// Authenticated connections by owner.
     connections: Mutex<HashMap<u64, Caller>>,
     pub listening: Mutex<Vec<IpAddr>>,
@@ -203,6 +206,7 @@ impl App {
             known: Known::default(),
             folders,
             transfers: Transfers::default(),
+            later: power::Later::default(),
             connections: Mutex::default(),
             listening: Mutex::default(),
             tailscale: Mutex::default(),
@@ -501,15 +505,26 @@ impl App {
             Request::Power { action, dry_run } => {
                 let started = Instant::now();
                 let result = power::run(action, dry_run || self.config.power_dry_run).await;
-                let outcome = match &result {
-                    Ok(r) if r.performed => Ok(String::new()),
-                    Ok(_) => Ok("dry run".to_string()),
-                    Err(e) => Err(e.clone()),
-                };
-                let name = serde_json::to_value(action).ok();
-                let name = name.as_ref().and_then(|v| v.as_str()).unwrap_or_default();
-                self.record(&caller, format!("power/{name}"), started, &outcome);
+                self.record_power(&caller, action, started, &result);
                 Reply::Power(result?)
+            }
+            Request::PowerGet => Reply::PowerState(self.power_state().await),
+            Request::PowerSchedule { action, after_s } => {
+                let result = self.schedule(&caller, action, after_s).await;
+                let outcome =
+                    result.as_ref().map(|()| format!("{action:?} in {after_s} s")).map_err(Clone::clone);
+                self.record(&caller, "power/schedule".into(), Instant::now(), &outcome);
+                result?;
+                Reply::PowerState(self.power_state().await)
+            }
+            Request::PowerCancel => {
+                self.later.cancel();
+                self.record(&caller, "power/cancel".into(), Instant::now(), &Ok(String::new()));
+                Reply::Empty
+            }
+            Request::BrightnessSet { level, delta } => {
+                brightness::set(level, delta).await?;
+                Reply::PowerState(self.power_state().await)
             }
             Request::RemotesList => Reply::Remotes(self.remotes.list()),
             Request::RemotesGet { remote } => {
@@ -535,13 +550,9 @@ impl App {
             | Request::TextType { .. } => unreachable!("handled before"),
             // Belongs to a connection that can receive events.
             Request::Watch { .. } => return Err(Failure::unavailable("nothing can be watched here")),
-            Request::PowerSchedule { .. }
-            | Request::RemotesDraft { .. }
+            Request::RemotesDraft { .. }
             | Request::RemotesSave { .. }
             | Request::RemotesRemove { .. }
-            | Request::PowerGet
-            | Request::PowerCancel
-            | Request::BrightnessSet { .. }
             | Request::ScreenMonitors
             | Request::ScreenStart { .. }
             | Request::ScreenStop
@@ -635,6 +646,23 @@ impl App {
         }
     }
 
+    pub(crate) fn record_power(
+        &self,
+        caller: &Caller,
+        action: PowerAction,
+        started: Instant,
+        result: &Result<PowerReport, Failure>,
+    ) {
+        let outcome = match result {
+            Ok(r) if r.performed => Ok(String::new()),
+            Ok(_) => Ok("dry run".to_string()),
+            Err(e) => Err(e.clone()),
+        };
+        let name = serde_json::to_value(action).ok();
+        let name = name.as_ref().and_then(|v| v.as_str()).unwrap_or_default();
+        self.record(caller, format!("power/{name}"), started, &outcome);
+    }
+
     fn record(&self, caller: &Caller, target: String, started: Instant, outcome: &Result<String, Failure>) {
         let detail = match outcome {
             Ok(d) => d.clone(),
@@ -656,6 +684,7 @@ impl App {
         let existed = self.devices.remove(id)?;
         end(&connections, id);
         self.transfers.stop(id);
+        self.later.stop(id);
         Ok(existed)
     }
 
@@ -666,6 +695,7 @@ impl App {
         let exists = self.devices.permit(id, permissions, allowed)?;
         end(&connections, id);
         self.transfers.stop(id);
+        self.later.stop(id);
         Ok(exists)
     }
 

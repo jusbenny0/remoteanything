@@ -346,6 +346,13 @@ to load any address that a web page tells a player. `media.set` answers
 nothing. IDs of sounds come from PipeWire and are never used twice; the number of
 a program changes when it opens its sound again.
 
+**Power.** One thing can be scheduled at a time, for everybody: a new one
+replaces it and every device with `power` can cancel it. It is given up when the
+device that wanted it is removed or its permissions change, and when the agent
+ends. Time in which the computer sleeps does not count. `log_out` and
+`screen_off` work on KDE Plasma; `actions` says what works here. `brightness` is
+never set below 1 percent. Changes by others are reported on KDE Plasma only.
+
 **Files.** Paths start with the name of an allowed folder, `Downloads/a/b.pdf`,
 and are never absolute. Which folders are allowed is set on the computer.
 Nothing outside of them is reachable: `..` and symbolic links are `not_found`,
