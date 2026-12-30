@@ -63,3 +63,21 @@ controls = [
   { type = "button", id = "slower", label = "Slower", actions = [{ do = "keys", keys = "shift+," }] },
   { type = "button", id = "faster", label = "Faster", actions = [{ do = "keys", keys = "shift+." }] },
 ]
+
+[translations.cs]
+"Control video in Jellyfin Web or Jellyfin Desktop." = "Ovládá video v Jellyfinu ve webovém prohlížeči nebo v aplikaci."
+"Full screen" = "Celá obrazovka"
+"Back" = "Zpět"
+"Play/pause" = "Přehrát/pauza"
+"Ahead" = "Vpřed"
+"Mute" = "Ztlumit"
+"Restart" = "Od začátku"
+"Controls" = "Ovládání"
+"Prev chapter" = "Předchozí kapitola"
+"Next chapter" = "Další kapitola"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Frame back" = "Snímek zpět"
+"Frame next" = "Další snímek"
+"Slower" = "Pomaleji"
+"Faster" = "Rychleji"

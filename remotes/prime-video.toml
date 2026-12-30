@@ -26,3 +26,14 @@ controls = [
   { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
   { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "up" }] },
 ]
+
+[translations.cs]
+"Watch Prime Video in the focused browser player." = "Sledování Prime Video v aktivním přehrávači v prohlížeči."
+"Captions" = "Titulky"
+"Full screen" = "Celá obrazovka"
+"Back 10s" = "Zpět 10 s"
+"Play/pause" = "Přehrát/pauza"
+"Ahead 10s" = "Vpřed 10 s"
+"Quieter" = "Tišeji"
+"Mute" = "Ztlumit"
+"Louder" = "Hlasitěji"

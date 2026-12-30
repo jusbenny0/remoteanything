@@ -19,3 +19,10 @@ controls = [
     { do = "command", argv = ["irsend", "send_once", "receiver", "KEY_VOLUMEUP"], timeout_s = 5 },
   ] },
 ]
+
+[translations.cs]
+"Infrared volume" = "Hlasitost přes infračervený port"
+"Change receiver volume through lircd with a configured IR transmitter." = "Mění hlasitost přijímače přes lircd a nastavený infračervený vysílač."
+"Quieter" = "Tišeji"
+"Mute" = "Ztlumit"
+"Louder" = "Hlasitěji"

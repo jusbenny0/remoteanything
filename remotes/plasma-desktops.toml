@@ -43,3 +43,19 @@ controls = [
   { type = "button", id = "desktop-3", label = "Desktop 3", actions = [{ do = "keys", keys = "ctrl+f3" }] },
   { type = "button", id = "desktop-4", label = "Desktop 4", actions = [{ do = "keys", keys = "ctrl+f4" }] },
 ]
+
+[translations.cs]
+"Plasma desktops" = "Plasma: plochy"
+"Navigate the desktop grid and move the active window in Plasma." = "Přechází mezi plochami a přesouvá aktivní okno v Plasmě."
+"Move left" = "Přesunout vlevo"
+"Move right" = "Přesunout vpravo"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Up" = "Nahoru"
+"Down" = "Dolů"
+"Move up" = "Přesunout nahoru"
+"Move down" = "Přesunout dolů"
+"Desktop 1" = "Plocha 1"
+"Desktop 2" = "Plocha 2"
+"Desktop 3" = "Plocha 3"
+"Desktop 4" = "Plocha 4"

@@ -48,3 +48,19 @@ more = true
 controls = [
   { type = "keyboard" },
 ]
+
+[translations.cs]
+"Navigation" = "Navigace"
+"Navigate Kodi menus. More includes the Kodi sidebar and queue." = "Pohyb v nabídkách Kodi. V dalších tlačítkách je postranní panel a fronta."
+"Back" = "Zpět"
+"Up" = "Nahoru"
+"Left" = "Vlevo"
+"Down" = "Dolů"
+"Right" = "Vpravo"
+"Select" = "Vybrat"
+"Menu" = "Nabídka"
+"Context" = "Místní nabídka"
+"Info" = "Informace"
+"Queue" = "Fronta"
+"Play" = "Přehrát"
+"Top" = "Začátek"

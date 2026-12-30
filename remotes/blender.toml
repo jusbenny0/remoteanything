@@ -34,3 +34,16 @@ controls = [
   { type = "button", id = "jump-back", label = "Jump back", actions = [{ do = "keys", keys = "ctrl+left" }] },
   { type = "button", id = "jump-ahead", label = "Jump ahead", actions = [{ do = "keys", keys = "ctrl+right" }] },
 ]
+
+[translations.cs]
+"Blender timeline" = "Blender: časová osa"
+"Review animation with the Blender keymap and Space set to Play." = "Prohlížení animace s klávesami Blenderu, kde mezerník přehrává."
+"First" = "Na začátek"
+"Last" = "Na konec"
+"Back" = "Zpět"
+"Play/pause" = "Přehrát/pauza"
+"Forward" = "Vpřed"
+"Prev key" = "Předchozí klíč"
+"Next key" = "Další klíč"
+"Jump back" = "Skok zpět"
+"Jump ahead" = "Skok vpřed"

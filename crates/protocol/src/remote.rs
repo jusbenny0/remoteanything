@@ -15,6 +15,10 @@ const MAX_WAIT_MS: u64 = 10_000;
 const MIN_EVERY_S: u16 = 2;
 const MAX_ITEMS: usize = 200;
 
+/// Language code, such as `cs`, to the original text to its translation. A text
+/// that is not there is shown as it is.
+pub type Translations = BTreeMap<String, BTreeMap<String, String>>;
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[serde(deny_unknown_fields)]
@@ -41,6 +45,9 @@ pub struct Remote {
     pub http_hosts: BTreeSet<String>,
     /// Rows from top to bottom, controls from left to right.
     pub rows: Vec<Row>,
+    /// The name, the description and the labels in other languages.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub translations: Translations,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -402,6 +409,9 @@ pub struct View {
     pub apps: BTreeSet<String>,
     pub permissions: BTreeSet<Permission>,
     pub rows: Vec<ViewRow>,
+    /// Of every text that this contains.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub translations: Translations,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -510,6 +520,9 @@ pub struct RemoteSummary {
     /// Bare command names not found on the agent's PATH for an approved remote.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub missing_programs: BTreeSet<String>,
+    /// Of the name and the description.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub translations: Translations,
 }
 
 impl Action {
@@ -721,6 +734,34 @@ impl Remote {
         actions.chain(sources)
     }
 
+    /// Every text of the file that a client shows. Those that a `source` prints
+    /// are not known here.
+    pub fn texts(&self) -> BTreeSet<&str> {
+        let labels = self.controls().flat_map(|control| match control {
+            Control::Label { text, .. } => vec![text.as_str()],
+            Control::Button { label, .. }
+            | Control::Toggle { label, .. }
+            | Control::Slider { label, .. }
+            | Control::Field { label, .. }
+            | Control::Value { label, .. } => vec![label.as_str()],
+            Control::List { label, items, .. } => {
+                items.iter().map(|i| i.label.as_str()).chain([label.as_str()]).collect()
+            }
+            Control::Touchpad { .. }
+            | Control::Volume { .. }
+            | Control::NowPlaying { .. }
+            | Control::Keyboard { .. } => vec![],
+        });
+        labels.chain([self.name.as_str(), &self.description]).filter(|t| !t.is_empty()).collect()
+    }
+
+    fn translated(&self, texts: &BTreeSet<&str>) -> Translations {
+        let mut found = self.translations.clone();
+        found.values_mut().for_each(|words| words.retain(|text, _| texts.contains(text.as_str())));
+        found.retain(|_, words| !words.is_empty());
+        found
+    }
+
     pub fn summary(&self, approved: bool) -> RemoteSummary {
         RemoteSummary {
             id: self.id.clone(),
@@ -731,6 +772,7 @@ impl Remote {
             permissions: self.permissions.clone(),
             approved,
             missing_programs: BTreeSet::new(),
+            translations: self.translated(&[self.name.as_str(), &self.description].into()),
         }
     }
 
@@ -745,6 +787,7 @@ impl Remote {
             apps: self.apps.clone(),
             permissions: self.permissions.clone(),
             rows: self.rows.iter().map(row).collect(),
+            translations: self.translated(&self.texts()),
         }
     }
 
@@ -765,6 +808,14 @@ impl Remote {
             return Err("a remote needs a visible row".into());
         }
         self.apps.iter().try_for_each(|app| app_id(app))?;
+        for (language, words) in &self.translations {
+            if !(2..=3).contains(&language.len()) || !language.bytes().all(|b| b.is_ascii_lowercase()) {
+                return Err(format!("language {language:?} must be a code such as \"cs\""));
+            }
+            if let Some((text, _)) = words.iter().find(|(_, t)| t.trim().is_empty()) {
+                return Err(format!("the translation of {text:?} to {language:?} is empty"));
+            }
+        }
         let mut seen = BTreeSet::new();
         for control in self.controls() {
             let name = control.name();
@@ -1034,6 +1085,32 @@ mod tests {
         Remote::from_toml(&format!(
             "format = 1\nid = \"x\"\nname = \"X\"\npermissions = [{permissions}]\n[[rows]]\ncontrols = [{control}]"
         ))
+    }
+
+    #[test]
+    fn translations_belong_to_the_texts_of_the_file() {
+        let text = r#"
+            format = 1
+            id = "video"
+            name = "Video"
+            description = "Plays"
+            [[rows]]
+            controls = [{ type = "label", text = "Back" }]
+            [translations.cs]
+            "Video" = "Přehrávač"
+            "Back" = "Zpět"
+            "Gone" = "Pryč"
+        "#;
+        let r = Remote::from_toml(text).unwrap();
+        assert_eq!(Remote::from_toml(&r.to_toml().unwrap()).unwrap(), r);
+        let json = |t: &Translations| serde_json::to_string(t).unwrap();
+        assert_eq!(json(&r.summary(true).translations), r#"{"cs":{"Video":"Přehrávač"}}"#);
+        assert_eq!(json(&r.view().translations), r#"{"cs":{"Back":"Zpět","Video":"Přehrávač"}}"#);
+        for bad in [text.replace(".cs]", ".Czech]"), text.replace("Zpět", " ")] {
+            assert!(Remote::from_toml(&bad).is_err(), "{bad}");
+        }
+        let plain = Remote::from_toml(text.split_once("[translations").unwrap().0).unwrap();
+        assert!(!serde_json::to_string(&plain.view()).unwrap().contains("translations"));
     }
 
     #[test]

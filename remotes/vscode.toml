@@ -41,3 +41,14 @@ more = true
 controls = [
   { type = "keyboard" },
 ]
+
+[translations.cs]
+"Review navigation history on Linux." = "Prochází historii míst v kódu na Linuxu."
+"Sidebar" = "Postranní panel"
+"Full screen" = "Celá obrazovka"
+"Back" = "Zpět"
+"Forward" = "Vpřed"
+"Definition" = "Definice"
+"References" = "Použití"
+"Quick open" = "Rychle otevřít"
+"Line" = "Řádek"

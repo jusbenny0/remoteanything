@@ -42,3 +42,18 @@ controls = [
   { type = "button", id = "back-1s", label = "Back 1s", actions = [{ do = "keys", keys = "shift+left" }] },
   { type = "button", id = "ahead-1s", label = "Ahead 1s", actions = [{ do = "keys", keys = "shift+right" }] },
 ]
+
+[translations.cs]
+"Review a cut in the active monitor." = "Prohlížení střihu v aktivním monitoru."
+"Rewind" = "Přetočit zpět"
+"Pause" = "Pauza"
+"Forward" = "Přetočit vpřed"
+"Frame back" = "Snímek zpět"
+"Play/stop" = "Přehrát/zastavit"
+"Frame next" = "Další snímek"
+"Zone start" = "Začátek zóny"
+"Zone end" = "Konec zóny"
+"Play zone" = "Přehrát zónu"
+"Loop zone" = "Opakovat zónu"
+"Back 1s" = "Zpět 1 s"
+"Ahead 1s" = "Vpřed 1 s"

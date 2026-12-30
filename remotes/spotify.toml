@@ -50,3 +50,15 @@ controls = [
   { type = "button", id = "filter", label = "Filter", actions = [{ do = "keys", keys = "ctrl+f" }] },
   { type = "keyboard" },
 ]
+
+[translations.cs]
+"MPRIS transport for Spotify, with library shortcuts in More." = "Přehrávání ve Spotify přes MPRIS, zkratky pro knihovnu jsou v dalších tlačítkách."
+"Previous" = "Předchozí"
+"Play/pause" = "Přehrát/pauza"
+"Next" = "Další"
+"Library" = "Knihovna"
+"Playlists" = "Playlisty"
+"Queue" = "Fronta"
+"Liked" = "Oblíbené"
+"Now playing" = "Právě hraje"
+"Filter" = "Filtr"

@@ -18,3 +18,10 @@ controls = [
 controls = [
   { type = "volume" },
 ]
+
+[translations.cs]
+"Volume" = "Hlasitost"
+"Adjust the system output level." = "Mění hlasitost výstupu systému."
+"Quieter" = "Tišeji"
+"Mute" = "Ztlumit"
+"Louder" = "Hlasitěji"

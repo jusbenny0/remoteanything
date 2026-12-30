@@ -49,3 +49,15 @@ controls = [
   { type = "button", id = "reopen", label = "Reopen", actions = [{ do = "keys", keys = "ctrl+shift+t" }] },
   { type = "button", id = "close-tab", label = "Close tab", actions = [{ do = "keys", keys = "ctrl+w" }] },
 ]
+
+[translations.cs]
+"Browser" = "Prohlížeč"
+"Navigate Firefox, Chrome, Chromium, Edge or Opera with the browser focused." = "Ovládá Firefox, Chrome, Chromium, Edge nebo Operu, když je prohlížeč aktivní."
+"Back" = "Zpět"
+"Reload" = "Načíst znovu"
+"Forward" = "Vpřed"
+"Address" = "Adresa"
+"Find" = "Najít"
+"New tab" = "Nová karta"
+"Reopen" = "Obnovit zavřenou"
+"Close tab" = "Zavřít kartu"

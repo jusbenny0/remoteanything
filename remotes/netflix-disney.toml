@@ -32,3 +32,14 @@ controls = [
   { type = "button", id = "exit-full", label = "Exit full", actions = [{ do = "keys", keys = "esc" }] },
   { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
 ]
+
+[translations.cs]
+"Netflix and Disney+" = "Netflix a Disney+"
+"Control playback in either web player." = "Ovládá přehrávání na webu obou služeb."
+"Full screen" = "Celá obrazovka"
+"Skip intro" = "Přeskočit úvod"
+"Back 10s" = "Zpět 10 s"
+"Play/pause" = "Přehrát/pauza"
+"Ahead 10s" = "Vpřed 10 s"
+"Exit full" = "Ukončit celou obrazovku"
+"Mute" = "Ztlumit"

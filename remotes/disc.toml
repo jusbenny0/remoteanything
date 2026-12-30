@@ -16,3 +16,9 @@ controls = [
     { do = "command", argv = ["eject", "--cdrom"], timeout_s = 5 },
   ] },
 ]
+
+[translations.cs]
+"Disc tray" = "Mechanika"
+"Open or close the default optical drive with util-linux eject." = "Otevře nebo zavře výchozí optickou mechaniku příkazem eject z util-linux."
+"Close" = "Zavřít"
+"Eject" = "Vysunout"

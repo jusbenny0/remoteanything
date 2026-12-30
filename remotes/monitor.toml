@@ -15,3 +15,9 @@ controls = [
     { do = "command", argv = ["xset", "dpms", "force", "on"], timeout_s = 5 },
   ] },
 ]
+
+[translations.cs]
+"X11 display" = "Displej X11"
+"Switch a DPMS-capable X11 display off or on with xset." = "Vypne nebo zapne displej v X11 s podporou DPMS přes xset."
+"Off" = "Vypnout"
+"On" = "Zapnout"

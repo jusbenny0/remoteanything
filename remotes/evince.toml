@@ -34,3 +34,15 @@ controls = [
   { type = "button", id = "zoom-in", label = "Zoom in", actions = [{ do = "keys", keys = "ctrl+shift+=" }] },
   { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
 ]
+
+[translations.cs]
+"Turn pages in GNOME Document Viewer." = "Listuje stránkami v Prohlížeči dokumentů GNOME."
+"Back 10" = "Zpět o 10"
+"Ahead 10" = "Vpřed o 10"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"First" = "První"
+"Last" = "Poslední"
+"Zoom out" = "Oddálit"
+"Zoom in" = "Přiblížit"
+"Full screen" = "Celá obrazovka"

@@ -70,3 +70,24 @@ controls = [
   { type = "button", id = "frame-back", label = "Frame back", actions = [{ do = "keys", keys = "," }] },
   { type = "button", id = "frame-next", label = "Frame next", actions = [{ do = "keys", keys = "." }] },
 ]
+
+[translations.cs]
+"Watch a video with the default input bindings." = "Sledování videa s výchozími klávesami."
+"Full screen" = "Celá obrazovka"
+"Back 5s" = "Zpět 5 s"
+"Play/pause" = "Přehrát/pauza"
+"Ahead 5s" = "Vpřed 5 s"
+"Subtitles" = "Titulky"
+"Mute" = "Ztlumit"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Subtitle track" = "Stopa titulků"
+"Audio track" = "Zvuková stopa"
+"Slower" = "Pomaleji"
+"Normal" = "Normálně"
+"Faster" = "Rychleji"
+"Subs earlier" = "Titulky dříve"
+"Subs later" = "Titulky později"
+"Time" = "Čas"
+"Frame back" = "Snímek zpět"
+"Frame next" = "Další snímek"

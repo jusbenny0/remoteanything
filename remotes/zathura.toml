@@ -41,3 +41,16 @@ controls = [
   { type = "button", id = "previous-jump", label = "Previous jump", actions = [{ do = "keys", keys = "ctrl+o" }] },
   { type = "button", id = "next-jump", label = "Next jump", actions = [{ do = "keys", keys = "ctrl+i" }] },
 ]
+
+[translations.cs]
+"Turn pages in normal or full-screen mode." = "Listuje stránkami v běžném režimu i na celé obrazovce."
+"Full screen" = "Celá obrazovka"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Fit" = "Přizpůsobit"
+"Width" = "Na šířku"
+"Rotate" = "Otočit"
+"Index" = "Obsah"
+"Recolor" = "Přebarvit"
+"Previous jump" = "Předchozí skok"
+"Next jump" = "Další skok"

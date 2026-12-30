@@ -52,3 +52,19 @@ controls = [
   { type = "button", id = "frame-back", label = "Frame back", actions = [{ do = "keys", keys = "," }] },
   { type = "button", id = "frame-next", label = "Frame next", actions = [{ do = "keys", keys = "." }] },
 ]
+
+[translations.cs]
+"Watch video in the focused YouTube player." = "Sledování videa v aktivním přehrávači YouTube."
+"Captions" = "Titulky"
+"Full screen" = "Celá obrazovka"
+"Back 10s" = "Zpět 10 s"
+"Play/pause" = "Přehrát/pauza"
+"Ahead 10s" = "Vpřed 10 s"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Mute" = "Ztlumit"
+"Mini player" = "Minipřehrávač"
+"Slower" = "Pomaleji"
+"Faster" = "Rychleji"
+"Frame back" = "Snímek zpět"
+"Frame next" = "Další snímek"

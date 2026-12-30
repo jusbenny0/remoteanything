@@ -35,3 +35,16 @@ controls = [
   { type = "button", id = "shuffle-rest", label = "Shuffle rest", actions = [{ do = "keys", keys = "ctrl+shift+r" }] },
   { type = "button", id = "stop", label = "Stop", actions = [{ do = "keys", keys = "ctrl+s" }] },
 ]
+
+[translations.cs]
+"Control playback in the focused Media Center window." = "Ovládá přehrávání v aktivním okně Media Center."
+"Previous" = "Předchozí"
+"Play/pause" = "Přehrát/pauza"
+"Next" = "Další"
+"Quieter" = "Tišeji"
+"Mute" = "Ztlumit"
+"Louder" = "Hlasitěji"
+"Back" = "Zpět"
+"Ahead" = "Vpřed"
+"Shuffle rest" = "Zamíchat zbytek"
+"Stop" = "Zastavit"

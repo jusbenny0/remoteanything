@@ -48,3 +48,12 @@ controls = [
     { do = "command", argv = ["steam", "steam://open/screenshots"], timeout_s = 5 },
   ] },
 ]
+
+[translations.cs]
+"Open a view in the running Steam client." = "Otevře zvolenou část spuštěného Steamu."
+"Store" = "Obchod"
+"Library" = "Knihovna"
+"Friends" = "Přátelé"
+"News" = "Novinky"
+"Servers" = "Servery"
+"Screenshots" = "Snímky obrazovky"

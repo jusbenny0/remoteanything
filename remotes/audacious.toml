@@ -48,3 +48,13 @@ controls = [
     { do = "media", command = "stop", player = "audacious" },
   ] },
 ]
+
+[translations.cs]
+"Control Audacious with the MPRIS 2 Server plugin enabled." = "Ovládá Audacious, když má zapnutý plugin MPRIS 2 Server."
+"Previous" = "Předchozí"
+"Play/pause" = "Přehrát/pauza"
+"Next" = "Další"
+"Back 10s" = "Zpět 10 s"
+"Ahead 10s" = "Vpřed 10 s"
+"Mute" = "Ztlumit"
+"Stop" = "Zastavit"

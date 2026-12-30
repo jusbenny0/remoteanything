@@ -18,3 +18,10 @@ more = true
 controls = [
   { type = "button", id = "hibernate", label = "Hibernate", actions = [{ do = "power", action = "hibernate" }] },
 ]
+
+[translations.cs]
+"Power" = "Napájení"
+"Lock the desktop, suspend or hibernate." = "Zamkne plochu, uspí nebo hibernuje počítač."
+"Suspend" = "Uspat"
+"Lock" = "Zamknout"
+"Hibernate" = "Hibernovat"

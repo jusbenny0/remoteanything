@@ -16,3 +16,10 @@ controls = [
 controls = [
   { type = "button", id = "magnifier", label = "Magnifier", actions = [{ do = "keys", keys = "alt+super+8" }] },
 ]
+
+[translations.cs]
+"GNOME magnifier" = "GNOME: lupa"
+"Zoom the desktop using GNOME defaults on a US layout." = "Zvětší plochu výchozími zkratkami GNOME na americké klávesnici."
+"Zoom out" = "Oddálit"
+"Zoom in" = "Přiblížit"
+"Magnifier" = "Lupa"
