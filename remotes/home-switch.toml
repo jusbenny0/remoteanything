@@ -1,0 +1,28 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://developers.home-assistant.io/docs/api/rest/
+# https://www.home-assistant.io/integrations/switch/
+# https://www.home-assistant.io/integrations/tellstick/
+# https://www.home-assistant.io/integrations/tellduslive/
+# Template. Allow these exact service calls in a loopback relay. Replace switch.desk with the configured entity. Keep credentials in the relay.
+format = 1
+id = "home-switch"
+name = "Home Assistant switch"
+description = "Switch a configured outlet through a local HTTP relay."
+permissions = ["http"]
+http_hosts = ["127.0.0.1"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "off", label = "Off", actions = [
+    { do = "http", method = "POST", url = "http://127.0.0.1:8124/api/services/switch/turn_off", headers = { "Content-Type" = "application/json" }, body = "{\"entity_id\":\"switch.desk\"}" },
+  ] },
+  { type = "button", id = "on", label = "On", width = 2, actions = [
+    { do = "http", method = "POST", url = "http://127.0.0.1:8124/api/services/switch/turn_on", headers = { "Content-Type" = "application/json" }, body = "{\"entity_id\":\"switch.desk\"}" },
+  ] },
+]
+
+[translations.cs]
+"Home Assistant switch" = "Home Assistant: zásuvka"
+"Switch a configured outlet through a local HTTP relay." = "Zapne nebo vypne nastavenou zásuvku přes místní prostředník HTTP."
+"Off" = "Vypnout"
+"On" = "Zapnout"

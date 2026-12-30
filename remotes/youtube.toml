@@ -1,0 +1,70 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://support.google.com/youtube/answer/7631406?hl=en
+# Previous requires a playlist. Frame stepping requires pause. Speed keys assume a US layout.
+format = 1
+id = "youtube"
+name = "YouTube"
+description = "Watch video in the focused YouTube player."
+permissions = ["input", "audio"]
+
+[[rows]]
+controls = [
+  { type = "volume" },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "captions", label = "Captions", actions = [{ do = "keys", keys = "c" }] },
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back-10s", label = "Back 10s", actions = [{ do = "keys", keys = "j" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "k" }] },
+  { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [{ do = "keys", keys = "l" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+p" }] },
+  { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "shift+n" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "mini-player", label = "Mini player", actions = [{ do = "keys", keys = "i" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "slower", label = "Slower", actions = [{ do = "keys", keys = "shift+," }] },
+  { type = "button", id = "faster", label = "Faster", actions = [{ do = "keys", keys = "shift+." }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "frame-back", label = "Frame back", actions = [{ do = "keys", keys = "," }] },
+  { type = "button", id = "frame-next", label = "Frame next", actions = [{ do = "keys", keys = "." }] },
+]
+
+[translations.cs]
+"Watch video in the focused YouTube player." = "Sledování videa v aktivním přehrávači YouTube."
+"Captions" = "Titulky"
+"Full screen" = "Celá obrazovka"
+"Back 10s" = "Zpět 10 s"
+"Play/pause" = "Přehrát/pauza"
+"Ahead 10s" = "Vpřed 10 s"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Mute" = "Ztlumit"
+"Mini player" = "Minipřehrávač"
+"Slower" = "Pomaleji"
+"Faster" = "Rychleji"
+"Frame back" = "Snímek zpět"
+"Frame next" = "Další snímek"

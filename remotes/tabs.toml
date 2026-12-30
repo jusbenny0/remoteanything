@@ -1,0 +1,53 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://support.google.com/chrome/answer/157179?hl=en
+# https://support.mozilla.org/en-US/kb/keyboard-shortcuts-perform-firefox-tasks-quickly
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+# https://flathub.org/apps/org.mozilla.firefox
+# https://flathub.org/apps/com.google.Chrome
+# https://packages.debian.org/sid/amd64/chromium/filelist
+# https://src.fedoraproject.org/rpms/chromium/blob/rawhide/f/chromium.spec
+# https://github.com/flathub/org.chromium.Chromium
+# https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+format = 1
+id = "tabs"
+name = "Browser tabs"
+description = "Switch between tabs in Chrome or Firefox."
+apps = ["org.mozilla.firefox", "com.google.Chrome", "firefox", "google-chrome", "org.chromium.Chromium", "chromium", "chromium-browser"]
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "ctrl+pageup" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "ctrl+pagedown" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "new", label = "New", actions = [{ do = "keys", keys = "ctrl+t" }] },
+  { type = "button", id = "reopen", label = "Reopen", actions = [{ do = "keys", keys = "ctrl+shift+t" }] },
+  { type = "button", id = "close", label = "Close", actions = [{ do = "keys", keys = "ctrl+w" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "address", label = "Address", actions = [{ do = "keys", keys = "ctrl+l" }] },
+  { type = "keyboard" },
+]
+
+[translations.cs]
+"Browser tabs" = "Karty prohlížeče"
+"Switch between tabs in Chrome or Firefox." = "Přepíná karty v Chromu nebo Firefoxu."
+"Full screen" = "Celá obrazovka"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"New" = "Nová"
+"Reopen" = "Obnovit zavřenou"
+"Close" = "Zavřít"
+"Address" = "Adresa"

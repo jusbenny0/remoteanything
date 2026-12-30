@@ -1,0 +1,22 @@
+# Checked 2026-12-30 against documentation or source. Live testing: the agent returned real memory and load data.
+# https://man7.org/linux/man-pages/man1/uptime.1.html
+# https://man7.org/linux/man-pages/man1/free.1.html
+format = 1
+id = "performance"
+name = "System load"
+description = "Read a snapshot of memory use or average load with procps-ng."
+permissions = ["command"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "memory", label = "Memory", actions = [
+    { do = "command", argv = ["free", "--human"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "load", label = "Load", width = 2, actions = [{ do = "command", argv = ["uptime"], timeout_s = 5 }] },
+]
+
+[translations.cs]
+"System load" = "Zatížení systému"
+"Read a snapshot of memory use or average load with procps-ng." = "Přečte aktuální využití paměti nebo průměrné zatížení přes procps-ng."
+"Memory" = "Paměť"
+"Load" = "Zatížení"

@@ -1,0 +1,21 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://support.microsoft.com/en-us/powerpoint/go-to-a-slide-when-delivering-your-presentation
+# https://support.google.com/docs/answer/1696717?hl=en
+# https://help.libreoffice.org/latest/en-US/text/simpress/04/01020000.html
+format = 1
+id = "slides"
+name = "Slide clicker"
+description = "Advance a running show in PowerPoint for the web, Google Slides or Impress."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "right" }] },
+]
+
+[translations.cs]
+"Slide clicker" = "Prezentér"
+"Advance a running show in PowerPoint for the web, Google Slides or Impress." = "Posouvá běžící prezentaci v PowerPointu na webu, Prezentacích Google nebo Impressu."
+"Previous" = "Předchozí"
+"Next" = "Další"

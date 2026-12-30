@@ -700,6 +700,9 @@ impl App {
             Action::Media { command, player } => {
                 self.media.control(player.as_deref().map(Target::App), *command).await.map(nothing)
             }
+            Action::MediaSeek { offset_ms, player } => {
+                self.media.seek(player.as_deref().map(Target::App), *offset_ms).await.map(nothing)
+            }
             Action::Volume { set } => audio::change(set).await.map(|_| String::new()),
             Action::Power { action } => {
                 power::run(*action, self.config.power_dry_run).await.map(|_| String::new())

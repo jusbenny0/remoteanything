@@ -1,0 +1,48 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://help.gnome.org/evince/movingaround.html
+# https://flathub.org/apps/org.gnome.Evince
+format = 1
+id = "evince"
+name = "Evince"
+description = "Turn pages in GNOME Document Viewer."
+apps = ["org.gnome.Evince", "evince"]
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back-10", label = "Back 10", actions = [{ do = "keys", keys = "shift+pageup" }] },
+  { type = "button", id = "ahead-10", label = "Ahead 10", actions = [{ do = "keys", keys = "shift+pagedown" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "ctrl+pageup" }] },
+  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "ctrl+pagedown" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "first", label = "First", actions = [{ do = "keys", keys = "ctrl+home" }] },
+  { type = "button", id = "last", label = "Last", actions = [{ do = "keys", keys = "ctrl+end" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "zoom-out", label = "Zoom out", actions = [{ do = "keys", keys = "ctrl+-" }] },
+  { type = "button", id = "zoom-in", label = "Zoom in", actions = [{ do = "keys", keys = "ctrl+shift+=" }] },
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+]
+
+[translations.cs]
+"Turn pages in GNOME Document Viewer." = "Listuje stránkami v Prohlížeči dokumentů GNOME."
+"Back 10" = "Zpět o 10"
+"Ahead 10" = "Vpřed o 10"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"First" = "První"
+"Last" = "Poslední"
+"Zoom out" = "Oddálit"
+"Zoom in" = "Přiblížit"
+"Full screen" = "Celá obrazovka"

@@ -1,0 +1,27 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://developers.home-assistant.io/docs/api/rest/
+# https://www.home-assistant.io/integrations/hue/
+# https://www.home-assistant.io/integrations/scene/
+# Template. Set up the Hue integration and a loopback relay, then use the imported scene IDs. Keep authentication in the relay.
+format = 1
+id = "hue"
+name = "Hue scenes"
+description = "Recall two Hue scenes through Home Assistant and a local HTTP relay."
+permissions = ["http"]
+http_hosts = ["127.0.0.1"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "read", label = "Read", actions = [
+    { do = "http", method = "POST", url = "http://127.0.0.1:8124/api/services/scene/turn_on", headers = { "Content-Type" = "application/json" }, body = "{\"entity_id\":\"scene.study_read\"}" },
+  ] },
+  { type = "button", id = "relax", label = "Relax", width = 2, actions = [
+    { do = "http", method = "POST", url = "http://127.0.0.1:8124/api/services/scene/turn_on", headers = { "Content-Type" = "application/json" }, body = "{\"entity_id\":\"scene.study_relax\"}" },
+  ] },
+]
+
+[translations.cs]
+"Hue scenes" = "Hue: scény"
+"Recall two Hue scenes through Home Assistant and a local HTTP relay." = "Vyvolá dvě scény Hue přes Home Assistant a místní prostředník HTTP."
+"Read" = "Čtení"
+"Relax" = "Odpočinek"

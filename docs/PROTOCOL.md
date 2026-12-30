@@ -252,6 +252,13 @@ that has `input` or runs approved commands. Whoever types can open a terminal
 and act as the person who is logged in. Pair only devices of people you would
 let sit at the computer.
 
+**Translations.** `remotes.list` (name and description) and `remotes.get` (every
+text) can have `translations`: language, original text, translated text, such as
+`{ "cs": { "Next": "Další" } }`. The texts themselves stay original. A client
+shows `translations[language][text]` and, when any part of that is missing, the
+text. A client that edits a remote from `remotes.draft` sends the field back
+with `remotes.save`, otherwise it is lost.
+
 **Remotes.** A device sees remotes, not their insides: commands, scripts,
 addresses, headers and passwords in them never leave the computer. `remotes.get`
 answers `not_approved` until a person has approved the remote. `remotes.save`

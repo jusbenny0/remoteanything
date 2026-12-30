@@ -1,0 +1,64 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://downloads.plex.tv/plex-desktop/1.115.0.426-4e960a1d/linux_tarball/Plex-1.115.0.426-4e960a1d-linux-x86_64.tar.bz2
+# https://github.com/flathub/tv.plex.PlexDesktop/blob/master/tv.plex.PlexDesktop.yml
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+# Keys come from the shortcut table of the web player bundled with version 1.115.0.
+# Step keys assume a US layout. Volume is system-wide. Plex HTPC is not covered.
+format = 1
+id = "plex-desktop"
+name = "Plex Desktop"
+description = "Control video in the Plex app for Linux."
+apps = ["tv.plex.PlexDesktop"]
+permissions = ["input", "audio"]
+
+[[rows]]
+controls = [
+  { type = "volume" },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back-10s", label = "Back 10s", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
+  { type = "button", id = "ahead-30s", label = "Ahead 30s", actions = [{ do = "keys", keys = "right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+left" }] },
+  { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "shift+right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "back-10m", label = "Back 10 min", actions = [{ do = "keys", keys = "[" }] },
+  { type = "button", id = "ahead-10m", label = "Ahead 10 min", actions = [{ do = "keys", keys = "]" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "close-player", label = "Close player", actions = [{ do = "keys", keys = "x" }] },
+  { type = "button", id = "search", label = "Search", actions = [{ do = "keys", keys = "/" }] },
+  { type = "keyboard" },
+]
+
+[translations.cs]
+"Control video in the Plex app for Linux." = "Ovládá video v aplikaci Plex pro Linux."
+"Full screen" = "Celá obrazovka"
+"Back 10s" = "Zpět 10 s"
+"Play/pause" = "Přehrát/pauza"
+"Ahead 30s" = "Vpřed 30 s"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Back 10 min" = "Zpět 10 min"
+"Ahead 10 min" = "Vpřed 10 min"
+"Close player" = "Zavřít přehrávač"
+"Search" = "Hledat"

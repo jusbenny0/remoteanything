@@ -1,0 +1,21 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://help.gnome.org/users/gnome-help/stable/shell-keyboard-shortcuts.html.en
+# https://github.com/KDE/kwin/blob/master/src/useractions.cpp
+# In GNOME the screens must be arranged horizontally. In Plasma these follow the screen order.
+format = 1
+id = "projector"
+name = "Projector"
+description = "Move the window between screens in Plasma or GNOME."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+super+left" }] },
+  { type = "button", id = "next", label = "Next", width = 2, actions = [{ do = "keys", keys = "shift+super+right" }] },
+]
+
+[translations.cs]
+"Projector" = "Projektor"
+"Move the window between screens in Plasma or GNOME." = "Přesouvá okno mezi obrazovkami v Plasmě nebo GNOME."
+"Previous" = "Předchozí"
+"Next" = "Další"

@@ -1,0 +1,46 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050
+# https://flathub.org/apps/us.zoom.Zoom
+# https://zoom.us/client/latest/zoom_amd64.deb
+format = 1
+id = "zoom"
+name = "Zoom meeting"
+description = "Control your microphone, hand and camera in a Linux meeting."
+apps = ["us.zoom.Zoom", "Zoom", "zoom"]
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "camera", label = "Camera", actions = [{ do = "keys", keys = "alt+v" }] },
+  { type = "button", id = "hand", label = "Hand", actions = [{ do = "keys", keys = "alt+y" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "mute-unmute", label = "Mute/unmute", actions = [{ do = "keys", keys = "alt+a" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "participants", label = "Participants", actions = [{ do = "keys", keys = "alt+u" }] },
+  { type = "button", id = "switch-camera", label = "Switch camera", actions = [{ do = "keys", keys = "alt+n" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "share", label = "Share", actions = [{ do = "keys", keys = "alt+s" }] },
+  { type = "button", id = "pause-share", label = "Pause share", actions = [{ do = "keys", keys = "alt+t" }] },
+]
+
+[translations.cs]
+"Zoom meeting" = "Zoom: schůzka"
+"Control your microphone, hand and camera in a Linux meeting." = "Mikrofon, ruka a kamera ve schůzce Zoom na Linuxu."
+"Camera" = "Kamera"
+"Hand" = "Ruka"
+"Mute/unmute" = "Mikrofon"
+"Participants" = "Účastníci"
+"Switch camera" = "Jiná kamera"
+"Share" = "Sdílet"
+"Pause share" = "Pozastavit sdílení"

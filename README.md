@@ -28,6 +28,7 @@ building it yourself, what the password is for, removing it.
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | messages, pairing, TypeScript types |
 | [docs/WEB.md](docs/WEB.md) | the web client: how it is served, what protects against what |
 | [docs/REMOTES.md](docs/REMOTES.md) | writing remotes and scripts, approval |
+| [docs/CATALOGUE.md](docs/CATALOGUE.md) | choose and import application remotes |
 | [docs/INPUT.md](docs/INPUT.md) | why uinput, how typing works |
 | [docs/PLAN.md](docs/PLAN.md) | milestones |
 
