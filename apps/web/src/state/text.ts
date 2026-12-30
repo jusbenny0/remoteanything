@@ -91,7 +91,8 @@ const en = {
   favourite: (name: string) => `${name}, favourite`,
   nothingFound: "Nothing found",
   notAllowed: "Not allowed yet",
-  allowFirst: "Allow this on the computer, with the ID of this device:",
+  allowThere: (permission: string) => `Allow it in the RemoteAnything window on the computer: click this phone and tick “${permission}”.`,
+  allowWithout: "Without the window, with the ID of this phone:",
   tools: {
     apps: "Applications",
     windows: "Windows",
@@ -361,7 +362,7 @@ const en = {
     links: "quick actions",
     command: "commands",
     http: "network requests",
-    update: "updates",
+    update: "updating RemoteAnything",
   } as Record<string, string>,
 
   version: "Version",
@@ -498,7 +499,8 @@ const cs: Text = {
   favourite: (name) => `${name}, oblíbený`,
   nothingFound: "Nic takového tu není",
   notAllowed: "Zatím nepovoleno",
-  allowFirst: "Povol to v počítači, s ID tohoto zařízení:",
+  allowThere: (permission) => `Povol to v okně RemoteAnything na počítači: klepni na tenhle telefon a zaškrtni „${permission}“.`,
+  allowWithout: "Bez okna, s ID tohoto telefonu:",
   tools: {
     apps: "Aplikace",
     windows: "Okna",
@@ -804,7 +806,7 @@ const cs: Text = {
     links: "rychlé akce",
     command: "příkazy",
     http: "požadavky do sítě",
-    update: "aktualizace",
+    update: "aktualizace RemoteAnything",
   },
 
   version: "Verze",

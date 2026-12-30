@@ -80,7 +80,7 @@ Filename: "{app}\remoteanything.exe"; Parameters: "--quit"; Flags: runhidden; Ru
 
 [Code]
 const
-  Rule = 'name="RemoteAnything"';
+  Rules = 'SYSTEM\CurrentControlSet\Services\SharedAccess\Parameters\FirewallPolicy\FirewallRules';
 
 function Netsh(Verb, Arguments: String): Boolean;
 var
@@ -90,15 +90,33 @@ begin
     '', SW_HIDE, ewWaitUntilTerminated, Code) and (Code = 0);
 end;
 
-// Reading needs no administrator, so an update asks nothing.
-function RuleExists: Boolean;
+// Rules are for the whole computer, so another person may have one of the same
+// name, for the agent in their own folder.
+function Rule(Folder: String): String;
 begin
-  Result := Netsh('', 'show rule ' + Rule);
+  Result := 'name="RemoteAnything" program="' + Folder + '\remoteanythingd.exe"';
+end;
+
+// Reading needs no administrator, so an update asks nothing. netsh does not look
+// for a program, and what it prints depends on the language.
+function RuleExists(Folder: String): Boolean;
+var
+  Names: TArrayOfString;
+  Text: String;
+  I: Integer;
+begin
+  Result := False;
+  if not RegGetValueNames(HKLM64, Rules, Names) then
+    Exit;
+  for I := 0 to GetArrayLength(Names) - 1 do
+    if RegQueryStringValue(HKLM64, Rules, Names[I], Text) and (Pos('|Name=RemoteAnything|', Text) > 0) and
+      (Pos(Lowercase('|App=' + Folder + '\remoteanythingd.exe|'), Lowercase(Text)) > 0) then
+      Result := True;
 end;
 
 procedure InitializeWizard;
 begin
-  if not RuleExists then
+  if not RuleExists(WizardDirValue) then
     CreateOutputMsgPage(wpWelcome, ExpandConstant('{cm:FirewallTitle}'), '', ExpandConstant('{cm:FirewallText}'));
 end;
 
@@ -114,9 +132,9 @@ end;
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   // Before the agent starts, or Windows would show a question of its own.
-  if (CurStep = ssInstall) and not RuleExists then
-    if not Netsh('runas', 'add rule ' + Rule + ' dir=in action=allow profile=private protocol=TCP localport=9797 program="' +
-      ExpandConstant('{app}\remoteanythingd.exe') + '"') then
+  if (CurStep = ssInstall) and not RuleExists(ExpandConstant('{app}')) then
+    if not Netsh('runas', 'add rule ' + Rule(ExpandConstant('{app}')) +
+      ' dir=in action=allow profile=private protocol=TCP localport=9797') then
       SuppressibleMsgBox(ExpandConstant('{cm:FirewallRefused}'), mbInformation, MB_OK, IDOK);
 end;
 
@@ -124,7 +142,7 @@ procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
 begin
   if CurUninstallStep <> usPostUninstall then
     Exit;
-  if RuleExists and not Netsh('runas', 'delete rule ' + Rule) then
+  if RuleExists(ExpandConstant('{app}')) and not Netsh('runas', 'delete rule ' + Rule(ExpandConstant('{app}'))) then
     SuppressibleMsgBox(ExpandConstant('{cm:RemoveRule}'), mbInformation, MB_OK, IDOK);
   // Kept when nobody is there to answer.
   if DirExists(ExpandConstant('{localappdata}\RemoteAnything')) then

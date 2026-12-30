@@ -1081,6 +1081,10 @@ label.list-main > input {
   padding: 12px 0;
 }
 
+.version-allow > p {
+  font-size: min(1rem, 7.5vw);
+}
+
 .version-allow > * + * {
   margin-top: 8px;
 }
@@ -1302,6 +1306,11 @@ label.list-main > input {
   resize: vertical;
 }
 
+/* The name of a program stays whole. */
+.nothing > p {
+  font-size: min(1.125rem, 7.5vw);
+}
+
 .nothing > * + * {
   margin-top: 12px;
 }
@@ -1482,6 +1491,10 @@ label.list-main > input {
   outline-offset: -4px;
 }
 
+.joined .control[aria-pressed="true"]:focus-visible {
+  outline-color: var(--on-accent);
+}
+
 .remote-row.open {
   flex: 100 1 160px;
   min-height: 0;
@@ -1578,6 +1591,12 @@ label.list-main > input {
 .control[aria-pressed="true"] {
   background: var(--accent);
   color: var(--on-accent);
+}
+
+/* Paler until the computer is done. */
+.control.main[aria-busy="true"] {
+  background: var(--accent-soft);
+  color: var(--accent);
 }
 
 .control[aria-busy="true"]:not(.main) {
@@ -1714,10 +1733,21 @@ label.list-main > input {
 
 .swatches label {
   position: relative;
-  width: 40px;
-  height: 44px;
+  width: 48px;
+  height: 48px;
   display: grid;
   place-items: center;
+}
+
+/* Two equal lines where six do not fit beside each other. */
+@container (max-width: 319px) {
+  .swatches {
+    flex-wrap: wrap;
+  }
+
+  .swatches label {
+    flex: 1 0 33%;
+  }
 }
 
 .swatches input {
