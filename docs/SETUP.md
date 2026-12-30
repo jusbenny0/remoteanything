@@ -7,7 +7,7 @@ curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/
 Downloads the latest release and checks its sum, installs it into `~/.local`,
 starts the agent now and at every login, checks the computer and shows the
 pairing code. The administrator password is needed at most once, for the steps
-below. The same command updates it. `uninstall.sh` from the archive removes it
+below. The same command updates it. `remoteanything-uninstall` removes it
 again.
 
 The sum finds a damaged download. It lies next to the archive, so it does not
@@ -90,7 +90,7 @@ sudo ufw allow from 192.168.1.0/24 to any port 5353 proto udp
 
 ### Removing
 
-`./uninstall.sh` removes what belongs to the user. The rest, as root:
+`remoteanything-uninstall` removes what belongs to the user. The rest, as root:
 
 ```sh
 # input permission, valid after the next start

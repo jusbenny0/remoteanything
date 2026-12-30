@@ -1,6 +1,6 @@
 # A tag such as v0.1.0 builds the programs and prepares a draft of the release.
 # A person looks at the draft and publishes it; only then install.sh finds it.
-# Started by hand, it only builds.
+# Started by hand, it only builds, also when that is done on a tag.
 name: release
 on:
   push:
@@ -30,7 +30,9 @@ jobs:
       - name: It is the one in the repository
         run: test -z "$(git status --porcelain)" || { git status --short; exit 1; }
       - name: Build the programs
-        run: docker run --rm -e OWNER="$(id -u):$(id -g)" -v "$PWD:/src" ubuntu:22.04 sh /src/scripts/release.sh
+        run: docker run --rm -e OWNER="$(id -u):$(id -g)" -v "$PWD:/src" "$UBUNTU" sh /src/scripts/release.sh
+        env:
+          UBUNTU: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release
@@ -38,7 +40,7 @@ jobs:
           if-no-files-found: error
 
   draft:
-    if: github.ref_type == 'tag'
+    if: github.event_name == 'push'
     needs: build
     runs-on: ubuntu-latest
     permissions:

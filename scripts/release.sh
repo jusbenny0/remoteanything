@@ -2,7 +2,8 @@
 # Builds the archive that install.sh downloads. Runs in a clean Ubuntu 22.04, so
 # that the programs also work with older C libraries (glibc 2.35 and newer):
 #
-#   docker run --rm -v "$PWD:/src" ubuntu:22.04 sh /src/scripts/release.sh
+#   docker run --rm -v "$PWD:/src" \
+#       ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f sh /src/scripts/release.sh
 #
 # The result is in target/release-files. apps/web/dist has to be built before.
 set -eu
@@ -12,7 +13,14 @@ cd "$(dirname "$0")/.."
 export DEBIAN_FRONTEND=noninteractive
 apt-get -qq update
 apt-get -qq install -y --no-install-recommends ca-certificates curl gcc libc6-dev libxkbcommon-dev >/dev/null
-curl -fsSL https://sh.rustup.rs | sh -s -- -y --quiet --profile minimal --default-toolchain "${RUST:-stable}"
+# Named exactly, so that every build of a tag uses the same Rust.
+rust=1.100.1 rustup=1.29.4
+sum=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
+curl --proto '=https' --proto-redir '=https' -fsSL -o /tmp/rustup-init \
+    "https://static.rust-lang.org/rustup/archive/$rustup/x86_64-unknown-linux-gnu/rustup-init"
+echo "$sum  /tmp/rustup-init" | sha256sum --check --quiet
+chmod +x /tmp/rustup-init
+/tmp/rustup-init -y --quiet --profile minimal --default-toolchain $rust
 . "$HOME/.cargo/env"
 export CARGO_TARGET_DIR=/tmp/target
 cargo build --release --locked --workspace

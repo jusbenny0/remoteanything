@@ -3,7 +3,17 @@
 # the package managers. Builds and downloads nothing, starts no service.
 set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
-work=$(mktemp -d); trap 'rm -rf "$work"' EXIT
+work=$(mktemp -d)
+finished=no
+end() {
+    code=$?
+    if [ $finished = no ]; then
+        echo "FAIL  the test stopped early with $code; the last output was:"
+        cat "$work/out" 2>/dev/null || true
+    fi
+    rm -rf "$work"
+}
+trap end EXIT
 failed=0
 check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; failed=1; fi; }
 export HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config" TMPDIR="$work/tmp"
@@ -14,21 +24,31 @@ for p in remoteanythingd ractl remoteanything-mcp; do
     printf '#!/bin/sh\necho %s\n' $p >"$work/remoteanything/bin/$p"
     chmod +x "$work/remoteanything/bin/$p"
 done
-cp -r "$here/install.sh" "$here/packaging" "$here/examples" "$work/remoteanything/"
+cp -r "$here/install.sh" "$here/uninstall.sh" "$here/packaging" "$here/examples" "$here/remotes" "$work/remoteanything/"
 name=remoteanything-x86_64-linux.tar.gz
 tar -czf "$work/release/$name" -C "$work" remoteanything
 (cd "$work/release" && sha256sum $name >$name.sha256)
 export REMOTEANYTHING_RELEASE="file://$work/release"
-piped() { (cd "$work/remoteanything" && sh -s -- --no-start "$@") <"$here/install.sh" 2>&1; }
+piped() { (cd "$work/remoteanything" && sh -s -- --no-start "$@") <"$here/install.sh" >"$work/out" 2>&1; }
 installed() { [ -e "$HOME/.local/bin/ractl" ]; }
 
-out=$(piped)
-check "from a pipe, the download is installed" 'echo "$out" | grep -q "^Downloading" && [ "$("$HOME/.local/bin/ractl")" = ractl ]'
+piped
+check "from a pipe, the download is installed" 'grep -q "^Downloading" "$work/out" && [ "$("$HOME/.local/bin/ractl")" = ractl ]'
 check "with the setup and the service" '[ -x "$HOME/.local/bin/remoteanything-setup" ] && grep -q "$HOME/.local/bin/remoteanythingd" "$XDG_CONFIG_HOME/systemd/user/remoteanything.service"'
-check "it says how to call the programs" 'echo "$out" | grep -q "$HOME/.local/bin/ractl instead"'
+check "it says how to call the programs" 'grep -q "$HOME/.local/bin/ractl instead" "$work/out"'
 check "nothing temporary stays" '[ -z "$(ls -A "$TMPDIR")" ]'
-piped --prefix "$work/other place" >/dev/null
+piped --prefix "$work/other place"
 check "another directory works" '[ -x "$work/other place/bin/ractl" ]'
+
+# Removing. The service of the person who runs this test must not notice.
+mkdir "$work/stand-in"
+printf '#!/bin/sh\necho "$*" >>"%s"\n' "$work/systemctl" >"$work/stand-in/systemctl"
+chmod +x "$work/stand-in/systemctl"
+left() { find "$1" ! -type d; }
+remove() { PATH="$work/stand-in:$PATH" "$1/bin/remoteanything-uninstall" >"$work/out" 2>&1; }
+check "what came through a pipe can be removed, also elsewhere" 'remove "$work/other place" && [ -z "$(left "$work/other place")" ] && installed'
+echo mine >"$HOME/.local/bin/mine"
+check "only that, and the service" 'remove "$HOME/.local" && [ "$(left "$HOME")" = "$HOME/.local/bin/mine" ] && grep -q "disable --now remoteanything" "$work/systemctl"'
 rm -r "$HOME/.local"
 
 sh "$work/remoteanything/install.sh" --no-start >"$work/out"
@@ -36,9 +56,13 @@ check "an unpacked release downloads nothing" 'installed && ! grep -q Downloadin
 rm -r "$HOME/.local"
 
 echo x >>"$work/release/$name"
-check "a damaged download is refused" '! piped >"$work/out" && grep -q "checksum does not fit" "$work/out" && ! installed'
+check "a damaged download is refused" '! piped && grep -q "checksum does not fit" "$work/out" && ! installed'
 rm "$work/release/$name"
-check "a missing one too" '! piped >"$work/out" && grep -q "failed" "$work/out" && ! installed'
+check "a missing one too" '! piped && grep -q "failed" "$work/out" && ! installed'
+check "plain HTTP is refused" '! REMOTEANYTHING_RELEASE=http://127.0.0.1:9 piped && grep -qi "protocol.*http" "$work/out" && ! installed'
+printf '#!/bin/sh\necho "$*" >"%s"; exit 28\n' "$work/curl" >"$work/stand-in/curl"; chmod +x "$work/stand-in/curl"
+check "a download has limits of time" '! PATH="$work/stand-in:$PATH" piped && grep -q -- "--connect-timeout .*--speed-time" "$work/curl"'
+check "and stays with HTTPS when redirected" 'grep -q -- "--proto-redir =https " "$work/curl"'
 half=$(($(wc -c <"$here/install.sh") * 2 / 3))
 check "half of the script does nothing" '! head -c $half "$here/install.sh" | sh -s -- --no-start >/dev/null 2>&1 && ! installed && [ -z "$(ls -A "$TMPDIR")" ]'
 
@@ -75,4 +99,5 @@ check "without a built client it needs Node.js" 'build pacman cc rust && says "s
 check "in a new enough version" 'build dnf cc rust node && says "sudo dnf install nodejs nodejs-npm"'
 stub node node 'echo v24.1.0'; stub node npm 'exit 1'
 check "a client that cannot be built stops everything" 'build cc rust node && grep -q "client could not be built" "$work/out"'
+finished=yes
 exit $failed

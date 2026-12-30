@@ -45,7 +45,9 @@ download() {
     trap 'exit 1' HUP INT TERM
     echo "Downloading RemoteAnything..."
     for file in $name $name.sha256; do
-        curl -fsSL --retry 2 -o "$work/$file" "$url/$file" </dev/null ||
+        # Only HTTPS, or a file in the tests; it gives up when nothing comes for half a minute.
+        curl --proto '=https,file' --proto-redir '=https' --connect-timeout 20 --speed-limit 1 --speed-time 30 \
+            -fsSL --retry 2 -o "$work/$file" "$url/$file" </dev/null ||
             fail "The download of $url/$file failed."
     done
     [ "$(cut -c 1-64 "$work/$name.sha256")" = "$(sha256sum <"$work/$name" | cut -c 1-64)" ] ||
@@ -151,11 +153,12 @@ for p in $programs; do
     install -m 755 "$from/$p" "$prefix/bin/$p"
 done
 install -m 755 "$here/packaging/remoteanything-setup" "$prefix/bin/remoteanything-setup"
+install -m 755 "$here/uninstall.sh" "$prefix/bin/remoteanything-uninstall"
 cp -r "$here/examples/remotes" "$prefix/share/remoteanything/"
 mkdir -p "$prefix/share/remoteanything/catalogue"
 cp "$here"/remotes/*.toml "$prefix/share/remoteanything/catalogue/"
 sed "s|@BINDIR@|$prefix/bin|" "$here/packaging/remoteanything.service" >"$units/remoteanything.service"
-echo "Installed into $prefix/bin"
+echo "Installed into $prefix/bin, remoteanything-uninstall removes it again"
 case :$PATH: in
     *":$prefix/bin:"*) ;;
     *) echo "Your shell does not look there yet. Until it does, write $prefix/bin/ractl instead of ractl." ;;

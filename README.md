@@ -36,8 +36,7 @@ building it yourself, what the password is for, removing it.
 
 Tried on KDE Plasma 6.8 on Wayland: pairing, mouse, keyboard including Czech,
 media, volume, remotes, MCP. Power actions were only tried as dry runs.
-Missing: web client, Windows, macOS. The agent already offers files, the screen,
-Wake on LAN and links, but nothing shows them yet.
+Missing: Windows, macOS.
 
 ## Parts
 
