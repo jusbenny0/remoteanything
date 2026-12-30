@@ -54,10 +54,18 @@ listens only there too, so this also holds without a firewall:
   an address outside Tailscale.
 
 The port is the one in `config.toml`. After changing it, run
-`remoteanything-setup` again: it opens the new port and closes the previous
-one, which it remembers in `/etc/remoteanything.port`. A network whose zone
-already lets phones in is left as it is, and so are rules that are not from the
-setup. If it stops halfway, run it again; it finishes what is missing.
+`remoteanything-setup` again: it opens the new port and closes the previous one.
+It notes in `/etc/remoteanything.opened` what it opened, and closes nothing else;
+a rule that was there before stays, even if it is the same.
+
+A network whose zone already lets phones in is left as it is. The new zone is a
+copy of the zone of the first network. A second network from a zone that allows
+something else is not moved into it, because that could open more than the port;
+the setup says so.
+
+On Fedora and with ufw only root can see the rules. There the setup asks for the
+password each time, looks, and changes only what is missing. If it stops
+halfway, run it again.
 
 Later changes to the old zone are not copied. Creating the zone reloads
 firewalld, which drops rules that were set only until the next start.
@@ -94,7 +102,7 @@ firewall-cmd --reload
 # with ufw instead
 ufw delete allow in on tailscale0 to any port 9797 proto tcp
 
-rm /etc/remoteanything.port
+rm /etc/remoteanything.opened
 ```
 
 ## Pairing
@@ -139,9 +147,8 @@ running, no access to `/dev/uinput`, port taken, firewall, Tailscale off or not
 signed in, no network. `ractl doctor --connect HOST` on another computer tells
 apart a firewall, a different network, Tailscale being off and an agent that is
 not running. About the firewall it asks `remoteanything-setup --check`, so
-the two never disagree. Where only root can read the configuration, as on Fedora
-or with ufw, they go by what the setup noted in `/etc/remoteanything.port`, and
-say so when that is not enough.
+the two never disagree. Where only root can see the rules, it tells what the
+setup saw when it last looked.
 
 ## Network
 

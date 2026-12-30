@@ -9,8 +9,7 @@
 # --home names a NetworkManager connection (name or UUID) that phones may use.
 # Without it, a terminal asks. No other network is opened, and in no other one
 # the agent listens; it reads the choice from home-networks next to config.toml.
-# --print only shows
-# the commands. The port is that of config.toml unless given; the previous one is
+# --print only shows the commands. The port is that of config.toml unless given; the previous one is
 # closed again.
 #
 # --check changes nothing and prints a line for each interface: what the firewall
@@ -52,16 +51,13 @@ fi
 case $port in '' | 0* | *[!0-9]* | ??????*) fail "the port must be a number from 1 to 65535" ;; esac
 [ "$port" -le 65535 ] || fail "the port must be a number from 1 to 65535"
 
-# What this opened last time: the port, and "tailscale" if it was opened there too,
-# or "other" if a rule of the person did that already, which this never deletes.
-# It closes the port when it changes, and it is all that a person can read where
-# the configuration of the firewall belongs to root alone, as on Fedora.
-record=$etc/remoteanything.port
-recorded='' recorded_for=''
-[ ! -r "$record" ] || read -r recorded recorded_for <"$record" || true
-case $recorded in *[!0-9]*) recorded='' ;; esac
-old=$recorded
-[ "$old" != "$port" ] || old=
+# Written by the part that runs as root, one fact in a line:
+#   ours port ZONE PORT -        opened by this script, so it may close it again
+#   ours rule ZONE PORT FAMILY   the same for a rule for Tailscale
+#   ours ufw tailscale0 PORT -
+#   let KIND ZONE PORT           phones got in when root looked last
+# "ours" is written before opening and removed after closing.
+ledger=$etc/remoteanything.opened
 
 commands=
 add() { commands="$commands$1$newline"; }
@@ -124,14 +120,12 @@ default_zone() { firewall-cmd --get-default-zone 2>/dev/null || echo public; }
 #   open    they get in
 #   hidden  they get in, but cannot find the computer by themselves (mDNS)
 #   closed  they do not
-#   unseen  not opened by this script, and only root can tell the rest
+#   noted   only root can see it, and they got in when this script looked last
+#   unseen  only root can see it
+noted() { if grep -qsx "let $1 $2 $port" "$ledger"; then echo noted; else echo unseen; fi; }
 zone_state() {
     if [ ! -r "$zones" ] || [ ! -x "$zones" ]; then
-        # The file the zone came with may have been replaced, so it tells nothing.
-        case "$recorded $2 $1 $recorded_for" in
-            "$port home remoteanything "* | "$port tailscale "*" tailscale") echo open ;;
-            *) echo unseen ;;
-        esac
+        noted "$2" "$1"
         return
     fi
     file=$zones/$1.xml
@@ -171,10 +165,7 @@ if [ -n "$check" ]; then
         case $interface in tailscale*) kind=tailscale ;; esac
         case $firewall in
             firewalld) zone=$(zone_of "$interface"); echo "$(zone_state "$zone" $kind) $interface $zone" ;;
-            ufw)
-                state=unseen
-                case "$kind $recorded $recorded_for" in "tailscale $port tailscale" | "tailscale $port other") state=open ;; esac
-                echo "$state $interface ufw" ;;
+            ufw) echo "$(noted $kind ufw) $interface ufw" ;;
         esac
     done
     exit 0
@@ -188,22 +179,6 @@ if [ ! -w "$uinput" ]; then
     add "udevadm control --reload"
     add "udevadm trigger --settle /dev/uinput"
 fi
-
-# Adds or removes the rules for Tailscale. The destination has to be a Tailscale
-# address too, so the port stays closed on the addresses of other networks.
-tailscale_rules() {
-    add "zone=\$(firewall-cmd --get-zone-of-interface=tailscale0 2>/dev/null || firewall-cmd --get-default-zone)"
-    for rule in 'ipv4 100.64.0.0/10' 'ipv6 fd7a:115c:a1e0::/48'; do
-        range=${rule#* }
-        text="rule family=${rule%% *} source address=$range destination address=$range port port=$2 protocol=tcp accept"
-        # Now and for the next start. A rule to remove may be gone already.
-        for when in '' ' --permanent'; do
-            command="firewall-cmd --quiet$when --zone=\"\$zone\" --$1-rich-rule='$text'"
-            [ "$1" = add ] || command="$command || true"
-            add "$command"
-        done
-    done
-}
 
 # Whether one of the chosen networks is connected.
 at_home() {
@@ -243,100 +218,231 @@ save_homes() {
     fi
 }
 
-firewalld() {
-    # The network gets a zone of its own. Changing the zone it shares with all
-    # other networks would open the port in every café too.
-    from= attach= wanted= seen=
-    while read -r home; do
-        [ -n "$home" ] || continue
-        # Given names were checked before; one chosen earlier may be gone.
-        uuid=$(home_network "$home" 2>/dev/null) || continue
-        case " $seen " in *" $uuid "*) continue ;; esac
-        seen="$seen $uuid"
-        zone=$(setting connection.zone "$uuid")
-        zone=${zone:-$(default_zone)}
-        case $zone in *[!A-Za-z0-9_-]*) fail "unexpected zone name \"$zone\"" ;; esac
-        [ "$(zone_state "$zone" home)" != open ] || continue
-        wanted=yes
-        if [ "$zone" != remoteanything ]; then
-            from=${from:-$zone}
-            attach="$attach$uuid$newline"
+# The rest of the firewall runs as root, because on many systems only root can see
+# its rules. It looks at them each time, opens what is missing and closes what the
+# ledger calls ours for another port. It can stop anywhere and run again.
+as_root() { cat <<'END'
+umask 022
+touch "$ledger"
+note() { grep -qxF "$1" "$ledger" || echo "$1" >>"$ledger"; }
+forget() {
+    grep -vx "$1" "$ledger" >"$ledger.new" || true
+    mv "$ledger.new" "$ledger"
+}
+# From here to the end nothing is certain.
+forget 'let .*'
+
+rule_text() {
+    case $1 in ipv4) range=100.64.0.0/10 ;; ipv6) range=fd7a:115c:a1e0::/48 ;; esac
+    # The destination has to be a Tailscale address too, so the port stays closed
+    # on the addresses of other networks.
+    echo "rule family=$1 source address=$range destination address=$range port port=$2 protocol=tcp accept"
+}
+# WHEN ZONE OPTION VALUE, where WHEN is --permanent or nothing.
+there() {
+    if [ "$3" = port ]; then
+        # Asked for a port, firewalld does not always find it inside a range.
+        firewall-cmd $1 --zone="$2" --list-ports | tr ' ' '\n' | awk -F '[-/]' -v wanted="$4" '
+            BEGIN { split(wanted, w, "/") }
+            $NF == w[2] && $1 + 0 <= w[1] + 0 && w[1] + 0 <= $(NF - 1) + 0 { found = 1 }
+            END { exit !found }'
+    else
+        firewall-cmd --quiet $1 --zone="$2" --query-"$3"="$4"
+    fi
+}
+# ZONE OPTION VALUE ENTRY: for the next start and for now, unless it is there.
+allow() {
+    if ! there --permanent "$@"; then
+        [ -z "$4" ] || note "$4"
+        firewall-cmd --quiet --permanent --zone="$1" --add-"$2"="$3"
+    fi
+    there '' "$@" || firewall-cmd --quiet --zone="$1" --add-"$2"="$3"
+}
+withdraw() {
+    if there --permanent "$@"; then
+        firewall-cmd --quiet --permanent --zone="$1" --remove-"$2"="$3"
+    fi
+    if there '' "$@"; then
+        firewall-cmd --quiet --zone="$1" --remove-"$2"="$3"
+    fi
+}
+ufw_rule() { echo "allow in on tailscale0 to any port $1 proto tcp"; }
+close_others() {
+    entries=$(grep '^ours ' "$ledger" || true)
+    while read -r _ what where opened family; do
+        [ -n "$what" ] && [ "$opened" != "$port" ] || continue
+        case $firewall,$what in
+            firewalld,port) withdraw "$where" port "$opened/tcp" ;;
+            firewalld,rule) withdraw "$where" rich-rule "$(rule_text "$family" "$opened")" ;;
+            ufw,ufw) ! ufw show added | grep -F "$(ufw_rule "$opened")" | grep -q RemoteAnything || ufw delete $(ufw_rule "$opened") ;;
+            *) continue ;;
+        esac
+        echo "Closed TCP port $opened again ($where)."
+        forget "ours $what $where $opened $family"
+    done <<ENTRIES
+$entries
+ENTRIES
+}
+
+accepts() {
+    [ "$(firewall-cmd --permanent --zone="$1" --get-target)" = ACCEPT ] ||
+        there --permanent "$1" port "$port/tcp"
+}
+found_by_search() {
+    there --permanent "$1" service mdns || there --permanent "$1" port 5353/udp ||
+        [ "$(firewall-cmd --permanent --zone="$1" --get-target)" = ACCEPT ]
+}
+has_own_zone() { firewall-cmd --permanent --get-zones | tr ' ' '\n' | grep -qx remoteanything; }
+# What a zone allows, without what this script adds.
+contents() {
+    all=$(firewall-cmd --permanent --zone="$1" --list-all)
+    echo "$all" | sed -e 1d -e '/^  interfaces:/d' -e '/^  sources:/d' |
+        grep -v 'destination address="\(100.64.0.0/10\|fd7a:115c:a1e0::/48\)"' |
+        tr -s ' \t' '\n\n' | grep -vx -e mdns -e "$port/tcp" -e '' | sort
+}
+# A copy of a zone in one step, so that there is never half of it. It leaves out
+# the interfaces and senders bound to that zone, and the rules for Tailscale.
+copy_zone() {
+    file=$(firewall-cmd --permanent --path-zone="$1")
+    [ -e "$file" ] || file=/usr/lib/firewalld/zones/$1.xml
+    copy=$(mktemp -d)/zone.xml
+    awk -v RS='<' '
+        NR == 1 { next }
+        /^rule/ { rule = 1; text = "" }
+        rule {
+            text = text "<" $0
+            if (/^\/rule/ || /^rule[^>]*\/>/) {
+                if (text !~ /destination address="(100\.64\.0\.0\/10|fd7a:115c:a1e0::\/48)"/) printf "%s", text
+                rule = 0
+            }
+            next
+        }
+        /^interface/ || /^source / { next }
+        { printf "<%s", $0 }' "$file" >"$copy"
+    firewall-cmd --quiet --permanent --new-zone-from-file="$copy" --name=remoteanything
+    rm "$copy"
+    rmdir "${copy%/*}"
+    echo "Made the firewalld zone remoteanything, a copy of $1."
+}
+# The network gets a zone of its own. Changing the zone it shares with all other
+# networks would open the port in every café too.
+open_home() { # UUID ZONE NAME
+    if [ "$2" != remoteanything ]; then
+        if accepts "$2" && found_by_search "$2"; then
+            note "let home $2 $port"
+            echo "Phones in \"$3\" already get in (firewalld zone $2)."
+            return
         fi
-        echo "* let phones in from \"$(setting connection.id "$uuid")\" (firewalld zone remoteanything, TCP port $port and mDNS)"
-    done <<END
-$homes
+        if ! has_own_zone; then
+            copy_zone "$2"
+        elif [ "$(contents "$2")" != "$(contents remoteanything)" ]; then
+            echo "\"$3\" was left closed. Its zone $2 and the zone remoteanything allow different things,"
+            echo "so moving it could open more than the port. Under \"Removing\", docs/SETUP.md says how to"
+            echo "remove the zone remoteanything; then run this again."
+            return
+        fi
+    elif ! has_own_zone; then
+        copy_zone "$(firewall-cmd --get-default-zone)"
+    fi
+    firewall-cmd --get-zones | tr ' ' '\n' | grep -qx remoteanything || firewall-cmd --quiet --reload
+    allow remoteanything service mdns ''
+    allow remoteanything port "$port/tcp" "ours port remoteanything $port -"
+    # NetworkManager moves the network now and whenever it connects.
+    [ "$2" = remoteanything ] || nmcli connection modify uuid "$1" connection.zone remoteanything
+    note "let home remoteanything $port"
+    echo "Phones in \"$3\" get in (firewalld zone remoteanything, TCP port $port and mDNS)."
+}
+open_tailscale() {
+    zone=ufw
+    if [ "$firewall" = firewalld ]; then
+        zone=$(firewall-cmd --get-zone-of-interface=tailscale0 2>/dev/null || firewall-cmd --get-default-zone)
+        if ! accepts "$zone"; then
+            for family in ipv4 ipv6; do
+                allow "$zone" rich-rule "$(rule_text $family "$port")" "ours rule $zone $port $family"
+            done
+        fi
+    elif ! ufw show added | grep -qF "$(ufw_rule "$port")"; then
+        note "ours ufw tailscale0 $port -"
+        ufw $(ufw_rule "$port") comment RemoteAnything
+    fi
+    note "let tailscale $zone $port"
+    echo "Phones get in over Tailscale (TCP port $port, Tailscale only)."
+}
 END
-    if [ -n "$old" ]; then
-        echo "* close the previous TCP port $old"
-        add "[ ! -e $zones/remoteanything.xml ] || firewall-cmd --quiet --permanent --zone=remoteanything --remove-port=$old/tcp || true"
-        [ "$recorded_for" != tailscale ] || tailscale_rules remove "$old"
-    fi
-    if [ -n "$wanted" ]; then
-        from=${from:-$(default_zone)}
-        echo "  A new zone keeps everything that zone $from allows today. The firewall is reloaded."
-        # Its short name is set last. Without that, an earlier run stopped halfway
-        # and the copy is made again.
-        add "if ! grep -qs '<short>RemoteAnything</short>' $zones/remoteanything.xml; then"
-        add "[ -e $zones/remoteanything.xml ] || firewall-cmd --quiet --permanent --new-zone=remoteanything"
-        add "target=\$(firewall-cmd --permanent --zone=$from --get-target)"
-        add "firewall-cmd --quiet --permanent --zone=remoteanything --set-target=\"\$target\""
-        add "services=\$(firewall-cmd --permanent --zone=$from --list-services)"
-        add "ports=\$(firewall-cmd --permanent --zone=$from --list-ports)"
-        add "rules=\$(firewall-cmd --permanent --zone=$from --list-rich-rules)"
-        add "for s in \$services; do firewall-cmd --quiet --permanent --zone=remoteanything --add-service=\"\$s\"; done"
-        add "for p in \$ports; do firewall-cmd --quiet --permanent --zone=remoteanything --add-port=\"\$p\"; done"
-        add "printf '%s\n' \"\$rules\" | grep -v 'destination address=\"\(100.64.0.0/10\|fd7a:115c:a1e0::/48\)\"' | while read -r r; do [ -z \"\$r\" ] || firewall-cmd --quiet --permanent --zone=remoteanything --add-rich-rule=\"\$r\"; done"
-        add "firewall-cmd --quiet --permanent --zone=remoteanything --set-short=RemoteAnything"
-        add "fi"
-        add "firewall-cmd --quiet --permanent --zone=remoteanything --add-port=$port/tcp"
-        add "firewall-cmd --quiet --permanent --zone=remoteanything --add-service=mdns"
-    fi
-    if [ -n "$wanted" ]; then
-        add "firewall-cmd --quiet --reload"
-    elif [ -n "$old" ]; then
-        add "[ ! -e $zones/remoteanything.xml ] || firewall-cmd --quiet --reload"
-    fi
-    for uuid in $attach; do
-        # NetworkManager moves the network now and whenever it connects.
-        add "nmcli connection modify uuid $uuid connection.zone remoteanything"
-    done
-    if [ "$tailscale" = yes ] && [ -e /sys/class/net/tailscale0 ] &&
-        [ "$(zone_state "$(zone_of tailscale0)" tailscale)" != open ]; then
-        echo "* let phones in over Tailscale (TCP port $port, Tailscale addresses only)"
-        tailscale_rules add "$port"
-        opened_for=tailscale
-    fi
 }
 
 home_networks
-before=$commands
-opened_for=
-[ "$recorded" != "$port" ] || opened_for=$recorded_for
-if [ "$firewall" = firewalld ]; then
-    firewalld
-elif [ "$firewall" = ufw ]; then
-    if [ -n "$old" ] && [ "$recorded_for" = tailscale ]; then
-        echo "* close the previous TCP port $old"
-        add "ufw delete allow in on tailscale0 to any port $old proto tcp || true"
+calls=
+call() { calls="$calls$1$newline"; }
+if [ "$firewall" != none ]; then
+    kinds='port|rule'
+    [ "$firewall" = firewalld ] || kinds=ufw
+    if grep -E "^ours ($kinds) " "$ledger" 2>/dev/null | grep -qv "^ours [a-z]* [^ ]* $port "; then
+        echo "* close the previous TCP port"
+        call "# closed first in any case"
     fi
-    if [ "$tailscale" = yes ] && [ -e /sys/class/net/tailscale0 ] && [ -z "$opened_for" ]; then
-        echo "* let phones in over Tailscale (ufw, TCP port $port)"
-        rule="allow in on tailscale0 to any port $port proto tcp"
-        # Only root can see whether the person has the same rule already.
-        add "opened_for=tailscale"
-        add "if ufw show added | grep -F '$rule' | grep -qv RemoteAnything; then opened_for=other; else ufw $rule comment RemoteAnything; fi"
-        opened_for='$opened_for'
+    if [ "$firewall" = firewalld ]; then
+        seen=
+        while read -r home; do
+            [ -n "$home" ] || continue
+            # Given names were checked before; one chosen earlier may be gone.
+            uuid=$(home_network "$home" 2>/dev/null) || continue
+            case " $seen " in *" $uuid "*) continue ;; esac
+            seen="$seen $uuid"
+            zone=$(setting connection.zone "$uuid")
+            zone=${zone:-$(default_zone)}
+            case $zone in *[!A-Za-z0-9_-]*) fail "unexpected zone name \"$zone\"" ;; esac
+            [ "$(zone_state "$zone" home)" != open ] || continue
+            name=$(setting connection.id "$uuid" | tr -cd '[:alnum:] ._-')
+            echo "* let phones in from \"$name\" (its own firewalld zone, TCP port $port and mDNS)"
+            call "open_home $uuid $zone '$name'"
+        done <<END
+$homes
+END
     fi
+    if [ "$tailscale" = yes ] && [ -e /sys/class/net/tailscale0 ]; then
+        state=unseen
+        [ "$firewall" = ufw ] || state=$(zone_state "$(zone_of tailscale0)" tailscale)
+        if [ "$state" != open ]; then
+            echo "* let phones in over Tailscale (TCP port $port, Tailscale addresses only)"
+            call open_tailscale
+        fi
+    fi
+fi
+if [ -n "$calls" ]; then
+    if [ "$firewall" = ufw ] || [ ! -r "$zones" ] || [ ! -x "$zones" ]; then
+        echo "  Only the administrator can see the rules of this firewall. What is open already stays as it is."
+    fi
+    add "port=$port firewall=$firewall ledger=$ledger"
+    add "$(as_root)"
+    add close_others
+    add "${calls%"$newline"}"
+fi
+if [ "$firewall" = ufw ]; then
     echo "Note: ufw cannot tell your home network from others, so it stays closed for phones on the"
     echo "local network. docs/SETUP.md has the rule that opens it; the agent itself still listens at"
     echo "home only."
 fi
 
-if [ "$commands" != "$before" ]; then
-    # Readable for everyone, whatever the umask of root is.
-    add "echo \"$port $opened_for\" >'$record'"
-    add "chmod 644 '$record'"
-fi
+# Versions from before the first release did not note what they opened. This one
+# does not guess, because a rule of the person can look the same.
+before=$(head -n 1 "$etc/remoteanything.port" 2>/dev/null || true)
+case $before in
+    '' | *[!0-9]* | "$port") ;;
+    *)
+        echo "Note: an early version of this program opened TCP port $before. It stays open until you close it."
+        echo "If you do not use it for anything else, run as root:"
+        if [ "$firewall" = ufw ]; then
+            echo "  ufw delete allow in on tailscale0 to any port $before proto tcp"
+        else
+            echo "  firewall-cmd --permanent --zone=remoteanything --remove-port=$before/tcp"
+            for range in 'ipv4 100.64.0.0/10' 'ipv6 fd7a:115c:a1e0::/48'; do
+                echo "  firewall-cmd --permanent --zone=$(zone_of tailscale0) --remove-rich-rule='rule family=${range%% *} source address=${range#* } destination address=${range#* } port port=$before protocol=tcp accept'"
+            done
+            echo "  firewall-cmd --reload"
+        fi
+        echo "  rm $etc/remoteanything.port" ;;
+esac
 
 if [ -n "$remember" ] && [ "$print" = yes ]; then
     printf '\nAdded to %s:\n\n%s' "$chosen" "$remember"

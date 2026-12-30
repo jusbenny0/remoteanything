@@ -211,6 +211,11 @@ fn firewall_state(port: u16, state: &str, interface: &str, zone: &str, chosen: &
     if state == "open" {
         return ok(format!("the firewall lets phones in on {interface} ({place})"));
     }
+    if state == "noted" {
+        return ok(format!(
+            "the firewall let phones in on {interface} when the setup last looked ({place}); only the administrator can see it"
+        ));
+    }
     let mut text = match state {
         "hidden" => format!("{place} hides the computer from the automatic search on {interface}"),
         "closed" => format!("the firewall blocks phones on {interface} ({place})"),
@@ -310,7 +315,9 @@ mod tests {
     #[test]
     fn says_what_to_do_about_the_firewall() {
         let state = |state, interface, zone| firewall_state(9797, state, interface, zone, &["br0".into()]);
-        assert!(matches!(state("open", "wlan0", "remoteanything").level, Level::Ok));
+        for fine in ["open", "noted"] {
+            assert!(matches!(state(fine, "wlan0", "remoteanything").level, Level::Ok));
+        }
         for unknown in ["closed", "unseen"] {
             let found = state(unknown, "none0", "public");
             assert!(matches!(found.level, Level::Problem));
