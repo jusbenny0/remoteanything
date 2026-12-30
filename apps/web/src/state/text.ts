@@ -184,6 +184,7 @@ const en = {
     launch: "Start application",
     focus: "Switch to application",
     media: "Control media",
+    media_seek: "Skip in media",
     volume: "Change volume",
     power: "Power",
     command: "Run command",
@@ -199,6 +200,7 @@ const en = {
     next: "Next",
     previous: "Previous",
   },
+  jump: (seconds: number) => `${seconds < 0 ? "Back" : "Ahead"} ${Math.abs(seconds)}\u00a0s`,
   levels: { louder: "Louder", quieter: "Quieter", mute: "Mute" },
   moves: { left: "Move left", right: "Move right", up: "Move up", down: "Move down" },
 
@@ -529,6 +531,7 @@ const cs: Text = {
     launch: "Spustit aplikaci",
     focus: "Přepnout na aplikaci",
     media: "Ovládat média",
+    media_seek: "Přetočit média",
     volume: "Změnit hlasitost",
     power: "Napájení",
     command: "Spustit příkaz",
@@ -544,6 +547,7 @@ const cs: Text = {
     next: "Další",
     previous: "Předchozí",
   },
+  jump: (seconds) => `${seconds < 0 ? "Zpět" : "Vpřed"} o ${Math.abs(seconds)}\u00a0s`,
   levels: { louder: "Zesílit", quieter: "Ztišit", mute: "Ztlumit" },
   moves: { left: "Posunout vlevo", right: "Posunout vpravo", up: "Posunout nahoru", down: "Posunout dolů" },
 

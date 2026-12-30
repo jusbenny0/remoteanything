@@ -115,20 +115,20 @@ export class World {
       }
       case "remotes.list":
         return {
-          remotes: this.remotes.map(({ id, name, description, permissions, apps, ...rest }) => ({
+          remotes: this.remotes.map(({ id, name, description, permissions, apps, translations }) => ({
             id,
             name,
             ...(description && { description }),
             ...(apps && { apps }),
             permissions: permissions ?? [],
             approved: !this.unapproved.includes(id),
-            ...("translations" in rest && { translations: rest.translations }),
+            ...(translations && { translations }),
           })),
         };
       case "remotes.save": {
         const { rows, ...rest } = request.remote;
         this.saved.set(request.remote.id, request.remote);
-        const view = { ...rest, rows: rows.map(({ controls }) => ({ controls: controls as unknown as Face[] })) } as View;
+        const view = { ...rest, rows: rows.map((row) => ({ ...row, controls: row.controls as unknown as Face[] })) } as View;
         this.remotes = [...this.remotes.filter(({ id }) => id !== view.id), view];
         if (!this.unapproved.includes(view.id)) this.unapproved.push(view.id);
         return null;

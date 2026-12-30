@@ -76,22 +76,27 @@ for (const engine of ["chromium", "firefox"] as const) {
       assert.equal(saved("workshop"), undefined);
     });
 
-    test("translations survive a change", async () => {
+    test("translations, extra rows and jumps survive a change", async () => {
       const translations = { cs: { Workshop: "Dílna", Refresh: "Obnovit" } };
       const control = { type: "button", id: "c1", label: "Refresh", actions: [{ do: "keys", keys: "f5" }] };
-      const remote = { format: 1, id: "workshop", name: "Workshop", rows: [{ controls: [control] }], translations } as unknown as Remote;
+      const remote = { format: 1, id: "workshop", name: "Workshop", rows: [{ more: true, controls: [control] }], translations } as Remote;
       phone.agent.world.perform({ type: "remotes.save", remote });
       await phone.pair("#remote/workshop");
       await button("Edit").click();
       await button("Add a button").click();
-      await field("Label").fill("Print");
-      await field("Press keys").fill("ctrl+p");
+      await field("Label").fill("Again");
+      await phone.pick("What it does", "Skip in media");
+      await phone.pick("Skip in media", "Back 30\u00a0s");
       await button("Done").click();
       await button("Save").click();
       await phone.page.getByText("ractl approve workshop").waitFor();
       const after = saved("workshop")!;
-      assert.equal(after.rows.length, 2);
-      assert.deepEqual((after as { translations?: unknown }).translations, translations);
+      assert.deepEqual(after.rows, [
+        { more: true, controls: [control] },
+        { controls: [{ type: "button", id: "c2", label: "Again", actions: [{ do: "media_seek", offset_ms: -30_000 }] }] },
+      ]);
+      assert.deepEqual([...after.permissions!].sort(), ["input", "media"]);
+      assert.deepEqual(after.translations, translations);
     });
 
     test("remotes of others offer no change", async () => {

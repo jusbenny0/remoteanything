@@ -65,3 +65,15 @@ test("what is not finished is found", () => {
   assert.deepEqual(unfinished(remote([button("f5")], [label("x"), button("")])), [1, 1]);
   assert.equal(freshId(remote([button("f5")])), "c2");
 });
+
+test("a row that is shown only on demand stays one", () => {
+  setDraft({ ...blank(), rows: [{ more: true, controls: [label("a"), label("b")] }, { controls: [label("c")] }] });
+  move(0, 0, "right");
+  move(0, 0, "up");
+  assert.deepEqual(draft.get()!.rows.map(({ more }) => more), [true, true, undefined]);
+  assert.deepEqual(shown(), ["b", "a", "c"]);
+  const more = { more: true, controls: [label("a")] };
+  assert.deepEqual(finish({ ...blank(), rows: [more, { controls: [label("b")] }] }, []).rows[0], more);
+  // The agent refuses a remote that shows nothing.
+  assert.deepEqual(finish({ ...blank(), rows: [more] }, []).rows, [{ controls: [label("a")] }]);
+});

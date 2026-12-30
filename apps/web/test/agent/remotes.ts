@@ -19,7 +19,7 @@ const remote = (id: string, name: string, ...rows: Loose[][]): View => ({
 /** Adds a row at the top that is shown only when it is asked for. */
 const withExtra = (to: View, controls: Face[]): View => ({
   ...to,
-  rows: [Object.assign({ controls }, { more: true }), ...to.rows],
+  rows: [{ controls, more: true }, ...to.rows],
 });
 
 /** What the remotes of the catalogue say in Czech. Those that people wrote have nothing like that. */
@@ -105,4 +105,4 @@ export const REMOTES: View[] = [
     press("larger", "Larger"),
   ]),
   remote("later", "Recording", [press("record", "Record")]),
-].map((remote) => (CZECH[remote.id] ? Object.assign(remote, { translations: { cs: CZECH[remote.id] } }) : remote));
+].map((remote) => (CZECH[remote.id] ? { ...remote, translations: { cs: CZECH[remote.id]! } } : remote));

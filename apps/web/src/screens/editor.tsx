@@ -36,7 +36,7 @@ function Whole() {
     if (!draft.get()) setDraft(blank());
     const row = remote.rows.length;
     const button: Control = { type: "button", id: freshId(remote), label: "", actions: [{ do: "keys", keys: "" }] };
-    changeRows((rows) => void (rows[row] = [button]));
+    changeRows((rows) => void (rows[row] = { controls: [button] }));
     visit(`edit/${row}/0`);
   };
   const save = async () => {
@@ -145,7 +145,10 @@ function One({ control, row, column }: { control: Control; row: number; column: 
   const text = useText();
   const remote = useValue(draft)!;
   const replace = (next: (now: Control) => Control) =>
-    changeRows((rows) => void (rows[row]![column] = next(rows[row]![column]!)));
+    changeRows((rows) => {
+      const { controls } = rows[row]!;
+      controls[column] = next(controls[column]!);
+    });
   /** Into what is there now, which may be newer than what is shown. */
   const put = (changes: Changes) => replace((now) => ({ ...now, ...changes }) as Control);
   const label = "label" in control ? (control.label ?? "") : control.type === "label" ? control.text : "";
@@ -250,7 +253,7 @@ function One({ control, row, column }: { control: Control; row: number; column: 
             class="control danger"
             onClick={() => {
               back();
-              changeRows((rows) => void rows[row]!.splice(column, 1));
+              changeRows((rows) => void rows[row]!.controls.splice(column, 1));
             }}
           >
             {text.remove}
@@ -264,7 +267,7 @@ function One({ control, row, column }: { control: Control; row: number; column: 
   );
 }
 
-const KINDS = ["keys", "text", "launch", "focus", "media", "volume", "power", "command", "script", "http", "wait"] as const;
+const KINDS = ["keys", "text", "launch", "focus", "media", "media_seek", "volume", "power", "command", "script", "http", "wait"] as const;
 
 const EMPTY: { [K in Action["do"]]: Extract<Action, { do: K }> } = {
   keys: { do: "keys", keys: "" },
@@ -272,6 +275,7 @@ const EMPTY: { [K in Action["do"]]: Extract<Action, { do: K }> } = {
   launch: { do: "launch", app: "" },
   focus: { do: "focus", app: "" },
   media: { do: "media", command: "play_pause" },
+  media_seek: { do: "media_seek", offset_ms: 10_000 },
   volume: { do: "volume", set: { mute: "toggle" } as VolumeChange },
   power: { do: "power", action: "lock" },
   command: { do: "command", argv: [] },
@@ -320,6 +324,8 @@ function Steps({ head, steps, onChange, hasValue = false }: StepsProps) {
 const METHODS: HttpMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 const INTERPRETERS: Interpreter[] = ["bash", "sh", "python3"];
 const COMMANDS: MediaCommand[] = ["play_pause", "play", "pause", "stop", "next", "previous"];
+/** In milliseconds. Phones have no minus among their digits, so this is chosen and not written. */
+const JUMPS = [-60_000, -30_000, -10_000, -5_000, 5_000, 10_000, 30_000, 60_000];
 const LEVELS: Record<"louder" | "quieter" | "mute", VolumeChange> = {
   louder: { delta: 0.05 } as VolumeChange,
   quieter: { delta: -0.05 } as VolumeChange,
@@ -338,6 +344,17 @@ function Details({ of, put, hasValue }: { of: Action; put(next: Action): void; h
       return <App value={of.app} onChange={(app) => put({ ...of, app })} />;
     case "media":
       return <Select label={text.steps.media} value={of.command} options={pick(COMMANDS, text.mediaCommands)} onChange={(command) => put({ ...of, command })} />;
+    case "media_seek": {
+      const jumps = [...new Set([...JUMPS, of.offset_ms])].sort((a, b) => a - b);
+      return (
+        <Select
+          label={text.steps.media_seek}
+          value={String(of.offset_ms)}
+          options={jumps.map((ms) => [String(ms), text.jump(ms / 1000)])}
+          onChange={(ms) => put({ ...of, offset_ms: Number(ms) })}
+        />
+      );
+    }
     case "volume": {
       const { delta, mute } = of.set;
       const now = delta ? (delta > 0 ? "louder" : "quieter") : mute ? "mute" : "";

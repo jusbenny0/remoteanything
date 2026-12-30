@@ -15,12 +15,12 @@ export const blank = (): Remote => ({ format: 1, id: "", name: "", rows: [] });
 export type Row = Remote["rows"][number];
 
 /** Changes the rows. Rows that are left without a control go away. */
-export function changeRows(change: (rows: Control[][]) => void): void {
+export function changeRows(change: (rows: Row[]) => void): void {
   const remote = draft.get();
   if (!remote) return;
-  const rows = remote.rows.map(({ controls }) => [...controls]);
+  const rows = remote.rows.map((row) => ({ ...row, controls: [...row.controls] }));
   change(rows);
-  setDraft({ ...remote, rows: rows.filter((controls) => controls.length > 0).map((controls) => ({ controls })) });
+  setDraft({ ...remote, rows: rows.filter(({ controls }) => controls.length > 0) });
 }
 
 /** Moves a control by one place. Returns where it is then. */
@@ -30,8 +30,8 @@ export function move(row: number, column: number, to: "left" | "right" | "up" | 
   // Out of the first or the last row, if others stay in it, leads to a new one.
   if (!alone && ((to === "up" && row === 0) || (to === "down" && row === rows.length - 1))) {
     changeRows((rows) => {
-      const [control] = rows[row]!.splice(column, 1);
-      rows.splice(to === "up" ? 0 : rows.length, 0, [control!]);
+      const [control] = rows[row]!.controls.splice(column, 1);
+      rows.splice(to === "up" ? 0 : rows.length, 0, { ...rows[row]!, controls: [control!] });
     });
     return [to === "up" ? 0 : row + 1, 0];
   }
@@ -44,9 +44,9 @@ export function move(row: number, column: number, to: "left" | "right" | "up" | 
     there = [alone ? row : row + 1, Math.min(column, rows[row + 1]!.controls.length)];
   }
   changeRows((rows) => {
-    const [control] = rows[row]!.splice(column, 1);
+    const [control] = rows[row]!.controls.splice(column, 1);
     const target = to === "down" && alone && row < rows.length - 1 ? row + 1 : there[0];
-    rows[target]!.splice(there[1], 0, control!);
+    rows[target]!.controls.splice(there[1], 0, control!);
   });
   return there;
 }
@@ -63,6 +63,7 @@ const ofAction: Record<Action["do"], Permission[]> = {
   keys: ["input"],
   text: ["input"],
   media: ["media"],
+  media_seek: ["media"],
   // It starts the application if there is no window yet.
   focus: ["windows", "launch"],
   volume: ["audio"],
@@ -121,8 +122,11 @@ export function finish(remote: Remote, taken: readonly string[]): Remote {
   ]);
   const { permissions: _, http_hosts: __, ...rest } = remote;
   const hosts = [...new Set(urls.map(hostOf).filter((host) => host !== null))];
+  // Something has to be visible. If only hidden rows are left, they are what the remote is about.
+  const rows = remote.rows.some((row) => !row.more) ? remote.rows : remote.rows.map(({ more: _, ...row }) => row);
   return {
     ...rest,
+    rows,
     name: remote.name.trim(),
     id: remote.id || slug(remote.name, taken),
     permissions: [...new Set(controls.flatMap(ofControl))],

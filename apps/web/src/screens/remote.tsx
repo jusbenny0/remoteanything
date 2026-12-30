@@ -19,8 +19,8 @@ import { Icon } from "../ui/icon.tsx";
 
 const ASK_AGAIN = 3_000;
 
-/** A row that waits until it is wanted. The generated types learn about it with the protocol. */
-const isExtra = (row: ViewRow & { more?: boolean }) => row.more === true;
+/** A row that waits until it is wanted. */
+const isExtra = (row: ViewRow) => row.more === true;
 
 /** One remote from its definition: the last row is the closest to the thumb. */
 export function Remote({ id }: { id: string }) {

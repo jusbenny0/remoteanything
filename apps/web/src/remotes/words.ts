@@ -1,18 +1,14 @@
-import type { View } from "../protocol/messages.ts";
+import type { RemoteSummary, View } from "../protocol/messages.ts";
 
-/** Language, then a text as it is written in the remote, then its translation. Older agents do not send it. */
-type Words = Record<string, Record<string, string>>;
-type Worded<T> = T & { translations?: Words };
-
-/** A text of a remote for somebody who reads this language. Remotes that people wrote stay as they are. */
-export function inLanguage(of: object, language: string, text: string): string {
-  const words = (of as Worded<object>).translations?.[language];
+/** A text of a remote for somebody who reads this language. Older agents send no translations. Remotes that people wrote stay as they are. */
+export function inLanguage(of: RemoteSummary | View, language: string, text: string): string {
+  const words = of.translations?.[language];
   return words && Object.hasOwn(words, text) ? words[text]! : text;
 }
 
 /** The whole remote. What its controls send to the computer does not change. */
 export function translated(remote: View, language: string): View {
-  if (!(remote as Worded<View>).translations?.[language]) return remote;
+  if (!remote.translations?.[language]) return remote;
   const say = (text: string) => inLanguage(remote, language, text);
   return {
     ...remote,
