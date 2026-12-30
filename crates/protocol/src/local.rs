@@ -79,6 +79,9 @@ pub enum HostRequest {
     Log {
         limit: usize,
     },
+    /// Ends the agent and with it every connection, until somebody starts it or
+    /// the next login.
+    Quit,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

@@ -25,4 +25,4 @@ jobs:
       - run: sh tests/install.sh
       - run: sh tests/sign.sh
       - name: An update, and one that fails
-        run: cargo build -p remoteanything-daemon -p remoteanything-cli && python3 tests/update.py
+        run: cargo build -p remoteanything-daemon -p remoteanything-cli -p remoteanything-window && python3 tests/update.py

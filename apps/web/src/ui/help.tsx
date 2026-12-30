@@ -1,5 +1,6 @@
 import { canLink } from "../screens/actions.tsx";
-import { session } from "../state/link.ts";
+import { isClose } from "../screen/lens.ts";
+import { link, session } from "../state/link.ts";
 import type { Place } from "../state/route.ts";
 import { place } from "../state/route.ts";
 import { settings } from "../state/settings.ts";
@@ -29,13 +30,23 @@ const SCREEN: Line[] = [
   ["zoomIn", "pinch"],
 ];
 
+const CLOSE: Line[] = [
+  ["leftClick", "tap"],
+  ["rightClick", "tapTwo"],
+  ["grab", "hold"],
+  ["move", "pan"],
+  ["wheel", "scroll"],
+  ["zoomOut", "pinchBack"],
+];
+
 function linesOf(here: Place): Line[] {
   switch (here) {
     case "mouse":
       return MOUSE;
     case "own/screen":
       if (!session.allows("input")) return [];
-      return session.has("point") ? SCREEN : MOUSE;
+      if (!session.has("point")) return MOUSE;
+      return isClose.get() ? CLOSE : SCREEN;
     case "keyboard": {
       const latch: Line[] = [["tap", "tapKey"], ["grab", "holdKey"]];
       return settings.get().fullKeyboard
@@ -58,6 +69,10 @@ export const helpFor = (here: Place, text: Text) =>
 export function Help() {
   const text = useText();
   const here = useValue(place);
+  // They decide about the lines.
+  useValue(link);
+  useValue(settings);
+  useValue(isClose);
   return (
     <Sheet name="help" label={text.help} isRead>
       <ul class="group help">

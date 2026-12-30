@@ -135,10 +135,19 @@ for (const engine of ["chromium", "firefox"] as const) {
       phone.agent.log.length = 0;
       const before = (await canvas().boundingBox())!.width;
       const [mx, my] = await on(0.5, 0.5);
+      const help = async (line: string) => {
+        await button("Help").click();
+        await phone.page.locator(".help li", { hasText: line }).waitFor();
+        await phone.page.goBack();
+        await phone.page.locator(".help").waitFor({ state: "detached" });
+      };
+      await help("Drag Scroll");
       await phone.touch("touchStart", [mx - 20, my], [mx + 20, my]);
       for (let way = 30; way <= 100; way += 10) await phone.touch("touchMove", [mx - way, my], [mx + way, my]);
       await phone.touch("touchEnd");
       assert.ok((await canvas().boundingBox())!.width > before * 2);
+      await help("Drag Move the picture");
+      await help("Drag two fingers Scroll");
       await phone.touch("touchStart", [mx, my]);
       await phone.touch("touchEnd");
       await phone.asked(() => did().join() === "to,left click", "a tap on the closer picture");

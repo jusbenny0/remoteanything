@@ -29,7 +29,6 @@ pub mod runlog;
 pub mod screen;
 pub mod server;
 pub mod tailscale;
-pub mod text;
 pub mod transfer;
 #[cfg(target_os = "linux")]
 pub mod update;

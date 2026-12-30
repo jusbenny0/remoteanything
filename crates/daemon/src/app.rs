@@ -94,6 +94,8 @@ pub struct App {
     pub tailscale: Mutex<Option<Tailscale>>,
     /// Told after every look at the networks, when `tailscale` is right.
     pub looked: tokio::sync::Notify,
+    /// Told when the person at the computer ends the agent.
+    pub quit: tokio::sync::Notify,
     pub discovery_problem: Mutex<Option<String>>,
     /// Why nobody in the local network can connect.
     pub local_problem: Mutex<Option<String>>,
@@ -252,6 +254,7 @@ impl App {
             closed: Mutex::default(),
             tailscale: Mutex::default(),
             looked: tokio::sync::Notify::new(),
+            quit: tokio::sync::Notify::new(),
             discovery_problem: Mutex::default(),
             local_problem: Mutex::default(),
             certificate_problem: Mutex::default(),

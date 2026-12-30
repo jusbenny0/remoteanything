@@ -1,5 +1,5 @@
 import { CATALOGUE } from "./remotes.ts";
-import type { Active, Face, Player, Remote, RemoteState, Reply, Request, Topic, View, Volume } from "../../src/protocol/messages.ts";
+import type { Update, Active, Face, Player, Remote, RemoteState, Reply, Request, Topic, View, Volume } from "../../src/protocol/messages.ts";
 import { Failure } from "./agent.ts";
 import { Computer } from "./computer.ts";
 
@@ -16,6 +16,7 @@ export class World {
   pointer = { x: 0, y: 0 };
   /** Keys and buttons that were still down when a connection ended. */
   heldAtEnd: string[] = [];
+  update: Update = { version: "0.2.0", possible: true };
   volume: Volume = { level: 0.4, muted: false };
   players: Player[] = [
     {
@@ -78,6 +79,13 @@ export class World {
     const answer = this.computer.perform(request);
     if (answer !== undefined) return answer;
     switch (request.type) {
+      case "update.get":
+        return { update: this.update };
+      case "update.install":
+        if (this.update.installing || !this.update.possible) throw new Failure("unavailable");
+        this.update = { ...this.update, installing: true };
+        delete this.update.failed;
+        return { update: this.update };
       case "pointer.move":
         this.pointer.x += request.dx;
         this.pointer.y += request.dy;
