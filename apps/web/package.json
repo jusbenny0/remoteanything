@@ -1,0 +1,23 @@
+{
+  "name": "remoteanything-web",
+  "version": "0.1.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "types": "json2ts ../../docs/protocol.schema.json src/protocol/schema.ts --no-additionalProperties",
+    "check": "npm run types && tsc",
+    "test": "node --test \"test/unit/*.test.ts\""
+  },
+  "dependencies": {
+    "@noble/curves": "^2.5.2",
+    "@noble/hashes": "^2.5.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.5",
+    "@types/ws": "^8.18.2",
+    "json-schema-to-typescript": "^17.0.2",
+    "typescript": "~6.0.3",
+    "ws": "^8.23.4"
+  }
+}

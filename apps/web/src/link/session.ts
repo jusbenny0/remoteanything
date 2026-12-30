@@ -1,0 +1,207 @@
+import type { Permission } from "../protocol/messages.ts";
+import { Refused } from "../protocol/messages.ts";
+import { DeviceKey } from "../protocol/handshake.ts";
+import { Connection } from "./connection.ts";
+import type { Invitation } from "./login.ts";
+import { authenticate, pair } from "./login.ts";
+import type { Computer } from "./store.ts";
+
+export type State =
+  /** No computer is stored. */
+  | { is: "unpaired" }
+  /** `asking`: the person has to agree on the computer. */
+  | { is: "pairing"; asking: boolean }
+  | { is: "pairing-failed"; reason: "closed" | "rejected" | "unreachable" | "version" }
+  /** `attempts` that failed since the last success. */
+  | { is: "connecting"; attempts: number }
+  | { is: "ready"; connection: Connection; permissions: ReadonlySet<Permission> }
+  /** The computer does not know this device any more. */
+  | { is: "revoked" }
+  /** Client and agent speak different versions; the page has to be reloaded. */
+  | { is: "outdated" };
+
+export interface Options {
+  url: string;
+  deviceName: string;
+  computer: Computer | null;
+  save(computer: Computer | null): void;
+}
+
+/** Pauses in ms after 0, 1, 2, … failures in a row. */
+const RETRY = [100, 300, 1_000, 2_000, 4_000];
+const BLOCKED = 20_000;
+const CHECK_EVERY = 10_000;
+
+/**
+ * Keeps one connection to the computer while the page is visible. Everything
+ * the person does goes through `connection`, which is `null` in between.
+ */
+export class Session {
+  state: State;
+  computer: Computer | null;
+
+  readonly #options: Options;
+  readonly #listeners = new Set<() => void>();
+  #visible = true;
+  /** Rises whenever the running loop has to give up. */
+  #run = 0;
+  #wake: (() => void) | null = null;
+  #opening: Connection | null = null;
+
+  constructor(options: Options) {
+    this.#options = options;
+    this.computer = options.computer;
+    this.state = this.computer ? { is: "connecting", attempts: 0 } : { is: "unpaired" };
+  }
+
+  get connection(): Connection | null {
+    return this.state.is === "ready" ? this.state.connection : null;
+  }
+
+  allows(permission: Permission): boolean {
+    return this.state.is === "ready" && this.state.permissions.has(permission);
+  }
+
+  subscribe(listener: () => void): () => void {
+    this.#listeners.add(listener);
+    return () => this.#listeners.delete(listener);
+  }
+
+  start(): void {
+    if (this.computer) void this.#keepConnected(++this.#run);
+  }
+
+  stop(): void {
+    this.#run++;
+    this.#drop();
+  }
+
+  /** A hidden page must not hold keys, and its timers sleep anyway. */
+  setVisible(visible: boolean): void {
+    if (this.#visible === visible) return;
+    this.#visible = visible;
+    if (visible) this.retryNow();
+    else if (this.state.is === "ready" || this.state.is === "connecting") this.#drop();
+  }
+
+  /** Something changed, such as the network: no point in waiting any longer. */
+  retryNow(): void {
+    this.#wake?.();
+  }
+
+  forget(): void {
+    this.stop();
+    this.computer = null;
+    this.#options.save(null);
+    this.#set({ is: "unpaired" });
+  }
+
+  /** Pairs by QR code and stays connected. */
+  async pair(invitation: Invitation): Promise<void> {
+    this.stop();
+    const run = ++this.#run;
+    this.#set({ is: "pairing", asking: false });
+    let connection: Connection | null = null;
+    try {
+      connection = await Connection.open(this.#options.url);
+      this.#opening = connection;
+      const key = new DeviceKey();
+      const asking = () => run === this.#run && this.#set({ is: "pairing", asking: true });
+      await pair(connection, key, this.#options.deviceName, invitation, asking);
+      if (run !== this.#run) return connection.close();
+      this.computer = { name: connection.hello.server_name, fingerprint: invitation.fingerprint, key };
+      this.#options.save(this.computer);
+    } catch (error) {
+      connection?.close();
+      if (run === this.#run) this.#set({ is: "pairing-failed", reason: reasonOf(error) });
+      return;
+    }
+    await this.#keepConnected(run, connection);
+  }
+
+  async #keepConnected(run: number, paired: Connection | null = null): Promise<void> {
+    let attempts = 0;
+    let fresh = paired;
+    while (run === this.#run && this.computer) {
+      if (this.state.is !== "connecting" || this.state.attempts !== attempts) {
+        this.#set({ is: "connecting", attempts });
+      }
+      if (!this.#visible) await this.#sleep(Infinity);
+      if (run !== this.#run) break;
+      let pause = RETRY[Math.min(attempts, RETRY.length - 1)]!;
+      try {
+        const connection = fresh ?? (await Connection.open(this.#options.url));
+        fresh = null;
+        this.#opening = connection;
+        const { permissions } = await authenticate(connection, this.computer.key, this.computer.fingerprint);
+        if (run !== this.#run || !this.#visible) {
+          connection.close();
+          continue;
+        }
+        attempts = 0;
+        this.#rename(connection.hello.server_name);
+        this.#set({ is: "ready", connection, permissions: new Set(permissions) });
+        await this.#watch(connection);
+      } catch (error) {
+        this.#opening?.close();
+        if (run !== this.#run) break;
+        const code = error instanceof Refused ? error.code : null;
+        if (code === "unauthorized") return this.#set({ is: "revoked" });
+        if (code === "unsupported_protocol") return this.#set({ is: "outdated" });
+        if (code === "rate_limited") pause = BLOCKED;
+        attempts++;
+      }
+      this.#opening = null;
+      if (run === this.#run && this.#visible && pause > 0) await this.#sleep(pause);
+    }
+  }
+
+  /** Until the connection ends, or the computer stops answering. */
+  async #watch(connection: Connection): Promise<void> {
+    const timer = setInterval(async () => {
+      if (!(await connection.alive())) connection.close();
+    }, CHECK_EVERY);
+    this.#wake = async () => {
+      if (!(await connection.alive(1_000))) connection.close();
+    };
+    await connection.ended;
+    this.#wake = null;
+    clearInterval(timer);
+  }
+
+  #sleep(ms: number): Promise<void> {
+    return new Promise((resolve) => {
+      const timer = ms === Infinity ? undefined : setTimeout(resolve, ms);
+      this.#wake = () => {
+        clearTimeout(timer);
+        this.#wake = null;
+        resolve();
+      };
+    });
+  }
+
+  #drop(): void {
+    if (this.state.is === "ready") this.state.connection.close();
+    this.#opening?.close();
+    this.#opening = null;
+    this.#wake?.();
+  }
+
+  #rename(name: string): void {
+    if (!this.computer || this.computer.name === name) return;
+    this.computer = { ...this.computer, name };
+    this.#options.save(this.computer);
+  }
+
+  #set(state: State): void {
+    this.state = state;
+    for (const listener of this.#listeners) listener();
+  }
+}
+
+function reasonOf(error: unknown): "closed" | "rejected" | "unreachable" | "version" {
+  if (!(error instanceof Refused)) return "unreachable";
+  if (error.code === "pairing_closed") return "closed";
+  if (error.code === "unsupported_protocol") return "version";
+  return "rejected";
+}

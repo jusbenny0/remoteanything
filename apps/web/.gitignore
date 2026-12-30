@@ -1,0 +1,4 @@
+node_modules/
+dist/
+src/protocol/schema.ts
+test/output/

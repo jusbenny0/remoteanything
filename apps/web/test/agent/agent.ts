@@ -1,0 +1,198 @@
+/**
+ * A small stand-in for the agent: speaks the protocol, checks every signature,
+ * and records what it was asked to do instead of doing it.
+ */
+import { readFile } from "node:fs/promises";
+import type { IncomingMessage, Server, ServerResponse } from "node:http";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { extname, join, normalize } from "node:path";
+import type { WebSocket } from "ws";
+import { WebSocketServer } from "ws";
+import * as handshake from "../../src/protocol/handshake.ts";
+import type { ErrorCode, Permission, Remote, Request, ServerMessage } from "../../src/protocol/messages.ts";
+import { World } from "./world.ts";
+
+const DIST = join(import.meta.dirname, "../../dist");
+const TYPES: Record<string, string> = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript",
+  ".css": "text/css",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".webmanifest": "application/manifest+json",
+};
+const ALL: Permission[] = ["input", "media", "audio", "power", "launch", "command", "http"];
+
+/** Thrown while handling a request, sent as an `error`. */
+export class Failure extends Error {
+  readonly code: ErrorCode;
+
+  constructor(code: ErrorCode, message: string = code) {
+    super(message);
+    this.code = code;
+  }
+}
+
+interface Device {
+  publicKey: Uint8Array;
+  permissions: Permission[];
+}
+
+export class Agent {
+  readonly world: World;
+  readonly fingerprint = handshake.random(32);
+  readonly devices = new Map<string, Device>();
+  /** Every request in the order it came, without the handshake. */
+  readonly log: Request[] = [];
+  /** Decides like the person at the computer. */
+  accept: (deviceName: string) => Promise<boolean> = async () => true;
+  /** Milliseconds before a request is looked at, to imitate a slow network. */
+  delay = 0;
+  protocol = 1;
+  permissions = ALL;
+
+  #secret: Uint8Array | null = null;
+  #server: Server | null = null;
+  #sockets = new Set<WebSocket>();
+
+  constructor(remotes: Remote[] = []) {
+    this.world = new World(remotes);
+  }
+
+  async listen(port = 0): Promise<string> {
+    const server = createServer((request, response) => void this.#serve(request, response));
+    const sockets = new WebSocketServer({ server });
+    sockets.on("connection", (socket) => this.#converse(socket));
+    await new Promise<void>((resolve) => server.listen(port, "127.0.0.1", resolve));
+    this.#server = server;
+    return `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  }
+
+  async stop(): Promise<void> {
+    this.disconnect();
+    const server = this.#server;
+    this.#server = null;
+    server?.closeAllConnections();
+    await new Promise((resolve) => (server ? server.close(resolve) : resolve(null)));
+  }
+
+  disconnect(): void {
+    for (const socket of this.#sockets) socket.terminate();
+  }
+
+  /** Opens the pairing window; the result goes behind `#` of the address. */
+  invite(): string {
+    this.#secret = handshake.random(16);
+    return `pair=${handshake.encode(this.fingerprint)}.${handshake.encode(this.#secret)}`;
+  }
+
+  async #serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const path = normalize(new URL(request.url ?? "/", "http://x").pathname);
+    const file = join(DIST, path === "/" ? "index.html" : path);
+    try {
+      const body = await readFile(file);
+      response.writeHead(200, {
+        "Content-Type": TYPES[extname(file)] ?? "application/octet-stream",
+        "Content-Security-Policy":
+          "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src blob:; " +
+          "connect-src 'self'; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
+        "Cache-Control": "no-cache",
+      });
+      response.end(body);
+    } catch {
+      response.writeHead(404).end();
+    }
+  }
+
+  #converse(socket: WebSocket): void {
+    this.#sockets.add(socket);
+    const nonce = handshake.random(32);
+    const send = (message: ServerMessage) => socket.send(JSON.stringify(message));
+    send({
+      type: "hello",
+      protocol: this.protocol,
+      server_id: "stand-in",
+      server_name: this.world.name,
+      nonce: handshake.encode(nonce),
+    });
+    let device: Device | null = null;
+    let pairing: { request: Extract<Request, { type: "pair.request" }>; nonce: Uint8Array } | null = null;
+    const held = new Set<string>();
+
+    const handle = async (request: Request & { id?: number | null }): Promise<ServerMessage | null> => {
+      switch (request.type) {
+        case "pair.request": {
+          if (request.protocol !== this.protocol) throw new Failure("unsupported_protocol");
+          if (!this.#secret) throw new Failure("pairing_closed");
+          pairing = { request, nonce: handshake.random(32) };
+          return { type: "pair.challenge", nonce: handshake.encode(pairing.nonce) };
+        }
+        case "pair.reveal": {
+          if (!pairing || !this.#secret) throw new Failure("pairing_closed");
+          const secret = this.#secret;
+          this.#secret = null;
+          const clientNonce = handshake.decode(request.nonce, 32);
+          const publicKey = handshake.decode(pairing.request.device_key, 32);
+          const transcript = handshake.transcript({
+            fingerprint: this.fingerprint,
+            deviceKey: publicKey,
+            deviceName: pairing.request.device_name,
+            clientNonce,
+            serverNonce: pairing.nonce,
+          });
+          const honest =
+            pairing.request.commitment === handshake.encode(handshake.commitment(clientNonce)) &&
+            request.proof === handshake.encode(handshake.proof(secret, transcript)) &&
+            handshake.verify(handshake.decode(request.signature, 64), transcript, publicKey);
+          if (!honest) throw new Failure("pairing_rejected");
+          send({ type: "pair.pending" });
+          if (!(await this.accept(pairing.request.device_name))) throw new Failure("pairing_rejected");
+          const id = handshake.deviceId(publicKey);
+          this.devices.set(id, { publicKey, permissions: this.permissions });
+          return { type: "pair.done", device_id: id, permissions: this.permissions };
+        }
+        case "auth": {
+          if (request.protocol !== this.protocol) throw new Failure("unsupported_protocol");
+          const known = this.devices.get(request.device_id);
+          const message = handshake.authMessage(this.fingerprint, nonce, request.device_id);
+          if (!known || !handshake.verify(handshake.decode(request.signature, 64), message, known.publicKey)) {
+            throw new Failure("unauthorized");
+          }
+          device = known;
+          return { type: "auth.ok", device_id: request.device_id, permissions: known.permissions, addresses: [] };
+        }
+      }
+      if (!device) throw new Failure("unauthorized");
+      if (request.type !== "ping") this.log.push(request);
+      if (request.type === "pointer.button" || request.type === "key.event") {
+        const name = request.type === "key.event" ? request.key : request.button;
+        if (request.action === "down") held.add(name);
+        if (request.action === "up") held.delete(name);
+      }
+      const data = this.world.perform(request);
+      if (request.id == null) return null;
+      return data ? { type: "result", id: request.id, data } : { type: "result", id: request.id };
+    };
+
+    let turn = Promise.resolve();
+    socket.on("message", (raw) => {
+      const request = JSON.parse(String(raw)) as Request & { id?: number | null };
+      turn = turn.then(async () => {
+        if (this.delay) await new Promise((resolve) => setTimeout(resolve, this.delay));
+        try {
+          const answer = await handle(request);
+          if (answer) send(answer);
+        } catch (error) {
+          const code = error instanceof Failure ? error.code : "failed";
+          send({ type: "error", id: request.id ?? null, code, message: String(error) });
+          if (!device) socket.close();
+        }
+      });
+    });
+    socket.on("close", () => {
+      this.#sockets.delete(socket);
+      this.world.heldAtEnd = [...held];
+    });
+  }
+}
