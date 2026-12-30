@@ -19,6 +19,11 @@ test("a phone with Android is not called Linux", async () => {
   assert.equal(await deviceName({ userAgent: "Mozilla/5.0 (Android 15; Mobile; rv:145.0) Gecko/145.0 Firefox/145.0" }), "Android, Firefox");
 });
 
+test("a browser that never answers does not hold up connecting", { timeout: 2_000 }, async () => {
+  const silent = { getHighEntropyValues: () => new Promise<never>(() => {}) };
+  assert.equal(await deviceName({ userAgent: ANDROID, userAgentData: silent }), "Android, Chrome");
+});
+
 test("other devices keep their names", async () => {
   assert.equal(await deviceName({ userAgent: LINUX, userAgentData: model("") }), "Linux, Chrome");
   assert.equal(
