@@ -130,8 +130,10 @@ class MainActivity : ComponentActivity(), Client.Events {
     private fun meet(invitation: Invitation, isOwn: Boolean) {
         val known = store.computer
         if (isOwn && (known == null || known.fingerprint == invitation.fingerprint)) return accept(invitation)
+        // Another address is another origin, so the pairing does not outlive that either.
+        val isSame = known?.fingerprint == invitation.fingerprint && known.name == invitation.address.toString()
         val question = getString(R.string.connect_to, invitation.address.toString()) +
-            if (known != null && known.fingerprint != invitation.fingerprint) "\n\n" + getString(R.string.replaces, known.name) else ""
+            if (known != null && !isSame) "\n\n" + getString(R.string.replaces, known.name) else ""
         AlertDialog.Builder(this).setMessage(question)
             .setPositiveButton(R.string.connect) { _, _ -> accept(invitation) }
             .setNegativeButton(R.string.cancel, null)
@@ -232,14 +234,15 @@ class MainActivity : ComponentActivity(), Client.Events {
     }
 
     override fun unreachable() {
+        val name = store.computer?.name ?: return
         isLost = true
-        if (onBack == null) waiting(R.string.lost, getString(R.string.lost_why, store.computer?.name))
+        if (onBack == null) waiting(R.string.lost, getString(R.string.lost_why, name))
         clock.removeCallbacksAndMessages(null)
         clock.postDelayed({ if (isLost) client?.again() }, 4_000)
     }
 
     override fun forged() {
-        val name = store.computer?.name
+        val name = store.computer?.name ?: return
         // Closed only after the page was told that the connection is refused.
         clock.post {
             drop(client)
@@ -350,7 +353,7 @@ class MainActivity : ComponentActivity(), Client.Events {
     private fun show(title: Int, text: String, back: (() -> Unit)?, fill: LinearLayout.() -> Unit) {
         onBack = back
         paint(getColor(R.color.ground))
-        val list = LinearLayout(this).apply {
+        val list = Column().apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(24), dp(24), dp(24), dp(24))
@@ -367,11 +370,18 @@ class MainActivity : ComponentActivity(), Client.Events {
         list.fill()
         panel.removeAllViews()
         panel.addView(FrameLayout(this).apply {
-            // Not wider than what can be read, on a tablet or on its side.
-            addView(list, FrameLayout.LayoutParams(minOf(dp(480), resources.displayMetrics.widthPixels), MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
+            addView(list, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT, Gravity.CENTER_HORIZONTAL))
         }, MATCH_PARENT, WRAP_CONTENT)
         panel.setBackgroundColor(getColor(R.color.ground))
         panel.visibility = View.VISIBLE
+    }
+
+    /** Not wider than what can be read, on a tablet or on its side. */
+    private inner class Column : LinearLayout(this@MainActivity) {
+        override fun onMeasure(width: Int, height: Int) {
+            val fitting = minOf(dp(480), MeasureSpec.getSize(width))
+            super.onMeasure(MeasureSpec.makeMeasureSpec(fitting, MeasureSpec.EXACTLY), height)
+        }
     }
 
     private fun LinearLayout.button(label: Int, isMain: Boolean = false, onPress: () -> Unit) {
