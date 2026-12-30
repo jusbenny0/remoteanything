@@ -4,8 +4,8 @@ The agent serves the client itself. A phone needs an address or the QR code,
 nothing from a store. This page is the contract between the client
 (`apps/web`) and the agent; messages are in [PROTOCOL.md](PROTOCOL.md).
 
-Links are agreed, but not written yet. The certificate from Tailscale is written
-and tested with a stand-in, not with a real one yet.
+The certificate from Tailscale is written and tested with a stand-in, not with
+a real one yet.
 
 ## Build and embedding
 

@@ -129,9 +129,13 @@ pub fn private(headers: &mut HeaderMap) {
 
 /// An error of a request that the client makes over HTTPS.
 pub fn failure(status: StatusCode, code: ErrorCode, message: &str) -> Response {
-    let mut response =
-        Response::new(whole(serde_json::json!({"code": code, "message": message}).to_string()));
+    let mut response = json(&serde_json::json!({"code": code, "message": message}));
     *response.status_mut() = status;
+    response
+}
+
+pub fn json(value: &serde_json::Value) -> Response {
+    let mut response = Response::new(whole(value.to_string()));
     response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
     private(response.headers_mut());
     response

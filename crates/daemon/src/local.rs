@@ -165,13 +165,19 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
         }
         HostRequest::Remotes => LocalReply::Remotes(app.remotes.list()),
         HostRequest::RemoteShow { remote } => show(app.remotes.get(&remote)?),
-        HostRequest::RemoteImport { toml } => show(app.remotes.import(&toml)?),
+        HostRequest::RemoteImport { toml } => {
+            let loaded = app.remotes.import(&toml);
+            app.check_links();
+            show(loaded?)
+        }
         HostRequest::RemoteApprove { remote, hash } => {
             app.remotes.approve(&remote, &hash)?;
+            app.check_links();
             LocalReply::Done
         }
         HostRequest::RemoteDisable { remote } => {
             app.remotes.disable(&remote)?;
+            app.check_links();
             LocalReply::Done
         }
         HostRequest::Log { limit } => LocalReply::Log(app.log.tail(limit)),
@@ -187,6 +193,7 @@ async fn agent(app: &Arc<App>, caller: &Caller, request: AgentRequest) -> Result
         }
         AgentRequest::RemoteCreate { remote } => {
             let loaded = app.remotes.create(&remote)?;
+            app.check_links();
             tracing::info!("an assistant created remote {:?}, waiting for approval", remote.id);
             show(loaded)
         }
