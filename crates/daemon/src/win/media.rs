@@ -560,6 +560,8 @@ impl Drop for Watch {
 mod tests {
     use std::time::Instant;
 
+    use remoteanything_protocol::message::ErrorCode;
+
     use super::*;
 
     #[test]
@@ -626,5 +628,81 @@ mod tests {
         assert!(tokio::time::timeout(Duration::from_millis(100), changes.next()).await.is_err());
         let unknown = media.control(Some(Target::Exact("no such")), MediaCommand::Play).await;
         assert!(unknown.is_err() && media.picture("no such").await.is_none());
+    }
+
+    /// A program that plays nothing, but tells Windows that it does.
+    const PLAYER: &str = r#"
+        $ErrorActionPreference = 'Stop'
+        $null = [Windows.Media.Playback.MediaPlayer, Windows.Media, ContentType = WindowsRuntime]
+        $null = [Windows.Storage.Streams.DataWriter, Windows.Storage.Streams, ContentType = WindowsRuntime]
+        $player = [Windows.Media.Playback.MediaPlayer]::new()
+        $player.CommandManager.IsEnabled = $false
+        $controls = $player.SystemMediaTransportControls
+        $controls.IsEnabled = $controls.IsPlayEnabled = $controls.IsPauseEnabled = $true
+        $file = [Windows.Storage.Streams.InMemoryRandomAccessStream]::new()
+        $writer = [Windows.Storage.Streams.DataWriter]::new($file)
+        $writer.WriteBytes([byte[]](0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3))
+        $null = $writer.StoreAsync()
+        Start-Sleep 1
+        $about = $controls.DisplayUpdater
+        $about.Type = 'Music'
+        $about.MusicProperties.Title = 'A title'
+        $about.MusicProperties.Artist = 'Somebody'
+        $about.MusicProperties.AlbumTitle = 'An album'
+        $about.Thumbnail = [Windows.Storage.Streams.RandomAccessStreamReference]::CreateFromStream($file)
+        $about.Update()
+        $time = [Windows.Media.SystemMediaTransportControlsTimelineProperties]::new()
+        $time.EndTime = $time.MaxSeekTime = [TimeSpan]::FromMinutes(5)
+        $time.Position = [TimeSpan]::FromMinutes(1)
+        $controls.UpdateTimelineProperties($time)
+        $controls.PlaybackStatus = 'Playing'
+        Start-Sleep 5
+        $time.Position = [TimeSpan]::FromMinutes(3)
+        $controls.UpdateTimelineProperties($time)
+        Start-Sleep 60
+    "#;
+
+    struct Program(std::process::Child);
+
+    impl Drop for Program {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    #[tokio::test]
+    async fn follows_a_real_player() {
+        let media = Media::default();
+        let mut changes = media.changes().await.unwrap();
+        let mut program = std::process::Command::new("powershell.exe");
+        let _program = Program(program.args(["-NoProfile", "-Command", PLAYER]).spawn().unwrap());
+        let ready = |p: &Player| p.title.is_some() && p.status == "playing" && p.position_ms.is_some();
+        let until = Instant::now() + Duration::from_secs(40);
+        let player = loop {
+            assert!(Instant::now() < until, "{:?}", media.players().await);
+            let _ = tokio::time::timeout(Duration::from_millis(200), changes.next()).await;
+            if let Some(player) = media.players().await.unwrap().into_iter().find(ready) {
+                break player;
+            }
+        };
+        println!("{player:?}");
+        assert_eq!((player.title.as_deref(), player.album.as_deref()), (Some("A title"), Some("An album")));
+        assert_eq!(
+            (player.artists.as_slice(), player.length_ms),
+            (&["Somebody".to_string()][..], Some(300_000))
+        );
+        assert!((60_000..70_000).contains(&player.position_ms.unwrap()));
+        let (kind, bytes) = media.picture(&player.id).await.unwrap();
+        assert_eq!((kind, bytes.len()), ("image/png", 11));
+        // It goes on by itself, then it jumps.
+        let jump = async { while changes.next().await == Some(false) {} };
+        tokio::time::timeout(Duration::from_secs(20), jump).await.unwrap();
+        let id = Some(Target::Exact(&player.id));
+        let now = media.players().await.unwrap().into_iter().find(|p| p.id == player.id).unwrap();
+        assert!((180_000..190_000).contains(&now.position_ms.unwrap()), "{now:?}");
+        println!("pause: {:?}", media.control(id, MediaCommand::Pause).await);
+        println!("seek: {:?}", media.seek(id, 5_000).await);
+        assert_eq!(media.control(id, MediaCommand::Next).await.unwrap_err().code, ErrorCode::Unavailable);
     }
 }
