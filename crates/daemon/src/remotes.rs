@@ -90,7 +90,7 @@ fn obstacles(remote: &Remote, own: &[Permission]) -> BTreeSet<Permission> {
     needs(remote).into_iter().filter(|p| !HARMLESS.contains(p) || !own.contains(p)).collect()
 }
 
-fn hash(bytes: &[u8]) -> String {
+pub fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 

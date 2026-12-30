@@ -1,0 +1,300 @@
+#!/usr/bin/env python3
+"""Updates a real agent, in a directory of its own, from a stand-in for GitHub.
+
+    cargo build -p remoteanything-daemon -p remoteanything-cli && python3 tests/update.py
+
+The newer version is the same program with another number in it. systemctl and
+systemd-run are stand-ins, so the agent of whoever runs this notices nothing.
+"""
+
+import base64, functools, hashlib, http.server, json, os, re, shutil, socket, subprocess, sys, tarfile
+import tempfile, threading, time, traceback
+
+here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+built = os.path.join(os.environ.get("CARGO_TARGET_DIR", here + "/target"), "debug")
+OLD = re.search(r'^version = "(.*)"', open(here + "/Cargo.toml").read(), re.M)[1]
+NEW = str(int(OLD[0]) + 1) + OLD[1:]
+NAME = "remoteanything-x86_64-linux"
+failed = []
+
+# The first key of the examples in RFC 8032.
+SEED = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+PUBLIC = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+
+
+def text(key):
+    return base64.urlsafe_b64encode(bytes.fromhex(key)).decode().rstrip("=")
+
+
+def phone(permissions):
+    # As `device_id` in crates/protocol/src/handshake.rs.
+    tag = b"remoteanything/1 device"
+    parts = b"".join(len(part).to_bytes(4, "big") + part for part in [tag, bytes.fromhex(PUBLIC)])
+    number = hashlib.sha256(parts).hexdigest()[:32]
+    return [{"id": number, "name": "Phone", "key": text(PUBLIC), "permissions": permissions, "paired_at": 1}]
+
+
+STUBS = {
+    # The service: a process whose number is in a file. Like the real one, it
+    # starts what the unit says, whatever version that is by now.
+    "systemctl": """#!/bin/sh
+echo "$*" >>"$WORK/calls"
+case "$*" in
+    *MainPID*) cat "$WORK/claimed" 2>/dev/null || cat "$WORK/pid" ;;
+    *restart*)
+        old=$(cat "$WORK/pid")
+        [ -z "$old" ] || kill "$old" 2>/dev/null
+        while [ -n "$old" ] && kill -0 "$old" 2>/dev/null; do sleep 0.1; done
+        program=$(sed -n 's/^ExecStart=//p' "$XDG_CONFIG_HOME/systemd/user/remoteanything.service")
+        setsid "$program" --root "$WORK/root" --port "$PORT" --power-dry-run >>"$WORK/log" 2>&1 </dev/null &
+        echo $! >"$WORK/pid" ;;
+esac
+exit 0
+""",
+    "systemd-run": """#!/bin/sh
+echo "systemd-run $*" >>"$WORK/calls"
+while [ "$1" != -- ]; do shift; done
+shift
+exec setsid -w "$@" >>"$WORK/log" 2>&1
+""",
+    "sudo": "#!/bin/sh\nexit 1\n",
+}
+
+
+class Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *args):
+        pass
+
+
+class Computer:
+    def __init__(self, name, port):
+        self.name, self.work = name, tempfile.mkdtemp(prefix="update-")
+        os.makedirs(self.work + "/release")
+        os.makedirs(self.work + "/bin")
+        os.makedirs(self.work + "/root/config")
+        self.write("root/config/config.toml", 'discovery = "off"\ninterfaces = ["lo"]\n')
+        os.makedirs(self.work + "/root/state")
+        self.write("root/state/devices.json", json.dumps(phone(["update"])))
+        self.write("pid", "")
+        for stub, text in STUBS.items():
+            self.write("bin/" + stub, text)
+            os.chmod(self.work + "/bin/" + stub, 0o755)
+        serve = functools.partial(Quiet, directory=self.work + "/release")
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), serve)
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        self.env = {
+            "HOME": self.work + "/home", "WORK": self.work, "PORT": str(port),
+            "PATH": self.work + "/bin:" + os.environ["PATH"], "TMPDIR": self.work,
+            "XDG_CONFIG_HOME": self.work + "/home/.config", "XDG_RUNTIME_DIR": self.work,
+            "REMOTEANYTHING_RELEASE": "http://127.0.0.1:%d" % self.server.server_port,
+        }
+        os.makedirs(self.env["XDG_CONFIG_HOME"])
+
+    def write(self, path, text):
+        with open(self.work + "/" + path, "w") as file:
+            file.write(text)
+
+    def check(self, what, good):
+        print("%s  %s: %s" % ("ok  " if good else "FAIL", self.name, what), flush=True)
+        if not good:
+            failed.append(what)
+
+    def package(self, version, change=lambda program: program, level=1):
+        """A release as scripts/release.sh makes it."""
+        top = self.work + "/package/remoteanything"
+        shutil.rmtree(top, ignore_errors=True)
+        os.makedirs(top + "/bin")
+        for program in ["remoteanythingd", "ractl", "remoteanything-mcp"]:
+            source = built + "/" + program
+            data = open(source, "rb").read() if os.path.exists(source) else b"#!/bin/sh\n"
+            data = data.replace(OLD.encode(), version.encode())
+            data = data.replace(b"\nlevel=1\n", b"\nlevel=%d\n" % level)
+            if program == "remoteanythingd":
+                data = change(data)
+            with open(top + "/bin/" + program, "wb") as file:
+                file.write(data)
+            os.chmod(top + "/bin/" + program, 0o755)
+        for name in ["install.sh", "uninstall.sh"]:
+            shutil.copy(here + "/" + name, top)
+        shutil.copytree(here + "/packaging", top + "/packaging")
+        shutil.copytree(here + "/examples", top + "/examples")
+        archive = "%s/release/%s.tar.gz" % (self.work, NAME)
+        with tarfile.open(archive, "w:gz", compresslevel=1) as tar:
+            tar.add(top, "remoteanything")
+        total = hashlib.sha256(open(archive, "rb").read()).hexdigest()
+        self.write("release/%s.json" % NAME, json.dumps({"version": version, "sha256": total, "setup": level}))
+        return top
+
+    def install(self, top):
+        subprocess.run(["sh", top + "/install.sh", "--no-start"], env=self.env, check=True, stdout=subprocess.DEVNULL)
+        subprocess.run(["systemctl", "--user", "restart", "remoteanything.service"], env=self.env, check=True, timeout=30)
+
+    def ractl(self, *args):
+        command = [built + "/ractl", *args, "--root", self.work + "/root"]
+        out = subprocess.run(command, env=self.env, capture_output=True, text=True, timeout=30)
+        return out.stdout + out.stderr
+
+    def pair(self):
+        """As if a person had paired a phone: writes what both sides would."""
+        with socket.socket(socket.AF_UNIX) as agent:
+            agent.connect(self.work + "/root/run/host.sock")
+            agent.sendall(b'{"op": "status"}\n')
+            status = json.loads(agent.makefile().readline())["status"]
+        computer = {"id": status["server_id"], "name": "x", "fingerprint": status["fingerprint"],
+                    "addresses": ["127.0.0.1:" + self.env["PORT"]]}
+        home = self.env["HOME"] + "/.config/remoteanything-client"
+        os.makedirs(home)
+        with open(home + "/client.json", "w") as file:
+            json.dump({"key": text(SEED), "computers": [computer]}, file)
+        first = self.update()
+        assert "version" in first, first
+
+    def update(self, *args):
+        out = self.ractl("client", "update", *args)
+        try:
+            return json.loads(out)["update"]
+        except ValueError:
+            return {"error": out}
+
+    def until(self, good, seconds):
+        end = time.monotonic() + seconds
+        while time.monotonic() < end:
+            now = self.update()
+            if "version" in now and good(now):
+                return now
+            time.sleep(1)
+        return self.update()
+
+    def current(self):
+        return os.readlink(self.work + "/home/.local/lib/remoteanything/current")
+
+    def start(self):
+        self.install(self.package(OLD))
+        end = time.monotonic() + 20
+        while not os.path.exists(self.work + "/root/run/host.sock") and time.monotonic() < end:
+            time.sleep(0.2)
+        self.pair()
+
+    def stop(self):
+        self.server.shutdown()
+        try:
+            os.kill(int(open(self.work + "/pid").read()), 15)
+        except (ValueError, ProcessLookupError):
+            pass
+        time.sleep(0.5)
+        if failed:
+            print(open(self.work + "/log").read()[-3000:])
+        shutil.rmtree(self.work)
+
+
+def works(port):
+    c = Computer("a good version", port)
+    try:
+        c.start()
+        now = c.update()
+        c.check("the agent tells its version", now.get("version") == OLD and now.get("possible") is True)
+        c.check("nothing is asked right after the start", "checked" not in now)
+        before = c.current()
+        now = c.update("--install")
+        c.check("the answer comes before it is done", now.get("installing") is True)
+        c.package(NEW, level=2)
+        now = c.until(lambda now: not now.get("installing"), 20)
+        c.check("the version that runs is no update", "no newer" in now.get("failed", {}).get("message", ""))
+
+        archive = "%s/release/%s.tar.gz" % (c.work, NAME)
+        good = open(archive, "rb").read()
+        open(archive, "ab").write(b"x")
+        c.update("--install")
+        now = c.until(lambda now: not now.get("installing"), 20)
+        c.check("a damaged download changes nothing", "checksum" in now["failed"]["message"] and c.current() == before)
+        c.check("it is offered, with the setup it needs", now.get("available") == {"version": NEW, "setup": True})
+        open(archive, "wb").write(good)
+
+        c.update("--install")
+        c.check("only one at a time", "in progress" in c.update("--install").get("error", ""))
+        now = c.until(lambda now: now["version"] == NEW, 40)
+        c.check("the new version runs", now.get("version") == NEW)
+        c.check("and says that it needs the setup", now.get("setup") is True and "available" not in now)
+        end = time.monotonic() + 20
+        while helper(c) and time.monotonic() < end:
+            time.sleep(0.5)
+        now = c.update()
+        c.check("it stays", now.get("version") == NEW and "failed" not in now and not now.get("installing"))
+        lib = c.work + "/home/.local/lib/remoteanything"
+        c.check("the version before stays on the disk", os.path.exists("%s/%s/bin/ractl" % (lib, before)))
+        c.check("the download does not", not os.path.exists(lib + "/.download"))
+        c.write("root/state/setup", "2\n")
+        c.check("after the setup it is satisfied", "setup" not in c.update())
+    finally:
+        c.stop()
+
+
+def helper(c):
+    out = subprocess.run(["ps", "-eo", "args"], capture_output=True, text=True).stdout
+    return any(c.work in line and "--replace-by" in line for line in out.splitlines())
+
+
+def goes_back(port):
+    """Says its version, but never answers as an agent."""
+    c = Computer("a broken version", port)
+    try:
+        c.start()
+        unit = c.work + "/home/.config/systemd/user/remoteanything.service"
+        before, text = c.current(), open(unit).read()
+        script = '#!/bin/sh\n[ "$1" != --version ] || { echo remoteanythingd %s; exit; }\necho broken; exit 1\n' % NEW
+        top = c.package(NEW, lambda _: script.encode())
+        with open(top + "/packaging/remoteanything.service", "a") as file:
+            file.write("# newer\n")
+        c.update("--install")
+        now = c.until(lambda now: "failed" in now and not helper(c), 80)
+        c.check("the version before runs again", now.get("version") == OLD and c.current() == before)
+        said = now.get("failed", {})
+        c.check("and tells why", said.get("version") == NEW and "did not answer" in said.get("message", ""))
+        c.check("with its own service file", open(unit).read() == text)
+        c.check("it was really tried", "broken" in open(c.work + "/log").read())
+        c.check("another try is possible", now.get("installing") is None and now["available"]["version"] == NEW)
+    finally:
+        c.stop()
+
+
+def not_installed(port):
+    """Off in the settings, and no service."""
+    c = Computer("other copies", port)
+    try:
+        c.start()
+        restart = functools.partial(
+            subprocess.run, ["systemctl", "--user", "restart", "x"], env=c.env, check=True, timeout=30)
+        c.write("claimed", "1")
+        restart()
+        time.sleep(1.5)
+        now = c.update()
+        c.check("one that is not the service cannot", now.get("possible") is False)
+        c.check("and says so", "run install.sh" in c.update("--install").get("error", ""))
+        os.remove(c.work + "/claimed")
+        c.write("root/state/devices.json", json.dumps(phone(["input"])))
+        restart()
+        time.sleep(1.5)
+        c.check("a phone without the permission sees it", c.update().get("possible") is True)
+        c.check("but cannot install", "update" in c.update("--install").get("error", ""))
+        c.write("root/config/config.toml", 'discovery = "off"\ninterfaces = ["lo"]\nupdates = false\n')
+        restart()
+        time.sleep(1.5)
+        c.check("one with updates off neither", "are off" in c.update().get("error", ""))
+    finally:
+        c.stop()
+
+
+def guarded(run, port):
+    try:
+        run(port)
+    except Exception:
+        traceback.print_exc()
+        failed.append(run.__name__)
+
+
+runs = [threading.Thread(target=guarded, args=(run, 29801 + i)) for i, run in enumerate([works, goes_back, not_installed])]
+for run in runs:
+    run.start()
+for run in runs:
+    run.join()
+sys.exit(bool(failed))

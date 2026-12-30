@@ -13,6 +13,10 @@ again.
 The sum finds a damaged download. It lies next to the archive, so it does not
 protect from somebody who can change the release.
 
+Each version is in a directory of its own below `~/.local/lib/remoteanything`.
+The link `current` leads to the one in use, and the programs in `~/.local/bin`
+are links to it. The version before stays until the next update.
+
 Needed: a systemd desktop session, libxkbcommon, WirePlumber (`wpctl`) for the
 volume. The ready made programs run on x86_64 with glibc 2.35 or newer.
 
@@ -242,6 +246,7 @@ discovery = "home"          # or "everywhere", "off", see below
 tailscale_https = false     # no browser warnings, but see "Tailscale" in WEB.md
 power_dry_run = false       # only pretend to suspend, reboot…
 layouts = ["cz:qwerty"]     # desktops other than KDE Plasma
+updates = true              # look for a new version once a day, see "Updates"
 folders = ["~/Downloads", "/data/Films"]  # for devices with the permission "files"
 ```
 
@@ -258,9 +263,82 @@ computer is not in one.
 at home. The QR code contains the address and works without all this. After a
 change of network, the choice is made again within five seconds.
 
+## Updates
+
+Once a day the agent asks GitHub whether there is a newer release. It downloads
+nothing else and installs nothing by itself. GitHub sees the address of the
+computer, as with any visit, and nothing about it or you. `updates = false` in the
+settings turns all of this off.
+
+A phone with the permission `update` can then ask for the update. New phones have
+it; to one that was paired before, give it with `ractl allow PHONE update`. The
+phone says only yes. Where the release comes from and what the files are called
+is part of the program. The agent
+
+1. looks for the newest release again and stops if it is not newer than itself,
+2. downloads the archive over HTTPS and compares its SHA-256 sum,
+3. starts the new program once, to see that it runs and is the version announced,
+4. lets a helper outside of its own service run `install.sh` of the new version,
+   which changes all programs in one step, and restart the service,
+5. goes back to the version before, with its service file, unless the new one
+   answers within 45 seconds, listens if the old one did, and still runs five
+   seconds later.
+
+Settings, paired devices and approvals are left alone, also when it goes back.
+If the computer is turned off in the middle of step 5, nobody goes back. Then,
+and whenever the agent does not start, run the command from the top of this page.
+
+No step needs the administrator. When a new version needs
+`remoteanything-setup` again, the phone says so, and you run it at the computer.
+
+An agent that was not installed by `install.sh`, or by one from before 0.2.0 was
+released, only tells that there is a newer version. The command from the top of
+this page updates it.
+
+### What this protects from
+
+| | |
+|---|---|
+| A download that is damaged or stops halfway | Yes, by the sum. |
+| Somebody in the network who changes it | Yes, by HTTPS. |
+| A phone, lost or taken over, that wants to install something else | Yes. It can only start the update to the newest release. But a phone that may type can do as much as you, see the permissions in [PROTOCOL.md](PROTOCOL.md#requests). |
+| An older version with known problems | Yes, only a higher number is installed. |
+| A version that does not start | Yes, it goes back. Not from one that starts and has other faults. |
+| Somebody who can publish releases of the project, or GitHub itself | **No.** The sum comes from the same place as the archive. |
+| Another program of the same user on this computer | No. It could replace the programs without any update. |
+
+### Signed releases, a proposal
+
+The last gap but one closes when releases are signed with a key that is not on
+GitHub. This is not done yet. The plan:
+
+- A maintainer makes an Ed25519 key once, on their own computer, protected by a
+  password, with a copy kept offline. It never becomes a secret of GitHub, because
+  whoever controls the account would then have it too.
+- GitHub builds the draft as now. Before publishing, the maintainer downloads
+  it, builds the tag again or compares it otherwise, signs
+  `remoteanything-x86_64-linux.json` and adds the signature to the draft. That
+  file has the version and the sum of the archive, so nothing else needs a
+  signature.
+- The program contains the public key, and a second one for the case that the
+  first is lost. It refuses a release without a valid signature. Ed25519 is in the
+  agent already, for pairing. The signature can have the format of `minisign`, so
+  that people can check it by hand.
+
+Until then, a program updates to whatever is published. A version with the key
+protects only the updates after it. So the key should be there before the first
+release that can update itself.
+Signing does not protect from a maintainer whose own computer is taken over, and
+`install.sh` from the internet stays as trustworthy as GitHub is.
+
 ## Making a release
 
 For maintainers. Set `version` in `Cargo.toml`, commit it, and push a tag with the same
 number, such as `v0.2.0`. GitHub builds the web client, checks that it is the
 one in the repository, builds the programs in Ubuntu 22.04 and attaches them to
 a draft of the release. Nobody can download it until you publish the draft.
+`remoteanything-x86_64-linux.json` in it tells the installed agents about the new
+version. When everybody has to run `remoteanything-setup` again, raise `level` in
+that script; never otherwise. What a version writes into the state directory has
+to be readable by the version before, or going back does not work.
+`python3 tests/update.py` tries an update and a failed one.
