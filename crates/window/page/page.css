@@ -121,6 +121,22 @@ h1:focus {
   color: var(--accent);
 }
 
+.options[open] > summary {
+  margin-bottom: 16px;
+}
+
+.options > * + * {
+  margin-top: 16px;
+}
+
+/* In sight whatever was changed. */
+.save {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: var(--ground);
+}
+
 .more > summary {
   padding: 16px 0;
 }

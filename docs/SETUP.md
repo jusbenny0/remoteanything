@@ -199,12 +199,13 @@ clock.
   you tick it.
 - **Phones** lists those that are paired. Removing one disconnects it at once.
 
-- **Network** is a page of its own: the networks where phones may connect, Tailscale,
-  the port, whether phones find the computer by its name, and where it listens now.
-  *All private networks* also counts in a café; the firewall still lets in only the
-  chosen ones. It shows what a change means before you save it, and changes the same
-  `config.toml` and `home-networks` as described [below](#network). *Check* does what
-  `ractl doctor` does and offers to fix what it can.
+- **Network** is a page of its own: the network at home, Tailscale, and what is wrong,
+  with a button if the window can fix it. *More options* has other networks, the port,
+  whether phones find the computer by its name, where it listens now, and *Check*,
+  which does what `ractl doctor` does. *All private networks* there also counts in a
+  café; the firewall still lets in only the chosen ones. After a change the page sums
+  up what it means and offers to save it into the same `config.toml` and
+  `home-networks` as described [below](#network).
 
 Closing the window does not end the agent. While a code is valid and the window is
 closed, a phone that asks brings up a notification that opens it again.

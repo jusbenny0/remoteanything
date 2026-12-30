@@ -210,16 +210,13 @@ impl Window {
                 window.look().await;
                 Ok(())
             }),
-            Action::OpenNetwork => self.run(async move { window.network(None).await }),
+            Action::OpenNetwork => self.run(async move { window.network().await }),
             Action::SaveNetwork(wanted) => self.busy(async move { window.save(wanted).await }),
-            Action::Check => self.busy(async move {
-                let findings = settings::doctor(window.root.as_deref()).await?;
-                window.network(Some(findings)).await
-            }),
+            Action::Check => self.busy(async move { window.network().await }),
             Action::Start => self.busy(async move {
                 window.start().await?;
                 window.look().await;
-                Ok(())
+                window.refresh().await
             }),
             Action::OpenSetup => self.run(async move {
                 *window.planned.lock().await = None;
@@ -245,16 +242,31 @@ impl Window {
                 window.change(|s| s.setup = None);
                 window.look().await;
                 window.greet();
-                Ok(())
+                window.refresh().await
             }),
         }
     }
 
-    async fn network(&self, findings: Option<Vec<Finding>>) -> Result<()> {
+    /// The page about the network, if it is open.
+    async fn refresh(&self) -> Result<()> {
+        if self.state.borrow().network.is_some() { self.network().await } else { Ok(()) }
+    }
+
+    /// Shows the page at once and what the check finds as soon as it is known.
+    async fn network(&self) -> Result<()> {
         let settings = settings::load(&self.dirs.config)?;
         let (plan, tailscale) = tokio::join!(setup::plan(), settings::tailscale());
         let listening = agent::status(&self.dirs).await.map(|s| reachable(&s)).unwrap_or_default();
-        self.change(|s| s.network = Some(Network { settings, plan, tailscale, listening, findings }));
+        self.change(|s| {
+            let findings = s.network.take().and_then(|n| n.findings);
+            s.network = Some(Network { settings, plan, tailscale, listening, findings });
+        });
+        let findings = settings::doctor(self.root.as_deref()).await?;
+        self.change(|s| {
+            if let Some(network) = &mut s.network {
+                network.findings = Some(findings);
+            }
+        });
         Ok(())
     }
 
@@ -282,7 +294,7 @@ impl Window {
         tokio::time::sleep(Duration::from_secs(5)).await;
         *self.planned.lock().await = None;
         self.look().await;
-        self.network(None).await
+        self.network().await
     }
 
     /// Does something and shows what went wrong.
