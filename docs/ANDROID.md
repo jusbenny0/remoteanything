@@ -4,9 +4,18 @@ A thin shell around the [web client](WEB.md): the computer serves the same page
 to it as to a browser. What the app adds is the check that a page cannot do, that
 it is talking to **this** computer, and the code scanner. Android 10 or newer.
 
+## Installing
+
+The app comes with version 0.2.0 as an `.apk` file on
+[the release page](https://github.com/jusbenny0/remoteanything/releases/latest), not
+in the Play Store. Open the page on the phone, download the file and open it.
+Android asks whether the browser may install apps; allow it for this file. The
+computer needs RemoteAnything [installed](../README.md#install) too.
+
 ## Connecting
 
-1. Run `ractl pair` on the computer and scan the code in the app. The link from
+1. Open RemoteAnything on the computer, choose *Connect a phone*, or run
+   `ractl pair`, and scan the code in the app. The link from
    the code can also be shared to the app as text; it asks before it connects.
 2. Or run `ractl pair --pin` and enter the address. The app shows the
    fingerprint of the certificate it sees, and `ractl` prints the right one.
@@ -41,35 +50,10 @@ one away.
 
 ### Setting up Tailscale
 
-Tailscale is a private network between your own devices. The Personal plan is
-free. Checked against its documentation on 30 December 2026.
-
-1. **On the computer**, install it and log in. The second command prints an
-   address; open it and sign in, for example with a Google account.
-
-   ```sh
-   curl -fsSL https://tailscale.com/install.sh | sh
-   sudo tailscale up
-   ```
-
-2. `tailscale ip` shows its address, which begins with `100.`.
-3. Let RemoteAnything through the firewall, if there is one:
-   `remoteanything-setup --tailscale`. `ractl doctor` says whether it is needed.
-4. **On the phone**, install Tailscale from the Play Store. Open it, choose
-   **Get Started**, allow the VPN and sign in with **the same account**.
-5. At home, open RemoteAnything once while Tailscale runs on the computer. The
-   app learns the new address by itself; it is then listed under **Connection**.
-6. Try it: turn off Wi-Fi on the phone. The page reconnects over Tailscale.
-
-Good to know:
-
-- Certificates and HTTPS from Tailscale are not needed. The app checks the
-  certificate of the agent itself.
-- Android runs one VPN at a time, so another VPN turns Tailscale off.
-- By default a device has to sign in again after 180 days. For the computer this
-  can be turned off: admin console, **Machines**, the menu of the computer,
-  **Disable Key Expiry**.
-- The computer has to be on and awake.
+[Away from home](TAILSCALE.md) has the steps for the computer and the phone. With
+the app you do not pair again: open it once at home while Tailscale runs on the
+computer, and it learns the new address. Certificates and HTTPS from Tailscale are
+not needed, because the app checks the certificate of the agent itself.
 
 ## Volume buttons
 

@@ -1,5 +1,34 @@
 # Setup
 
+For the first steps see the [README](../README.md#install), for use away from home
+[TAILSCALE.md](TAILSCALE.md), and when something fails
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md). This page has the details.
+
+## Installing
+
+### Packages for Linux
+
+`remoteanything-x86_64.rpm` for Fedora and
+`remoteanything-amd64.deb` for Debian from 12 and Ubuntu from 22.04. Open the file
+with a double click, or run `sudo dnf install ./FILE` or `sudo apt install ./FILE`.
+Then open RemoteAnything from the menu of applications. They are not signed, so
+the system may say that it does not know where they come from; on Fedora plain
+`rpm -i` refuses them, `dnf` does not.
+
+A package starts nothing by itself: only a person who opens the window and
+continues there gets the agent. Removing the package ends it for those who are
+logged in and deletes the rules of the firewall and the access to the mouse and
+keyboard. Settings and paired phones stay.
+
+A package takes the place of a copy from [the command](#with-a-command): it removes that copy
+and goes on with the same settings, phones and rules. The other way round,
+`install.sh` stops beside a package. If somebody has another copy anyway, removing
+the package leaves it, the rules and the access alone.
+
+[Signatures](#signatures) tells how to check a package before it is installed.
+
+### With a command
+
 ```sh
 curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/install.sh | sh
 ```
@@ -20,27 +49,6 @@ are links to it. The version before stays until the next update.
 
 Needed: a systemd desktop session, libxkbcommon, WirePlumber (`wpctl`) for the
 volume. The ready made programs run on x86_64 with glibc 2.35 or newer.
-
-### Packages for Linux
-
-From the first release that has them: `remoteanything-x86_64.rpm` for Fedora and
-`remoteanything-amd64.deb` for Debian from 12 and Ubuntu from 22.04. Open the file
-with a double click, or run `sudo dnf install ./FILE` or `sudo apt install ./FILE`.
-Then open RemoteAnything from the menu of applications. They are not signed, so
-the system may say that it does not know where they come from; on Fedora plain
-`rpm -i` refuses them, `dnf` does not.
-
-A package starts nothing by itself: only a person who opens the window and
-continues there gets the agent. Removing the package ends it for those who are
-logged in and deletes the rules of the firewall and the access to the mouse and
-keyboard. Settings and paired phones stay.
-
-A package takes the place of a copy from the command above: it removes that copy
-and goes on with the same settings, phones and rules. The other way round,
-`install.sh` stops beside a package. If somebody has another copy anyway, removing
-the package leaves it, the rules and the access alone.
-
-[Signatures](#signatures) tells how to check a package before it is installed.
 
 ### Windows
 
@@ -140,8 +148,8 @@ Each time it adds what is missing and deletes its own rules that are not wanted
 any more, both in the saved configuration and in the one in force. It notes its
 rules in `/etc/remoteanything.firewall` and deletes nothing else: a rule that
 was there before stays, even if it is the same. If yours held only until the next
-start of firewalld, it still does after the setup removes its own. Only root can see the rules, so
-the setup asks for the password in every run. If it stops halfway, run it again.
+start of firewalld, that does not change. Only root can see the rules, so the
+setup asks for the password in every run. If it stops halfway, run it again.
 
 A rule of yours that rejects the port, or a zone bound to the subnet itself,
 goes first; the setup does not look for those.
@@ -197,10 +205,11 @@ clock.
   the question for the password comes only if something does.
 - **Connect a phone** shows the QR code, valid for two minutes. When a phone asks,
   the window shows its name and a number. Allow it only if the phone shows the
-  same one. Files, the clipboard, the screen and the lights are a separate choice, off unless
-  you tick it.
-- **Phones** lists those that are paired. Removing one disconnects it at once.
-
+  same one. Files, the clipboard, the screen and the lights are a separate choice,
+  off unless you tick it.
+- **Phones** lists those that are paired. Click one to see what it may do, with a
+  switch for each permission. A sensitive one asks for a second press. Changes work
+  at once, and so does *Remove*, which disconnects the phone.
 - **Network** is a page of its own: the network at home, Tailscale, and what is wrong,
   with a button if the window can fix it. *More options* has other networks, the port,
   whether phones find the computer by its name, where it listens now, and *Check*,
@@ -225,12 +234,16 @@ Chromium shows it as a window of its own, others in a tab. It can do nothing tha
 ## Pairing in a terminal
 
 `ractl pair` shows a QR code for two minutes. The camera of the phone opens it
-in the browser, nothing has to be installed. It fits a
-window of 80 by 24 characters; if its top is cut off, make the letters smaller. The browser warns once, because
-the computer made its certificate itself; what that means and how to check it is
-in [WEB.md](WEB.md). The code holds an address, a one-time secret and the
-fingerprint of the certificate. Only a device that knows the secret can ask;
-compare the number on both screens and confirm it in the terminal.
+in the browser, nothing has to be installed. The code fits a window of 80 by 24
+characters. If its top is cut off, make the letters smaller.
+
+The browser warns once, because the computer made its certificate itself.
+[Troubleshooting](TROUBLESHOOTING.md#the-browser-warns-about-the-certificate) says
+how to check it.
+
+The code holds an address, a one-time secret and the fingerprint of the
+certificate. Only a device that knows the secret can ask. Compare the number on
+both screens and confirm it in the terminal.
 
 The code leads to the first address in the local network.
 `ractl pair --address HOST` takes another one, for example the Tailscale name.
@@ -243,9 +256,8 @@ The first time, `ractl pair` also asks whether phones get the
 `ractl catalogue on` or `off` changes that later.
 
 `ractl pair --pin` is for devices that cannot scan. Open the printed address
-there. The device shows six
-digits and you type them on the computer. The two ways exclude each other: a
-window for the QR code never accepts pairing by code.
+there. The device shows six digits and you type them on the computer. The two
+ways exclude each other: while the QR code is shown, digits are not accepted.
 
 A new device may control the computer. Files, the clipboard, the screen and the
 lights are asked about separately. Later the window has a switch for each of
@@ -260,15 +272,24 @@ The first time, the desktop asks on the computer which monitors may be shared.
 Choose all that you want to see and let it remember the answer, or it asks every
 time. While a phone looks, Plasma shows that the screen is shared and can stop it.
 
-`ractl devices` lists devices with their permissions. `ractl revoke ID` removes one: its connections
-end and whatever it was typing or running stops at once.
+`ractl devices` lists devices with their permissions. `ractl revoke ID` removes
+one: its connections end, and whatever it was typing or running stops at once.
+
+## Waking other computers
+
+One computer with the agent can wake others in its home network (Wake on LAN). On
+the phone open Computers, add one with its name and MAC address, and choose Wake.
+This has to be turned on in the other computer, usually in its BIOS or UEFI. The
+computer that sends has to be on; one that sleeps cannot wake itself.
 
 ## Lights
 
 The computer talks to the lights itself, in the home network. Their keys are in
 `~/.local/state/remoteanything/lights.json`, readable by you only, and never reach
 a phone, the log or a message. In a foreign network nothing is sent to them.
-A phone sees the lights after `ractl allow ID lights`.
+A phone sees them after you allow *Lights* for it in [the window](#the-window), or
+with `ractl allow ID lights`. This was tested with pretended lights and a pretended
+Home Assistant, not with a real bulb.
 
 **Tuya**: bulbs and plugs of many names, whose application is made by Tuya, with
 version 3.3, 3.4 or 3.5 of its protocol. Plugs and old bulbs can only be switched.
@@ -326,12 +347,15 @@ replaces its key and name.
 
 ## When it does not work
 
-`ractl doctor` names the cause and prints the command that fixes it: agent not
-running, no access to `/dev/uinput`, port taken, firewall, Tailscale off or not
-signed in, no network. `ractl doctor --connect HOST` on another computer tells
-apart a firewall, a different network, Tailscale being off and an agent that is
-not running. Only root can see the rules of the firewall, so
-about those it tells what the setup did, never that they are fine now.
+Step by step: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
+`ractl doctor` names the cause and prints the command that fixes it. It knows about
+the agent not running, no access to `/dev/uinput`, a port in use, the firewall,
+Tailscale off or not signed in, and no network. Only root can see the rules of the
+firewall. So about those it tells what the setup did, never that they are fine now.
+
+`ractl doctor --connect HOST` on another computer tells apart a firewall, a
+different network, Tailscale being off and an agent that is not running.
 
 ## Network
 
@@ -346,7 +370,8 @@ It never listens on public addresses and refuses peers with one. A
 foreign network cannot reach the address of the home network either while the
 computer is in both, because the agent answers there only what arrives through
 an interface in a home network. If a cable and Wi-Fi both lead to your home,
-choose both; with only one, phones may be refused, and `ractl doctor` says so. Programs on the computer itself use `127.0.0.1`.
+choose both. With only one, phones may be refused, and `ractl doctor` says so.
+Programs on the computer itself use `127.0.0.1`.
 
 That needs Linux 5.7 or newer. On an older one the agent works only on the
 computer itself, and its log and `ractl doctor` say why.
@@ -366,16 +391,19 @@ Two settings change that:
   cards, in foreign networks too. Containers and virtual machines are left out.
 
 The agent also refuses connections whose `Host` is neither the address they
-arrived at nor its full Tailscale name. Short names, `name.local`, forwarded ports and other DNS names therefore do not work in a browser.
+arrived at nor its full Tailscale name. So short names, `name.local`, forwarded
+ports and other DNS names do not work in a browser.
 
 **Tailscale subnet routes** of another device: use the computer's local address.
-The subnet router normally replaces the sender by its own local address, so nothing has to be
-set. Without that (`--snat-subnet-routes=false`) the phone appears with its
-Tailscale address, which the agent accepts, but the firewall rules do not. Not tested on a real subnet route yet.
+The subnet router normally replaces the sender by its own local address, so nothing
+has to be set. Without that (`--snat-subnet-routes=false`) the phone appears with
+its Tailscale address. The agent accepts it, but the firewall rules do not. This was
+not tested on a real subnet route yet.
 
 ## Settings
 
-`~/.config/remoteanything/config.toml`, all optional:
+`~/.config/remoteanything/config.toml`, all optional. The agent reads it only
+when it starts, so after a change run `systemctl --user restart remoteanything`:
 
 ```toml
 name = "desk"               # shown on the phone, default: host name
@@ -411,7 +439,8 @@ computer, as with any visit, and nothing about it or you. `updates = false` in t
 settings turns all of this off.
 
 A phone with the permission `update` can then ask for the update. New phones have
-it; to one that was paired before, give it with `ractl allow PHONE update`. The
+it; to one that was paired before, give it in
+[the window](#the-window) with *Updating RemoteAnything*, or with `ractl allow PHONE update`. The
 phone says only yes. Where the release comes from and what the files are called
 is part of the program. The agent
 
@@ -435,7 +464,7 @@ before comes back. For that the agent writes `update-pending.json` into its stat
 directory and adds the user service `remoteanything-update.service` before it
 changes anything, and removes both at the end. Until then no other update begins.
 
-If the agent does not start even so, run the command from the top of this page.
+If the agent does not start even so, run [the command](#with-a-command) again.
 
 No step needs the administrator. When a new version needs
 `remoteanything-setup` again, the phone says so, and you run it at the computer.
@@ -445,8 +474,8 @@ The icon next to the clock changes to the new version by itself.
 An agent that runs from anywhere else than where this `install.sh` puts it only
 tells that there is a newer version. One from a package is updated with the new
 package, [the way it was installed](#packages-for-linux); `install.sh` stops there
-and prints the commands. Any other one is updated by the command from the top of
-this page.
+and prints the commands. Any other one is updated by
+[the command](#with-a-command).
 
 ### What this protects from
 
@@ -487,13 +516,13 @@ second prints 1.
 There is a second, empty place for the next key. To change it, put the new public
 key there, publish that version signed with the old key, and sign with the new
 one only when the agents have updated. Agents from before have to be updated with
-the command from the top of this page. The same is the only way when the private
+[the command](#with-a-command). The same is the only way when the private
 key is lost or stolen.
 
 ## Making a release
 
-For maintainers. Set `version` in `Cargo.toml`, commit it, and push a tag with the same
-number, such as `v0.2.0`. GitHub builds the web client, checks that it is the
+For maintainers. Set `version` in `Cargo.toml`, commit it, and push a tag with the
+same number, such as `v0.2.0`. GitHub builds the web client, checks that it is the
 one in the repository, builds the programs in Ubuntu 22.04 and attaches them to
 a draft of the release. Nobody can download it until you publish the draft.
 
