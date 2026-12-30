@@ -238,6 +238,8 @@ fields are in the schema.
 | | `wake.add` | `name`, `mac` | `wake` | `wake` |
 | | `wake.remove` | `machine` | `wake` | `wake` |
 | | `wake.send` | `machine` | | `wake` |
+| `update` | `update.get` | | `update` | |
+| | `update.install` | | `update` | `update` |
 | `links` | `links.list` | | `links` | `links` |
 | | `links.create` | `name`, `remote`, `control`, `value`, `valid_s` 60 to 31536000 | `link` with `url` | `links` |
 | | `links.remove` | `link` | | `links` |
@@ -436,6 +438,49 @@ device. Packets go only into networks where the agent listens. Nobody answers
 them: the empty result means that they were sent. The other computer has to allow
 it in its firmware and for its network card. `own` helps to add this computer to
 another one.
+
+**Updates.** `update.get` tells the version that runs and whether there is a newer
+one. It answers from memory; the agent looks once a day by itself. A release without a
+right signature is not offered.
+
+```json
+{"id": 1, "type": "update.get"}
+{"update": {"version": "0.3.0", "possible": true, "checked": 1798640000,
+            "available": {"version": "0.4.0", "setup": true}}}
+```
+
+| Field | Meaning |
+|---|---|
+| `available` | only when there is a newer version. Its `setup`: afterwards somebody has to run `remoteanything-setup` at the computer |
+| `possible` | `false`: this agent cannot update itself, it is done at the computer |
+| `installing` | an update is in progress |
+| `setup` | the version that runs still needs `remoteanything-setup` at the computer |
+| `checked` | when it last looked, in seconds since 1970; missing before the first time |
+| `failed` | the last update did not work: `version` (may be missing), `message` in English, `at` |
+
+What is `false` is left out, except `possible`.
+
+`update.install` has no fields. It answers at once with the same data and
+`installing`, before anything is downloaded. Then ask `update.get` every second or
+two. The connection ends when the agent restarts, usually within a minute; the
+address, the certificate and the pairing stay. After connecting again
+
+- `version` is the new one: it worked. `installing` is missing already, although
+  the computer watches the new version for a few more seconds,
+- `failed` is there: it did not, and the version before runs,
+- neither, and `installing` is missing: the agent was restarted in between, ask the
+  person to try again. Without `available` there was no newer release after all.
+
+A version that does not start is replaced by the one before within about 45
+seconds, so keep connecting for two minutes before telling that the computer is
+gone. If the computer is turned off in the middle, the same happens at the next
+login. A failure from earlier disappears when the next update starts. Load
+the web client again after the update, the computer serves a new one.
+
+`update.install` answers `unavailable` when an update is in progress already or
+the new version is still watched, when
+it is not `possible`, or when updates are off, and `forbidden` without the
+permission. With updates off the feature `update` is missing.
 
 **Links.** `links.create` returns `/#run?s=<secret>`, once; the computer stores
 only its hash. Behind the address of the computer this is a link for a shortcut,

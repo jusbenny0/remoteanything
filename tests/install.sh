@@ -17,11 +17,13 @@ trap end EXIT
 failed=0
 check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; failed=1; fi; }
 export HOME="$work/home" XDG_CONFIG_HOME="$work/home/.config" TMPDIR="$work/tmp"
-mkdir -p "$HOME" "$TMPDIR" "$work/release" "$work/remoteanything/bin"
+# Never the system of whoever runs this, where the agent may be installed.
+export REMOTEANYTHING_ETC="$work/etc" REMOTEANYTHING_UINPUT="$work/uinput" XDG_STATE_HOME="$work/home/.local/state"
+mkdir -p "$work/etc" "$HOME" "$TMPDIR" "$work/release" "$work/remoteanything/bin"
 
 # A release whose programs only say their name.
 for p in remoteanythingd ractl remoteanything-mcp; do
-    printf '#!/bin/sh\necho %s\n' $p >"$work/remoteanything/bin/$p"
+    printf '#!/bin/sh\necho %s$1\n' $p | sed 's/\$1/${1:+ 9.8.7}/' >"$work/remoteanything/bin/$p"
     chmod +x "$work/remoteanything/bin/$p"
 done
 cp -r "$here/install.sh" "$here/uninstall.sh" "$here/packaging" "$here/examples" "$here/remotes" "$work/remoteanything/"
@@ -43,16 +45,47 @@ check "another directory works" '[ -x "$work/other place/bin/ractl" ]'
 # Removing. The service of the person who runs this test must not notice.
 mkdir "$work/stand-in"
 printf '#!/bin/sh\necho "$*" >>"%s"\n' "$work/systemctl" >"$work/stand-in/systemctl"
-chmod +x "$work/stand-in/systemctl"
+printf '#!/bin/sh\necho "$*" >>"%s"; exit 1\n' "$work/sudo" >"$work/stand-in/sudo"
+chmod +x "$work/stand-in/systemctl" "$work/stand-in/sudo"
 left() { find "$1" ! -type d; }
 remove() { PATH="$work/stand-in:$PATH" "$1/bin/remoteanything-uninstall" >"$work/out" 2>&1; }
 check "what came through a pipe can be removed, also elsewhere" 'remove "$work/other place" && [ -z "$(left "$work/other place")" ] && installed'
 echo mine >"$HOME/.local/bin/mine"
+helper=$XDG_CONFIG_HOME/systemd/user
+mkdir -p "$helper/graphical-session.target.wants"
+echo helper >"$helper/remoteanything-update.service"
+ln -s ../remoteanything-update.service "$helper/graphical-session.target.wants/"
 check "only that, and the service" 'remove "$HOME/.local" && [ "$(left "$HOME")" = "$HOME/.local/bin/mine" ] && grep -q "disable --now remoteanything" "$work/systemctl"'
+check "without the administrator" '[ ! -e "$work/sudo" ]'
 rm -r "$HOME/.local"
 
 sh "$work/remoteanything/install.sh" --no-start >"$work/out"
 check "an unpacked release downloads nothing" 'installed && ! grep -q Downloading "$work/out"'
+rm -r "$HOME/.local"
+
+# Updates: each version has its own directory, and the one before stays.
+lib=$HOME/.local/lib/remoteanything
+again() { sh "$work/remoteanything/install.sh" --no-start >"$work/out" 2>&1; }
+versions() { ls "$lib" | grep -vc current; }
+mkdir -p "$HOME/.local/bin"
+echo flat >"$HOME/.local/bin/ractl"
+check "programs of an earlier version, which lie there themselves, are replaced" 'again && [ -L "$HOME/.local/bin/ractl" ] && [ "$("$HOME/.local/bin/ractl")" = ractl ]'
+first=$(readlink "$lib/current")
+check "a second version leaves the first" 'again && [ "$(readlink "$lib/current")" != "$first" ] && [ -x "$lib/$first/bin/ractl" ] && [ "$(versions)" = 2 ]'
+check "a third one does not" 'again && [ ! -e "$lib/$first" ] && [ "$(versions)" = 2 ] && [ "$("$HOME/.local/bin/ractl")" = ractl ]'
+now=$(readlink "$lib/current")
+cp "$work/remoteanything/bin/remoteanythingd" "$work/good"
+printf '#!/bin/sh\nexit 1\n' >"$work/remoteanything/bin/remoteanythingd"
+check "programs that do not run change nothing" '! again && grep -q "Nothing was changed" "$work/out" && [ "$(readlink "$lib/current")" = "$now" ]'
+cp "$work/good" "$work/remoteanything/bin/remoteanythingd"
+unit=$XDG_CONFIG_HOME/systemd/user/remoteanything.service
+cp "$unit" "$work/unit"
+printf '#!/bin/sh\ncase $* in *BINDIR*) echo "[Unit]"; exit 4 ;; esac\nexec "%s" "$@"\n' "$(command -v sed)" >"$work/stand-in/sed"
+chmod +x "$work/stand-in/sed"
+full() { PATH="$work/stand-in:$PATH" sh "$work/remoteanything/install.sh" --no-start >"$work/out" 2>&1; }
+check "a full disk leaves the service and the version as they were" '! full && cmp -s "$unit" "$work/unit" && [ ! -e "$unit.new" ] && [ "$(readlink "$lib/current")" = "$now" ] && grep -q "Nothing was changed" "$work/out"'
+mv "$work/stand-in/sed" "$work/sed"
+check "later it works" 'again && cmp -s "$unit" "$work/unit"'
 rm -r "$HOME/.local"
 
 echo x >>"$work/release/$name"

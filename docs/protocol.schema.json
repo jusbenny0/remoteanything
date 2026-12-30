@@ -1980,6 +1980,32 @@
           ]
         },
         {
+          "description": "The versions of the agent: the one that runs and a newer one.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "update.get"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Installs the newest release. Answers before that is done.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "update.install"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
           "type": "object",
           "properties": {
             "type": {
@@ -2406,6 +2432,29 @@
         }
       ]
     },
+    "FailedUpdate": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "description": "Seconds since the Unix epoch.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "message": {
+          "description": "English, for a person.",
+          "type": "string"
+        },
+        "version": {
+          "description": "Empty if it was not known yet.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "message",
+        "at"
+      ]
+    },
     "Folder": {
       "type": "object",
       "properties": {
@@ -2685,6 +2734,11 @@
           "description": "Save remotes, which have to be approved on the computer if they do more\nthan the device may do with its keyboard, players, volume and windows, and turn\nthose that come with the agent on and off.",
           "type": "string",
           "const": "edit"
+        },
+        {
+          "description": "Install a newer version of the agent. Which one and from where, the agent\ndecides.",
+          "type": "string",
+          "const": "update"
         }
       ]
     },
@@ -2926,6 +2980,21 @@
         "memory_total",
         "processes",
         "found"
+      ]
+    },
+    "Release": {
+      "type": "object",
+      "properties": {
+        "setup": {
+          "description": "It will need `remoteanything-setup` on the computer afterwards.",
+          "type": "boolean"
+        },
+        "version": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "version"
       ]
     },
     "Remote": {
@@ -3432,6 +3501,18 @@
           "additionalProperties": false,
           "required": [
             "link"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "update": {
+              "$ref": "#/$defs/Update"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "update"
           ]
         }
       ]
@@ -3983,6 +4064,46 @@
         "url",
         "name",
         "size"
+      ]
+    },
+    "Update": {
+      "description": "Versions of the agent.",
+      "type": "object",
+      "properties": {
+        "available": {
+          "description": "The newest release, if it is newer. Looked for once a day.",
+          "$ref": "#/$defs/Release"
+        },
+        "checked": {
+          "description": "When a release was last looked for, in seconds since the Unix epoch.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "failed": {
+          "description": "The last update, if it failed. The version from before runs then.",
+          "$ref": "#/$defs/FailedUpdate"
+        },
+        "installing": {
+          "description": "An update is in progress. The connection ends when the agent restarts.",
+          "type": "boolean"
+        },
+        "possible": {
+          "description": "Whether `update.install` can work here. Otherwise the update is made at\nthe computer, for example because the agent was built there.",
+          "type": "boolean"
+        },
+        "setup": {
+          "description": "The version that runs needs `remoteanything-setup` on the computer, which\nasks for the administrator password. Until then something may not work.",
+          "type": "boolean"
+        },
+        "version": {
+          "description": "The one that runs, such as `0.3.0`.",
+          "type": "string"
+        }
+      },
+      "required": [
+        "version",
+        "possible"
       ]
     },
     "Value": {
