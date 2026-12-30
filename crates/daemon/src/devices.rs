@@ -5,6 +5,7 @@ use std::sync::Mutex;
 
 use anyhow::{Context, Result};
 use remoteanything_protocol::local::Device;
+use remoteanything_protocol::message::Permission;
 
 use crate::files;
 
@@ -41,6 +42,20 @@ impl Devices {
             true
         })
         .map(|_| ())
+    }
+
+    /// Returns whether the device exists.
+    pub fn permit(&self, id: &str, permissions: &[Permission], allowed: bool) -> Result<bool> {
+        self.change(|list| {
+            let Some(device) = list.iter_mut().find(|d| d.id == id) else { return false };
+            device.permissions.retain(|p| !permissions.contains(p));
+            if allowed {
+                device.permissions.extend(permissions);
+            }
+            device.permissions.sort();
+            device.permissions.dedup();
+            true
+        })
     }
 
     /// Returns whether the device existed.

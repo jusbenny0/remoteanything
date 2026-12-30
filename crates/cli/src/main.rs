@@ -11,9 +11,9 @@ use remoteanything_client::{Client, Refused, host::Local};
 use remoteanything_daemon::config::Config;
 use remoteanything_daemon::files::{self, Dirs};
 use remoteanything_protocol::handshake::{Hash, PairingUri, decode, encode};
-use remoteanything_protocol::local::{HostRequest, LocalReply};
+use remoteanything_protocol::local::{Device, HostRequest, LocalReply};
 use remoteanything_protocol::message::{
-    Button, MediaCommand, PairMethod, PowerAction, Press, Reply, Request, VolumeChange,
+    Button, MediaCommand, PairMethod, Permission, PowerAction, Press, Reply, Request, VolumeChange,
 };
 use remoteanything_protocol::remote::RemoteSummary;
 use remoteanything_protocol::{DEFAULT_PORT, SERVICE_TYPE};
@@ -49,6 +49,18 @@ enum Commands {
     },
     /// List paired devices.
     Devices,
+    /// Allow a device more, for example `files`, `clipboard` or `screen`.
+    Allow {
+        device: String,
+        #[arg(required = true)]
+        permissions: Vec<Permission>,
+    },
+    /// Take permissions away from a device.
+    Deny {
+        device: String,
+        #[arg(required = true)]
+        permissions: Vec<Permission>,
+    },
     /// Remove a paired device and end its connections.
     Revoke { device: String },
     /// List remotes and whether they are approved.
@@ -166,12 +178,11 @@ async fn run(cli: Cli) -> Result<()> {
         Commands::Pair { pin, address } => pair(&mut agent, pin, address).await?,
         Commands::Devices => {
             if let LocalReply::Devices(devices) = agent.call(&HostRequest::Devices).await? {
-                for d in devices {
-                    let permissions: Vec<&str> = d.permissions.iter().map(|p| p.name()).collect();
-                    println!("{}  {}  ({})", d.id, visible(&d.name, false), permissions.join(", "));
-                }
+                devices.iter().for_each(print_device);
             }
         }
+        Commands::Allow { device, permissions } => permit(&mut agent, device, permissions, true).await?,
+        Commands::Deny { device, permissions } => permit(&mut agent, device, permissions, false).await?,
         Commands::Revoke { device } => {
             agent.call(&HostRequest::Revoke { device_id: device }).await?;
             println!("removed");
@@ -264,9 +275,7 @@ async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Resu
         bail!("no device paired in time, run `ractl pair` again");
     };
     println!("\n\"{}\" from {} wants to control this computer.", visible(&ask.device_name, false), ask.peer);
-    println!(
-        "It will be able to control this computer and to run approved remotes, but not to see files, the clipboard or the screen."
-    );
+    println!("It will be able to control this computer and to run approved remotes.");
     let (accept, code) = match ask.method {
         PairMethod::Qr => (confirm("Allow?")?, String::new()),
         PairMethod::Pin => {
@@ -275,7 +284,8 @@ async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Resu
             (!code.is_empty(), code)
         }
     };
-    agent.call(&HostRequest::PairDecide { device_id: ask.device_id, accept, code }).await?;
+    let sensitive = accept && confirm("Also allow it to see your files, the clipboard and the screen?")?;
+    agent.call(&HostRequest::PairDecide { device_id: ask.device_id, accept, code, sensitive }).await?;
     println!("{}", if accept { "paired" } else { "refused" });
     Ok(())
 }
@@ -283,6 +293,25 @@ async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Resu
 /// As browsers show it.
 fn readable(fingerprint: &Hash) -> String {
     fingerprint.iter().map(|b| format!("{b:02X}")).collect::<Vec<_>>().join(":")
+}
+
+async fn permit(
+    agent: &mut Local,
+    device_id: String,
+    permissions: Vec<Permission>,
+    allowed: bool,
+) -> Result<()> {
+    let id = device_id.clone();
+    let reply = agent.call(&HostRequest::Permit { device_id, permissions, allowed }).await?;
+    if let LocalReply::Devices(devices) = reply {
+        devices.iter().filter(|d| d.id == id).for_each(print_device);
+    }
+    Ok(())
+}
+
+fn print_device(d: &Device) {
+    let permissions: Vec<&str> = d.permissions.iter().map(|p| p.name()).collect();
+    println!("{}  {}  ({})", d.id, visible(&d.name, false), permissions.join(", "));
 }
 
 async fn review(agent: &mut Local, reply: LocalReply) -> Result<()> {

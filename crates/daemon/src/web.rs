@@ -119,6 +119,23 @@ pub fn plain(status: StatusCode, text: &'static str) -> Response {
     response
 }
 
+/// A picture for `<img>`. Should somebody open one directly, a script in an SVG
+/// still does nothing.
+pub fn picture(kind: &'static str, bytes: Vec<u8>) -> Response {
+    let mut response = Response::new(Full::from(bytes));
+    for (name, value) in [
+        ("content-type", kind),
+        ("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"),
+        ("cache-control", "private, max-age=86400"),
+        ("x-content-type-options", "nosniff"),
+        ("cross-origin-resource-policy", "same-origin"),
+        ("referrer-policy", "no-referrer"),
+    ] {
+        response.headers_mut().insert(HeaderName::from_static(name), HeaderValue::from_static(value));
+    }
+    response
+}
+
 /// For requests without encryption, which browsers send if a person types only
 /// the address. Nothing else is ever answered there.
 pub fn redirect(request: &Request, own: SocketAddr) -> Result<Response, Infallible> {

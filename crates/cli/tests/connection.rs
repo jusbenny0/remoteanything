@@ -638,3 +638,31 @@ async fn a_device_removed_while_it_authenticates_stays_out() {
     tokio::time::sleep(Duration::from_millis(50)).await;
     assert_eq!(pc.app.status().connected_devices, 0);
 }
+
+#[tokio::test]
+async fn permissions_change_at_once() {
+    let pc = computer().await;
+    let device = key();
+    let mut phone = pc.pair(&device).await;
+    let id = pc.app.devices.list()[0].id.clone();
+    let private = [Permission::Files, Permission::Input];
+    assert!(pc.app.permit(&id, &private, true).unwrap() && !pc.app.permit("nobody", &private, true).unwrap());
+    assert!(phone.request(Request::Ping).await.is_err(), "the old permissions are still in use");
+    let connect = async || {
+        let mut c = pc.connect().await;
+        c.authenticate(&device).await.unwrap();
+        c
+    };
+    let list = || Request::FilesList { path: String::new(), hidden: false };
+    assert_eq!(code(connect().await.request(list()).await.unwrap_err()), ErrorCode::Unavailable);
+    assert!(pc.app.permit(&id, &private, false).unwrap());
+    let mut c = connect().await;
+    assert_eq!(code(c.request(list()).await.unwrap_err()), ErrorCode::Forbidden);
+    let press = Request::KeyCombo { keys: "a".into() };
+    assert_eq!(code(c.request(press).await.unwrap_err()), ErrorCode::Forbidden);
+
+    // Checked with what was valid before the change.
+    let old = pc.app.devices.list()[0].clone();
+    pc.app.permit(&id, &private, true).unwrap();
+    assert_eq!(pc.app.connect_device(&old).err().unwrap().code, ErrorCode::Failed);
+}

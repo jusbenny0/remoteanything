@@ -28,11 +28,20 @@ pub enum HostRequest {
         /// For `pin`: the digits the person read from the device and typed.
         #[serde(default)]
         code: String,
+        /// Also allow what a new device does not get by itself.
+        #[serde(default)]
+        sensitive: bool,
     },
     PairClose,
     Devices,
     Revoke {
         device_id: String,
+    },
+    /// Gives permissions to a device or takes them away.
+    Permit {
+        device_id: String,
+        permissions: Vec<Permission>,
+        allowed: bool,
     },
     Remotes,
     RemoteShow {
