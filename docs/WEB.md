@@ -186,6 +186,20 @@ would be a key for everybody who sees it. So the phone is paired again, which
 is one scan and one yes. A fixed address in the router avoids that, the Tailscale
 name does too and also works away from home.
 
+## In the Android app
+
+The Android app puts `remoteAnythingApp` into the page of the paired
+computer, with `postMessage` and `onmessage`, and names in `remoteAnythingAppHas`
+what it can do. Messages are JSON texts. With `volume-keys`:
+
+| | |
+|---|---|
+| page | `{"type": "volume-keys", "wanted": true}` while it is connected, may change the volume and the setting is on, else `false` |
+| app | `{"type": "volume-key", "way": 1, "held": false}` for a button on the side of the phone, `-1` for quieter, `held` for its repetitions |
+
+Without that message the buttons change the volume of the phone, as with an
+older agent, whose page does not know them.
+
 ## Certificates: what protects against what
 
 A browser does not tell a page which certificate it accepted. Pinning, as native
