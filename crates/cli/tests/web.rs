@@ -68,6 +68,12 @@ async fn the_client_is_served_with_strict_rules() {
     assert_eq!(header(&page, "referrer-policy"), Some("no-referrer"));
     assert!(!page.to_lowercase().contains("access-control-"));
 
+    let fixed = format!("{}.remoteanything.internal", pc.app.identity.server_id());
+    let page = pc.get("GET /", &format!("Host: {fixed}\r\n")).await;
+    let policy = header(&page, "content-security-policy").unwrap();
+    assert!(policy.contains(&format!("connect-src 'self' wss://{fixed};")), "{policy}");
+    let page = pc.get("GET /", &pc.host()).await;
+
     let tag = header(&page, "etag").unwrap();
     let same = pc.get("GET /index.html", &format!("{}If-None-Match: {tag}\r\n", pc.host())).await;
     assert!(same.starts_with("HTTP/1.1 304") && !same.contains("doctype"), "{same}");
@@ -83,7 +89,11 @@ async fn foreign_pages_and_names_get_nothing() {
     let upgrade = "Connection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\n\
                    Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\n";
     let own = pc.host();
+    let fixed = format!("{}.remoteanything.internal", pc.app.identity.server_id());
     for (headers, status) in [
+        (format!("Host: {fixed}\r\nOrigin: https://{fixed}\r\n"), "101"),
+        (format!("Host: {fixed}\r\nOrigin: https://{}\r\n", pc.address), "403"),
+        (format!("Host: 0{fixed}\r\n"), "403"),
         (format!("{own}Origin: https://{}\r\n", pc.address), "101"),
         (own.clone(), "101"),
         (format!("{own}Origin: https://example.org\r\n"), "403"),
