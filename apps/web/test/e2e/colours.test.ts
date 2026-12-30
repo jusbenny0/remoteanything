@@ -76,7 +76,7 @@ for (const engine of ["chromium", "firefox"] as const) {
     });
 
     test("the frame of the keyboard is seen on a chosen button too", async () => {
-      await phone.pair("#own/windows");
+      await phone.pair("#own/tasks");
       const { page } = phone;
       const chosen = page.locator('.joined .control[aria-pressed="true"]').first();
       await chosen.waitFor();
