@@ -127,7 +127,8 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
 
     test("a tap waits for the text before it, the pointer does not", async () => {
       const { agent, page } = phone;
-      agent.delay = 80;
+      let answer = () => {};
+      agent.hold = new Promise((resolve) => (answer = resolve));
       await page.keyboard.type("hi");
       const pad = (await page.getByRole("application").boundingBox())!;
       const [x, y] = [pad.x + pad.width / 2, pad.y + pad.height / 2];
@@ -137,6 +138,10 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await page.mouse.down();
       await page.mouse.move(x + 30, y, { steps: 5 });
       await page.mouse.up();
+      // The tap is certain once it could no longer become a double tap.
+      await page.waitForTimeout(500);
+      assert.equal(agent.log.length, 0);
+      answer();
       await phone.asked((log) => log.some((r) => r.type === "pointer.button"), "the tap");
       const types = agent.log.map((r) => (r.type === "text.type" ? r.text : r.type));
       assert.ok(types.indexOf("i") < types.indexOf("pointer.button"), String(types));
