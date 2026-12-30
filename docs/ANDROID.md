@@ -84,7 +84,9 @@ Hold the icon and choose **Outside the app**, or open **Connection**.
 - **Media in the notifications:** what plays, with buttons for the player and the
   volume, also while the phone is locked. Off at first. It is connected only while
   the screen is on. After the phone restarts it comes back when the app is opened,
-  because Android does not let it start by itself.
+  because Android does not let it start by itself. Buttons of headphones are for the
+  computer only while it plays, or after the phone paused it, and never while the
+  phone plays something itself or the screen is off.
 - **Quick Settings tile:** play or pause, also while the phone is locked. Off at
   first.
 

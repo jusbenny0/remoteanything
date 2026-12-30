@@ -237,6 +237,11 @@ class Phone:
             time.sleep(2)
         raise AssertionError("the tile is not there")
 
+    def is_offered(self):
+        """Whether the media session of the app is active."""
+        found = re.search(rf"package={re.escape(APP)}\n.*?active=(\w+)", self.shell("dumpsys media_session"), re.DOTALL)
+        return found is not None and found[1] == "true"
+
     def unlock(self):
         self.shell("locksettings", "clear", "--old", PIN)
         self.shell("cmd statusbar collapse")
@@ -341,7 +346,13 @@ def notification(computer, phone):
     phone.shell("cmd statusbar expand-notifications")
     computer.does("Play")
     phone.picture("notification")
+    check("buttons of headphones are for the computer while it plays", phone.is_offered())
     computer.does("Pause")
+    check("and not after somebody paused it there", not phone.is_offered())
+    before = computer.heard.read_text()
+    phone.shell("input keyevent MEDIA_PLAY_PAUSE")
+    time.sleep(3)
+    check("a button does not reach it then", computer.heard.read_text() == before)
     phone.wait("Over the Hills and Back|Slow Train North")
     computer.hears("Next", lambda: phone.tap("Next|Next track"))
     phone.shell("cmd statusbar collapse")

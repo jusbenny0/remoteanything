@@ -11,6 +11,9 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
 import android.graphics.drawable.Icon
+import android.media.AudioAttributes
+import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
 import android.media.MediaMetadata
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
@@ -67,6 +70,14 @@ class MediaService : Service() {
     /** At the start it tells about the networks there are, which is no news. */
     private val networks by lazy { Networks(this) { if (link != null) link?.refresh() else if (failures > 0) connect() } }
 
+    /** Hears about the sound of the phone, not of the computer. */
+    private val sound = object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: List<AudioPlaybackConfiguration>) {
+            Outside.buttons.phone(configs.any { it.audioAttributes.usage in MUSIC })
+            offer()
+        }
+    }
+
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             failures = 0
@@ -85,6 +96,8 @@ class MediaService : Service() {
         session = MediaSession(this, "media")
         session.setSessionActivity(Widget.app(this))
         session.setCallback(object : MediaSession.Callback() {
+            /** Only from headphones and the like. The notification calls the others itself. */
+            override fun onMediaButtonEvent(intent: Intent) = isOffered() && super.onMediaButtonEvent(intent)
             override fun onPlay() = press(Press.PLAY)
             override fun onPause() = press(Press.PAUSE)
             override fun onSkipToNext() = press(Press.NEXT)
@@ -93,6 +106,10 @@ class MediaService : Service() {
                 Presses.ALLOWED.find { it.name == action }?.let(::press)
             }
         }, main)
+        getSystemService(AudioManager::class.java).run {
+            registerAudioPlaybackCallback(sound, main)
+            sound.onPlaybackConfigChanged(activePlaybackConfigurations)
+        }
         networks.start()
         registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) })
     }
@@ -120,6 +137,7 @@ class MediaService : Service() {
     override fun onDestroy() {
         isEnded = true
         unregisterReceiver(screen)
+        getSystemService(AudioManager::class.java).unregisterAudioPlaybackCallback(sound)
         networks.stop()
         disconnect()
         worker.shutdown()
@@ -138,7 +156,16 @@ class MediaService : Service() {
         val old = link ?: return
         link = null
         Outside.live = null
+        offer()
         worker.execute(old::close)
+    }
+
+    /** Without a connection nobody knows whether the computer still plays. */
+    private fun isOffered() = link != null && Outside.buttons.areForComputer
+
+    /** An active session may get the buttons of headphones, so music of the phone could not be controlled. */
+    private fun offer() {
+        session.isActive = isOffered()
     }
 
     private fun connect() {
@@ -152,7 +179,12 @@ class MediaService : Service() {
             override fun event(data: JSONObject) {
                 val players = data.optJSONArray("players") ?: return
                 val new = Playing.of(players)
-                later { playing = new; readAt = SystemClock.elapsedRealtime(); show(null) }
+                later {
+                    playing = new
+                    readAt = SystemClock.elapsedRealtime()
+                    Outside.buttons.seen(new, readAt)
+                    show(null)
+                }
             }
 
             override fun ended() { later { link = null; Outside.live = null; retry(null) } }
@@ -229,7 +261,7 @@ class MediaService : Service() {
         session.setPlaybackState(state.build())
         // While the computer is away, this is an ordinary notification that can be put aside.
         val isThere = link != null || now != null
-        session.isActive = isThere
+        offer()
         val style = Notification.MediaStyle().setMediaSession(session.sessionToken)
         return Notification.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.play_pause)
@@ -258,6 +290,8 @@ class MediaService : Service() {
     companion object {
         private const val CHANNEL = "media"
         private val RETRY = Any()
+        /** Not the sounds of keys, calls and messages. */
+        private val MUSIC = setOf(AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_UNKNOWN)
         private val PAUSES = longArrayOf(1_000, 3_000, 10_000, 30_000)
 
         private fun settings(context: Context) = context.getSharedPreferences("outside", MODE_PRIVATE)

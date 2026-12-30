@@ -1,6 +1,7 @@
 package io.github.jusbenny0.remoteanything
 
 import java.net.InetAddress
+import org.json.JSONObject
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -25,6 +26,14 @@ class WakeTest {
         for (wrong in listOf("", "02:00:00:00:00", "02:00:00:00:00:0g", "ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00", "020000000001")) {
             assertNull(wrong, Wake.parse(wrong))
         }
+    }
+
+    @Test
+    fun `an answer without network cards is no problem`() {
+        for (answer in listOf("{}", """{"wake":{}}""", """{"wake":null}""", """{"wake":{"own":null}}""", """{"wake":{"own":[null,7,"x"]}}""")) {
+            assertEquals(answer, emptyList<String>(), Wake.macs(JSONObject(answer)))
+        }
+        assertEquals(listOf("02:00:00:00:00:01"), Wake.macs(JSONObject("""{"wake":{"own":["02:00:00:00:00:01"]}}""")))
     }
 
     @Test

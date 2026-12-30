@@ -13,6 +13,7 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.Inet4Address
 import java.net.InetAddress
+import org.json.JSONObject
 
 /** The phone is not in the network of the computer. */
 class NotAtHome : IOException("this is not the network of the computer")
@@ -46,10 +47,10 @@ class Wake(private val context: Context) {
         if (isKnown && now - saved.getLong("at", 0) in 0..DAY) return
         Link.open(context, computer).use { link ->
             val mayWake = "wake" in link.permissions && "wake" in link.features
-            val own = if (mayWake) link.ask("wake.list").getJSONObject("wake").getJSONArray("own") else null
+            val macs = if (mayWake) macs(link.ask("wake.list")) else emptyList()
             saved.edit {
                 putString("fingerprint", computer.fingerprint.encoded())
-                putString("macs", own?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty().joinToString(" "))
+                putString("macs", macs.joinToString(" "))
                 putString("name", link.name)
                 putLong("at", now)
             }
@@ -97,6 +98,12 @@ class Wake(private val context: Context) {
     }
 
     companion object {
+        /** The network cards in the answer, or none if it does not tell them. */
+        internal fun macs(answer: JSONObject): List<String> {
+            val own = answer.optJSONObject("wake")?.optJSONArray("own") ?: return emptyList()
+            return List(own.length()) { own.optString(it) }.filter { parse(it) != null }
+        }
+
         /** The usual port for it. Nobody listens there, the network card reads along. */
         private const val PORT = 9
         private const val TIMES = 3
