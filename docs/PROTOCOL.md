@@ -229,8 +229,10 @@ mean nothing else. A stale one gives `not_found`.
 does not get them, a person allows them on the computer. The others come with
 pairing. Devices paired before a permission existed do not have it.
 
-**Events.** `watch` replaces what the connection watched before; an empty list
-ends it. Every topic is reported at once and then whenever it changes:
+**Events.** `watch` works for the topics whose group works: `active` and
+`windows` with `windows`, `players` with `player`, `volume` and `audio` with
+`audio`, `power` with `power`, `state` with `controls`. It replaces what the
+connection watched before; an empty list ends it. Every topic is reported at once and then whenever it changes:
 
 ```json
 {"id": 1, "type": "watch", "topics": ["active", "volume"]}

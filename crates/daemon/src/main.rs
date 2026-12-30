@@ -45,10 +45,11 @@ async fn main() -> Result<()> {
 
     let (mut term, mut int) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
     tokio::select! {
-        () = server::listen(app) => {}
+        () = server::listen(app.clone()) => {}
         _ = term.recv() => {}
         _ = int.recv() => {}
     }
+    app.desk.close().await;
     for socket in [dirs.host_socket(), dirs.agent_socket()] {
         let _ = std::fs::remove_file(socket);
     }
