@@ -23,7 +23,7 @@ import { Qr } from "../ui/qr.tsx";
 
 const DAY = 86_400;
 
-const canLink = (): boolean => session.has("links") && session.allows("links");
+export const canLink = (): boolean => session.has("links") && session.allows("links");
 
 /** `path` is what follows `actions/` in the address. */
 export function Actions({ path }: { path: string }) {

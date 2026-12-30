@@ -53,7 +53,10 @@ function complaints(): string[] {
       range.setEnd(texts.currentNode, index + word.length);
       if (new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size > 1) say(node, `broken word ${word}`);
     }
-    if (node.scrollWidth > node.clientWidth + 2 && getComputedStyle(node).display !== "inline") say(node, "cut off");
+    // The browser lets the dots after a shortened name stand out a little.
+    const { display, webkitLineClamp } = getComputedStyle(node);
+    const over = webkitLineClamp === "none" ? 2 : 6;
+    if (node.scrollWidth > node.clientWidth + over && display !== "inline") say(node, "cut off");
   }
   for (const node of top.querySelectorAll(".group, .button, .control")) {
     if (seen(node) && node.scrollHeight > node.clientHeight + 2) say(node, "cut off below");

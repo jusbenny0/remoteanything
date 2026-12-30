@@ -2,7 +2,7 @@ import { canPoint, mayPoint } from "../pointer/air.ts";
 import { canBeWhole, canStayAwake, installing, isWhole, setWhole } from "../state/device.ts";
 import { say } from "../state/notice.ts";
 import type { Settings as Known } from "../state/settings.ts";
-import { change, settings } from "../state/settings.ts";
+import { change, setPointerSpeed, settings } from "../state/settings.ts";
 import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { Pick } from "../ui/pick.tsx";
@@ -16,10 +16,10 @@ export function Settings() {
   return (
     <div class="list-page">
       <div class="group">
-        <Slider name="pointerSpeed" label={text.pointerSpeed} />
-        <Slider name="scrollSpeed" label={text.scrollSpeed} />
-        <Switch name="naturalScroll" label={text.naturalScroll} />
-        <Switch name="clickButtons" label={text.mouseButtons} />
+        <Slider name="pointerSpeed" label={text.pointerSpeed} max={5} onChange={setPointerSpeed} />
+        <Slider name="scrollSpeed" label={text.scrollSpeed} max={3} onChange={(scrollSpeed) => change({ scrollSpeed })} />
+        <Switch name="naturalScroll" label={text.naturalScroll} note={text.notes.naturalScroll} />
+        <Switch name="clickButtons" label={text.mouseButtons} note={text.notes.mouseButtons} />
         {canPoint && <AirSwitch />}
       </div>
       {hasDevice && (
@@ -53,8 +53,9 @@ function AirSwitch() {
   const { airMouse } = useValue(settings);
   return (
     <label class="row">
-      <span>{text.airMouse}</span>
+      <Named label={text.airMouse} note={text.notes.airMouse} />
       <input
+        aria-label={text.airMouse}
         type="checkbox"
         role="switch"
         checked={airMouse}
@@ -70,7 +71,24 @@ function AirSwitch() {
   );
 }
 
-function Slider({ name, label }: { name: "pointerSpeed" | "scrollSpeed"; label: string }) {
+/** What something is called, and what it does where the name does not tell. */
+function Named({ label, note }: { label: string; note?: string | undefined }) {
+  return (
+    <span>
+      {label}
+      {note && <small>{note}</small>}
+    </span>
+  );
+}
+
+interface SliderProps {
+  name: "pointerSpeed" | "scrollSpeed";
+  label: string;
+  max: number;
+  onChange(value: number): void;
+}
+
+function Slider({ name, label, max, onChange }: SliderProps) {
   const value = useValue(settings)[name];
   return (
     <label class="row">
@@ -78,21 +96,27 @@ function Slider({ name, label }: { name: "pointerSpeed" | "scrollSpeed"; label: 
       <input
         type="range"
         min="0.4"
-        max="3"
+        max={max}
         step="0.1"
         value={value}
-        onInput={(event) => change({ [name]: Number(event.currentTarget.value) })}
+        onInput={(event) => onChange(Number(event.currentTarget.value))}
       />
     </label>
   );
 }
 
-function Switch({ name, label }: { name: "naturalScroll" | "clickButtons" | "vibration" | "stayAwake"; label: string }) {
+interface SwitchProps {
+  name: "naturalScroll" | "clickButtons" | "vibration" | "stayAwake";
+  label: string;
+  note?: string;
+}
+
+function Switch({ name, label, note }: SwitchProps) {
   const value = useValue(settings)[name];
   return (
     <label class="row">
-      <span>{label}</span>
-      <input type="checkbox" role="switch" checked={value} onChange={() => change({ [name]: !value })} />
+      <Named label={label} note={note} />
+      <input type="checkbox" role="switch" aria-label={label} checked={value} onChange={() => change({ [name]: !value })} />
     </label>
   );
 }

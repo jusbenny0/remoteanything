@@ -44,10 +44,13 @@ pub enum Permission {
     /// than the device may do with its keyboard, players, volume and windows, and turn
     /// those that come with the agent on and off.
     Edit,
+    /// Install a newer version of the agent. Which one and from where, the agent
+    /// decides.
+    Update,
 }
 
 impl Permission {
-    pub const ALL: [Permission; 15] = [
+    pub const ALL: [Permission; 16] = [
         Permission::Input,
         Permission::Media,
         Permission::Audio,
@@ -63,6 +66,7 @@ impl Permission {
         Permission::Wake,
         Permission::Links,
         Permission::Edit,
+        Permission::Update,
     ];
 
     /// What a device gets when it is paired. The rest is allowed on the computer.
@@ -87,6 +91,7 @@ impl Permission {
             Permission::Wake => "wake",
             Permission::Links => "links",
             Permission::Edit => "edit",
+            Permission::Update => "update",
         }
     }
 }
@@ -361,6 +366,13 @@ pub enum Request {
     WakeRemove { machine: String },
     #[serde(rename = "wake.send")]
     WakeSend { machine: String },
+
+    /// The versions of the agent: the one that runs and a newer one.
+    #[serde(rename = "update.get")]
+    UpdateGet,
+    /// Installs the newest release. Answers before that is done.
+    #[serde(rename = "update.install")]
+    UpdateInstall,
 
     #[serde(rename = "links.list")]
     LinksList,
@@ -660,6 +672,7 @@ pub enum Reply {
     Wake(Wake),
     Links(Vec<Link>),
     Link(Link),
+    Update(Update),
 }
 
 impl Reply {

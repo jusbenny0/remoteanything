@@ -145,7 +145,7 @@ fn is_right(s: &Stored, permissions: &[Permission], remotes: &Remotes) -> bool {
     may(&Permission::Links)
         && remotes.get(&s.link.remote).is_ok_and(|now| {
             (now.approved && !now.unreviewed || now.paused)
-                && now.hash == s.hash
+                && now.is(&s.hash)
                 && now.remote.permissions.iter().all(may)
         })
 }
@@ -343,6 +343,22 @@ mod tests {
         assert!(right());
         remotes.allow_ready(false).unwrap();
         assert!(!right());
+    }
+
+    #[test]
+    fn a_link_from_an_earlier_program_stays() {
+        let dir = tempfile::tempdir().unwrap();
+        let devices = crate::devices::Devices::load(dir.path()).unwrap();
+        let remotes = Remotes::load(dir.path().to_path_buf(), dir.path(), devices.into()).unwrap();
+        remotes.allow_ready(true).unwrap();
+        remotes.ready.pretend(&["vlc"]);
+        let mut link = stored("a", "1", &[1; 32]);
+        link.link.remote = "vlc".into();
+        assert!(!is_right(&link, &Permission::ALL, &remotes), "another version");
+        for text in &crate::ready::find("vlc").unwrap().earlier {
+            link.hash = crate::remotes::hash(text.as_bytes());
+            assert!(is_right(&link, &Permission::ALL, &remotes));
+        }
     }
 
     #[test]

@@ -16,7 +16,7 @@ beforeEach(() => {
     (...values: (string | number)[]) =>
       void did.push([what, ...values.map((v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v))].join(" "));
   gestures = new Gestures({
-    move: note("move"),
+    move: (x, y) => note("move")(x, y),
     scroll: note("scroll"),
     zoom: note("zoom"),
     zoomDone: note("zoomDone"),

@@ -160,7 +160,7 @@ for (const engine of ["chromium", "firefox"] as const) {
 
     test("sound goes to another output, and a program is quieter", async () => {
       await phone.pair("#media");
-      await button("Sound").click();
+      await button("Sound: Speakers").click();
       await button("Headphones").click();
       await phone.asked(() => computer().audio.outputs[1]!.active === true, "the output");
       await phone.page.getByRole("slider", { name: "Firefox" }).fill("0.3");

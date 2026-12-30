@@ -54,6 +54,11 @@
   --ground: #fff;
 }
 
+/* White groups lie on it. */
+:root[data-plain]:not([data-theme="dark"]) .sheet {
+  --ground: #f1f1f4;
+}
+
 *,
 ::before,
 ::after {
@@ -176,11 +181,16 @@ button {
   margin-left: auto;
 }
 
+.bar-more + .bar-more {
+  margin-left: 0;
+}
+
 .bar-title {
   flex: 1;
   max-width: 100%;
   padding: 0 4px;
-  font-size: 1.125rem;
+  /* The longest one stays on a line with its buttons. */
+  font-size: min(1.125rem, 9.5vw);
   font-weight: 650;
   overflow-wrap: break-word;
 }
@@ -218,20 +228,6 @@ button {
   flex: 1;
   min-height: 0;
   display: flex;
-}
-
-.mouse-hint {
-  position: absolute;
-  inset: 0;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 4px;
-  padding: 0 24px;
-  color: var(--ink-2);
-  font-size: 0.8125rem;
-  text-align: center;
-  pointer-events: none;
 }
 
 .mouse-media {
@@ -526,10 +522,36 @@ button {
   display: flex;
   flex-direction: column;
   gap: 16px;
+  overflow-y: auto;
+}
+
+/* Only the picture gives way. What still does not fit is scrolled to. */
+.media > * {
+  flex: none;
+}
+
+.media > .now {
+  display: contents;
+}
+
+.media > .now > :not(.now-picture) {
+  flex: none;
 }
 
 .media-player {
   display: flex;
+}
+
+/* Names of sound cards can be long. */
+.control.media-output {
+  min-width: 6.5rem;
+}
+
+.media-output span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .now {
@@ -1531,6 +1553,7 @@ label.list-main > input {
 }
 
 .segments span {
+  height: 100%;
   min-height: 44px;
   display: grid;
   place-items: center;
@@ -1720,6 +1743,7 @@ dialog::backdrop {
 }
 
 .sheet h2 {
+  outline: 0;
   font-size: 1.25rem;
   font-weight: 650;
 }
@@ -1727,6 +1751,43 @@ dialog::backdrop {
 /* What is chosen or written stands in one column; what does not fit goes below, as wide as it can. */
 .row > span:first-child {
   flex: 1 1 7rem;
+}
+
+.row small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.help {
+  list-style: none;
+}
+
+.help li {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 0;
+}
+
+.help .icon {
+  flex: none;
+  color: var(--ink-2);
+}
+
+/* What it does stands at the end of the line, or below where there is no room. */
+.help p {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.help p > :last-child {
+  color: var(--ink-2);
 }
 
 .row:has(> [role="switch"]) {
@@ -2048,16 +2109,12 @@ code {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     grid-auto-rows: auto;
-    align-content: center;
+    align-content: safe center;
     column-gap: 24px;
   }
 
   .media:has(.now-picture) > * {
     grid-column: 2;
-  }
-
-  .media > .now:has(.now-picture) {
-    display: contents;
   }
 
   .media > .now > * {
