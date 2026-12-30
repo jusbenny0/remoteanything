@@ -2,6 +2,7 @@
 //!
 //! The wire format is described for other implementations in `docs/PROTOCOL.md`.
 
+pub mod computer;
 pub mod handshake;
 pub mod keys;
 pub mod local;

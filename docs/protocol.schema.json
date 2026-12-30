@@ -63,12 +63,37 @@
             "do": {
               "type": "string",
               "const": "media"
+            },
+            "player": {
+              "description": "Beginning of the player's ID, such as `vlc`; else the one in use.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "additionalProperties": false,
           "required": [
             "do",
             "command"
+          ]
+        },
+        {
+          "description": "Bring a window of an application to the front, or start it.",
+          "type": "object",
+          "properties": {
+            "app": {
+              "type": "string"
+            },
+            "do": {
+              "type": "string",
+              "const": "focus"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "app"
           ]
         },
         {
@@ -234,6 +259,77 @@
         }
       ]
     },
+    "Active": {
+      "description": "The window in use and the remotes made for it.",
+      "type": "object",
+      "properties": {
+        "remotes": {
+          "description": "IDs of installed remotes whose `apps` fit it.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "window": {
+          "description": "Absent if no window is active, for example on an empty desktop.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Window"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "App": {
+      "description": "An installed application.",
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "icon_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "description": "Desktop file ID without the ending, such as `org.kde.dolphin`.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name"
+      ]
+    },
+    "Audio": {
+      "type": "object",
+      "properties": {
+        "outputs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Sound"
+          }
+        },
+        "programs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Sound"
+          }
+        }
+      },
+      "required": [
+        "outputs",
+        "programs"
+      ]
+    },
     "Button": {
       "type": "string",
       "enum": [
@@ -243,6 +339,18 @@
         "back",
         "forward"
       ]
+    },
+    "Clipboard": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "description": "Absent if there is no text, or a password manager marked it as secret.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
     },
     "Control": {
       "oneOf": [
@@ -256,6 +364,13 @@
                 "$ref": "#/$defs/Action"
               }
             },
+            "hold": {
+              "description": "Instead of actions: a key that is down as long as the button is.\nThe client sends `key.event`. Needs `input`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "icon": {
               "description": "Icon name; a client without that icon shows the label.",
               "type": [
@@ -268,6 +383,10 @@
             },
             "label": {
               "type": "string"
+            },
+            "repeat": {
+              "description": "Holding the button presses it again and again.",
+              "type": "boolean"
             },
             "type": {
               "type": "string",
@@ -285,8 +404,310 @@
           "required": [
             "type",
             "id",
+            "label"
+          ]
+        },
+        {
+          "description": "A switch.",
+          "type": "object",
+          "properties": {
+            "icon": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "off": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Action"
+              }
+            },
+            "on": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Action"
+              }
+            },
+            "on_when": {
+              "description": "The text of `state` that means on, else `true`, `on`, `yes` or `1`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "state": {
+              "description": "Shows whether it is on; without it nobody knows.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "toggle"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "id",
+            "label",
+            "on",
+            "off"
+          ]
+        },
+        {
+          "description": "The actions get the chosen number as `{value}`.",
+          "type": "object",
+          "properties": {
+            "actions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Action"
+              }
+            },
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "max": {
+              "type": "number",
+              "format": "double"
+            },
+            "min": {
+              "type": "number",
+              "format": "double"
+            },
+            "state": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "step": {
+              "type": "number",
+              "format": "double",
+              "default": 1.0
+            },
+            "type": {
+              "type": "string",
+              "const": "slider"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "id",
+            "label",
+            "min",
+            "max",
+            "actions"
+          ]
+        },
+        {
+          "description": "The actions get the `value` of the chosen item as `{value}`.",
+          "type": "object",
+          "properties": {
+            "actions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Action"
+              }
+            },
+            "id": {
+              "type": "string"
+            },
+            "items": {
+              "description": "Either these, or `source`.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Item"
+              }
+            },
+            "label": {
+              "type": "string"
+            },
+            "source": {
+              "description": "One item per line, `value` or `value<Tab>label`.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "state": {
+              "description": "Which item is chosen now.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Source"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "list"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "id",
             "label",
             "actions"
+          ]
+        },
+        {
+          "description": "The actions get the written text as `{value}`.",
+          "type": "object",
+          "properties": {
+            "actions": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Action"
+              }
+            },
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "field"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "id",
+            "label",
+            "actions"
+          ]
+        },
+        {
+          "description": "Text from the computer.",
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "state": {
+              "$ref": "#/$defs/Source"
+            },
+            "type": {
+              "type": "string",
+              "const": "value"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type",
+            "id",
+            "state"
+          ]
+        },
+        {
+          "description": "Picture, title and position of a player. Needs `media`.",
+          "type": "object",
+          "properties": {
+            "player": {
+              "description": "Beginning of the player's ID, such as `vlc`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "now_playing"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Opens the keyboard. Needs `input`.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "keyboard"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "type"
           ]
         },
         {
@@ -352,6 +773,60 @@
             "type"
           ]
         }
+      ]
+    },
+    "Desktop": {
+      "type": "object",
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "active"
+      ]
+    },
+    "Entry": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/EntryKind"
+        },
+        "modified": {
+          "description": "Seconds since the Unix epoch.",
+          "type": "integer",
+          "format": "int64"
+        },
+        "name": {
+          "type": "string"
+        },
+        "size": {
+          "description": "Bytes; 0 for folders.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "name",
+        "kind",
+        "size",
+        "modified"
+      ]
+    },
+    "EntryKind": {
+      "type": "string",
+      "enum": [
+        "folder",
+        "file"
       ]
     },
     "Envelope": {
@@ -676,6 +1151,15 @@
             "action": {
               "$ref": "#/$defs/PowerAction"
             },
+            "after_s": {
+              "description": "Do it later, at most a day. Replaces what was scheduled before.",
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "uint32",
+              "minimum": 0
+            },
             "dry_run": {
               "type": "boolean",
               "default": false
@@ -730,12 +1214,698 @@
             "type": {
               "type": "string",
               "const": "remotes.run"
+            },
+            "value": {
+              "description": "For toggles, sliders, lists and fields.",
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Value"
+                },
+                {
+                  "type": "null"
+                }
+              ]
             }
           },
           "required": [
             "type",
             "remote",
             "control"
+          ]
+        },
+        {
+          "description": "Saves a remote. It stays disabled until approved on the computer.",
+          "type": "object",
+          "properties": {
+            "remote": {
+              "$ref": "#/$defs/Remote"
+            },
+            "type": {
+              "type": "string",
+              "const": "remotes.save"
+            }
+          },
+          "required": [
+            "type",
+            "remote"
+          ]
+        },
+        {
+          "description": "Removes a remote that was saved this way.",
+          "type": "object",
+          "properties": {
+            "remote": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "remotes.remove"
+            }
+          },
+          "required": [
+            "type",
+            "remote"
+          ]
+        },
+        {
+          "description": "Replaces what the connection watches. Each topic is reported now and\nwhenever it changes, as an `event`.",
+          "type": "object",
+          "properties": {
+            "remote": {
+              "description": "Whose values to report, for the topic `state`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "topics": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Topic"
+              }
+            },
+            "type": {
+              "type": "string",
+              "const": "watch"
+            }
+          },
+          "required": [
+            "type",
+            "topics"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "apps.list"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "app": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "apps.start"
+            }
+          },
+          "required": [
+            "type",
+            "app"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "windows.list"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "windows.active"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/WindowAction"
+            },
+            "type": {
+              "type": "string",
+              "const": "windows.control"
+            },
+            "window": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "type",
+            "window",
+            "action"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "desktop": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "desktops.switch"
+            }
+          },
+          "required": [
+            "type",
+            "desktop"
+          ]
+        },
+        {
+          "description": "An empty path lists the allowed folders. Otherwise it starts with the\nname of one, parts are separated by `/`.",
+          "type": "object",
+          "properties": {
+            "hidden": {
+              "description": "Include names that start with a dot.",
+              "type": "boolean",
+              "default": false
+            },
+            "path": {
+              "type": "string",
+              "default": ""
+            },
+            "type": {
+              "type": "string",
+              "const": "files.list"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Opens a file or folder on the computer.",
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "files.open"
+            }
+          },
+          "required": [
+            "type",
+            "path"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "path": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "files.download"
+            }
+          },
+          "required": [
+            "type",
+            "path"
+          ]
+        },
+        {
+          "description": "Prepares an upload into an existing folder. Nothing is overwritten.",
+          "type": "object",
+          "properties": {
+            "folder": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "size": {
+              "type": "integer",
+              "format": "uint64",
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "files.upload"
+            }
+          },
+          "required": [
+            "type",
+            "folder",
+            "name",
+            "size"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "processes.list"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "force": {
+              "description": "Without a chance to save anything.",
+              "type": "boolean",
+              "default": false
+            },
+            "process": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "processes.end"
+            }
+          },
+          "required": [
+            "type",
+            "process"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "clipboard.get"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "clipboard.set"
+            }
+          },
+          "required": [
+            "type",
+            "text"
+          ]
+        },
+        {
+          "description": "Everything is optional, but something has to be given.",
+          "type": "object",
+          "properties": {
+            "player": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "position_ms": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "format": "int64"
+            },
+            "repeat": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Repeat"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "shuffle": {
+              "type": [
+                "boolean",
+                "null"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "media.set"
+            },
+            "volume": {
+              "description": "Of the player itself, 0 to 1.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "audio.list"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Volume of one output or program.",
+          "type": "object",
+          "properties": {
+            "delta": {
+              "description": "Relative change, -1.0 to 1.0.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "level": {
+              "description": "Absolute volume, 0.0 to 1.0.",
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "mute": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Mute"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "sound": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "audio.set"
+            }
+          },
+          "required": [
+            "type",
+            "sound"
+          ]
+        },
+        {
+          "description": "Chooses the output in use.",
+          "type": "object",
+          "properties": {
+            "sound": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "audio.output"
+            }
+          },
+          "required": [
+            "type",
+            "sound"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "power.get"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Cancels what was scheduled with `after_s`.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "power.cancel"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Exactly one of `level` and `delta`.",
+          "type": "object",
+          "properties": {
+            "delta": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "level": {
+              "type": [
+                "number",
+                "null"
+              ],
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "brightness.set"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "screen.monitors"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Starts the picture of a monitor, instead of an earlier one.",
+          "type": "object",
+          "properties": {
+            "max_width": {
+              "description": "The picture is made smaller to fit, never larger.",
+              "type": "integer",
+              "format": "uint32",
+              "minimum": 0
+            },
+            "monitor": {
+              "type": "string"
+            },
+            "quality": {
+              "description": "1 to 100.",
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "screen.start"
+            }
+          },
+          "required": [
+            "type",
+            "monitor",
+            "max_width",
+            "quality"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "screen.stop"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Moves the pointer to a place on a monitor, both 0 to 1.",
+          "type": "object",
+          "properties": {
+            "monitor": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "pointer.move_to"
+            },
+            "x": {
+              "type": "number",
+              "format": "double"
+            },
+            "y": {
+              "type": "number",
+              "format": "double"
+            }
+          },
+          "required": [
+            "type",
+            "monitor",
+            "x",
+            "y"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "wake.list"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "mac": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "wake.add"
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "mac"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "machine": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "wake.remove"
+            }
+          },
+          "required": [
+            "type",
+            "machine"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "machine": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "wake.send"
+            }
+          },
+          "required": [
+            "type",
+            "machine"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "links.list"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "control": {
+              "type": "string"
+            },
+            "name": {
+              "type": "string"
+            },
+            "remote": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "links.create"
+            },
+            "value": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Value"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "type",
+            "name",
+            "remote",
+            "control"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "link": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "links.remove"
+            }
+          },
+          "required": [
+            "type",
+            "link"
           ]
         }
       ]
@@ -789,6 +1959,30 @@
         }
       ]
     },
+    "Folder": {
+      "type": "object",
+      "properties": {
+        "entries": {
+          "description": "Folders first, then by name.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Entry"
+          }
+        },
+        "path": {
+          "description": "As in the request.",
+          "type": "string"
+        },
+        "truncated": {
+          "description": "There are more entries than the server lists.",
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "path",
+        "entries"
+      ]
+    },
     "HttpMethod": {
       "type": "string",
       "enum": [
@@ -807,6 +2001,90 @@
         "python3"
       ]
     },
+    "Item": {
+      "description": "One line of a list.",
+      "type": "object",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "value": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false,
+      "required": [
+        "value",
+        "label"
+      ]
+    },
+    "Link": {
+      "description": "A link that presses one button of a remote.",
+      "type": "object",
+      "properties": {
+        "control": {
+          "type": "string"
+        },
+        "created": {
+          "description": "Seconds since the Unix epoch.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "last_used": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "remote": {
+          "type": "string"
+        },
+        "url": {
+          "description": "Path with the secret. Only in the answer to `links.create`, once.",
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "remote",
+        "control",
+        "created"
+      ]
+    },
+    "Machine": {
+      "description": "A computer that can be woken by this one.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "mac": {
+          "description": "Hardware address, `02:00:00:00:00:01`.",
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "mac"
+      ]
+    },
     "MediaCommand": {
       "type": "string",
       "enum": [
@@ -816,6 +2094,44 @@
         "stop",
         "next",
         "previous"
+      ]
+    },
+    "Monitor": {
+      "type": "object",
+      "properties": {
+        "height": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "width": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "x": {
+          "description": "Position and size on the desktop, in its units.",
+          "type": "integer",
+          "format": "int32"
+        },
+        "y": {
+          "type": "integer",
+          "format": "int32"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "x",
+        "y",
+        "width",
+        "height"
       ]
     },
     "Mute": {
@@ -864,7 +2180,7 @@
           "const": "power"
         },
         {
-          "description": "Start installed applications.",
+          "description": "List and start installed applications.",
           "type": "string",
           "const": "launch"
         },
@@ -877,17 +2193,74 @@
           "description": "Send HTTP requests from the computer.",
           "type": "string",
           "const": "http"
+        },
+        {
+          "description": "List, focus and close windows, switch desktops, see the active one.",
+          "type": "string",
+          "const": "windows"
+        },
+        {
+          "description": "Browse the allowed folders, open, download and upload files.",
+          "type": "string",
+          "const": "files"
+        },
+        {
+          "description": "List processes and end them.",
+          "type": "string",
+          "const": "processes"
+        },
+        {
+          "description": "Read and write the clipboard.",
+          "type": "string",
+          "const": "clipboard"
+        },
+        {
+          "description": "See the screen.",
+          "type": "string",
+          "const": "screen"
+        },
+        {
+          "description": "Wake other computers in the network.",
+          "type": "string",
+          "const": "wake"
+        },
+        {
+          "description": "Make links that press a button of a remote.",
+          "type": "string",
+          "const": "links"
+        },
+        {
+          "description": "Save remotes, which still have to be approved on the computer.",
+          "type": "string",
+          "const": "edit"
         }
       ]
     },
     "Player": {
       "type": "object",
       "properties": {
+        "album": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "art_url": {
+          "description": "Picture of the album or film.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "artists": {
           "type": "array",
           "items": {
             "type": "string"
           }
+        },
+        "can_seek": {
+          "type": "boolean",
+          "default": false
         },
         "id": {
           "type": "string"
@@ -902,6 +2275,31 @@
         "name": {
           "type": "string"
         },
+        "position_ms": {
+          "description": "At the moment of the message; while playing, the client counts on.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "int64"
+        },
+        "repeat": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Repeat"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "shuffle": {
+          "description": "These three are absent if the player does not offer them.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
         "status": {
           "type": "string"
         },
@@ -910,6 +2308,13 @@
             "string",
             "null"
           ]
+        },
+        "volume": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
         }
       },
       "required": [
@@ -918,14 +2323,52 @@
         "status"
       ]
     },
+    "PlayerField": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "title",
+            "artist",
+            "album",
+            "shuffle",
+            "volume"
+          ]
+        },
+        {
+          "description": "`playing`, `paused` or `stopped`.",
+          "type": "string",
+          "const": "status"
+        },
+        {
+          "description": "`off`, `track` or `all`.",
+          "type": "string",
+          "const": "repeat"
+        }
+      ]
+    },
     "PowerAction": {
-      "type": "string",
-      "enum": [
-        "lock",
-        "suspend",
-        "hibernate",
-        "reboot",
-        "power_off"
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "lock",
+            "suspend",
+            "hibernate",
+            "reboot",
+            "power_off"
+          ]
+        },
+        {
+          "description": "Ends the session; programs may ask to save.",
+          "type": "string",
+          "const": "log_out"
+        },
+        {
+          "description": "Until the next input.",
+          "type": "string",
+          "const": "screen_off"
+        }
       ]
     },
     "PowerReport": {
@@ -949,6 +2392,39 @@
         "allowed"
       ]
     },
+    "PowerState": {
+      "type": "object",
+      "properties": {
+        "actions": {
+          "description": "What works on this computer.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PowerAction"
+          }
+        },
+        "brightness": {
+          "description": "Of the screen, 0 to 1. Absent if it cannot be changed.",
+          "type": [
+            "number",
+            "null"
+          ],
+          "format": "double"
+        },
+        "scheduled": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Scheduled"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "actions"
+      ]
+    },
     "Press": {
       "type": "string",
       "enum": [
@@ -957,9 +2433,91 @@
         "click"
       ]
     },
+    "Process": {
+      "type": "object",
+      "properties": {
+        "can_end": {
+          "description": "Whether `processes.end` may end it. Only the user's own ones.",
+          "type": "boolean"
+        },
+        "cpu": {
+          "description": "Share of the whole processor, 0 to 1.",
+          "type": "number",
+          "format": "double"
+        },
+        "id": {
+          "description": "Names this very process; a later one with the same PID has another ID.",
+          "type": "string"
+        },
+        "memory": {
+          "description": "Bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "name": {
+          "type": "string"
+        },
+        "pid": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "id",
+        "pid",
+        "name",
+        "cpu",
+        "memory",
+        "can_end"
+      ]
+    },
+    "Processes": {
+      "type": "object",
+      "properties": {
+        "cpu": {
+          "description": "Load of the whole processor, 0 to 1.",
+          "type": "number",
+          "format": "double"
+        },
+        "memory_total": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "memory_used": {
+          "description": "Bytes.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "processes": {
+          "description": "The most demanding ones, sorted by load.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Process"
+          }
+        }
+      },
+      "required": [
+        "cpu",
+        "memory_used",
+        "memory_total",
+        "processes"
+      ]
+    },
     "Remote": {
       "type": "object",
       "properties": {
+        "apps": {
+          "description": "Applications it is made for, as desktop file IDs without the ending or\nwindow classes. It is offered first while one of them is in use.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
         "description": {
           "type": "string"
         },
@@ -976,6 +2534,13 @@
             "type": "string"
           },
           "uniqueItems": true
+        },
+        "icon": {
+          "description": "Icon name; a client without that icon shows the first letters.",
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "id": {
           "description": "Lowercase letters, digits and dashes; also the file name.",
@@ -1009,6 +2574,43 @@
         "rows"
       ]
     },
+    "RemoteState": {
+      "description": "What the controls of a watched remote show. Reported completely each time.",
+      "type": "object",
+      "properties": {
+        "errors": {
+          "description": "Why a value is not known, by control ID.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "items": {
+          "description": "Items of lists with a `source`, by control ID.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/Item"
+            }
+          }
+        },
+        "remote": {
+          "type": "string"
+        },
+        "values": {
+          "description": "By control ID. Controls without a known value are left out.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/$defs/Value"
+          }
+        }
+      },
+      "required": [
+        "remote",
+        "values"
+      ]
+    },
     "RemoteSummary": {
       "description": "One line of the list of remotes.",
       "type": "object",
@@ -1017,8 +2619,21 @@
           "description": "False until a person approves this exact content on the computer.",
           "type": "boolean"
         },
+        "apps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
         "description": {
           "type": "string"
+        },
+        "icon": {
+          "type": [
+            "string",
+            "null"
+          ]
         },
         "id": {
           "type": "string"
@@ -1039,6 +2654,14 @@
         "name",
         "permissions",
         "approved"
+      ]
+    },
+    "Repeat": {
+      "type": "string",
+      "enum": [
+        "off",
+        "track",
+        "all"
       ]
     },
     "Reply": {
@@ -1127,6 +2750,195 @@
           "required": [
             "run"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "state": {
+              "$ref": "#/$defs/RemoteState"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "state"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "apps": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/App"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "apps"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "windows": {
+              "$ref": "#/$defs/Windows"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "windows"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "active": {
+              "$ref": "#/$defs/Active"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "active"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "folder": {
+              "$ref": "#/$defs/Folder"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "folder"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "transfer": {
+              "$ref": "#/$defs/Transfer"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "transfer"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "processes": {
+              "$ref": "#/$defs/Processes"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "processes"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "clipboard": {
+              "$ref": "#/$defs/Clipboard"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "clipboard"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "audio": {
+              "$ref": "#/$defs/Audio"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "audio"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "power_state": {
+              "$ref": "#/$defs/PowerState"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "power_state"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "monitors": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Monitor"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "monitors"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "screen": {
+              "$ref": "#/$defs/Screen"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "screen"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "wake": {
+              "$ref": "#/$defs/Wake"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "wake"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "links": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Link"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "links"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "link": {
+              "$ref": "#/$defs/Link"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "link"
+          ]
         }
       ]
     },
@@ -1163,12 +2975,63 @@
         "steps"
       ]
     },
+    "Scheduled": {
+      "type": "object",
+      "properties": {
+        "action": {
+          "$ref": "#/$defs/PowerAction"
+        },
+        "in_s": {
+          "description": "Seconds that remain.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "action",
+        "in_s"
+      ]
+    },
+    "Screen": {
+      "description": "A running picture of one monitor.",
+      "type": "object",
+      "properties": {
+        "height": {
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
+        "url": {
+          "description": "Answers with the newest picture, see `docs/PROTOCOL.md`.",
+          "type": "string"
+        },
+        "width": {
+          "description": "Size of the pictures.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        }
+      },
+      "required": [
+        "url",
+        "width",
+        "height"
+      ]
+    },
     "ServerMessage": {
       "oneOf": [
         {
           "description": "First message on every connection.",
           "type": "object",
           "properties": {
+            "fingerprint": {
+              "description": "For web pages only, which cannot see the certificate. Whoever can\nsee it must not trust this.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "nonce": {
               "type": "string"
             },
@@ -1261,6 +3124,14 @@
             "device_id": {
               "type": "string"
             },
+            "features": {
+              "description": "Groups of requests that work on this computer, see the protocol.",
+              "type": "array",
+              "default": [],
+              "items": {
+                "type": "string"
+              }
+            },
             "permissions": {
               "type": "array",
               "items": {
@@ -1277,6 +3148,23 @@
             "device_id",
             "permissions",
             "addresses"
+          ]
+        },
+        {
+          "description": "Something watched has changed.",
+          "type": "object",
+          "properties": {
+            "data": {
+              "$ref": "#/$defs/Reply"
+            },
+            "type": {
+              "type": "string",
+              "const": "event"
+            }
+          },
+          "required": [
+            "type",
+            "data"
           ]
         },
         {
@@ -1330,6 +3218,273 @@
         }
       ]
     },
+    "Sound": {
+      "description": "An output device or a program that plays sound.",
+      "type": "object",
+      "properties": {
+        "active": {
+          "description": "For outputs: the one in use.",
+          "type": "boolean"
+        },
+        "id": {
+          "type": "string"
+        },
+        "level": {
+          "type": "number",
+          "format": "double"
+        },
+        "muted": {
+          "type": "boolean"
+        },
+        "name": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "level",
+        "muted"
+      ]
+    },
+    "Source": {
+      "description": "Where a shown value comes from. Read only while a client shows the remote,\n`every_s` seconds apart. Commands print the value; space around it is cut.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "argv": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "every_s": {
+              "type": "integer",
+              "format": "uint16",
+              "default": 5,
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "from": {
+              "type": "string",
+              "const": "command"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "from",
+            "argv"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "every_s": {
+              "type": "integer",
+              "format": "uint16",
+              "default": 5,
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "from": {
+              "type": "string",
+              "const": "script"
+            },
+            "interpreter": {
+              "$ref": "#/$defs/Interpreter"
+            },
+            "source": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "from",
+            "interpreter",
+            "source"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "every_s": {
+              "type": "integer",
+              "format": "uint16",
+              "default": 5,
+              "maximum": 65535,
+              "minimum": 0
+            },
+            "from": {
+              "type": "string",
+              "const": "http"
+            },
+            "headers": {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            },
+            "pointer": {
+              "description": "JSON pointer into the answer, such as `/state/on`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "url": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "from",
+            "url"
+          ]
+        },
+        {
+          "description": "Reported at once when it changes.",
+          "type": "object",
+          "properties": {
+            "field": {
+              "$ref": "#/$defs/PlayerField"
+            },
+            "from": {
+              "type": "string",
+              "const": "player"
+            },
+            "player": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "from",
+            "field"
+          ]
+        },
+        {
+          "description": "0 to 1.",
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "const": "volume"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "from"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "const": "muted"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "from"
+          ]
+        },
+        {
+          "description": "0 to 1.",
+          "type": "object",
+          "properties": {
+            "from": {
+              "type": "string",
+              "const": "brightness"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "from"
+          ]
+        }
+      ]
+    },
+    "Topic": {
+      "oneOf": [
+        {
+          "description": "As from `windows.active`.",
+          "type": "string",
+          "const": "active"
+        },
+        {
+          "description": "As from `windows.list`.",
+          "type": "string",
+          "const": "windows"
+        },
+        {
+          "description": "As from `media.players`.",
+          "type": "string",
+          "const": "players"
+        },
+        {
+          "description": "As from `volume.get`.",
+          "type": "string",
+          "const": "volume"
+        },
+        {
+          "description": "As from `audio.list`.",
+          "type": "string",
+          "const": "audio"
+        },
+        {
+          "description": "As from `power.get`.",
+          "type": "string",
+          "const": "power"
+        },
+        {
+          "description": "Values shown by the controls of one remote.",
+          "type": "string",
+          "const": "state"
+        }
+      ]
+    },
+    "Transfer": {
+      "description": "Where a file is downloaded from with GET or uploaded to with PUT.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string"
+        },
+        "size": {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        "url": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "url",
+        "name",
+        "size"
+      ]
+    },
+    "Value": {
+      "description": "What a person chose or wrote, and what is shown.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "number",
+          "format": "double"
+        },
+        {
+          "type": "string"
+        }
+      ]
+    },
     "Volume": {
       "type": "object",
       "properties": {
@@ -1377,6 +3532,134 @@
           ]
         }
       }
+    },
+    "Wake": {
+      "type": "object",
+      "properties": {
+        "machines": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Machine"
+          }
+        },
+        "own": {
+          "description": "Hardware addresses of this computer, to be added to another one.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "required": [
+        "machines",
+        "own"
+      ]
+    },
+    "Window": {
+      "type": "object",
+      "properties": {
+        "active": {
+          "type": "boolean"
+        },
+        "app": {
+          "description": "Desktop file ID, if the window tells it.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "app_name": {
+          "description": "Name of the application, for people.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "desktops": {
+          "description": "IDs of the virtual desktops it is on; none means all of them.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "fullscreen": {
+          "type": "boolean"
+        },
+        "icon_url": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "maximized": {
+          "type": "boolean"
+        },
+        "minimized": {
+          "type": "boolean"
+        },
+        "title": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "id",
+        "title",
+        "active",
+        "minimized",
+        "maximized",
+        "fullscreen"
+      ]
+    },
+    "WindowAction": {
+      "oneOf": [
+        {
+          "type": "string",
+          "enum": [
+            "minimize",
+            "fullscreen"
+          ]
+        },
+        {
+          "description": "Also brings it back from being minimized and switches to its desktop.",
+          "type": "string",
+          "const": "focus"
+        },
+        {
+          "description": "Asks it to close, as its close button does.",
+          "type": "string",
+          "const": "close"
+        },
+        {
+          "description": "Maximizes, or restores the size.",
+          "type": "string",
+          "const": "maximize"
+        }
+      ]
+    },
+    "Windows": {
+      "description": "Windows with the last used first, and the virtual desktops in their order.",
+      "type": "object",
+      "properties": {
+        "desktops": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Desktop"
+          }
+        },
+        "windows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Window"
+          }
+        }
+      },
+      "required": [
+        "windows",
+        "desktops"
+      ]
     }
   }
 }

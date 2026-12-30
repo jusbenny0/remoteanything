@@ -131,6 +131,7 @@ async fn describe(bus: &zbus::Connection, id: &str) -> Result<Player, Failure> {
         title,
         artists: artists.into_iter().filter(|a| !a.is_empty()).collect(),
         length_ms: length.map(|us| us / 1000),
+        ..Default::default()
     })
 }
 
@@ -153,9 +154,7 @@ mod tests {
             id: id.into(),
             name: id.into(),
             status: status.into(),
-            title: None,
-            artists: vec![],
-            length_ms: None,
+            ..Default::default()
         };
         let id = |list| pick(list).map(|p| p.id);
         assert_eq!(id(vec![p("a", "stopped"), p("b", "paused"), p("c", "playing")]).unwrap(), "c");
