@@ -12,6 +12,7 @@ use tokio::net::UdpSocket;
 
 use crate::app::label;
 use crate::error::Failure;
+use crate::sys::net::cards;
 use crate::{files, net};
 
 const MAX_MACHINES: usize = 50;
@@ -38,7 +39,7 @@ impl Machines {
     }
 
     pub fn list(&self) -> Wake {
-        Wake { machines: self.list.lock().unwrap().clone(), own: own(Path::new("/sys/class/net")) }
+        Wake { machines: self.list.lock().unwrap().clone(), own: own() }
     }
 
     pub fn add(&self, name: &str, mac: &str) -> Result<(), Failure> {
@@ -145,15 +146,8 @@ fn text(mac: [u8; 6]) -> String {
 }
 
 /// Addresses of the real network cards of this computer.
-fn own(all: &Path) -> Vec<String> {
-    let cards = std::fs::read_dir(all).into_iter().flatten().flatten().map(|e| e.path());
-    let real = cards.filter(|p| p.join("device").exists());
-    let mac = |p: PathBuf| {
-        let read = |file: &str| std::fs::read_to_string(p.join(file)).ok();
-        let ethernet = read("type").is_some_and(|t| t.trim() == "1");
-        parse(&read("address")?).filter(|_| ethernet).map(text)
-    };
-    let mut found: Vec<String> = real.filter_map(mac).collect();
+fn own() -> Vec<String> {
+    let mut found: Vec<String> = cards().iter().filter_map(|mac| parse(mac)).map(text).collect();
     found.sort();
     found.dedup();
     found

@@ -65,11 +65,14 @@ class LinkTest {
     }
 
     private val own = Fingerprint.of(certificate.certificate.encoded)
+    private val authority = Computer.authorityOf(own)
+    private val dead = Place(Address("127.0.0.1", 1))
+    private val places by lazy { listOf(dead, Place(Address("127.0.0.1", server.port))) }
     private var signed = 0
 
     private fun open(fingerprint: Fingerprint = own, on: Link.Events = object : Link.Events {}): Link {
         server.enqueue(MockResponse.Builder().webSocketUpgrade(agent).build())
-        return Link.open(Computer("127.0.0.1", server.port, "desk", fingerprint), { message ->
+        return Link.open(Computer(fingerprint, authority, places), { message ->
             signed++
             Signature.getInstance("Ed25519").run {
                 initSign(pair.private)
@@ -87,11 +90,11 @@ class LinkTest {
         val event = CompletableFuture<JSONObject>()
         open(on = object : Link.Events { override fun event(data: JSONObject) { event.complete(data) } }).use { link ->
             assertEquals(setOf("audio", "wake"), link.permissions)
-            assertEquals(listOf("192.0.2.5:9797"), link.addresses)
             assertEquals(0.4, link.ask("volume.get").getJSONObject("volume").getDouble("level"), 0.0)
             assertEquals(0.5, event.get(5, TimeUnit.SECONDS).getJSONObject("volume").getDouble("level"), 0.0)
         }
-        assertEquals("127.0.0.1:${server.port}", server.takeRequest().headers["Host"])
+        // The first address is dead, and the name is the one at every address.
+        assertEquals(authority.removeSuffix(":443"), server.takeRequest().headers["Host"])
     }
 
     @Test

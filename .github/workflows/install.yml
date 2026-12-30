@@ -1,0 +1,70 @@
+# Builds what people download and installs it on clean systems. Publishes nothing.
+name: install
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: sh tests/install.sh
+      - run: docker run --rm -e OWNER="$(id -u):$(id -g)" -v "$PWD:/src" "$UBUNTU" sh /src/scripts/release.sh
+        env:
+          UBUNTU: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: linux
+          path: target/release-files
+          if-no-files-found: error
+
+  packages:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["ubuntu:22.04", "debian:13", "fedora:latest"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: linux
+          path: files
+      - run: docker run --rm -v "$PWD:/src:ro" "$IMAGE" sh /src/tests/packages.sh /src/files
+        env:
+          IMAGE: ${{ matrix.image }}
+
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: cargo test --release -p remoteanything-window
+      - run: cargo build --release -p remoteanything-window
+      - name: Build the installer
+        shell: bash
+        run: |
+          # Until the agent runs on Windows, a program that only ends takes its place.
+          cargo build --release -p remoteanything-daemon -p remoteanything-cli -p remoteanything-mcp ||
+            cp /c/Windows/System32/where.exe target/release/remoteanythingd.exe
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
+          "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" //Qp "//DVersion=$version" packaging/windows/setup.iss
+      - timeout-minutes: 10
+        run: ./tests/windows-setup.ps1 -Setup target/release-files/RemoteAnything-Setup.exe
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows
+          path: target/release-files
