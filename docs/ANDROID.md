@@ -12,8 +12,64 @@ it is talking to **this** computer, and the code scanner. Android 10 or newer.
    fingerprint of the certificate it sees, and `ractl` prints the right one.
    Continue only if they are the same.
 
-To change or forget the computer, hold the icon of the app and choose **Change
-computer**. The same button is there while the computer does not answer.
+Hold the icon of the app and choose **Connection** to see the addresses of the
+computer and which one is in use, to add or remove one, to pair another computer
+or to forget this one. The same button is there while the computer does not answer.
+
+## At home and away
+
+One pairing serves all addresses of the computer. After every login the agent
+tells its present ones, in the local network and in Tailscale. The app tries all
+of them at once, gives the local ones a head start of 0.3 s, and takes the first
+where the computer proves that it has the key of the right certificate. It looks
+again when a network comes or goes and after a connection that ended early. An
+address where the page did not get through is the last choice for a minute.
+
+If none answers, for example because a new router gave the computer another
+address, the app looks for it with DNS-SD. It goes by the announced fingerprint,
+never by the name, and even that is only a hint: the address is kept after the
+computer answered there. The last two are kept, beside those that it told itself.
+
+While the app is not seen it neither tries again nor looks around, to spare the
+battery. It starts at once when it is seen again.
+
+This needs an agent that knows the `Host` name `<server id>.remoteanything.internal`.
+With an older one the app keeps to the address it was paired at. After updating
+the agent, scan its code once more; the app offers it when the computer does not
+answer. The phone then counts as a new device, and `ractl revoke` takes the old
+one away.
+
+### Setting up Tailscale
+
+Tailscale is a private network between your own devices. The Personal plan is
+free. Checked against its documentation on 30 December 2026.
+
+1. **On the computer**, install it and log in. The second command prints an
+   address; open it and sign in, for example with a Google account.
+
+   ```sh
+   curl -fsSL https://tailscale.com/install.sh | sh
+   sudo tailscale up
+   ```
+
+2. `tailscale ip` shows its address, which begins with `100.`.
+3. Let RemoteAnything through the firewall, if there is one:
+   `remoteanything-setup --tailscale`. `ractl doctor` says whether it is needed.
+4. **On the phone**, install Tailscale from the Play Store. Open it, choose
+   **Get Started**, allow the VPN and sign in with **the same account**.
+5. At home, open RemoteAnything once while Tailscale runs on the computer. The
+   app learns the new address by itself; it is then listed under **Connection**.
+6. Try it: turn off Wi-Fi on the phone. The page reconnects over Tailscale.
+
+Good to know:
+
+- Certificates and HTTPS from Tailscale are not needed. The app checks the
+  certificate of the agent itself.
+- Android runs one VPN at a time, so another VPN turns Tailscale off.
+- By default a device has to sign in again after 180 days. For the computer this
+  can be turned off: admin console, **Machines**, the menu of the computer,
+  **Disable Key Expiry**.
+- The computer has to be on and awake.
 
 ## Volume buttons
 
@@ -28,9 +84,11 @@ without the permission or with the setting off they change the phone as usual.
   accepts only the one with the stored SHA-256 fingerprint. It is the one from
   the QR code or the one a person compared. Any other is refused, also one that
   is publicly valid, and the page is closed.
-- A name, such as that from Tailscale, is looked up once and the page is opened
-  by its number. The agent then shows its own certificate, not the one made for
-  browsers. If the number changes, pair again.
+- The page is opened by one name at every address, so its origin and the key of
+  the phone stay. The app is the proxy of the WebView: it takes only connections
+  to that name, on the loopback interface, and passes the bytes to the address
+  that works. The encryption goes from the WebView to the agent, so the app reads
+  nothing on the way, and the check above holds for every connection.
 - The page can open its own origin only. Other addresses are refused.
 - Files are saved through a connection of the app that checks the same
   fingerprint. The address of a file works once, so the app fetches it in place
@@ -44,7 +102,8 @@ Permissions: network, vibration, and the camera when a code is scanned.
 
 Kotlin with AndroidX. The scanner is CameraX with `com.google.zxing:core`, which
 only decodes and needs no Google services. Unit tests cover reading codes and
-addresses, and the fingerprint against a real TLS server.
+addresses, the fingerprint and the way between several addresses against real TLS
+servers.
 
 ## Building
 
@@ -66,5 +125,3 @@ updates install only over an app signed with the same key.
 - Volume buttons while the screen is off. A media session with a remote volume
   could do it. It needs a service with a notification that keeps a connection of
   the app itself, because the page sleeps then.
-- Finding computers in the network, and going over from the local address to
-  Tailscale.

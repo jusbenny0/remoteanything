@@ -39,8 +39,25 @@ With `focus = true`, `keys` and `text` are only for `apps`. Before each of them
 the agent looks which window is in front. If it is not one of theirs, their last
 used window comes to the front first; without one nothing is pressed and the
 answer is `not_found`. This needs KDE Plasma. Other desktops do not tell which
-window is in front, so there the keys go to it as they do without `focus`. It
-does not cover what the phone presses itself: `hold`, `keyboard` and `touchpad`.
+window is in front, so there the keys go to it as they do without `focus`.
+
+With several windows of these applications open, the one in front gets the keys.
+If another program is in front, the one used last comes forward. The window of
+a `keyboard` control comes to the front when the keyboard is opened; what is
+typed afterwards goes to whatever is in front then. `hold` and `touchpad` are
+not covered.
+
+The ready-made remotes for web pages (YouTube, Netflix and Disney+, Prime Video,
+Vimeo, Stremio, Teams, Google Slides) use this with the browsers, Stremio and
+Teams also with their own programs. No browser tells which page a tab shows: the
+keys go to the tab that is open in that window, whatever it is. A page installed
+as an app of its own may not count as a browser, so nothing is pressed there.
+
+Remotes without `focus` press keys wherever you are, on purpose: digits and
+function keys, the slide clicker (any presentation program), the shortcuts of
+the desktop (`magnifier`, `projector`, `plasma-desktops`, `plasma-windows`,
+`windows`, `workspaces`), and `jriver` and `minecraft`, whose windows cannot be
+told by a fixed name.
 
 ```toml
 format = 1

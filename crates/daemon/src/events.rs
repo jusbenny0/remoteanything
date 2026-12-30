@@ -382,6 +382,10 @@ mod tests {
         now.windows.remove(1);
         now.front = None;
         assert_eq!(target(&now, &vlc, &known).unwrap().unwrap().id, "vlc_vlc");
+        // Of several windows the one used last, which is the first of the list.
+        let mut two = now.clone();
+        two.windows.push(window("vlc"));
+        assert_eq!(target(&two, &vlc, &known).unwrap().unwrap().id, "vlc_vlc");
         let known = [("mpv_mpv".to_string(), known["vlc"].clone())].into();
         now.front = front("strange");
         assert!(target(&now, &other, &known).unwrap().is_none());
@@ -451,8 +455,13 @@ mod tests {
             assert_eq!(e.code, remoteanything_protocol::message::ErrorCode::NotFound);
             assert!(pressed.lock().unwrap().is_empty(), "{control}");
         }
+        // The keyboard of the phone asks for the same window before it types.
+        let e = app.aim_remote(&caller, "aimed").await.unwrap_err();
+        assert_eq!(e.code, remoteanything_protocol::message::ErrorCode::NotFound);
+        app.aim_remote(&caller, "anywhere").await.unwrap();
         app.run(&caller, "anywhere", "key", None).await.unwrap();
         app.desk.pretend(front("some.editor"));
+        app.aim_remote(&caller, "aimed").await.unwrap();
         app.run(&caller, "aimed", "key", None).await.unwrap();
         app.run(&caller, "aimed", "text", None).await.unwrap();
         assert_eq!(*pressed.lock().unwrap(), [63, 63, 30]);

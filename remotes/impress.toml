@@ -41,7 +41,6 @@ controls = [
 more = true
 controls = [
   { type = "button", id = "pointer-pen", label = "Pointer pen", actions = [{ do = "keys", keys = "p" }] },
-  { type = "touchpad", width = 3 },
 ]
 
 [translations.cs]

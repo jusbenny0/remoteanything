@@ -305,6 +305,8 @@ impl Updates {
                 return Err(Failure::unavailable("an update is in progress"));
             }
             *installing = true;
+            // What went wrong earlier does not belong to this one.
+            let _ = std::fs::remove_file(failure_file(&self.dirs));
         }
         let updates = self.clone();
         // Not tied to the connection: a phone that goes away does not stop it.
@@ -323,7 +325,6 @@ impl Updates {
 
     /// Normally ends with this process.
     async fn replace(&self, place: &Place, version: &mut String) -> Result<()> {
-        let _ = std::fs::remove_file(failure_file(&self.dirs));
         let newest = self.look().await.context("cannot look for the new version")?;
         let Some(newest) = newest else {
             // Not a failure: somebody pressed twice, or it was done at the computer.
@@ -991,6 +992,23 @@ mod tests {
         let text = std::fs::read_to_string(failure_file(&dirs)).unwrap();
         std::fs::write(failure_file(&dirs), text.replace(VERSION, "0.0.1")).unwrap();
         assert_eq!(failure(&dirs), None, "another version runs now");
+    }
+
+    #[tokio::test]
+    async fn the_next_update_forgets_the_failure_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let dirs = Dirs::new(Some(dir.path())).unwrap();
+        dirs.create().unwrap();
+        let mut updates = Updates::new(&dirs, true).unwrap();
+        updates.on = true;
+        // There is no newer release, so it ends after a look.
+        updates.release = serve("404 Not Found", vec![]).trim_end_matches("/x").into();
+        updates.place.set(Some(Place { prefix: dir.path().into(), name: "0.2.0.x".into() })).unwrap();
+        let updates = Arc::new(updates);
+        note_failure(&dirs, "9.0.0", "x");
+        assert!(updates.get().await.unwrap().failed.is_some());
+        let begun = updates.install().await.unwrap();
+        assert!(begun.installing && begun.failed.is_none());
     }
 
     #[test]

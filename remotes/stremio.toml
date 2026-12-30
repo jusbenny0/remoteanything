@@ -4,6 +4,8 @@ format = 1
 id = "stremio"
 name = "Stremio Web"
 description = "Playing video on the web"
+apps = ["org.mozilla.firefox", "com.google.Chrome", "com.opera.Opera", "com.microsoft.Edge", "firefox", "google-chrome", "org.chromium.Chromium", "chromium", "chromium-browser", "microsoft-edge", "opera", "brave-browser", "com.brave.Browser", "librewolf", "io.gitlab.librewolf-community", "vivaldi-stable", "vivaldi", "com.vivaldi.Vivaldi", "zen", "app.zen_browser.zen", "org.kde.falkon", "falkon", "com.stremio.Stremio", "stremio"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

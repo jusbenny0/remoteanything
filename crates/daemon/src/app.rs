@@ -163,6 +163,7 @@ fn need(request: &Request) -> Need {
         Request::UpdateInstall => Need::Permission(Permission::Update),
         // Every topic has its own permission, checked when it is handled.
         Request::Watch { .. } => Need::Paired,
+        Request::RemotesAim { .. } => Need::Permission(Permission::Input),
         Request::RemotesDraft { .. }
         | Request::RemotesSave { .. }
         | Request::RemotesRemove { .. }
@@ -677,6 +678,10 @@ impl App {
                     return Err(not_approved(&remote));
                 }
                 Reply::Remote(Box::new(loaded.remote.view()))
+            }
+            Request::RemotesAim { remote } => {
+                self.aim_remote(&caller, &remote).await?;
+                Reply::Empty
             }
             Request::RemotesRun { remote, control, value } => {
                 Reply::Run(self.run(&caller, &remote, &control, value.as_ref()).await?)
