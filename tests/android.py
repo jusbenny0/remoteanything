@@ -10,7 +10,7 @@ the tile, the notification, and waking the computer. A media player that only
 writes down what it was told shows whether a press arrived. It installs the app
 and sets a PIN, so it touches nothing but an emulator.
 """
-import argparse, os, pty, re, subprocess, sys, tempfile, threading, time
+import argparse, os, pty, re, select, signal, subprocess, sys, tempfile, threading, time
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
@@ -130,10 +130,13 @@ class Computer:
         def read(pattern):
             nonlocal seen, answered
             while not (found := re.search(pattern, seen[answered:])):
+                if not select.select([terminal], [], [], 90)[0]:
+                    os.kill(pid, signal.SIGTERM)
+                    raise AssertionError(f"waited for ractl to say {pattern}:\n{seen[-600:]}")
                 try:
                     seen += os.read(terminal, 4096).decode(errors="replace")
                 except OSError:
-                    raise SystemExit(f"ractl ended before {pattern}:\n{seen}")
+                    raise AssertionError(f"ractl ended before {pattern}:\n{seen}")
             answered += found.end()
             return found
 
@@ -144,11 +147,17 @@ class Computer:
         use(first[1])
         read(r"Allow\? \[y/N\]")
         os.write(terminal, b"y\n")
-        read(r"screen directly\? \[y/N\]")
+        read(r"directly.*\? \[y/N\]")
         os.write(terminal, b"n\n")
         read(r"paired")
         os.close(terminal)
         os.waitpid(pid, 0)
+
+    def does(self, what):
+        """Somebody presses this at the computer. Nothing on the phone can be found while the time moves on."""
+        subprocess.run(["dbus-send", "--session", "--print-reply", "--dest=org.mpris.MediaPlayer2.test",
+                        "/org/mpris/MediaPlayer2", f"org.mpris.MediaPlayer2.Player.{what}"], check=True, stdout=subprocess.DEVNULL)
+        time.sleep(3)
 
     def hears(self, what, do):
         """Whether the player is told exactly this, once."""
@@ -179,15 +188,23 @@ class Phone:
         for node in self.nodes():
             for name in ("text", "content-desc"):
                 if re.fullmatch(pattern, node.get(name) or "", re.IGNORECASE):
-                    return node
+                    return node.attrib
         return None
 
     def wait(self, pattern, seconds=40):
-        return until(lambda: self.find(pattern), seconds, f"“{pattern}” on the phone")
+        return until(lambda: self.find(pattern) or self.patient(), seconds, f"“{pattern}” on the phone")
+
+    def patient(self):
+        """An emulator without a graphics card is slow, and says so in a window over the rest."""
+        if late := self.find("Wait"):
+            self.press(late)
+
+    def press(self, node):
+        left, top, right, bottom = map(int, re.findall(r"\d+", node["bounds"]))
+        self.shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
 
     def tap(self, pattern, seconds=40):
-        left, top, right, bottom = map(int, re.findall(r"\d+", self.wait(pattern, seconds).get("bounds")))
-        self.shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+        self.press(self.wait(pattern, seconds))
 
     def picture(self, name):
         time.sleep(1.5)
@@ -201,8 +218,21 @@ class Phone:
     def app(self, *how):
         self.shell("am", "start", "-n", f"{APP}/.MainActivity", *how)
 
-    def tile(self):
-        self.shell("cmd", "statusbar", "click-tile", f"{APP}/.PlayTile")
+    def tiles(self):
+        """Shows the one of the app, as a person would find it."""
+        self.shell("cmd statusbar expand-settings")
+        time.sleep(2)
+        self.shell("input swipe 540 400 540 1900 300")
+        time.sleep(2)
+        if not self.find("Play or pause.*"):
+            # New ones are at the end, on the next page.
+            self.shell("input swipe 950 1130 100 1130 200")
+            time.sleep(2)
+        self.wait("Play or pause.*")
+
+    def unlock(self):
+        self.shell("locksettings", "clear", "--old", PIN)
+        self.shell("input keyevent WAKEUP; wm dismiss-keyguard")
 
     def quit(self):
         """Ends the app as Android does when it needs the memory, so nothing of the page is left."""
@@ -233,10 +263,8 @@ def check(name, is_right, seen=""):
 
 def pairing(computer, phone):
     """Pairing."""
-    # A phone that has just started is slow, and says so in a window over the app.
     phone.shell("settings put global hide_error_dialogs 1; am wait-for-broadcast-idle")
-    if late := phone.find("Wait"):
-        phone.tap(late.get("text"))
+    phone.patient()
     until(lambda: float(phone.shell("cat", "/proc/loadavg").split()[0]) < 4, 120, "the phone to settle")
     phone.shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
     phone.shell("settings put global animator_duration_scale 0; svc power stayon true; cmd uimode night no")
@@ -286,9 +314,9 @@ def tile(computer, phone):
     phone.tap("Quick Settings tile")
     phone.tap("Add tile")
     time.sleep(2)
-    phone.shell("cmd statusbar expand-settings")
+    phone.tiles()
     phone.picture("tile")
-    computer.hears("PlayPause", phone.tile)
+    computer.hears("PlayPause", lambda: phone.tap("Play or pause.*"))
     phone.shell("cmd statusbar collapse")
 
 
@@ -298,42 +326,46 @@ def notification(computer, phone):
     time.sleep(6)
     phone.home()
     phone.shell("cmd statusbar expand-notifications")
-    phone.wait("Over the Hills and Back|Slow Train North")
+    computer.does("Play")
     phone.picture("notification")
-    computer.hears("Next", lambda: phone.tap("Next"))
+    computer.does("Pause")
+    phone.wait("Over the Hills and Back|Slow Train North")
+    computer.hears("Next", lambda: phone.tap("Next|Next track"))
     phone.shell("cmd statusbar collapse")
 
 
 def locked(computer, phone):
     """On the locked phone."""
     phone.shell("locksettings", "set-pin", PIN)
-    phone.shell("svc power stayon false; input keyevent SLEEP")
-    time.sleep(3)
+    phone.shell("input keyevent SLEEP")
+    time.sleep(6)
     phone.shell("input keyevent WAKEUP")
+    computer.does("Play")
+    phone.picture("locked")
+    computer.does("Pause")
     phone.wait("Over the Hills and Back|Slow Train North")
     check("the phone is locked", "mDreamingLockscreen=true" in phone.shell("dumpsys window") or "isKeyguardShowing=true" in phone.shell("dumpsys window"))
-    phone.picture("locked")
-    computer.hears("Next", lambda: phone.tap("Next"))
-    computer.hears("PlayPause", phone.tile)
-    phone.shell("input keyevent WAKEUP; wm dismiss-keyguard")
-    time.sleep(2)
-    phone.shell(f"input text {PIN}; input keyevent ENTER")
-    time.sleep(2)
-    phone.shell("locksettings", "clear", "--old", PIN)
-    phone.shell("svc power stayon true")
+    computer.hears("Next", lambda: phone.tap("Next|Next track"))
+    phone.tiles()
+    phone.picture("locked-tile")
+    computer.hears("PlayPause", lambda: phone.tap("Play or pause.*"))
+    check("the phone is still locked", "isKeyguardShowing=true" in phone.shell("dumpsys window"))
 
 
 def asleep(computer, phone):
     """The computer is asleep."""
     phone.home()
     computer.stop()
-    phone.app()
-    phone.wait("Wake up", 90)
-    phone.picture("asleep")
-    phone.tap("Wake up")
-    phone.wait("The signal was sent.*")
-    phone.picture("woken")
-    computer.start()
+    try:
+        # Anew, and not to the screen that was left.
+        phone.app("-f", "0x10008000")
+        phone.wait("Wake up", 90)
+        phone.picture("asleep")
+        phone.tap("Wake up")
+        phone.wait("The signal was sent.*")
+        phone.picture("woken")
+    finally:
+        computer.start()
     until(lambda: phone.find("Wake up") is None, 60, "the page to come back")
     check("the page comes back by itself", True)
 
@@ -376,6 +408,7 @@ def main():
                     if part is pairing:
                         break
                     phone.shell("cmd statusbar collapse")
+                phone.unlock()
         finally:
             with open(phone.pictures / "phone.log", "w") as file:
                 subprocess.run(["adb", "logcat", "-d"], stdout=file)

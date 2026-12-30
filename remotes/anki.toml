@@ -22,12 +22,6 @@ controls = [
   { type = "button", id = "reveal-good", label = "Reveal / Good", actions = [{ do = "keys", keys = "space" }] },
 ]
 
-[[rows]]
-more = true
-controls = [
-  { type = "touchpad" },
-]
-
 [translations.cs]
 "Anki review" = "Anki: opakování"
 "Reveal and rate cards" = "Otáčení a hodnocení kartiček"

@@ -5,6 +5,7 @@ import { reachable } from "../state/app.ts";
 import { computer, link, session } from "../state/link.ts";
 import { close, go } from "../state/route.ts";
 import { useText } from "../state/text.ts";
+import { useStatus } from "../state/update.ts";
 import { useValue } from "../state/value.ts";
 import { useAnswer } from "../tools/answer.ts";
 import { Sheet } from "../ui/dialog.tsx";
@@ -51,11 +52,12 @@ const Mark = ({ icon }: { icon: IconName }) => (
 function ComputerSheet() {
   const text = useText();
   const state = useValue(link);
+  const status = useStatus();
   const delay = useDelay();
   return (
     <>
       <div class="group">
-        <Fact label={text.status}>{state.is === "ready" ? text.connected : text.notConnected}</Fact>
+        <Fact label={text.status}>{status}</Fact>
         <Fact label={text.address}>{reachable().join(", ")}</Fact>
         <Fact label={text.delay}>{delay === null ? "–" : `${delay}\u00a0ms`}</Fact>
         {session.has("wake") && session.allows("wake") && <OwnMac />}

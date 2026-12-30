@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import type { Action } from "../actions/actions.ts";
-import { actions, add, perform, pressesOf, remove } from "../actions/actions.ts";
+import { actions, add, LIGHTS, perform, pressesOf, pressesOfLights, remove } from "../actions/actions.ts";
 import { canWriteTag, copy, writeTag } from "../actions/share.ts";
 import type { Link, RemoteSummary, View } from "../protocol/messages.ts";
 import { lastKnown, load, matches, refresh, remotes, sort } from "../remotes/catalogue.ts";
@@ -13,6 +13,8 @@ import { back, visit } from "../state/route.ts";
 import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { useAnswer } from "../tools/answer.ts";
+import { useLights } from "../tools/lights.tsx";
+import { nameOf, offered } from "../tools/tools.ts";
 import { dayOf } from "../tools/units.ts";
 import { tick } from "../ui/feel.ts";
 import { Disc } from "../ui/disc.tsx";
@@ -30,6 +32,7 @@ export const canLink = (): boolean => session.has("links") && session.allows("li
 export function Actions({ path }: { path: string }) {
   const known = useValue(actions);
   if (path === "add") return <AddFrom />;
+  if (path === `add/${LIGHTS}`) return <AddLight />;
   if (path.startsWith("add/")) return <AddOne remote={path.slice("add/".length)} />;
   const one = path ? known[Number(path)] : undefined;
   return one ? <One action={one} /> : <All />;
@@ -108,6 +111,7 @@ function Links() {
 }
 
 function AddFrom() {
+  const text = useText();
   const known = useValue(remotes);
   const { is } = useValue(link);
   const [query, setQuery] = useState("");
@@ -120,6 +124,8 @@ function AddFrom() {
       return approved && matches(query, name, description, say(remote, name), say(remote, description));
     })
     .map((remote) => ({ id: remote.id, name: say(remote, remote.name) }));
+  const lights = nameOf("lights", text);
+  if (offered().includes("lights") && matches(query, lights)) ready.push({ id: LIGHTS, name: lights });
   return (
     <div class="list-page">
       <Search value={query} onChange={setQuery} />
@@ -141,11 +147,20 @@ function AddOne({ remote: id }: { remote: string }) {
     if (is === "ready") load(id).then(setRemote, sayWhy);
   }, [id, is]);
   if (!remote) return null;
-  const presses = pressesOf(translated(remote, language()), text);
+  return <Presses all={pressesOf(translated(remote, language()), text)} />;
+}
+
+function AddLight() {
+  const text = useText();
+  const lights = useLights();
+  return lights && <Presses all={pressesOfLights(lights, text)} />;
+}
+
+function Presses({ all }: { all: Action[] }) {
   return (
     <div class="list-page">
       <ul class="list">
-        {presses.map((action) => (
+        {all.map((action) => (
           <Row
             key={`${action.control} ${action.value}`}
             name={action.name}
@@ -156,7 +171,7 @@ function AddOne({ remote: id }: { remote: string }) {
           />
         ))}
       </ul>
-      {presses.length === 0 && <Nothing />}
+      {all.length === 0 && <Nothing />}
     </div>
   );
 }
@@ -174,7 +189,7 @@ function One({ action }: { action: Action }) {
   const [isWriting, setWriting] = useState(false);
   // Whoever has the link has no permissions of their own, so a person has to have approved the remote.
   const isReviewed = !useValue(remotes).find(({ id }) => id === action.remote)?.unreviewed;
-  const mayLink = canLink() && isReviewed;
+  const mayLink = canLink() && isReviewed && action.remote !== LIGHTS;
   const create = async () => {
     const { name, remote, control, value } = action;
     try {

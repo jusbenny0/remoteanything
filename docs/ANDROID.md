@@ -30,6 +30,9 @@ address, the app looks for it with DNS-SD. It goes by the announced fingerprint,
 never by the name, and even that is only a hint: the address is kept after the
 computer answered there. The last two are kept, beside those that it told itself.
 
+While the app is not seen it neither tries again nor looks around, to spare the
+battery. It starts at once when it is seen again.
+
 This needs an agent that knows the `Host` name `<server id>.remoteanything.internal`.
 With an older one the app keeps to the address it was paired at. After updating
 the agent, scan its code once more; the app offers it when the computer does not

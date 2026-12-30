@@ -75,7 +75,7 @@ export function Power() {
         {(Object.keys(SIGNS) as Action[]).filter((action) => known.includes(action)).map((action) => (
           <Sure
             key={action}
-            class={action === "power_off" ? "control wide" : "control"}
+            class={action === "power_off" ? "control wide harm" : "control"}
             icon={SIGNS[action]}
             label={text.powerActions[action]}
             ask={text.powerSure[action]}

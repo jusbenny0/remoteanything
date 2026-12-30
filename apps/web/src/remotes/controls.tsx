@@ -23,6 +23,14 @@ export interface Panel {
   /** Performs a control; `null` while the computer is away. */
   run(control: string, value?: Value): Promise<void>;
   state: RemoteState | null;
+  /** The keyboard is about to open from this remote. */
+  keyboard(): void;
+}
+
+/** Only what is started or ended has a colour, the rest stays calm. */
+function toneOf(icon: string | null | undefined): string {
+  if (icon === "close" || icon === "power") return " harm";
+  return icon === "play" || icon === "play-pause" ? " play" : "";
 }
 
 const FIRST_REPEAT = 420;
@@ -66,7 +74,7 @@ export function ControlView({ of, panel, main = false }: { of: Face; panel: Pane
         </div>
       );
     case "keyboard":
-      return <OpenKeyboard />;
+      return <OpenKeyboard panel={panel} />;
     case "now_playing":
       return <Playing prefix={of.player ?? ""} />;
     default:
@@ -101,7 +109,7 @@ function Button({ of, panel, main }: { of: Of<"button">; panel: Panel; main: boo
   return (
     <button
       type="button"
-      class={main ? "control main" : "control"}
+      class={`control${main ? " main" : toneOf(of.icon)}`}
       aria-label={of.label}
       aria-busy={busy}
       {...hold}
@@ -214,10 +222,13 @@ function Shown({ of, panel }: { of: Of<"value">; panel: Panel }) {
   );
 }
 
-function OpenKeyboard() {
+function OpenKeyboard({ panel }: { panel: Panel }) {
   const text = useText();
   return (
-    <button type="button" class="control" aria-label={text.keyboard} onClick={() => visit("keyboard")}>
+    <button type="button" class="control" aria-label={text.keyboard} onClick={() => {
+      visit("keyboard");
+      panel.keyboard();
+    }}>
       <Sign icon="keyboard" label={text.keyboard} />
     </button>
   );

@@ -1,6 +1,5 @@
 package io.github.jusbenny0.remoteanything
 
-import android.app.Activity
 import android.app.StatusBarManager
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
@@ -12,16 +11,20 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import android.widget.Switch
+import androidx.activity.ComponentActivity
+import androidx.activity.enableEdgeToEdge
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsCompat.Type
 
 /** Turns on what works outside of the app. Everything is off at first. */
-class OutsideActivity : Activity() {
+class OutsideActivity : ComponentActivity() {
     private val tile by lazy { ComponentName(this, PlayTile::class.java) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        window.isNavigationBarContrastEnforced = false
         setContentView(R.layout.outside)
         ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.outside)) { view, insets ->
             val taken = insets.getInsets(Type.systemBars() or Type.displayCutout())

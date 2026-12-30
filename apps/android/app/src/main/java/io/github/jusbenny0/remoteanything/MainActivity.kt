@@ -59,19 +59,24 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
     private lateinit var finder: Finder
     /** The page could not be loaded and has to be asked for again. */
     private var isLost = false
+    /** Android took the page away, mostly to get memory. */
+    private var isCrashed = false
     /** The computer answers nowhere. The page may still be there below. */
     private var isAway = false
     private var isForged = false
     /** The same about an address that is tried for pairing. */
     private var wasForged = false
-    /** Marks the one next try in [clock]. */
-    private val retry = Any()
-    /** The same for asking how to wake the computer. */
+    private val retry = Retry(clock::postDelayed, clock::removeCallbacks, ::attempt)
+    /** Marks the next question how to wake the computer in [clock]. */
     private val asking = Any()
     /** What came of waking the computer, for the screen that says it does not answer. */
     private var note: Int? = null
     /** The text of that screen while it is there. */
     private var shown: String? = null
+    /** What the app was opened for has been answered before. */
+    private var isOld = false
+    /** The page can go through the tunnel. Nothing is answered before that. */
+    private var isReady = false
     private var pageColour: Int? = null
     /** Counts what the person started, so that late answers of the network are dropped. */
     private var turn = 0
@@ -117,36 +122,49 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
                 else -> moveTaskToBack(true)
             }
         }
-        val isOld = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        isOld = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         // Everything of the page goes through the tunnel, and nothing around it.
         val way = ProxyConfig.Builder().addProxyRule("http://127.0.0.1:${tunnel.port}").removeImplicitRules().build()
         ProxyController.getInstance().setProxyOverride(way, mainExecutor) {
+            isReady = true
             if (!isDestroyed && (isOld || !answer(intent))) begin()
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        answer(intent)
+        setIntent(intent)
+        isOld = false
+        if (isReady) answer(intent)
     }
 
     override fun onStart() {
         super.onStart()
         networks.start()
         if (isAway) seek()
-        if (isAway && !isLost) tunnel.refresh()
+        retry.shown()
     }
 
     override fun onStop() {
         super.onStop()
         networks.stop()
-        clock.removeCallbacksAndMessages(retry)
+        retry.hidden()
+        clock.removeCallbacksAndMessages(asking)
         finder.stop()
     }
 
     override fun onResume() {
         super.onResume()
-        if (isLost) client?.again() else if (client != null) soon()
+        if (!isLost && client != null) soon()
+    }
+
+    /** Does nothing if all is well. */
+    private fun attempt() {
+        when {
+            isCrashed -> begin()
+            isLost -> client?.again()
+            isAway -> tunnel.refresh()
+        }
     }
 
     /** The buttons on the side change the volume of the computer while its page wants them. */
@@ -307,6 +325,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
         page?.destroy()
         client = null
         isLost = false
+        isCrashed = false
         stayAwake(false)
     }
 
@@ -336,8 +355,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
         isLost = true
         tunnel.failed()
         showLost()
-        clock.removeCallbacksAndMessages(retry)
-        clock.postDelayed({ if (isLost) client?.again() }, retry, 4_000)
+        retry.later()
     }
 
     override fun learned(addresses: List<Address>) {
@@ -352,7 +370,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
             runOnUiThread {
                 val computer = store.computer?.takeIf { !isDestroyed && it.fingerprint == fingerprint && !it.isFixed } ?: return@runOnUiThread
                 remember(computer.found(address))
-                tunnel.refresh()
+                if (retry.isSeen) tunnel.refresh()
             }
         }
     }
@@ -362,7 +380,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
     override fun found(address: Address) = runOnUiThread {
         if (isDestroyed || tunnel.computer?.fingerprint != store.computer?.fingerprint) return@runOnUiThread
         settle()
-        if (isLost) client?.again() else reveal()
+        if (isLost) retry.now() else reveal()
     }
 
     override fun lost(isForged: Boolean) = runOnUiThread {
@@ -371,9 +389,8 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
         isAway = true
         this.isForged = isForged
         // The page tries again by itself, but not at once.
-        clock.removeCallbacksAndMessages(retry)
-        clock.postDelayed({ if (isLost) client?.again() else if (isAway) tunnel.refresh() }, retry, 4_000)
-        if (lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) seek()
+        retry.later()
+        if (retry.isSeen) seek()
         showLost()
     }
 
@@ -500,7 +517,11 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
     }
 
     override fun crashed() {
-        clock.post { begin() }
+        clock.post {
+            drop(client)
+            isCrashed = true
+            retry.now()
+        }
     }
 
     override fun elsewhere() {
