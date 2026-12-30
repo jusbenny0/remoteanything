@@ -9,7 +9,7 @@ import { Power } from "./power.tsx";
 import { Sound } from "./sound.tsx";
 import { Tasks } from "./tasks.tsx";
 import type { Tool } from "./tools.ts";
-import { isAllowed, permissionFor } from "./tools.ts";
+import { isAllowed, offered, permissionFor } from "./tools.ts";
 import { Windows } from "./windows.tsx";
 
 const VIEWS: Record<Tool, ComponentType<{ path: string }>> = {
@@ -38,6 +38,7 @@ export function ToolView({ tool, path }: { tool: Tool; path: string }) {
       </div>
     );
   }
+  if (is === "ready" && !offered().includes(tool)) return <p class="nothing">{text.errors.unavailable}</p>;
   const View = VIEWS[tool];
   return <View path={path} />;
 }

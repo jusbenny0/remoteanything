@@ -18,8 +18,8 @@ export type PairingProblem =
 export type State =
   /** No computer is stored. */
   | { is: "unpaired" }
-  /** `asking`: the person has to agree on the computer, or type `code` there. */
-  | { is: "pairing"; asking: boolean; code: string | null }
+  /** With `code` the person has to do something on the computer: compare it, or type it there. */
+  | { is: "pairing"; code: string | null; compare: boolean }
   | { is: "pairing-failed"; reason: PairingProblem }
   /** `attempts` that failed since the last success. */
   | { is: "connecting"; attempts: number }
@@ -130,13 +130,14 @@ export class Session {
   async pair(invitation: Invitation | null): Promise<void> {
     this.stop();
     const run = ++this.#run;
-    this.#set({ is: "pairing", asking: false, code: null });
+    const compare = invitation !== null;
+    this.#set({ is: "pairing", code: null, compare });
     let connection: Connection | null = null;
     try {
       connection = await this.#open();
       const key = await this.#options.createKey();
       const fingerprint = await pair(connection, key, this.#options.deviceName, invitation, (code) => {
-        if (run === this.#run) this.#set({ is: "pairing", asking: true, code });
+        if (run === this.#run) this.#set({ is: "pairing", code, compare });
       });
       if (run !== this.#run) return connection.close();
       const { server_name: name, server_id: serverId } = connection.hello;

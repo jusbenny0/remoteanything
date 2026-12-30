@@ -51,6 +51,21 @@ function until<S extends State["is"]>(is: S): Promise<Extract<State, { is: S }>>
   });
 }
 
+test("both sides show the same digits for a QR code", async () => {
+  const shown = new Promise<string>((resolve) => {
+    agent.accept = async (_, code) => {
+      resolve(code);
+      await new Promise((later) => setTimeout(later, 100));
+      return true;
+    };
+  });
+  void session.pair(invitation());
+  const code = await shown;
+  await new Promise((later) => setTimeout(later, 30));
+  assert.deepEqual(session.state, { is: "pairing", code, compare: true });
+  await until("ready");
+});
+
 test("pairs, stays connected and is remembered", async () => {
   const states: string[] = [];
   session.subscribe(() => states.push(session.state.is));

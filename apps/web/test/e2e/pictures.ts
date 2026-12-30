@@ -58,6 +58,14 @@ const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unknown>> = 
       (page: Page) => open(page, `own/${tool}`),
     ]),
   ),
+  "own-file-open": async (page) => {
+    await open(page, "own/files/Downloads");
+    await page.getByText("timetable.pdf").click();
+  },
+  "own-task-open": async (page) => {
+    await open(page, "own/tasks");
+    await page.locator(".list-main").first().click();
+  },
   menu: async (page) => {
     const button = page.locator(".menu-button");
     if (await button.isVisible()) await button.click();

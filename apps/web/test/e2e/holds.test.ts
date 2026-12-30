@@ -54,6 +54,18 @@ describe("what is held ends", () => {
     assert.deepEqual(events(), ["delete click"]);
   });
 
+  test("a button held for long stays held", async () => {
+    phone.agent.patience = 2_000;
+    await phone.pair("#mouse");
+    await phone.touch("touchStart", await at("Left"));
+    await wait(3_500);
+    assert.deepEqual(events(), ["left down"]);
+    await phone.touch("touchEnd");
+    await wait(100);
+    assert.deepEqual(events(), ["left down", "left up"]);
+    await quiet();
+  });
+
   test("a cancelled touch does not count as a tap on Ctrl", async () => {
     await phone.pair("#keyboard");
     await phone.touch("touchStart", await at("Ctrl"));

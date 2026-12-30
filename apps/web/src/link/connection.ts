@@ -16,6 +16,9 @@ const CONGESTED = 1_024;
 /** Bytes of one message that the computer accepts. */
 const LONGEST = 64 * 1024;
 
+/** While something is held, the computer ends a connection that is silent for long. */
+const HOLDING = 1_000;
+
 /** The connection ended before the answer came. */
 export class Disconnected extends Error {
   constructor(reason = "disconnected") {
@@ -50,6 +53,7 @@ export class Connection {
   #over = false;
   #settleEnded!: () => void;
   readonly #held = new Map<string, Request>();
+  #holding: ReturnType<typeof setInterval> | undefined;
   readonly #motion: Record<Motion, [number, number]> = {
     "pointer.move": [0, 0],
     "pointer.scroll": [0, 0],
@@ -148,7 +152,7 @@ export class Connection {
 
   /** Presses a button until `up`, or until `release` if that never comes. */
   buttonDown(button: Button): void {
-    this.#held.set(button, { type: "pointer.button", button, action: "up" });
+    this.#hold(button, { type: "pointer.button", button, action: "up" });
     this.tell({ type: "pointer.button", button, action: "down" });
   }
 
@@ -157,7 +161,7 @@ export class Connection {
   }
 
   keyDown(key: string): void {
-    this.#held.set(`key ${key}`, { type: "key.event", key, action: "up" });
+    this.#hold(`key ${key}`, { type: "key.event", key, action: "up" });
     this.tell({ type: "key.event", key, action: "down" });
   }
 
@@ -170,9 +174,21 @@ export class Connection {
     for (const name of [...this.#held.keys()]) this.#let(name);
   }
 
+  #hold(name: string, up: Request): void {
+    this.#held.set(name, up);
+    // From a timer of the page, so that it stops when the page is frozen.
+    this.#holding ??= setInterval(() => void this.alive(), HOLDING);
+  }
+
   #let(name: string): void {
     const up = this.#held.get(name);
     if (this.#held.delete(name) && up) this.tell(up);
+    if (this.#held.size === 0) this.#stopHolding();
+  }
+
+  #stopHolding(): void {
+    clearInterval(this.#holding);
+    this.#holding = undefined;
   }
 
   #ask(request: Request, timeout: number): Promise<unknown> {
@@ -251,6 +267,7 @@ export class Connection {
     this.#over = true;
     clearTimeout(this.#flushTimer);
     this.#held.clear();
+    this.#stopHolding();
     this.#reader?.(new Disconnected());
     this.#reader = null;
     for (const { reject } of this.#requests.values()) reject(new Disconnected());

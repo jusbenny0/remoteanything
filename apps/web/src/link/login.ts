@@ -34,14 +34,15 @@ export class TooOld extends Error {}
 /**
  * Pairs over a fresh connection, by QR code or, without an invitation, by six
  * digits that the person types on the computer. `pending` is called when the
- * computer is asking them. Returns the fingerprint once they agreed.
+ * computer is asking them, with the digits to type or to compare. Returns the
+ * fingerprint once they agreed.
  */
 export async function pair(
   connection: Connection,
   key: DeviceKey,
   deviceName: string,
   invitation: Invitation | null,
-  pending: (code: string | null) => void,
+  pending: (code: string) => void,
 ): Promise<Bytes> {
   if (!invitation && !connection.hello.fingerprint) throw new TooOld();
   const fingerprint = invitation?.fingerprint ?? handshake.decode(connection.hello.fingerprint!, 32);
@@ -69,7 +70,7 @@ export async function pair(
     ...(invitation && { proof: handshake.encode(handshake.proof(invitation.secret, transcript)) }),
   });
   await connection.expect("pair.pending");
-  pending(invitation ? null : handshake.code(transcript));
+  pending(handshake.code(transcript));
   await connection.expect("pair.done", DECISION);
   return fingerprint;
 }

@@ -148,6 +148,27 @@ for (const engine of ["chromium", "firefox"] as const) {
       assert.deepEqual(computer().done, ["power_off"]);
     });
 
+    test("what this computer cannot do says so", async () => {
+      phone.agent.features = phone.agent.features.filter((name) => name !== "audio");
+      await phone.pair("#own/sound");
+      await phone.page.getByText("This computer cannot do that.").waitFor();
+    });
+
+    test("the number to compare is shown until the person decided", async () => {
+      const { agent, page } = phone;
+      let decide = (_: boolean) => {};
+      let number = "";
+      agent.accept = (_, code) => {
+        number = `${code.slice(0, 3)} ${code.slice(3)}`;
+        return new Promise((resolve) => (decide = resolve));
+      };
+      await page.goto(`${phone.address}/${agent.invite()}`);
+      await page.getByRole("heading", { name: "Confirm on the computer if it shows the same number" }).waitFor();
+      assert.equal(await page.locator(".pair-code").innerText(), number);
+      decide(true);
+      await page.locator(".dock").waitFor();
+    });
+
     test("what is not allowed says how to allow it", async () => {
       phone.agent.permissions = ["input"];
       await phone.pair("#remotes");

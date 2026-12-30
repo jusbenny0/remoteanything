@@ -54,7 +54,7 @@ export class Agent {
   /** Every request in the order it came, without the handshake. */
   readonly log: Request[] = [];
   /** Decides like the person at the computer. */
-  accept: (deviceName: string) => Promise<boolean> = async () => true;
+  accept: (deviceName: string, code: string) => Promise<boolean> = async () => true;
   /** Milliseconds before a request is looked at, to imitate a slow network. */
   delay = 0;
   protocol = PROTOCOL;
@@ -74,6 +74,8 @@ export class Agent {
   unreported = new Set<Topic>();
   /** Requests that it never answers, as if the network had died. */
   readonly ignores = new Set<Request["type"]>();
+  /** How long a device that holds something may be silent. */
+  patience = 5_000;
   readonly #watching = new Map<WebSocket, () => void>();
 
   constructor(remotes = REMOTES) {
@@ -210,7 +212,7 @@ export class Agent {
           send({ type: "pair.pending" });
           const agreed = byCode
             ? (await this.#typed) === handshake.code(transcript)
-            : await this.accept(pairing.request.device_name);
+            : await this.accept(pairing.request.device_name, handshake.code(transcript));
           this.#typed = null;
           if (!agreed) throw new Failure("pairing_rejected");
           const id = handshake.deviceId(publicKey);
@@ -248,6 +250,11 @@ export class Agent {
     };
 
     let turn = Promise.resolve();
+    let silence: NodeJS.Timeout | undefined;
+    const listenOn = () => {
+      clearTimeout(silence);
+      if (held.size > 0) silence = setTimeout(() => socket.terminate(), this.patience);
+    };
     socket.on("message", (raw) => {
       const request = JSON.parse(String(raw)) as Request & { id?: number | null };
       turn = turn.then(async () => {
@@ -261,9 +268,11 @@ export class Agent {
           send({ type: "error", id: request.id ?? null, code, message: String(error) });
           if (!device) socket.close();
         }
+        listenOn();
       });
     });
     socket.on("close", () => {
+      clearTimeout(silence);
       this.#sockets.delete(socket);
       this.#watching.delete(socket);
       this.world.heldAtEnd = [...held];

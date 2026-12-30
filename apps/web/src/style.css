@@ -601,12 +601,14 @@ button {
 
 .list li {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   border-bottom: 1px solid var(--line);
 }
 
+/* Buttons that do not fit next to it go below. */
 .list-main {
-  flex: 1;
+  flex: 1 1 12rem;
   min-width: 0;
   min-height: 56px;
   display: flex;
@@ -646,12 +648,12 @@ button {
 }
 
 .list-actions {
-  flex: none;
+  max-width: 100%;
+  margin-left: auto;
   display: flex;
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--gap);
-  max-width: 65%;
   padding: 4px 0;
 }
 

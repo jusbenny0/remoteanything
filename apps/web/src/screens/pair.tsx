@@ -19,10 +19,10 @@ export function Pair() {
     );
   }
   if (state.is === "pairing") {
-    const { code } = state;
+    const { code, compare } = state;
     return (
       <main class="pair" aria-live="polite">
-        <h1>{code ? text.pairType : state.asking ? text.pairAsking(location.hostname) : text.pairWait}</h1>
+        <h1>{!code ? text.pairWait : compare ? text.pairCompare : text.pairType}</h1>
         {code && <p class="pair-code">{`${code.slice(0, 3)} ${code.slice(3)}`}</p>}
       </main>
     );
