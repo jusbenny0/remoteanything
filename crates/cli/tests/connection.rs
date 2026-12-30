@@ -993,3 +993,29 @@ async fn links_press_one_button_until_something_changes() {
     pc.app.revoke(&device).unwrap();
     assert_eq!(std::fs::read_to_string(pc.dir.path().join("state/links.json")).unwrap(), "[]");
 }
+
+#[tokio::test]
+async fn a_phone_makes_a_remote_that_waits_for_approval() {
+    let pc = computer().await;
+    let device = key();
+    let mut phone = pc.pair(&device).await;
+    let toml = "format = 1\nid = \"mine\"\nname = \"Mine\"\npermissions = [\"input\"]\n[[rows]]\ncontrols = [\
+                { type = \"button\", id = \"a\", label = \"A\", actions = [{ do = \"keys\", keys = \"a\" }] }]";
+    let remote = Box::new(remoteanything_protocol::remote::Remote::from_toml(toml).unwrap());
+    let run = || Request::RemotesRun { remote: "mine".into(), control: "a".into(), value: None };
+    phone.request(Request::RemotesSave { remote: remote.clone() }).await.unwrap();
+    assert_eq!(code(phone.request(run()).await.unwrap_err()), ErrorCode::NotApproved);
+    let draft = phone.request(Request::RemotesDraft { remote: "mine".into() }).await.unwrap();
+    assert_eq!(draft, Reply::Draft(remote.clone()));
+
+    let mut other = pc.pair(&key()).await;
+    let e = other.request(Request::RemotesSave { remote: remote.clone() }).await.unwrap_err();
+    assert_eq!(code(e), ErrorCode::Forbidden);
+
+    let hash = pc.app.remotes.get("mine").unwrap().hash;
+    pc.app.remotes.approve("mine", &hash).unwrap();
+    phone.request(run()).await.unwrap();
+    assert_eq!(code(phone.request(Request::RemotesSave { remote }).await.unwrap_err()), ErrorCode::Forbidden);
+    let e = phone.request(Request::RemotesRemove { remote: "mine".into() }).await.unwrap_err();
+    assert_eq!(code(e), ErrorCode::NotFound);
+}
