@@ -39,6 +39,7 @@ use ::windows::Win32::System::Threading::{
 };
 use ::windows::core::HSTRING;
 use process::Owned;
+use sha2::{Digest, Sha256};
 use tokio::signal::windows::{ctrl_c, ctrl_close, ctrl_logoff, ctrl_shutdown};
 use tracing_subscriber::fmt::writer::BoxMakeWriter;
 
@@ -182,9 +183,10 @@ pub fn log(dirs: &Dirs) -> BoxMakeWriter {
 
 /// The name of the signal that ends the agent of these directories.
 fn signal(dirs: &Dirs) -> HSTRING {
-    let pipe = dirs.host_socket().display().to_string();
-    let name = pipe.rsplit('\\').next().unwrap_or_default().to_string();
-    HSTRING::from(format!(r"Local\{name}-end"))
+    // Such a name cannot contain the path itself, and `run` differs for everybody.
+    let path = dirs.runtime.to_string_lossy().to_lowercase();
+    let hash: String = Sha256::digest(path)[..16].iter().map(|b| format!("{b:02x}")).collect();
+    HSTRING::from(format!(r"Local\remoteanything-{hash}-end"))
 }
 
 /// Waits until somebody asks the agent to end.

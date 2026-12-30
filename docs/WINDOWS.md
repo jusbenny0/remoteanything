@@ -34,6 +34,11 @@ changes the firewall or the kind of a network.
 | Windows | list, focus, close, minimize, maximize; full screen through F11, with an error if the application does not know it. No list of virtual desktops, but there is a remote with their shortcuts |
 | Applications | everything in the Start menu, with pictures |
 | Files, clipboard | yes |
+| Players | those that Windows shows next to its volume; VLC 3 only with the remote that uses its keys |
+| Volume | of outputs and of each program, and which output is used. Windows has no documented way to choose the output, so a helper process does it, and an error says when that stops working |
+| Power | lock, log out, sleep, hibernate, restart, shut down, screen off; what the computer cannot do is not offered |
+| Brightness | of a built-in screen, not of a monitor on a cable |
+| Processes | list, and end those of the user; not those of other users, of an administrator or of the session |
 | Picture of the screen | yes, after somebody at the computer has said yes once. A banner says who sees it |
 | Commands | programs on `PATH`; `sh` only if it is installed, `python3` also means `python` |
 
@@ -58,11 +63,11 @@ anything, so that none can answer it itself.
 |---|---|
 | Files | `%LOCALAPPDATA%\RemoteAnything` with `config`, `state` and `run`; only the user and the system itself may open them |
 | With `--root DIR` | everything below `DIR` |
-| For the person at the computer | `\\.\pipe\remoteanything-<SID>-host` |
-| For assistants | `\\.\pipe\remoteanything-<SID>-agent` |
+| For the person at the computer | a named pipe, its name is in `run\host.pipe` |
+| For assistants | the same in `run\agent.pipe` |
 
-`<SID>` is that of the user, as `whoami /user` shows it. With `--root` the names
-have one more part, so that several agents do not meet.
+The pipes get new names at every start of the agent, because anybody on the
+computer could take a name that is known before.
 
 What is said there is the same as on the Unix sockets: one JSON object per line,
 `HostRequest` in and `LocalReply` out, see `crates/protocol/src/local.rs`. Rust
@@ -77,7 +82,12 @@ A pairing window belongs to the connection that opened it. It closes when that
 connection ends, so the program keeps one open for `pair_open`, `pair_wait` and
 `pair_decide`.
 
-Anybody on the computer could make a pipe of any free name. So the agent lets
-only its own user in, refuses the network and does not start if the name is
-taken, and a program has to check that the pipe belongs to its own user before
-it sends anything. `Local::connect` does that.
+Everybody on the computer sees which pipes there are. So the agent lets only its
+own user in and refuses the network, and a program has to check that the pipe
+belongs to its own user before it sends anything. `Local::connect` does all of
+that.
+
+## Updates
+
+A release has no programs for Windows yet. The agent does not look for one there
+and does not offer updates to phones.

@@ -31,6 +31,11 @@ pub mod server;
 pub mod tailscale;
 pub mod text;
 pub mod transfer;
+#[cfg(target_os = "linux")]
+pub mod update;
+#[cfg(windows)]
+#[path = "win/update.rs"]
+pub mod update;
 pub mod wake;
 pub mod web;
 pub mod windows;

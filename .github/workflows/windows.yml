@@ -28,7 +28,7 @@ jobs:
         with:
           persist-credentials: false
       - shell: bash
-        run: cargo test --no-fail-fast $(printf -- '-p %s ' $PACKAGES)
+        run: cargo test --locked --no-fail-fast $(printf -- '-p %s ' $PACKAGES)
   programs:
     runs-on: windows-latest
     timeout-minutes: 45

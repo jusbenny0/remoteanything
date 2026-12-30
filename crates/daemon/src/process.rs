@@ -37,7 +37,7 @@ async fn start(argv: &[&str], timeout: Duration, max: usize, value: Option<&str>
     if let Some(value) = value {
         command.env("VALUE", value);
     }
-    command.current_dir(home());
+    at_home(&mut command);
     let mut child = command.spawn().map_err(|e| not_started(program, &e))?;
     let group = Group::of(&child);
     let out = Reading::new(child.stdout.take().expect("piped"), max);
@@ -67,7 +67,7 @@ pub async fn hand_over(argv: &[&str], timeout: Duration) -> Result<(), Failure> 
     // Only the helper itself, never its group: the application may be in it.
     command.kill_on_drop(true);
     separate(&mut command);
-    command.current_dir(home());
+    at_home(&mut command);
     let mut child = command.spawn().map_err(|e| not_started(program, &e))?;
     match tokio::time::timeout(timeout, child.wait()).await {
         Ok(status) => match status? {
@@ -75,6 +75,14 @@ pub async fn hand_over(argv: &[&str], timeout: Duration) -> Result<(), Failure> 
             s => Err(Failure::failed(format!("{program} ended with {s}"))),
         },
         Err(_) => Err(Failure::failed(format!("{program} was stopped after {} s", timeout.as_secs()))),
+    }
+}
+
+/// Without a home, where the agent is.
+fn at_home(command: &mut tokio::process::Command) {
+    let home = home();
+    if !home.as_os_str().is_empty() {
+        command.current_dir(home);
     }
 }
 
