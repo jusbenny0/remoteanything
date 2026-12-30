@@ -32,6 +32,7 @@ use std::os::windows::io::AsRawHandle;
 use std::sync::{Mutex, Once};
 use std::time::Duration;
 
+use ::windows::Win32::Foundation::WIN32_ERROR;
 use ::windows::Win32::System::Console::{ATTACH_PARENT_PROCESS, AttachConsole};
 use ::windows::Win32::System::Threading::{
     CreateEventW, EVENT_MODIFY_STATE, INFINITE, OpenEventW, SetEvent, WaitForSingleObject,
@@ -86,6 +87,12 @@ pub const ELSEWHERE: &[&str] = &[
     "workspaces",
     "zathura",
 ];
+
+/// An error of the system as the standard library knows it. Without this its
+/// kind is lost.
+pub fn io_error(e: ::windows::core::Error) -> io::Error {
+    WIN32_ERROR::from_error(&e).map_or_else(|| e.into(), |code| io::Error::from_raw_os_error(code.0 as i32))
+}
 
 /// Whether a group of requests works here at all.
 pub fn offers(feature: &str) -> bool {
@@ -183,7 +190,8 @@ fn signal(dirs: &Dirs) -> HSTRING {
 /// Waits until somebody asks the agent to end.
 pub fn end(dirs: &Dirs) -> io::Result<impl Future<Output = ()>> {
     let security = remoteanything_local::private()?;
-    let event = unsafe { CreateEventW(Some(&security.attributes()), true, false, &signal(dirs)) }?;
+    let event = unsafe { CreateEventW(Some(&security.attributes()), true, false, &signal(dirs)) }
+        .map_err(io_error)?;
     let (event, (sender, asked)) = (Owned(event), tokio::sync::oneshot::channel());
     std::thread::spawn(move || {
         let event = event;

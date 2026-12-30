@@ -27,11 +27,12 @@ use windows::Win32::UI::WindowsAndMessaging::{
 };
 use windows::core::{BOOL, PWSTR};
 
-use super::apps;
 use super::process::{Owned, is_above_us};
+use super::{apps, input};
 use crate::error::Failure;
 use crate::windows::{Front, Report, Window, Windows};
 
+const F11: u16 = 87;
 const PAUSE: Duration = Duration::from_millis(300);
 /// How long a window may take to come to the front.
 const PATIENCE: Duration = Duration::from_secs(1);
@@ -265,6 +266,12 @@ pub fn monitors() -> Vec<Monitor> {
     monitors
 }
 
+fn is_full(window: HWND) -> bool {
+    let whole = monitor(unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) });
+    // Those with a frame are larger than the screen when they are maximized.
+    whole.is_some_and(|(whole, _)| whole == rectangle(window))
+}
+
 /// Everything the desktop shows now.
 fn look() -> Windows {
     let front = unsafe { GetForegroundWindow() };
@@ -276,7 +283,6 @@ fn look() -> Windows {
         }
         let (app, window_class) = names(window);
         let maximized = unsafe { IsZoomed(window) }.as_bool();
-        let whole = monitor(unsafe { MonitorFromWindow(window, MONITOR_DEFAULTTONEAREST) });
         windows.push(Window {
             id: format!("{:x}-{}", window.0 as usize, program_of(window)),
             title,
@@ -284,7 +290,7 @@ fn look() -> Windows {
             window_class,
             active: window == front,
             minimized: unsafe { IsIconic(window) }.as_bool(),
-            fullscreen: !maximized && whole.is_some_and(|(whole, _)| whole == rectangle(window)),
+            fullscreen: is_full(window),
             maximized,
             desktops: Vec::new(),
         });
@@ -324,10 +330,23 @@ fn act(number: isize, pid: u32, action: WindowAction) -> Option<Result<(), Failu
         WindowAction::Minimize => show(SW_MINIMIZE),
         WindowAction::Maximize if unsafe { IsZoomed(window) }.as_bool() => show(SW_RESTORE),
         WindowAction::Maximize => show(SW_MAXIMIZE),
-        WindowAction::Fullscreen => {
-            Err(Failure::unavailable("on Windows only the application itself can fill the screen"))
-        }
+        WindowAction::Fullscreen => fill(window),
     })
+}
+
+/// Only the application itself can do it, and nearly all know F11.
+fn fill(window: HWND) -> Result<(), Failure> {
+    let before = is_full(window);
+    focus(window)?;
+    input::press(F11).map_err(Failure::failed)?;
+    let until = std::time::Instant::now() + PATIENCE;
+    while std::time::Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(50));
+        if is_full(window) != before {
+            return Ok(());
+        }
+    }
+    Err(Failure::unavailable("this application does not fill the screen with F11"))
 }
 
 fn focus(window: HWND) -> Result<(), Failure> {

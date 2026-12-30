@@ -1,7 +1,7 @@
 //! Finds out why a phone cannot reach or control this computer.
 
 use std::io::ErrorKind;
-use std::net::{IpAddr, SocketAddr};
+use std::net::IpAddr;
 use std::time::Duration;
 
 use remoteanything_daemon::net;

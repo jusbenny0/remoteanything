@@ -22,7 +22,7 @@ pub async fn is_locked() -> Result<bool, Failure> {
             .map_err(|e| unknown(&e))?;
         let info = &*found.0.cast::<WTSINFOEXW>();
         let known = size as usize >= size_of::<WTSINFOEXW>() && info.Level == 1;
-        let flags = known.then(|| info.Data.WTSInfoExLevel1.SessionFlags);
+        let flags = if known { Some(info.Data.WTSInfoExLevel1.SessionFlags) } else { None };
         WTSFreeMemory(found.0.cast());
         flags
     };

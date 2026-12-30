@@ -51,11 +51,7 @@ async fn main() -> Result<()> {
     }
     let filter = tracing_subscriber::EnvFilter::try_from_env("REMOTEANYTHING_LOG")
         .unwrap_or_else(|_| "info,mdns_sd=error".into());
-    tracing_subscriber::fmt()
-        .with_env_filter(filter)
-        .with_ansi(cfg!(unix))
-        .with_writer(sys::log(&dirs))
-        .init();
+    tracing_subscriber::fmt().with_env_filter(filter).with_writer(sys::log(&dirs)).init();
     // Nobody may see what is printed on Windows.
     run(args, dirs).await.inspect_err(|e| {
         if cfg!(windows) {

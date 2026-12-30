@@ -476,6 +476,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn installed_applications_bring_their_remotes() {
         assert_eq!(on(&[], ""), ["slides"]);
         assert_eq!(on(&["vlc", "some.other"], ""), ["slides", "vlc"]);
@@ -486,6 +487,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn each_desktop_brings_its_own() {
         assert_eq!(on(&[], "KDE"), ["plasma-desktops", "plasma-windows", "slides"]);
         assert_eq!(on(&[], "ubuntu:GNOME"), ["slides", "windows", "workspaces"]);
@@ -493,6 +495,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn special_remotes_exist_and_are_never_suggested() {
         let apps: Vec<&str> = ALL.values().flat_map(|r| r.remote.apps.iter().map(String::as_str)).collect();
         let on = on(&apps, "KDE:GNOME:sway");
@@ -506,6 +509,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn nothing_that_cannot_work_here_looks_usable() {
         // Without anything special, on any desktop.
         const ANYWHERE: [&str; 8] =
@@ -550,6 +554,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(target_os = "linux")]
     fn tells_what_is_missing() {
         let missing = |id: &str, app: &str| {
             Found { apps: [app.to_string()].into(), ..Found::default() }.missing(&find(id).unwrap().remote)
@@ -559,5 +564,16 @@ mod tests {
         for id in ["calibre-ebook-viewer", "com.calibre_ebook.calibre"] {
             assert!(missing("calibre", id).is_empty(), "{id}");
         }
+    }
+
+    #[test]
+    #[cfg(windows)]
+    fn windows_gets_what_works_there() {
+        assert_eq!(on(&[], ""), ["slides", "windows-desktops", "windows-snap"]);
+        assert_eq!(on(&["vlc"], "")[1..], ["vlc-windows", "windows-desktops", "windows-snap"]);
+        assert!(sys::ELSEWHERE.iter().all(|id| find(id).is_none()));
+        let missing = |id: &str| Found::default().missing(&find(id).unwrap().remote);
+        assert_eq!(missing("vlc-windows"), ["vlc".to_string()].into());
+        assert!(missing("slides").is_empty() && missing("windows-snap").is_empty());
     }
 }

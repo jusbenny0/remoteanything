@@ -409,7 +409,7 @@ mod tests {
         let keys = pressed.clone();
         let input = InputHandle::start(Box::new(move || {
             let pace = Pace { key: Duration::ZERO, layout: Duration::ZERO };
-            let us = Fixed(vec![LayoutName::parse("us")]);
+            let us = Fixed(vec![LayoutName::parse(if cfg!(windows) { "00000409" } else { "us" })]);
             Ok(Engine::new(Box::new(Keys(keys.clone())), Box::new(us), pace))
         }));
         let dirs = crate::files::Dirs::new(Some(dir.path())).unwrap();

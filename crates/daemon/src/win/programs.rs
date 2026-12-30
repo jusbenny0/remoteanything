@@ -54,6 +54,17 @@ pub fn is_path(word: &str) -> bool {
     word.contains(['/', '\\', ':'])
 }
 
+/// What a program is called, without its folder and ending. Other programs that
+/// run scripts are called by one of the usual names.
+pub fn command_name(word: &str) -> String {
+    let name = word.rsplit(['/', '\\', ':']).next().unwrap_or_default().to_lowercase();
+    match name.strip_suffix(".exe").unwrap_or(&name) {
+        "py" | "pyw" | "pythonw" => "python".into(),
+        "cscript" | "wscript" => "node".into(),
+        name => name.into(),
+    }
+}
+
 /// Whether the system would let us do one of these with it. Only a clear no
 /// counts as one.
 fn may(path: &Path, rights: &[FILE_ACCESS_RIGHTS]) -> bool {
@@ -118,6 +129,12 @@ pub fn stamp_of(path: &Path) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn interpreters_are_recognised() {
+        assert_eq!(command_name(r"C:\Python\Python3.14.EXE"), "python3.14");
+        assert_eq!((command_name("bash"), command_name("py.exe")), ("bash".into(), "python".into()));
+    }
 
     #[test]
     fn finds_programs_only_on_the_path() {

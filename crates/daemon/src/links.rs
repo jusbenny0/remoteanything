@@ -328,18 +328,18 @@ mod tests {
         let devices = crate::devices::Devices::load(dir.path()).unwrap();
         let remotes = Remotes::load(dir.path().to_path_buf(), dir.path(), devices.into()).unwrap();
         remotes.allow_ready(true).unwrap();
-        remotes.ready.pretend(&["vlc"]);
-        let vlc = remotes.get("vlc").unwrap();
-        assert!(vlc.approved);
+        remotes.ready.pretend(&["kodi"]);
+        let kodi = remotes.get("kodi").unwrap();
+        assert!(kodi.approved);
         let mut link = stored("a", "1", &[1; 32]);
-        (link.link.remote, link.hash) = ("vlc".into(), vlc.hash);
+        (link.link.remote, link.hash) = ("kodi".into(), kodi.hash);
         let right = || is_right(&link, &Permission::ALL, &remotes);
         remotes.ready.pretend(&[]);
-        assert!(right() && !remotes.get("vlc").unwrap().approved, "it stays, but does not run");
+        assert!(right() && !remotes.get("kodi").unwrap().approved, "it stays, but does not run");
         // Decisions end it all the same.
-        remotes.turn("vlc", false).unwrap();
+        remotes.turn("kodi", false).unwrap();
         assert!(!right());
-        remotes.turn("vlc", true).unwrap();
+        remotes.turn("kodi", true).unwrap();
         assert!(right());
         remotes.allow_ready(false).unwrap();
         assert!(!right());
@@ -351,11 +351,11 @@ mod tests {
         let devices = crate::devices::Devices::load(dir.path()).unwrap();
         let remotes = Remotes::load(dir.path().to_path_buf(), dir.path(), devices.into()).unwrap();
         remotes.allow_ready(true).unwrap();
-        remotes.ready.pretend(&["vlc"]);
+        remotes.ready.pretend(&["kodi"]);
         let mut link = stored("a", "1", &[1; 32]);
-        link.link.remote = "vlc".into();
+        link.link.remote = "kodi".into();
         assert!(!is_right(&link, &Permission::ALL, &remotes), "another version");
-        for text in &crate::ready::find("vlc").unwrap().earlier {
+        for text in &crate::ready::find("kodi").unwrap().earlier {
             link.hash = crate::remotes::hash(text.as_bytes());
             assert!(is_right(&link, &Permission::ALL, &remotes));
         }

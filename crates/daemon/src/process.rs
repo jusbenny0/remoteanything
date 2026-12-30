@@ -119,6 +119,11 @@ impl Reading {
 mod tests {
     use super::*;
 
+    /// A path that `sh` understands on every system.
+    fn plain(path: &std::path::Path) -> String {
+        path.display().to_string().replace(std::path::MAIN_SEPARATOR, "/")
+    }
+
     const LONG: Duration = Duration::from_secs(10);
 
     #[tokio::test]
@@ -137,7 +142,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mark = dir.path().join("alive");
         // Writing would end it if nobody read any more.
-        let script = format!("(sleep 1; echo x; echo x >&2; touch {}) & echo started", mark.display());
+        let script = format!("(sleep 1; echo x; echo x >&2; touch '{}') & echo started", plain(&mark));
         let argv = ["sh", "-c", &script];
         assert_eq!(run(&argv, Duration::from_millis(600)).await.unwrap(), "started\n");
         tokio::time::sleep(Duration::from_millis(1500)).await;
@@ -155,7 +160,7 @@ mod tests {
     async fn a_timeout_kills_children_too() {
         let dir = tempfile::tempdir().unwrap();
         let mark = dir.path().join("late");
-        let script = format!("(sleep 1; touch {}) & wait", mark.display());
+        let script = format!("(sleep 1; touch '{}') & wait", plain(&mark));
         assert!(run(&["sh", "-c", &script], Duration::from_millis(200)).await.is_err());
         tokio::time::sleep(Duration::from_millis(1300)).await;
         assert!(!mark.exists());

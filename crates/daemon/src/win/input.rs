@@ -233,6 +233,13 @@ impl Drop for System {
     }
 }
 
+/// One key for the window in front.
+pub fn press(code: u16) -> io::Result<()> {
+    let mut system = System::default();
+    system.emit(&[Event::Key(code, true)])?;
+    system.emit(&[Event::Key(code, false)])
+}
+
 /// The layout of the window in front. Every program has its own, and nothing
 /// has to be switched, because texts do not depend on it.
 pub struct Front;

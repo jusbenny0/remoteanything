@@ -245,7 +245,9 @@ fn catalogue_is_valid_and_distinct() {
         let name = remote.name.as_str();
         let czech = remote.translations.get("cs").and_then(|cs| cs.get(name)).map_or(name, String::as_str);
         for (name, names) in [(name, &mut names), (czech, &mut czech_names)] {
-            assert!(names.insert(name.to_lowercase()), "{id}: duplicate name {name:?}");
+            // The same program on another system; nobody sees both.
+            let system = if id.ends_with("-windows") { " on windows" } else { "" };
+            assert!(names.insert(name.to_lowercase() + system), "{id}: duplicate name {name:?}");
             assert!(!SCREENS.contains(&name), "{id}: a screen of the phone is also called {name:?}");
         }
         assert!(

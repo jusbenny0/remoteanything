@@ -12,7 +12,7 @@ use remoteanything_daemon::input::layouts::Fixed;
 use remoteanything_daemon::input::typing::LayoutName;
 use remoteanything_daemon::input::{Engine, Event, InputHandle, Pace, Sink};
 use remoteanything_daemon::pairing::Decision;
-use remoteanything_daemon::{admission, local, server};
+use remoteanything_daemon::{admission, server};
 use remoteanything_protocol::PROTOCOL_VERSION;
 use remoteanything_protocol::handshake::{self, Nonce, Transcript, encode};
 use remoteanything_protocol::message::{
@@ -29,6 +29,11 @@ impl Sink for Recorder {
         self.0.lock().unwrap().extend_from_slice(frame);
         Ok(())
     }
+}
+
+/// A path that `sh` and TOML understand on every system.
+fn plain(path: &std::path::Path) -> String {
+    path.display().to_string().replace(std::path::MAIN_SEPARATOR, "/")
 }
 
 struct Computer {
@@ -50,7 +55,7 @@ async fn computer_with(key_pause: Duration) -> Computer {
     let sink = input.clone();
     let handle = InputHandle::start(Box::new(move || {
         let pace = Pace { key: key_pause, layout: Duration::ZERO };
-        let layouts = Fixed(vec![LayoutName::parse("cz")]);
+        let layouts = Fixed(vec![LayoutName::parse(if cfg!(windows) { "00000405" } else { "cz" })]);
         Ok(Engine::new(Box::new(sink.clone()), Box::new(layouts), pace))
     }));
     let config =
@@ -315,7 +320,7 @@ const SCRIPT: &str = r#"
 async fn everything_stops(end: impl AsyncFnOnce(&Computer, &SigningKey, Client)) {
     let pc = computer_with(Duration::from_millis(1)).await;
     let mark = pc.dir.path().join("mark");
-    let toml = SCRIPT.replace("MARK", mark.to_str().unwrap());
+    let toml = SCRIPT.replace("MARK", &plain(&mark));
     let loaded = pc.app.remotes.import(&toml).unwrap();
     pc.app.remotes.approve("long", &loaded.hash).unwrap();
     let device = key();
@@ -403,25 +408,29 @@ async fn one_address_cannot_take_all_places() {
     let device = key();
     drop(pc.pair(&device).await);
     tokio::time::sleep(Duration::from_millis(50)).await;
-    let open = async |from: &str| {
+    let open = async |from: String| {
         let socket = tokio::net::TcpSocket::new_v4().unwrap();
         socket.bind(format!("{from}:0").parse().unwrap()).unwrap();
-        let mut stream = socket.connect(pc.address.parse().unwrap()).await.unwrap();
-        let mut byte = [0];
-        // The server never speaks first in TLS, so an answer means refused.
-        let read = tokio::io::AsyncReadExt::read(&mut stream, &mut byte);
-        let refused = tokio::time::timeout(Duration::from_millis(100), read).await.is_ok();
-        (stream, refused)
+        socket.connect(pc.address.parse().unwrap()).await.unwrap()
+    };
+    // The server never speaks first in TLS, so an answer means refused.
+    let refused = async |stream: &mut tokio::net::TcpStream, wait| {
+        let read = tokio::io::AsyncReadExt::read_u8(stream);
+        tokio::time::timeout(Duration::from_millis(wait), read).await.is_ok()
     };
     let mut held = Vec::new();
     for host in 2..5 {
-        for i in 0..=admission::PER_ADDRESS {
-            let (stream, refused) = open(&format!("127.0.0.{host}")).await;
-            assert_eq!(refused, i == admission::PER_ADDRESS, "connection {i} from host {host}");
-            held.push(stream);
+        let mut streams = Vec::new();
+        for _ in 0..=admission::PER_ADDRESS {
+            streams.push(open(format!("127.0.0.{host}")).await);
         }
+        assert!(refused(streams.last_mut().unwrap(), 1000).await, "one too many from host {host}");
+        for stream in &mut streams[..admission::PER_ADDRESS] {
+            assert!(!refused(stream, 5).await, "a connection from host {host}");
+        }
+        held.push(streams);
     }
-    assert!(open("127.0.0.9").await.1, "all places for strangers are taken");
+    assert!(refused(&mut open("127.0.0.9".into()).await, 1000).await, "all places for strangers are taken");
     // The paired phone comes from an address that authenticated before.
     pc.connect().await.authenticate(&device).await.unwrap();
 }
@@ -505,7 +514,7 @@ async fn files_and_sockets_belong_to_the_user_only() {
     use std::os::unix::fs::PermissionsExt;
     let pc = computer().await;
     let dirs = Dirs::new(Some(pc.dir.path())).unwrap();
-    local::start(pc.app.clone(), &dirs).await.unwrap();
+    remoteanything_daemon::local::start(pc.app.clone(), &dirs).await.unwrap();
     drop(pc.pair(&key()).await);
     let assistant = pc.app.connect_assistant();
     let _ = pc.app.run(&assistant.caller, "nothing", "go", None).await;
@@ -809,7 +818,7 @@ async fn controls_take_values_and_show_them() {
     let pc = computer().await;
     let mut phone = pc.pair(&key()).await;
     let dir = tempfile::tempdir().unwrap();
-    let file = |name: &str| dir.path().join(name).display().to_string();
+    let file = |name: &str| plain(&dir.path().join(name));
     std::fs::write(file("lamp"), "off").unwrap();
     std::fs::write(file("rooms"), "k\tKitchen\nb\tBath").unwrap();
     let (lamp, rooms, log) = (file("lamp"), file("rooms"), file("log"));
@@ -1223,10 +1232,12 @@ async fn ready_made_remotes_need_one_yes_on_the_computer() {
 
 #[tokio::test]
 async fn a_ready_made_remote_gives_no_permission() {
+    // Reads something about the computer, or presses a key where that is not there.
+    let (offered, control) = if cfg!(windows) { ("slides", "next") } else { ("performance", "load") };
     let pc = computer().await;
     pc.app.remotes.allow_ready(true).unwrap();
     let mut full = pc.pair(&key()).await;
-    for id in ["performance", "projector"] {
+    for id in [offered, "projector"] {
         full.request(enable(id)).await.unwrap();
     }
     let hue = pc.app.remotes.get("hue").unwrap();
@@ -1242,11 +1253,11 @@ async fn a_ready_made_remote_gives_no_permission() {
     phone.authenticate(&device).await.unwrap();
 
     // It sees what is on, and can change and use none of it.
-    assert!(ids(&mut phone).await.contains(&"performance".into()));
+    assert!(ids(&mut phone).await.contains(&offered.into()));
     for request in [Request::CatalogueList, enable("vlc"), disable("projector")] {
         assert_eq!(code(phone.request(request).await.unwrap_err()), ErrorCode::Forbidden);
     }
-    for (remote, control) in [("performance", "load"), ("hue", "read"), ("projector", "next")] {
+    for (remote, control) in [(offered, control), ("hue", "read"), ("projector", "next")] {
         assert_eq!(code(phone.request(run(remote, control)).await.unwrap_err()), ErrorCode::Forbidden);
         let state = Request::Watch { topics: vec![Topic::State], remote: Some(remote.into()) };
         assert_eq!(code(phone.request(state).await.unwrap_err()), ErrorCode::Forbidden);

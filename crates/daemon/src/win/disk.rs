@@ -26,8 +26,8 @@ use windows::Win32::UI::Shell::{
 use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
 use windows::core::{HSTRING, PCWSTR};
 
-use super::on_shell_thread;
 use super::programs::wide;
+use super::{io_error, on_shell_thread};
 use crate::error::Failure;
 
 pub const OFFERED: bool = true;
@@ -69,7 +69,7 @@ fn about(file: &File) -> io::Result<About> {
         if GetFileType(handle(file)) != FILE_TYPE_DISK {
             return Err(ErrorKind::NotFound.into());
         }
-        GetFileInformationByHandle(handle(file), &mut i)?;
+        GetFileInformationByHandle(handle(file), &mut i).map_err(io_error)?;
     }
     let time = number(i.ftLastWriteTime.dwHighDateTime, i.ftLastWriteTime.dwLowDateTime);
     let size = number(i.nFileSizeHigh, i.nFileSizeLow);
@@ -103,7 +103,7 @@ fn step(path: &Path) -> io::Result<File> {
     let size = size_of_val(&tag) as u32;
     unsafe {
         let place = (&raw mut tag).cast();
-        GetFileInformationByHandleEx(handle(&file), FileAttributeTagInfo, place, size)?;
+        GetFileInformationByHandleEx(handle(&file), FileAttributeTagInfo, place, size).map_err(io_error)?;
     }
     if tag.FileAttributes & FILE_ATTRIBUTE_REPARSE_POINT.0 == 0 {
         return Ok(file);
@@ -237,7 +237,7 @@ pub fn path(file: &File) -> io::Result<PathBuf> {
 pub fn room(folder: &File) -> io::Result<u64> {
     let mut free = 0;
     let path = wide(real(folder)?);
-    unsafe { GetDiskFreeSpaceExW(PCWSTR(path.as_ptr()), Some(&mut free), None, None)? };
+    unsafe { GetDiskFreeSpaceExW(PCWSTR(path.as_ptr()), Some(&mut free), None, None) }.map_err(io_error)?;
     Ok(free)
 }
 
@@ -263,7 +263,8 @@ pub fn remove(folder: &File, name: &str) {
 pub fn rename(folder: &File, from: &str, to: &str) -> io::Result<()> {
     let (from, to) = (wide(inside(folder, from)?), wide(inside(folder, to)?));
     // Unlike the function of the standard library, this one replaces nothing.
-    unsafe { MoveFileExW(PCWSTR(from.as_ptr()), PCWSTR(to.as_ptr()), MOVE_FILE_FLAGS(0)) }?;
+    unsafe { MoveFileExW(PCWSTR(from.as_ptr()), PCWSTR(to.as_ptr()), MOVE_FILE_FLAGS(0)) }
+        .map_err(io_error)?;
     Ok(())
 }
 

@@ -4,8 +4,10 @@
 use std::collections::HashMap;
 
 use windows::Win32::UI::Input::KeyboardAndMouse::{
-    HKL, MAPVK_VK_TO_VSC_EX, MAPVK_VSC_TO_VK_EX, MapVirtualKeyExW, ToUnicodeEx, VK_CONTROL, VK_MENU, VK_SHIFT,
+    HKL, KLF_NOTELLSHELL, LoadKeyboardLayoutW, MAPVK_VK_TO_VSC_EX, MAPVK_VSC_TO_VK_EX, MapVirtualKeyExW,
+    ToUnicodeEx, VK_CONTROL, VK_MENU, VK_SHIFT,
 };
+use windows::core::HSTRING;
 
 use crate::input::typing::{LayoutName, Stroke, plain};
 
@@ -17,7 +19,11 @@ pub fn name(layout: HKL) -> LayoutName {
     LayoutName { layout: format!("{:x}", layout.0 as usize), variant: String::new() }
 }
 
+/// Tests name layouts by the eight digits they have in the registry.
 fn layout(name: &LayoutName) -> Option<HKL> {
+    if name.layout.len() == 8 && name.layout.starts_with('0') {
+        return unsafe { LoadKeyboardLayoutW(&HSTRING::from(&name.layout), KLF_NOTELLSHELL) }.ok();
+    }
     usize::from_str_radix(&name.layout, 16).ok().map(|n| HKL(n as *mut _))
 }
 
@@ -79,16 +85,13 @@ pub fn shortcut(name: &LayoutName, sign: char) -> Option<u16> {
 
 #[cfg(test)]
 mod tests {
-    use windows::Win32::UI::Input::KeyboardAndMouse::{KLF_NOTELLSHELL, LoadKeyboardLayoutW};
-    use windows::core::w;
-
     use super::*;
     use crate::input::typing::Keyboard;
 
     #[test]
     fn letters_and_shortcuts_follow_the_layout() {
-        let load = |id| name(unsafe { LoadKeyboardLayoutW(id, KLF_NOTELLSHELL) }.unwrap());
-        let (us, czech) = (load(w!("00000409")), load(w!("00000405")));
+        let load = |id| name(layout(&LayoutName::parse(id)).unwrap());
+        let (us, czech) = (load("00000409"), load("00000405"));
         let all = Keyboard::compile(&[us.clone(), czech.clone(), LayoutName::parse("cz")]).unwrap();
         assert_eq!((all[0].letter_key('z'), all[1].letter_key('z')), (Some(44), Some(21)));
         assert_eq!(all[0].single('+'), Some(Stroke { key: 13, shift: true, altgr: false }));

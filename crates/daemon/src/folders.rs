@@ -305,7 +305,8 @@ mod tests {
 
     #[test]
     fn same_names_get_a_number() {
-        let list = ["/a/Films".to_string(), "/b/Films".into(), "relative".into()];
+        let root = if cfg!(windows) { "C:" } else { "" };
+        let list = [format!("{root}/a/Films"), format!("{root}/b/Films"), "relative".into()];
         let names: Vec<_> = Folders::new(Some(&list)).0.into_iter().map(|(n, _)| n).collect();
         assert_eq!(names, ["Films", "Films 2"]);
     }
