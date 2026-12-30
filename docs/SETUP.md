@@ -172,7 +172,13 @@ discovery = "home"          # or "everywhere", "off", see below
 tailscale_https = false     # no browser warnings, but see "Tailscale" in WEB.md
 power_dry_run = false       # only pretend to suspend, reboot…
 layouts = ["cz:qwerty"]     # desktops other than KDE Plasma
+folders = ["~/Downloads", "/data/Films"]  # for devices with the permission "files"
 ```
+
+Without `folders`, these are Downloads, Documents, Pictures, Music, Videos and
+Desktop, wherever the desktop has them. `folders = []` allows none. A new device
+does not have the permission `files`; it is given on the computer. Symbolic links
+in these folders are not followed, so add the folder they lead to instead.
 
 `discovery` decides where the computer announces itself over mDNS. Everybody in
 that network then sees its name, address and certificate fingerprint. `"home"`

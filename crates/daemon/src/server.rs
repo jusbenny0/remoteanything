@@ -38,6 +38,7 @@ use crate::home::HomeNetworks;
 use crate::net::Places;
 use crate::pairing::Refusal;
 use crate::text::brief;
+use crate::transfer::Activity;
 use crate::{files, net, tailscale, web};
 
 type Socket = WebSocketStream<TokioIo<Upgraded>>;
@@ -181,8 +182,31 @@ pub async fn serve(app: Arc<App>, stream: TcpStream, peer: IpAddr) -> anyhow::Re
     let tls = timeout(HANDSHAKE, TlsAcceptor::from(app.identity.tls.clone()).accept(stream)).await??;
     // Goes with the WebSocket if this becomes one, and ends with the pages otherwise.
     let ticket = Mutex::new(Some(ticket));
-    let service = service_fn(|request| answer_http(&app, request, own, peer, &ticket));
-    Ok(timeout(PAGES, http().serve_connection(TokioIo::new(tls), service).with_upgrades()).await??)
+    let activity = Activity::default();
+    let service = service_fn(|request| answer_http(&app, request, own, peer, &ticket, &activity));
+    tokio::select! {
+        result = http().serve_connection(TokioIo::new(tls), service).with_upgrades() => Ok(result?),
+        () = overtime(&activity) => anyhow::bail!("this took too long"),
+    }
+}
+
+/// Returns when the connection should end: pages have a fixed time, a file as
+/// long as it makes progress and the device may have it.
+async fn overtime(activity: &Activity) {
+    let mut pages = Instant::now() + PAGES;
+    loop {
+        match activity.current() {
+            Some(moving) => {
+                let _ = timeout(TICK, moving.stop.cancelled()).await;
+                if moving.stop.is_cancelled() || moving.is_stalled() {
+                    return;
+                }
+                pages = Instant::now() + PAGES;
+            }
+            None if Instant::now() >= pages => return,
+            None => tokio::time::sleep(TICK).await,
+        }
+    }
 }
 
 fn http() -> http1::Builder {
@@ -198,12 +222,13 @@ async fn answer_http(
     own: SocketAddr,
     peer: IpAddr,
     ticket: &Mutex<Option<Ticket>>,
+    activity: &Activity,
 ) -> Result<web::Response, Infallible> {
     if !web::is_allowed(request.headers(), &app.own(own)) {
         return Ok(web::foreign());
     }
-    if let Some(path) = request.uri().path().strip_prefix("/t/") {
-        return Ok(app.private(request.method(), path).await);
+    if request.uri().path().starts_with("/t/") {
+        return Ok(app.private(request, activity).await);
     }
     if request.uri().path() != "/" || !request.headers().contains_key(header::UPGRADE) {
         return Ok(app.web.serve(request.method(), request.uri(), request.headers()));

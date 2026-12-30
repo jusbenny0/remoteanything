@@ -23,6 +23,7 @@ use crate::devices::Devices;
 use crate::error::Failure;
 use crate::events::Known;
 use crate::files::{self, Dirs};
+use crate::folders::Folders;
 use crate::identity::Identity;
 use crate::input::{self, Input, InputHandle};
 use crate::limiter::Limiter;
@@ -31,13 +32,14 @@ use crate::pairing::Pairing;
 use crate::remotes::Remotes;
 use crate::runlog::RunLog;
 use crate::tailscale::Tailscale;
+use crate::transfer::{Activity, Transfers};
 use crate::windows::Desk;
 use crate::{apps, audio, power, process, web};
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
 /// Groups of requests that already work, as named in `docs/PROTOCOL.md`.
-pub const FEATURES: &[&str] = &["apps", "watch", "windows"];
+pub const FEATURES: &[&str] = &["apps", "files", "watch", "windows"];
 const MAX_OUTPUT: usize = 16 * 1024;
 const MAX_ICON: u64 = 512 * 1024;
 
@@ -55,6 +57,8 @@ pub struct App {
     pub web: web::Client,
     pub desk: Desk,
     pub known: Known,
+    pub folders: Folders,
+    pub transfers: Transfers,
     /// Authenticated connections by owner.
     connections: Mutex<HashMap<u64, Caller>>,
     pub listening: Mutex<Vec<IpAddr>>,
@@ -97,6 +101,7 @@ impl Drop for Connection {
     fn drop(&mut self) {
         self.caller.gone.cancel();
         self.app.connections.lock().unwrap().remove(&self.caller.owner);
+        self.app.transfers.forget(self.caller.owner);
         self.app.input.release(self.caller.owner);
     }
 }
@@ -177,6 +182,7 @@ pub fn is_input(request: &Request) -> bool {
 
 impl App {
     pub fn new(dirs: &Dirs, config: Config, input: InputHandle) -> Result<App> {
+        let folders = Folders::new(config.folders.as_deref());
         dirs.create()?;
         Ok(App {
             identity: Identity::load_or_create(&dirs.state)?,
@@ -192,6 +198,8 @@ impl App {
             admission: Admission::default(),
             desk: Desk::new(&dirs.runtime),
             known: Known::default(),
+            folders,
+            transfers: Transfers::default(),
             connections: Mutex::default(),
             listening: Mutex::default(),
             tailscale: Mutex::default(),
@@ -414,6 +422,30 @@ impl App {
                 result?;
                 Reply::Empty
             }
+            Request::FilesList { path, hidden, after } => {
+                let work = move || self.folders.list(&path, hidden, after.as_deref());
+                Reply::Folder(tokio::task::spawn_blocking(work).await.map_err(Failure::failed)??)
+            }
+            Request::FilesOpen { path } => {
+                let started = Instant::now();
+                let result = self.open_file(&path).await;
+                let outcome = result.as_ref().map(|()| path).map_err(Clone::clone);
+                self.record(&caller, "files/open".into(), started, &outcome);
+                result?;
+                Reply::Empty
+            }
+            Request::FilesDownload { path, version } => {
+                let result = self.download(&caller, &path, version.as_deref());
+                let outcome = result.as_ref().map(|_| path).map_err(Clone::clone);
+                self.record(&caller, "files/download".into(), Instant::now(), &outcome);
+                Reply::Transfer(result?)
+            }
+            Request::FilesUpload { folder, name, size } => {
+                let result = self.upload(&caller, &folder, &name, size);
+                let outcome = result.as_ref().map(|_| format!("{folder}/{name}")).map_err(Clone::clone);
+                self.record(&caller, "files/upload".into(), Instant::now(), &outcome);
+                Reply::Transfer(result?)
+            }
             Request::WindowsList => {
                 let now = self.desk.now().await?;
                 Reply::Windows(self.windows(&caller, &now).await)
@@ -473,10 +505,6 @@ impl App {
             | Request::RemotesDraft { .. }
             | Request::RemotesSave { .. }
             | Request::RemotesRemove { .. }
-            | Request::FilesList { .. }
-            | Request::FilesOpen { .. }
-            | Request::FilesDownload { .. }
-            | Request::FilesUpload { .. }
             | Request::ProcessesList { .. }
             | Request::ProcessesEnd { .. }
             | Request::ClipboardGet
@@ -601,6 +629,7 @@ impl App {
         let connections = self.connections.lock().unwrap();
         let existed = self.devices.remove(id)?;
         end(&connections, id);
+        self.transfers.stop(id);
         Ok(existed)
     }
 
@@ -610,13 +639,18 @@ impl App {
         let connections = self.connections.lock().unwrap();
         let exists = self.devices.permit(id, permissions, allowed)?;
         end(&connections, id);
+        self.transfers.stop(id);
         Ok(exists)
     }
 
-    /// Answers `/t/<secret>/…`, which only the connection with this secret knows.
-    pub async fn private(&self, method: &Method, path: &str) -> web::Response {
+    /// Answers `/t/<secret>` and `/t/<secret>/…`, which only the connection with
+    /// this secret knows.
+    pub async fn private(&self, request: web::Request, activity: &Activity) -> web::Response {
         let nothing = || web::plain(StatusCode::NOT_FOUND, "there is nothing here");
-        let Some((secret, what)) = path.split_once('/') else { return nothing() };
+        let path = request.uri().path().strip_prefix("/t/").unwrap_or_default().to_string();
+        let Some((secret, what)) = path.split_once('/') else {
+            return self.transfer(&path, request, activity).await;
+        };
         let Ok(secret) = handshake::decode(secret) else { return nothing() };
         let find = |c: &&Caller| handshake::same(&c.secret, &secret);
         let caller = self.connections.lock().unwrap().values().find(find).cloned();
@@ -624,7 +658,8 @@ impl App {
         let allowed = |p| caller.permissions.contains(&p);
         match what.split_once('/') {
             Some(("app", id))
-                if method == Method::GET && (allowed(Permission::Launch) || allowed(Permission::Windows)) =>
+                if request.method() == Method::GET
+                    && (allowed(Permission::Launch) || allowed(Permission::Windows)) =>
             {
                 let id = id.to_string();
                 let picture = tokio::task::spawn_blocking(move || {
