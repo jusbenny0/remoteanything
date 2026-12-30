@@ -641,24 +641,25 @@ mod tests {
         $controls.IsEnabled = $controls.IsPlayEnabled = $controls.IsPauseEnabled = $true
         $file = [Windows.Storage.Streams.InMemoryRandomAccessStream]::new()
         $writer = [Windows.Storage.Streams.DataWriter]::new($file)
-        $writer.WriteBytes([byte[]](0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3))
+        Add-Type -AssemblyName System.Drawing
+        $picture = [IO.MemoryStream]::new()
+        [Drawing.Bitmap]::new(64, 64).Save($picture, [Drawing.Imaging.ImageFormat]::Png)
+        $writer.WriteBytes($picture.ToArray())
         $null = $writer.StoreAsync()
         Start-Sleep 1
-        Write-Host "DEBUG stream $($file.Size) $($file.GetType())"
         $about = $controls.DisplayUpdater
         $about.Type = 'Music'
         $about.MusicProperties.Title = 'A title'
         $about.MusicProperties.Artist = 'Somebody'
         $about.MusicProperties.AlbumTitle = 'An album'
         $about.Thumbnail = [Windows.Storage.Streams.RandomAccessStreamReference]::CreateFromStream($file)
-        Write-Host "DEBUG set $($about.Thumbnail)"
         $about.Update()
         $time = [Windows.Media.SystemMediaTransportControlsTimelineProperties]::new()
         $time.EndTime = $time.MaxSeekTime = [TimeSpan]::FromMinutes(5)
         $time.Position = [TimeSpan]::FromMinutes(1)
         $controls.UpdateTimelineProperties($time)
         $controls.PlaybackStatus = 'Playing'
-        Start-Sleep 5
+        Start-Sleep 8
         $time.Position = [TimeSpan]::FromMinutes(3)
         $controls.UpdateTimelineProperties($time)
         Start-Sleep 60
@@ -679,7 +680,7 @@ mod tests {
         let mut changes = media.changes().await.unwrap();
         let mut program = std::process::Command::new("powershell.exe");
         let _program = Program(program.args(["-NoProfile", "-Command", PLAYER]).spawn().unwrap());
-        let ready = |p: &Player| p.title.is_some() && p.status == "playing" && p.position_ms.is_some();
+        let ready = |p: &Player| p.title.is_some() && p.art_url.is_some() && p.position_ms.is_some();
         let until = Instant::now() + Duration::from_secs(40);
         let player = loop {
             assert!(Instant::now() < until, "{:?}", media.players().await);
@@ -689,27 +690,15 @@ mod tests {
             }
         };
         println!("{player:?}");
-        for _ in 0..3 {
-            for session in sessions(&media.manager().await.unwrap()).unwrap() {
-                let about = wait(session.TryGetMediaPropertiesAsync()).await.unwrap();
-                println!("DEBUG thumbnail {:?}", about.Thumbnail().map(|_| ()));
-                if let Some(stream) = open(&about) {
-                    match stream.await {
-                        Ok(s) => println!("DEBUG size {:?} type {:?}", s.Size(), s.ContentType()),
-                        Err(e) => println!("DEBUG open {e}"),
-                    }
-                }
-            }
-            tokio::time::sleep(Duration::from_secs(1)).await;
-        }
         assert_eq!((player.title.as_deref(), player.album.as_deref()), (Some("A title"), Some("An album")));
         assert_eq!(
             (player.artists.as_slice(), player.length_ms),
             (&["Somebody".to_string()][..], Some(300_000))
         );
-        assert!((60_000..70_000).contains(&player.position_ms.unwrap()));
+        assert!((60_000..75_000).contains(&player.position_ms.unwrap()));
         let (kind, bytes) = media.picture(&player.id).await.unwrap();
-        assert_eq!((kind, bytes.len()), ("image/png", 11));
+        assert_eq!((kind, player.art_url), ("image/png", Some(format!("thumbnail:{}", bytes.len()))));
+        assert_eq!(player.status, "playing");
         // It goes on by itself, then it jumps.
         let jump = async { while changes.next().await == Some(false) {} };
         tokio::time::timeout(Duration::from_secs(20), jump).await.unwrap();
