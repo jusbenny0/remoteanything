@@ -15,7 +15,7 @@ import type { IconName } from "../ui/icon.tsx";
 import { Icon } from "../ui/icon.tsx";
 import { Pick } from "../ui/pick.tsx";
 import { Sure } from "../ui/sure.tsx";
-import { useState } from "preact/hooks";
+import { useRef, useState } from "preact/hooks";
 
 export const canEdit = (): boolean => session.has("edit") && session.allows("edit");
 
@@ -200,6 +200,7 @@ function One({ control, row, column }: { control: Control; row: number; column: 
           "actions" in control &&
           control.type !== "list" && (
             <Steps
+              key={control.type}
               head={text.does}
               steps={control.actions ?? []}
               onChange={(actions) => put({ actions })}
@@ -292,21 +293,34 @@ interface StepsProps {
   hasValue?: boolean;
 }
 
+let freshKey = 0;
+
 function Steps({ head, steps, onChange, hasValue = false }: StepsProps) {
   const text = useText();
   const put = (index: number, step: Action) => onChange(steps.map((old, i) => (i === index ? step : old)));
+  /** Steps have no names of their own, but their fields must not pass to a neighbour. */
+  const keys = useRef<number[]>([]);
+  while (keys.current.length < steps.length) keys.current.push(freshKey++);
   return (
     <section class="steps">
       <h2 class="list-head">{head}</h2>
       {steps.map((step, index) => (
-        <div class="step" key={index}>
+        <div class="step" key={keys.current[index]}>
           <div class="step-head">
-            <Select label={head} value={step.do} options={pick(KINDS, text.steps)} onChange={(kind) => put(index, EMPTY[kind])} />
+            <Select
+              label={head}
+              value={step.do}
+              options={pick(KINDS, text.steps)}
+              onChange={(kind) => kind !== step.do && put(index, EMPTY[kind])}
+            />
             <button
               type="button"
               class="round"
               aria-label={`${text.remove}: ${text.steps[step.do]}`}
-              onClick={() => onChange(steps.filter((_, i) => i !== index))}
+              onClick={() => {
+                keys.current.splice(index, 1);
+                onChange(steps.filter((_, i) => i !== index));
+              }}
             >
               <Icon name="close" />
             </button>

@@ -1,15 +1,15 @@
-import { useRef, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import type { ReplyOf } from "../protocol/messages.ts";
 import { computer } from "../state/link.ts";
 import { say, sayWhy } from "../state/notice.ts";
 import { visit } from "../state/route.ts";
 import { useText } from "../state/text.ts";
+import { useValue } from "../state/value.ts";
 import { Icon } from "../ui/icon.tsx";
 import { Row } from "../ui/list.tsx";
 import { act } from "../state/act.ts";
 import { useAnswer } from "./answer.ts";
-import type { Transfer } from "./transfer.ts";
-import { download, upload } from "./transfer.ts";
+import { download, stopUpload, upload, uploading } from "./transfer.ts";
 import { dayOf, sizeOf } from "./units.ts";
 
 type Folder = ReplyOf<"folder">;
@@ -21,6 +21,7 @@ export function Files({ path }: { path: string }) {
   const [hidden, setHidden] = useState(false);
   const [open, setOpen] = useState<string | null>(null);
   const [folder, refresh] = useAnswer({ type: "files.list", path, hidden }, "folder");
+  useEffect(() => uploading.subscribe(() => void (uploading.get() || refresh())), [refresh]);
   /** Entries after the first answer, which is all that most folders need. */
   const [rest, setRest] = useState<{ after: Folder; entries: Entry[]; next: string | null } | null>(null);
   if (!folder) return null;
@@ -99,32 +100,17 @@ export function Files({ path }: { path: string }) {
           </button>
         )}
       </div>
-      {path && <Upload folder={path} done={() => void refresh()} />}
+      <Upload folder={path} />
     </div>
   );
 }
 
-function Upload({ folder, done }: { folder: string; done(): void }) {
+function Upload({ folder }: { folder: string }) {
   const text = useText();
   const input = useRef<HTMLInputElement>(null);
-  const [running, setRunning] = useState<{ name: string; share: number } | null>(null);
-  const transfer = useRef<Transfer | null>(null);
-  const send = async (files: File[]) => {
-    for (const file of files) {
-      const connection = computer();
-      if (!connection) break;
-      transfer.current = upload(connection, folder, file, (share) => setRunning({ name: file.name, share }));
-      setRunning({ name: file.name, share: 0 });
-      try {
-        await transfer.current.done;
-      } catch (error) {
-        if (!transfer.current.stopped) sayWhy(error);
-        break;
-      }
-    }
-    setRunning(null);
-    done();
-  };
+  const running = useValue(uploading);
+  // The list of folders takes no files, but may be where somebody waits for one.
+  if (!folder && !running) return null;
   return (
     <div class="tool-foot">
       {running ? (
@@ -133,7 +119,7 @@ function Upload({ folder, done }: { folder: string; done(): void }) {
             <span>{running.name}</span>
             <progress value={running.share} />
           </label>
-          <button type="button" class="button" onClick={() => transfer.current?.stop()}>
+          <button type="button" class="button" onClick={stopUpload}>
             {text.cancel}
           </button>
         </div>
@@ -150,7 +136,7 @@ function Upload({ folder, done }: { folder: string; done(): void }) {
         onChange={(event) => {
           const files = [...(event.currentTarget.files ?? [])];
           event.currentTarget.value = "";
-          void send(files);
+          void upload(folder, files);
         }}
       />
     </div>

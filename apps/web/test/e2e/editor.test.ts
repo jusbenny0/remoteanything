@@ -102,6 +102,45 @@ for (const engine of ["chromium", "firefox"] as const) {
       assert.deepEqual(after.translations, translations);
     });
 
+    test("without its first step the other keeps its own command", async () => {
+      const actions = [{ do: "command", argv: ["one"] }, { do: "command", argv: ["two"] }];
+      const remote = { format: 1, id: "workshop", name: "Workshop", rows: [{ controls: [{ type: "button", id: "c1", label: "Go", actions }] }] } as Remote;
+      phone.agent.world.perform({ type: "remotes.save", remote });
+      await phone.pair("#remote/workshop");
+      await button("Edit").click();
+      await button("Go").click();
+      await button("Remove: Run command").first().click();
+      assert.equal(await field("Run command").inputValue(), "two");
+      await field("Run command").press("End");
+      await phone.page.keyboard.type("!");
+      await button("Done").click();
+      await button("Save").click();
+      await phone.page.getByText("ractl approve workshop").waitFor();
+      assert.deepEqual((saved("workshop")!.rows[0]!.controls[0] as { actions: unknown }).actions, [{ do: "command", argv: ["two!"] }]);
+    });
+
+    test("a remote that is not saved yet is not replaced without asking", async () => {
+      const remote = { format: 1, id: "workshop", name: "Workshop", rows: [{ controls: [{ type: "touchpad" }] }] } as Remote;
+      phone.agent.world.perform({ type: "remotes.save", remote });
+      await phone.pair("#edit");
+      await field("Name").fill("Garden");
+      await phone.page.goto(`${phone.address}/#remote/workshop`);
+      await button("Edit").click();
+      await button("Discard the unsaved remote").waitFor();
+      await phone.page.goto(`${phone.address}/#edit`);
+      assert.equal(await field("Name").inputValue(), "Garden");
+      await phone.page.goto(`${phone.address}/#remote/workshop`);
+      await button("Edit").click();
+      await button("Discard the unsaved remote").click();
+      await field("Name").waitFor();
+      assert.equal(await field("Name").inputValue(), "Workshop");
+      // Changes of this very remote go on without a question.
+      await field("Name").fill("Workshop 2");
+      await phone.page.goto(`${phone.address}/#remote/workshop`);
+      await button("Edit").click();
+      assert.equal(await field("Name").inputValue(), "Workshop 2");
+    });
+
     test("remotes of others offer no change", async () => {
       await phone.pair("#remote/later");
       await phone.page.getByText("ractl approve later").waitFor();

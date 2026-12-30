@@ -96,7 +96,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await phone.page.getByText("does not have this character").waitFor();
       await phone.page.keyboard.press("Backspace");
       await phone.page.keyboard.type("b");
-      await typed("b");
+      await typed("ab");
     });
 
     test("characters that go through the clipboard stay whole and in order", async () => {
@@ -110,6 +110,57 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await phone.asked(() => world.computer.clipboard.text === copied, "what was copied before");
       await phone.page.keyboard.type("語c");
       await typed("日本語 🙂žab語c");
+    });
+
+    test("drawn keys and shortcuts do not overtake the text before them", async () => {
+      const { agent, page } = phone;
+      agent.delay = 60;
+      const log = () => agent.log.flatMap((r) => (r.type === "text.type" ? [r.text] : r.type === "key.event" ? [`${r.key} ${r.action}`] : r.type === "key.combo" ? [r.keys] : []));
+      await page.keyboard.type("hi");
+      await key("Esc").click();
+      await page.keyboard.type("jk");
+      await page.keyboard.press("Control+KeyS");
+      await phone.asked(() => log().includes("ctrl+s"), "the shortcut");
+      assert.deepEqual(log(), ["h", "i", "esc down", "esc up", "j", "k", "ctrl+s"]);
+      assert.deepEqual(agent.world.heldAtEnd, []);
+    });
+
+    test("a key that waits is not left down when the connection ends", async () => {
+      const { agent, page } = phone;
+      agent.delay = 60;
+      await page.keyboard.type("hi");
+      await key("Esc").hover();
+      await page.mouse.down();
+      agent.disconnect();
+      await page.waitForTimeout(700);
+      await page.mouse.up();
+      await key("Tab").click();
+      await phone.asked((log) => log.some((r) => r.type === "key.event" && r.key === "tab" && r.action === "up"), "the next key");
+      assert.ok(!agent.log.some((r) => r.type === "key.event" && r.key === "esc" && r.action === "down"));
+      assert.deepEqual(agent.world.heldAtEnd, []);
+    });
+
+    test("what was copied is there again though pasting failed or the connection ended", async () => {
+      const { world } = phone.agent;
+      const before = world.computer.clipboard.text;
+      world.unwritable = /🙂/;
+      phone.agent.refuses.set("key.combo", "failed");
+      await phone.page.keyboard.type("🙂");
+      await phone.asked((log) => log.filter((r) => r.type === "clipboard.set").length === 2, "both changes");
+      assert.equal(world.computer.clipboard.text, before);
+      phone.agent.refuses.clear();
+      phone.agent.ignores.add("key.combo");
+      await phone.page.getByRole("button", { name: "Send", exact: true }).click();
+      await phone.asked(() => world.computer.clipboard.text === "🙂", "the picture");
+      phone.agent.disconnect();
+      await phone.asked(() => world.computer.clipboard.text === before, "what was copied before");
+    });
+
+    test("a clipboard without text is left alone if keys can write it", async () => {
+      phone.agent.world.computer.clipboard = {};
+      await phone.page.keyboard.type("🙂");
+      await typed("🙂");
+      assert.ok(!phone.agent.log.some((r) => r.type === "clipboard.set"));
     });
 
     if (engine === "chromium") {

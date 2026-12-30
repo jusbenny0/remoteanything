@@ -36,6 +36,18 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await phone.asked((log) => log.some((r) => r.type === "pointer.button"), "a click");
     });
 
+    test("a code opened in a page that is already here pairs, and its secret leaves the address", async () => {
+      phone = await Phone.open(browser);
+      await phone.pair();
+      const before = phone.agent.devices.size;
+      const invitation = phone.agent.invite();
+      await phone.page.evaluate((to) => void (location.hash = to), invitation);
+      for (let i = 0; i < 100 && phone.agent.devices.size === before; i++) await phone.page.waitForTimeout(30);
+      assert.equal(phone.agent.devices.size, before + 1);
+      await phone.page.locator(".dock").waitFor();
+      assert.equal(new URL(phone.page.url()).hash, "#mouse");
+    });
+
     test("says what went wrong and pairs by digits", async () => {
       phone = await Phone.open(browser);
       await phone.page.goto(phone.address);

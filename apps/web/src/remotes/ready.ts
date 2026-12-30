@@ -8,8 +8,11 @@ import { read, write } from "../state/storage.ts";
 import { Value } from "../state/value.ts";
 import { refresh } from "./catalogue.ts";
 
+/** `decided`: a person at the computer turned it on or off, which no device can change. */
+type Entry = CatalogueEntry & { decided?: boolean };
+
 /** What comes with the agent. */
-export const ready = new Value<CatalogueEntry[]>(read<CatalogueEntry[]>("ready") ?? []);
+export const ready = new Value<Entry[]>(read<Entry[]>("ready") ?? []);
 
 /** The connection on which they were turned off. What it said about itself at its start is old. */
 let ended: Connection | null = null;
@@ -36,12 +39,21 @@ export async function refreshReady(): Promise<void> {
 
 /** Shows what the computer has afterwards, so that a refusal leaves what was there. */
 export async function setReady(remote: string, on: boolean): Promise<void> {
+  let failure: unknown = null;
   try {
     await computer()?.do({ type: on ? "catalogue.enable" : "catalogue.disable", remote });
   } catch (error) {
-    // Its own page says what to do on the computer, and becomes the remote after that.
-    if (error instanceof Refused && error.code === "not_approved") return visit(`remote/${remote}`);
-    sayWhy(error);
+    failure = error;
   }
   await Promise.all([refreshReady(), refresh()]);
+  if (!(failure instanceof Refused)) return;
+  const { code } = failure;
+  // The list has said that already.
+  if (code === "unavailable" && !hasReady()) return;
+  if (/^(not_approved|forbidden)$/.test(code) && ready.get().find(({ id }) => id === remote)?.decided) {
+    return say((text) => (on ? text.decidedOff : text.decidedOn));
+  }
+  if (code !== "not_approved") return sayWhy(failure);
+  // Its own page says what to do on the computer, and becomes the remote after that.
+  if (place.get() === "remotes/ready") visit(`remote/${remote}`);
 }

@@ -3,7 +3,7 @@ import { Refused } from "../protocol/messages.ts";
 import type { Text } from "./text.ts";
 import { Value } from "./value.ts";
 
-type Line = (text: Text) => string;
+export type Line = (text: Text) => string;
 
 /** What can be done about it. */
 interface Way {
@@ -28,10 +28,15 @@ export function dropWay(): void {
   if (notice.get()?.way) notice.set(null);
 }
 
-/** Tells why a request failed. A lost connection is shown elsewhere. */
-export function sayWhy(error: unknown): void {
-  if (error instanceof TooLong) return say((text) => text.tooLong);
-  if (!(error instanceof Refused)) return;
+/** Why a request failed. `null` for a lost connection, which is shown elsewhere. */
+export function why(error: unknown): Line | null {
+  if (error instanceof TooLong) return (text) => text.tooLong;
+  if (!(error instanceof Refused)) return null;
   const { code, message } = error;
-  say((text) => text.errors[code] ?? `${text.failed} ${message}`);
+  return (text) => text.errors[code] ?? `${text.failed} ${message}`;
+}
+
+export function sayWhy(error: unknown): void {
+  const line = why(error);
+  if (line) say(line);
 }

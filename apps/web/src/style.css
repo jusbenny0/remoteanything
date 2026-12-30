@@ -1687,6 +1687,11 @@ code {
 
 /* A phone on its side has no height to give away: the dock stands at the right. */
 @media (max-height: 480px) {
+  /* The dock takes width from the keys, and some fonts are wide. */
+  .full .key.word {
+    font-size: min(0.8125rem, 1.3vw);
+  }
+
   .stage {
     position: relative;
     display: grid;

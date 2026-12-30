@@ -95,6 +95,41 @@ for (const engine of ["chromium", "firefox"] as const) {
       await button(/^.hidden/).waitFor();
     });
 
+    test("a file is sent though choosing it hid the page, and one that fails holds up no other", async () => {
+      await phone.pair("#own/files/Downloads");
+      const { page, agent } = phone;
+      await button(/^timetable.pdf/).waitFor();
+      const file = (name: string) => ({ name, mimeType: "text/plain", buffer: Buffer.from(name) });
+      const show = (state: string) =>
+        page.evaluate((state) => {
+          Object.defineProperty(document, "visibilityState", { value: state, configurable: true });
+          document.dispatchEvent(new Event("visibilitychange"));
+        }, state);
+      await show("hidden");
+      await page.locator("input[type=file]").setInputFiles([file("timetable.pdf"), file("b.txt")]);
+      await button("Cancel").waitFor();
+      assert.equal(agent.world.computer.contents["Downloads/b.txt"], undefined);
+      await show("visible");
+      await page.getByText(/timetable.pdf: .*It exists already/).waitFor();
+      await button(/^b.txt/).waitFor();
+      assert.equal(agent.world.computer.contents["Downloads/b.txt"], "b.txt");
+    });
+
+    test("an upload is seen and stopped from another folder", async () => {
+      await phone.pair("#own/files/Downloads");
+      const { page, agent } = phone;
+      await button(/^timetable.pdf/).waitFor();
+      agent.ignores.add("files.upload");
+      await page.locator("input[type=file]").setInputFiles({ name: "b.txt", mimeType: "text/plain", buffer: Buffer.from("b") });
+      await button("Back").click();
+      await button(/^Downloads/).waitFor();
+      await page.locator(".upload", { hasText: "b.txt" }).waitFor();
+      await button("Cancel").click();
+      await page.locator(".upload").waitFor({ state: "detached" });
+      await button("Back").click();
+      await page.getByRole("heading", { name: "Remotes" }).waitFor();
+    });
+
     test("a long folder comes in parts, a long text stays here", async () => {
       computer().page = 2;
       await phone.pair("#own/files/Downloads");
@@ -150,6 +185,9 @@ for (const engine of ["chromium", "firefox"] as const) {
 
       await phone.pick("When", "in 30 min");
       await button("Shut down").click();
+      await button("Really shut down").waitFor();
+      assert.equal(phone.agent.log.some((r) => r.type === "power.schedule"), false);
+      await button("Really shut down").click();
       await page.getByText("Shut down in 30 min").waitFor();
       await button("Cancel").click();
       await page.getByText("Shut down in 30 min").waitFor({ state: "detached" });

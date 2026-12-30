@@ -23,7 +23,7 @@ export class Phone {
     page.on("console", (message) => {
       const text = message.text();
       // Both browsers report a computer that is away; that is what some tests are about.
-      if (message.type() === "error" && !/WebSocket|can’t establish/.test(text)) this.problems.push(text);
+      if (message.type() === "error" && !/WebSocket|can’t establish|ERR_CONNECTION_REFUSED/.test(text)) this.problems.push(text);
     });
   }
 

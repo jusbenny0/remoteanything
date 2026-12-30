@@ -74,8 +74,7 @@ export function Power() {
                 key={action}
                 class={HARSH.has(action) ? "control danger" : "control"}
                 label={text.powerActions[action]}
-                // A plan can still be cancelled.
-                ask={delay ? undefined : text.powerSure[action]}
+                ask={text.powerSure[action]}
                 onSure={() => void run(action)}
               />
             ))}

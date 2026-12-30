@@ -140,6 +140,18 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await button("Music").waitFor();
     });
 
+    test("what was decided on the computer says so", async () => {
+      const { page, agent } = phone;
+      const entry = agent.world.catalogue.find(({ id }) => id === "music")!;
+      Object.assign(entry, { decided: true });
+      agent.world.unapproved = ["music"];
+      await phone.pair("#remotes/ready");
+      await page.getByRole("switch", { name: "Music" }).click();
+      await page.getByText("Turned off on the computer, turn it on there.").waitFor();
+      assert.equal(await page.getByRole("switch", { name: "Music" }).isChecked(), false);
+      assert.equal(new URL(page.url()).hash, "#remotes/ready");
+    });
+
     test("ready-made remotes that the computer turned off are not offered any more", async () => {
       const { page, agent } = phone;
       await phone.pair("#remotes");
@@ -195,6 +207,8 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       assert.equal(await button("Back").count(), 0);
       // Opened by its address there is no way to walk back, but there is still a list.
       await page.goto(`${phone.address}/#own/files/Downloads`);
+      await button("Back").click();
+      await page.getByRole("heading", { name: "Files" }).waitFor();
       await button("Back").click();
       await page.getByRole("heading", { name: "Remotes" }).waitFor();
     });

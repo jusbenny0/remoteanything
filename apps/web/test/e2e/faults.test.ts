@@ -77,6 +77,39 @@ for (const engine of ["chromium", "firefox"] as const) {
       await phone.asked(() => agent.world.typed === "prilis!", "more");
     });
 
+    test("text that did not arrive waits while the person is elsewhere", async () => {
+      await phone.pair("#keyboard");
+      const { page, agent } = phone;
+      const port = Number(new URL(phone.address).port);
+      await agent.stop();
+      await page.waitForTimeout(100);
+      await page.keyboard.type("ahoj");
+      await page.getByText("Did not arrive: ahoj").waitFor();
+      await button("Media").click();
+      await button("Keyboard").click();
+      await page.getByText("Did not arrive: ahoj").waitFor();
+      await agent.listen(port);
+      await page.getByRole("button", { name: "Send", exact: true }).and(page.locator(":enabled")).click();
+      await phone.asked(() => agent.world.typed === "ahoj", "the text, once");
+      await page.getByText("Did not arrive").waitFor({ state: "detached" });
+    });
+
+    test("text without an answer comes back though the pointer was touched meanwhile", async () => {
+      await phone.pair("#keyboard");
+      const { page, agent } = phone;
+      agent.ignores.add("text.type");
+      await page.keyboard.type("ahoj");
+      await page.locator(".writing-pad").dispatchEvent("pointerdown");
+      await agent.stop();
+      await page.getByText("May not have arrived: ahoj").waitFor();
+      await page.locator(".writing-pad").dispatchEvent("pointerdown");
+      await page.waitForTimeout(100);
+      await page.getByText("May not have arrived: ahoj").waitFor();
+      assert.equal(agent.world.typed, "");
+      await button("Discard").click();
+      await page.getByText("May not have arrived").waitFor({ state: "detached" });
+    });
+
     test("a key that the browser cannot guard is stored only if the person wants", async () => {
       const { page } = phone;
       await page.addInitScript(() => {

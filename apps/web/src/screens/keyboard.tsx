@@ -17,6 +17,9 @@ import { Icon } from "../ui/icon.tsx";
 
 const WIDE = matchMedia("(min-width: 640px)");
 
+/** Outlives the screen, and so does what it could not write yet. */
+const writer = new Writer(write, (sure) => notify((text) => (sure ? text.notArrived : text.maybeNotArrived)("")));
+
 export function Keyboard() {
   const { fullKeyboard: full } = useValue(settings);
   return full ? <Full /> : <Phone last={<Toggle />}><Touchpad /></Phone>;
@@ -48,13 +51,6 @@ export function Phone({ last, children }: { last: ComponentChildren; children: C
     area.selectionStart = area.selectionEnd = Math.max(1, value.length - behind);
     show();
   };
-  const [writer] = useState(
-    () =>
-      new Writer(write, () => {
-        put(writer.field);
-        render(null);
-      }),
-  );
   const { stranded } = writer;
   /** The cursor on the computer goes somewhere else. */
   const leave = () => {
@@ -63,9 +59,17 @@ export function Phone({ last, children }: { last: ComponentChildren; children: C
   };
 
   useLayoutEffect(() => {
+    writer.onChange = () => {
+      put(writer.field);
+      render(null);
+    };
     put(writer.field);
     // Still within the touch that led here, otherwise no keyboard would come up.
     field.current!.focus({ preventScroll: true });
+    return () => {
+      writer.onChange = null;
+      writer.leave();
+    };
   }, []);
 
   const follow = (composing: boolean) => {
@@ -75,10 +79,11 @@ export function Phone({ last, children }: { last: ComponentChildren; children: C
       shortcut(new Typist(before.replace(GUARD, "")).follow(value).steps);
       return leave();
     }
+    const waited = writer.stranded;
     const replace = writer.input(value, composing);
     if (replace !== null) put(replace);
     else show();
-    if (writer.stranded) render(null);
+    if (waited || writer.stranded) render(null);
   };
 
   /** Puts spoken words behind what is written. */
@@ -97,7 +102,10 @@ export function Phone({ last, children }: { last: ComponentChildren; children: C
       </div>
       {stranded && (
         <div class="stranded" role="status" onMouseDown={(event) => event.preventDefault()}>
-          <p>{(stranded.sure ? text.notArrived : text.maybeNotArrived)(stranded.text.trim())}</p>
+          <p>
+            {refused && `${text.errors.unsupported_text} `}
+            {(stranded.sure ? text.notArrived : text.maybeNotArrived)(stranded.text.trim())}
+          </p>
           <button type="button" class="button" disabled={is !== "ready"} onClick={() => writer.send()}>
             {text.send}
           </button>

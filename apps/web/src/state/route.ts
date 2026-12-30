@@ -42,6 +42,8 @@ export const sectionOf = (place: Place): Tab =>
 /** Where the arrow beside the title leads. */
 export function parentOf(place: Place): Place | null {
   if (/^edit\/|^actions\/add\//.test(place)) return place.replace(/^(edit|actions\/add)\/.*/, "$1") as Place;
+  // Out of a folder into the one around it.
+  if (/^own\/files\/./.test(place)) return place.replace(/\/[^/]+$/, "") as Place;
   const section = sectionOf(place);
   return section === place ? null : section;
 }
@@ -89,8 +91,8 @@ export function close(): void {
 }
 
 function follow(): void {
-  // Somebody opened a link for one action in a page that is already here.
-  if (location.hash.startsWith("#run?")) return location.reload();
+  // A link for one action or a code to pair with was opened in a page that is already here.
+  if (/^#(run|pair)\?/.test(location.hash)) return location.reload();
   const to = parse(location.hash);
   if (to) {
     place.set(to);

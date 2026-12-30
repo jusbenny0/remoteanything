@@ -17,7 +17,6 @@ beforeEach(() => {
       sent.push(steps);
       return new Promise((resolve) => answers.push(resolve));
     },
-    () => {},
   );
 });
 
@@ -72,9 +71,68 @@ test("when the cursor moves, only the rest is left to send", async () => {
   assert.deepEqual(sent.at(-1), [{ type: "ilis" }]);
 });
 
-test("a refused character empties the field", async () => {
+test("a refused text comes back, and nothing that arrived beside it", async () => {
+  writer.input(g("a"));
   writer.input(g("a😀"));
-  await answer("refused");
-  assert.equal(writer.field, GUARD);
+  writer.input(g("a😀b"));
+  await answer("done");
+  await answer({ refused: "😀" });
+  await answer("done");
+  assert.deepEqual(writer.stranded, { sure: true, text: "😀" });
+  assert.equal(writer.field, g("😀"));
+  writer.input(g(""));
   assert.equal(writer.stranded, null);
+  writer.input(g("c"));
+  assert.deepEqual(sent.at(-1), [{ type: "c" }]);
+});
+
+test("what follows a refused text and is lost comes back behind it", async () => {
+  writer.input(g("😀"));
+  writer.input(g("😀b"));
+  await answer({ refused: "😀" });
+  writer.input(g("😀 c"));
+  await answer("lost");
+  assert.deepEqual(writer.stranded, { sure: false, text: "😀b c" });
+});
+
+test("text that left the field before its answer comes back if it did not arrive", async () => {
+  writer.input(g("helo"));
+  writer.input(g("hello"));
+  writer.leave();
+  assert.equal(writer.field, GUARD);
+  writer.input(g(" you"));
+  await answer("lost");
+  await answer("lost");
+  await answer("lost");
+  assert.deepEqual(writer.stranded, { sure: false, text: "hello you" });
+  writer.leave();
+  assert.equal(writer.stranded!.text, "hello you");
+  writer.send();
+  assert.deepEqual(sent.at(-1), [{ type: "hello you" }]);
+  assert.equal(sent.length, 4);
+});
+
+test("text that left the field and arrived is gone", async () => {
+  writer.input(g("one"));
+  writer.leave();
+  writer.input(g("two"));
+  await answer("done");
+  await answer("done");
+  assert.equal(writer.stranded, null);
+  assert.equal(writer.field, g("two"));
+});
+
+test("what was thrown away does not come back", async () => {
+  writer.input(g("one"));
+  writer.reset();
+  await answer("lost");
+  assert.equal(writer.stranded, null);
+});
+
+test("a confirmed part is not offered again though the rest is still on its way", async () => {
+  writer.input(g("a"));
+  writer.input(g("ab"));
+  await answer("done");
+  await answer("lost");
+  assert.deepEqual(writer.stranded, { sure: false, text: "b" });
 });
