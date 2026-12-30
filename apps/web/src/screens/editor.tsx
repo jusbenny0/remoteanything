@@ -369,7 +369,7 @@ function Details({ of, put, hasValue }: { of: Action; put(next: Action): void; h
         <>
           <Select label={text.steps.http} value={of.method} options={METHODS.map((name) => [name, name])} onChange={(method) => put({ ...of, method })} />
           <Bare label={text.address} example="http://lamp.local/toggle" value={of.url} onChange={(url) => put({ ...of, url: url.trim() })} />
-          {of.method !== "GET" && <Area label={text.body} value={of.body ?? ""} onChange={(body) => put({ ...of, body: body || null })} />}
+          {of.method !== "GET" && <Area label={text.body} value={of.body ?? ""} onChange={(body) => put({ ...of, body: body || undefined })} />}
         </>
       );
     case "wait":

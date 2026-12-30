@@ -34,7 +34,7 @@ export class Computer {
     { id: "org.kde.kate", name: "Kate", description: "Text editor", icon_url: "/t/picture.svg" },
     { id: "firefox", name: "Firefox", description: "Web browser", icon_url: "/t/missing.svg" },
     { id: "org.kde.dolphin", name: "Dolphin", description: "Files", icon_url: "/t/picture.svg" },
-    { id: "org.kde.kcalc", name: "Kalkulačka", icon_url: null },
+    { id: "org.kde.kcalc", name: "Kalkulačka" },
   ];
   windows: ReplyOf<"windows"> = {
     windows: [
@@ -151,7 +151,7 @@ export class Computer {
         const all = [...entries, ...secret];
         const from = request.after ? all.findIndex(({ name }) => name === request.after) + 1 : 0;
         const page = all.slice(from, from + this.page);
-        return { folder: { path, entries: page, next: from + this.page < all.length ? page.at(-1)!.name : null } };
+        return { folder: { path, entries: page, next: from + this.page < all.length ? page.at(-1)!.name : undefined } };
       }
       case "files.open":
         this.opened.push(request.path);
@@ -191,7 +191,7 @@ export class Computer {
         this.power = { ...this.power, scheduled: { action: request.action, in_s: request.after_s } };
         return { power_state: this.power };
       case "power.cancel":
-        this.power = { ...this.power, scheduled: null };
+        this.power = { ...this.power, scheduled: undefined };
         return null;
       case "brightness.set":
         this.power = { ...this.power, brightness: request.level ?? 0 };

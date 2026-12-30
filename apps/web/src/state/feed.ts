@@ -121,7 +121,7 @@ class Feed {
     const reported = topics.filter((topic) => session.has("watch") && session.has(SOURCES[topic].feature) && !this.#unreported.has(topic));
     const asked = topics.filter((topic) => !reported.includes(topic));
     if (session.has("watch")) {
-      const remote = reported.includes("state") ? { remote: this.#remote } : {};
+      const remote = reported.includes("state") ? { remote: this.#remote ?? undefined } : {};
       const turn = ++this.#turn;
       connection.do({ type: "watch", topics: reported, ...remote }).catch((error) => {
         if (error instanceof Refused && turn === this.#turn) void this.#sort(connection, reported, turn);
@@ -146,7 +146,7 @@ class Feed {
   async #sort(connection: Connection, topics: Topic[], turn: number): Promise<void> {
     let found = false;
     for (const topic of topics) {
-      const remote = topic === "state" ? { remote: this.#remote } : {};
+      const remote = topic === "state" ? { remote: this.#remote ?? undefined } : {};
       try {
         await connection.do({ type: "watch", topics: [topic], ...remote });
       } catch (error) {
@@ -163,9 +163,9 @@ class Feed {
   /** Addresses of pictures end with the connection that got them. */
   #forgetTickets(): void {
     const players = this.get("players")?.value;
-    if (players) this.#keep("players", players.map((player) => ({ ...player, art_url: null })));
+    if (players) this.#keep("players", players.map((player) => ({ ...player, art_url: undefined })));
     const known = this.get("windows")?.value;
-    if (known) this.#keep("windows", { ...known, windows: known.windows.map((window) => ({ ...window, icon_url: null })) });
+    if (known) this.#keep("windows", { ...known, windows: known.windows.map((window) => ({ ...window, icon_url: undefined })) });
   }
 
   #keep<T extends Topic>(topic: T, value: Data[T]): void {

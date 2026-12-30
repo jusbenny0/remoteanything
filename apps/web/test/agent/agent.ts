@@ -298,7 +298,7 @@ export class Agent {
           if (answer) send(answer);
         } catch (error) {
           const code = error instanceof Failure ? error.code : "failed";
-          send({ type: "error", id: request.id ?? null, code, message: String(error) });
+          send({ type: "error", id: request.id ?? undefined, code, message: String(error) });
           if (!device) socket.close();
         }
         listenOn();
