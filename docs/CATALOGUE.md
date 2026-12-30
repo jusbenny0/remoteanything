@@ -87,8 +87,8 @@ templates expect a separately configured loopback relay on port 8124 that
 adds a Home Assistant bearer token upstream. Only allow the specified POST
 paths and entity IDs, and only where local callers are trusted. Replace
 the example light, switch and imported Hue scene IDs before import. Keep
-credentials and webhook secrets out of TOML because `remotes.get` returns the
-definition to clients. Without the appropriate relay, leave these files
+credentials and webhook secrets out of TOML: it is a plain file that people
+share. Clients never get the actions. Without the appropriate relay, leave these files
 unimported. See the [REST API](https://developers.home-assistant.io/docs/api/rest/),
 [Hue scenes](https://www.home-assistant.io/integrations/hue/#scenes),
 [TellStick](https://www.home-assistant.io/integrations/tellstick/) and

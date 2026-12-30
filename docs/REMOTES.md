@@ -32,7 +32,7 @@ rows never changes permissions, button IDs, approval or what a client can
 invoke. Include every row in the approval preview.
 
 `apps` contains desktop IDs without the `.desktop` suffix or window classes.
-Use it to suggest a matching remote when active-app reporting is available.
+Clients use it to offer the remote that fits the active window.
 A match does not focus a window or route key presses. A browser ID cannot
 identify a particular tab.
 
@@ -77,11 +77,11 @@ Launching the command can still fail after the check.
 |---|---|
 | `button` | `id`, `label`, `actions`, optional `icon`, `width`; `repeat = true` presses again while held |
 | `button` with `hold` | `id`, `label`, `hold`: a key that is down as long as the button, instead of `actions`; needs `input` |
-| `toggle`¹ | `id`, `label`, `on` and `off` (actions), optional `icon`, `state`, `on_when` |
-| `slider`¹ | `id`, `label`, `min`, `max`, `step` (1), `actions`, optional `state` |
-| `list`¹ | `id`, `label`, `actions`, and `items = [{ value, label }]` or `source`; optional `state` |
-| `field`¹ | `id`, `label`, `actions`: a line of text to write |
-| `value`¹ | `id`, `state`, optional `label`: text from the computer |
+| `toggle` | `id`, `label`, `on` and `off` (actions), optional `icon`, `state`, `on_when` |
+| `slider` | `id`, `label`, `min`, `max`, `step` (1), `actions`, optional `state` |
+| `list` | `id`, `label`, `actions`, and `items = [{ value, label }]` or `source`; optional `state` |
+| `field` | `id`, `label`, `actions`: a line of text to write |
+| `value` | `id`, `state`, optional `label`: text from the computer |
 | `now_playing` | picture, title and position; optional `player`; needs `media` |
 | `keyboard` | opens the keyboard, needs `input` |
 | `label` | `text` |
@@ -92,9 +92,9 @@ Launching the command can still fail after the check.
 |---|---|---|
 | `keys` | `keys`, for example `ctrl+l` | `input` |
 | `text` | `text` | `input` |
-| `media` | `command`, as in the protocol; optional `player` | `media` |
+| `media` | `command`, as in the protocol; optional `player`: beginning of its ID, such as `vlc` | `media` |
 | `media_seek` | signed `offset_ms`, optional `player` | `media` |
-| `focus`¹ | `app`: brings its window to the front or starts it | `windows` |
+| `focus` | `app`: brings its last used window to the front, or starts it if the device has `launch` too | `windows` |
 | `volume` | `set = { level, delta, mute }` | `audio` |
 | `power` | `action` | `power` |
 | `launch` | `app`: desktop file ID such as `org.kde.dolphin` | `launch` |
@@ -103,8 +103,10 @@ Launching the command can still fail after the check.
 | `http` | `method`, `url`, optional `headers`, `body` | `http` |
 | `wait` | `ms`, up to 10000 | |
 
-¹ Agreed and accepted in files, but not performed yet; the answer is
-`unavailable`.
+A command or script is over when the program itself ends. What it leaves in the
+background goes on without a time limit, but for an application `launch` is
+better: its output does not depend on the agent, so it also survives a restart
+of the agent.
 
 Actions run in order and stop at the first failure. Unknown fields, undeclared
 permissions and undeclared hosts make the file invalid. HTTP redirects are not
@@ -122,6 +124,14 @@ number, the `value` of the item, or the text. `{value}` stands for it in
 A `script` finds it in the environment variable `VALUE`, never in its source.
 Other places and other controls do not replace anything. A value cannot choose
 the program: `{value}` in the first argument is not replaced.
+
+The computer checks a value before it is used, whoever sends it: `true` or
+`false`, a number between `min` and `max` on a `step`, an item of the list, one
+line of at most 4096 characters. That does not make every text safe for every
+program: as an argument of its own, `--output=/home/…` is an option for many of
+them. Write `argv = ["program", "--", "{value}"]` if the program knows `--`, or
+check the text in a script. The same holds for programs that read an argument as
+code, such as `sh -c` or `ssh`.
 
 `state` and `source` say where a shown value comes from:
 
@@ -148,7 +158,9 @@ remote and only while a phone shows it, at least 2 seconds apart, one at a time
 and at most 5 seconds long. After an action they are read again at once. The
 approval lists them like actions, and the log has one entry when watching
 starts. A source for a `list` prints one item per line, `value` or
-`value<Tab>label`, at most 200.
+`value<Tab>label`, at most 200. When reading fails, the phone hears only that it
+did, not what was printed; look with `REMOTEANYTHING_LOG=debug` on the computer. In an
+address, `.` and `..` are refused as a value.
 
 ## Approval
 
@@ -163,7 +175,8 @@ ractl log
 
 The approval belongs to the exact content. Whoever changes the file, in an
 editor or through MCP, switches the remote off until it is approved again. A
-phone also needs every permission the remote declares.
+phone also needs every permission the remote declares. Phones see how an
+approved remote looks, never its actions, sources and headers.
 
 The approval also covers the user's own files that a `command` runs: the
 program itself, executable arguments and arguments after an interpreter such as

@@ -154,7 +154,7 @@ impl Desktop {
             match event {
                 Event::Key(code, true) => assert!(down.insert(*code), "{code} pressed twice"),
                 Event::Key(code, false) => assert!(down.remove(code), "{code} released twice"),
-                Event::Rel(..) => {}
+                Event::Rel(..) | Event::Abs(..) => {}
             }
         }
         down
@@ -519,6 +519,19 @@ fn small_movements_add_up() {
 }
 
 #[test]
+fn the_same_place_is_reached_again() {
+    let (input, desktop) = desk();
+    for _ in 0..2 {
+        run(&input, 1, Input::Place { x: 1.0, y: 0.0 }).unwrap();
+    }
+    let once = [(ABS_X, FAR - 1), (ABS_Y, 1), (ABS_X, FAR), (ABS_Y, 0)].map(|(a, v)| Event::Abs(a, v));
+    assert_eq!(desktop.events(), [once, once].concat());
+    let mut last = Input::Place { x: 0.1, y: 0.1 };
+    assert!(merge(&mut last, &Input::Place { x: 0.5, y: 0.2 }) && last == Input::Place { x: 0.5, y: 0.2 });
+    assert!(!merge(&mut last, &Input::Move { dx: 1.0, dy: 0.0 }));
+}
+
+#[test]
 fn scrolling_down_is_negative_and_reports_whole_notches() {
     let (input, desktop) = desk();
     run(&input, 1, Input::Scroll { dx: 0.0, dy: 0.5 }).unwrap();
@@ -533,6 +546,8 @@ fn nonsense_is_refused() {
     for what in [
         Input::Move { dx: f64::NAN, dy: 0.0 },
         Input::Scroll { dx: 1e9, dy: 0.0 },
+        Input::Place { x: 1.1, y: 0.0 },
+        Input::Place { x: 0.0, y: f64::NAN },
         key("nope", DOWN),
         Input::Combo("nope".into()),
     ] {

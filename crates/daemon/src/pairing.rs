@@ -17,7 +17,8 @@ struct Ask {
     shown: PairingAsk,
     /// What the person has to type, for pairing by code.
     code: String,
-    answer: oneshot::Sender<bool>,
+    /// Whether it also gets the sensitive permissions, or `None` for a refusal.
+    answer: oneshot::Sender<Option<bool>>,
 }
 
 struct Window {
@@ -133,9 +134,33 @@ impl Pairing {
         }
     }
 
+    /// Checks the typed code before anything else is asked. A wrong one refuses
+    /// the device at once, a right one still needs `decide_with`.
+    pub fn check(&self, device_id: &str, code: &str) -> Decision {
+        let mut state = self.state.lock().unwrap();
+        let right = state
+            .window()
+            .filter(|w| w.method == PairMethod::Pin)
+            .and_then(|w| w.ask.as_ref().filter(|a| a.shown.device_id == device_id).map(|a| a.code == code));
+        drop(state);
+        match right {
+            None => Decision::Gone,
+            Some(true) => Decision::Accepted,
+            Some(false) => match self.decide(device_id, false, "") {
+                Decision::Refused => Decision::WrongCode,
+                other => other,
+            },
+        }
+    }
+
     /// Answers the device that is asking. When pairing by code, accepting
     /// takes the code typed by the person who read it from the device.
     pub fn decide(&self, device_id: &str, accept: bool, code: &str) -> Decision {
+        self.decide_with(device_id, accept, code, false)
+    }
+
+    /// The same, and `sensitive` also allows files, the clipboard and the screen.
+    pub fn decide_with(&self, device_id: &str, accept: bool, code: &str, sensitive: bool) -> Decision {
         let mut state = self.state.lock().unwrap();
         let Some(window) = state.window() else { return Decision::Gone };
         let by_code = window.method == PairMethod::Pin;
@@ -146,7 +171,7 @@ impl Pairing {
             true => Decision::Accepted,
         };
         let accepted = decision == Decision::Accepted;
-        if ask.answer.send(accepted).is_err() {
+        if ask.answer.send(accepted.then_some(sensitive)).is_err() {
             return Decision::Gone;
         }
         if accepted {
@@ -164,8 +189,9 @@ pub struct Claim {
 }
 
 impl Claim {
-    /// Shows the request at the computer and waits for the answer.
-    pub async fn ask(&self, shown: PairingAsk, code: String) -> bool {
+    /// Shows the request at the computer and waits for the answer: `None` if it
+    /// is refused, else whether sensitive permissions are given too.
+    pub async fn ask(&self, shown: PairingAsk, code: String) -> Option<bool> {
         let (answer, rx) = oneshot::channel();
         let expires = {
             let mut state = self.pairing.state.lock().unwrap();
@@ -174,11 +200,11 @@ impl Claim {
                     w.ask = Some(Ask { shown, code, answer });
                     w.expires
                 }
-                _ => return false,
+                _ => return None,
             }
         };
         self.pairing.changed.notify_waiters();
-        matches!(tokio::time::timeout_at(expires.into(), rx).await, Ok(Ok(true)))
+        tokio::time::timeout_at(expires.into(), rx).await.ok()?.ok()?
     }
 }
 
@@ -208,6 +234,7 @@ mod tests {
             device_id: "d".into(),
             device_name: "Phone".into(),
             method: PairMethod::Pin,
+            code: None,
             peer: "10.0.0.1".into(),
         }
     }
@@ -245,7 +272,7 @@ mod tests {
             p.decide(&ask.device_id, accept, code)
         };
         let (accepted, decision) = tokio::join!(claim.ask(ask(), "123456".into()), host);
-        (decision, accepted, p.clone())
+        (decision, accepted.is_some(), p.clone())
     }
 
     #[tokio::test]
@@ -263,12 +290,31 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_code_is_checked_before_more_questions() {
+        for (code, expected) in [("123456", Decision::Accepted), ("1", Decision::WrongCode)] {
+            let p = Arc::new(Pairing::default());
+            let claim = p.claim(&p.open(PairMethod::Pin)).unwrap();
+            let host = async {
+                let ask = p.wait_for_ask().await.unwrap();
+                assert_eq!(p.check(&ask.device_id, code), expected);
+                p.decide_with(&ask.device_id, true, code, true)
+            };
+            let (answer, decision) = tokio::join!(claim.ask(ask(), "123456".into()), host);
+            let right = expected == Decision::Accepted;
+            assert_eq!(
+                (answer, decision),
+                if right { (Some(true), expected) } else { (None, Decision::Gone) }
+            );
+        }
+    }
+
+    #[tokio::test]
     async fn a_new_window_does_not_inherit_the_old_request() {
         let p = Arc::new(Pairing::default());
         let first = p.open(PairMethod::Pin);
         let old = p.claim(&first).unwrap();
         let second = p.open(PairMethod::Pin);
-        assert!(!old.ask(ask(), "1".into()).await);
+        assert!(old.ask(ask(), "1".into()).await.is_none());
         assert_eq!(p.claim(&first).err(), Some(Refusal::Closed));
         let fresh = p.claim(&second).unwrap();
         drop(old);

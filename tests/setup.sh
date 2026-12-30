@@ -67,6 +67,8 @@ check "nothing is opened for everyone" '! echo "$out" | grep -E -- "--add-(port|
 out=$(setup --print --home Home --no-tailscale)
 check "the shared zone is never extended" '! echo "$out" | grep -E -- "--zone=public --add-"'
 check "the chosen network moves to its own zone" 'echo "$out" | grep -qx "nmcli connection modify uuid 11111111-aaaa connection.zone remoteanything"'
+check "the agent is told about it" 'echo "$out" | grep -qx "11111111-aaaa Home"'
+check "nothing is written with --print" '[ ! -e "$work/config/remoteanything/home-networks" ]'
 check "a Wi-Fi without a password is refused" '! setup --print --home Cafe 2>/dev/null'
 check "an unknown network is refused" '! setup --print --home Nowhere 2>/dev/null'
 for port in 0 65536 99999 08080 99999999999999999999 x '' '1;id'; do
@@ -103,6 +105,13 @@ if command -v firewall-offline-cmd >/dev/null && unshare -r true 2>/dev/null; th
     setup --port 9001 --no-tailscale >/dev/null
     check "also without Tailscale" '! grep "port=\"9000\"" $zones/*.xml && ! grep "port=\"9001\"" $zones/public.xml'
     rm "$work/config/remoteanything/config.toml"
+fi
+
+if [ -w /dev/uinput ]; then
+    rm -rf "$work/config/remoteanything"; touch "$work/etc/no-firewalld"
+    check "without a firewall no administrator is needed for the home network" 'setup --home Home | grep -q "^Nothing to do"'
+    setup --home Home >/dev/null
+    check "the home network is noted once" '[ "$(cat "$work/config/remoteanything/home-networks")" = "11111111-aaaa Home" ]'
 fi
 
 rm -f "$work/etc/remoteanything.port"

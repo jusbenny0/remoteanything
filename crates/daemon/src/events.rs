@@ -1,0 +1,343 @@
+//! What a client sees of the desktop, and telling it when that changes.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::pin::Pin;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use futures_util::{FutureExt, Stream, StreamExt};
+use remoteanything_protocol::computer::{self, Active};
+use remoteanything_protocol::handshake::encode;
+use remoteanything_protocol::message::{Permission, Player, Reply, ServerMessage, Topic};
+use sha2::{Digest, Sha256};
+use tokio::sync::{Mutex, Notify, watch};
+use tokio::task::JoinSet;
+
+use crate::app::{App, Caller, missing};
+use crate::apps::{self, Applications};
+use crate::error::Failure;
+use crate::remotes::Loaded;
+use crate::windows::{Window, Windows};
+use crate::{audio, brightness};
+
+/// Shortest time between two events of one topic.
+const PACE: Duration = Duration::from_millis(100);
+/// How long the list of applications is good enough for naming windows.
+const FRESH: Duration = Duration::from_secs(60);
+
+/// More windows than this are left out, and longer titles are cut.
+const MAX_WINDOWS: usize = 300;
+const MAX_TITLE: usize = 300;
+
+/// Events that wait until the connection has time: the newest of each topic.
+#[derive(Default)]
+pub struct Latest {
+    /// Which `watch` they belong to, and the events.
+    waiting: std::sync::Mutex<(u64, BTreeMap<Topic, Reply>)>,
+    ready: Notify,
+}
+
+impl Latest {
+    /// Forgets what was watched before. Whoever still reports that is ignored.
+    fn restart(&self) -> u64 {
+        let mut waiting = self.waiting.lock().unwrap();
+        *waiting = (waiting.0 + 1, BTreeMap::new());
+        waiting.0
+    }
+
+    fn put(&self, watch: u64, topic: Topic, data: Reply) {
+        let mut waiting = self.waiting.lock().unwrap();
+        if waiting.0 == watch {
+            waiting.1.insert(topic, data);
+            self.ready.notify_one();
+        }
+    }
+
+    pub async fn next(&self) -> ServerMessage {
+        loop {
+            let ready = self.ready.notified();
+            if let Some((_, data)) = self.waiting.lock().unwrap().1.pop_first() {
+                return ServerMessage::Event { data };
+            }
+            ready.await;
+        }
+    }
+}
+
+/// Applications as they were a moment ago.
+#[derive(Default)]
+pub struct Known(Mutex<Option<(Instant, Arc<Applications>)>>);
+
+impl Known {
+    async fn get(&self) -> Arc<Applications> {
+        let mut known = self.0.lock().await;
+        if let Some((read, apps)) = &*known
+            && read.elapsed() < FRESH
+        {
+            return apps.clone();
+        }
+        let apps = Arc::new(tokio::task::spawn_blocking(apps::installed).await.unwrap_or_default());
+        *known = Some((Instant::now(), apps.clone()));
+        apps
+    }
+}
+
+/// ID of the installed application that owns a window.
+fn owner<'a>(window: &'a Window, known: &'a Applications) -> Option<&'a str> {
+    if known.contains_key(&window.app) {
+        return Some(&window.app);
+    }
+    let fits = |(id, app): &(&String, &apps::Application)| {
+        window.belongs_to(id) || window.belongs_to(&app.window_class)
+    };
+    known.iter().find(fits).map(|(id, _)| id.as_str())
+}
+
+fn describe(window: &Window, known: &Applications, secret: &str) -> computer::Window {
+    let app = owner(window, known);
+    let installed = app.and_then(|id| known.get(id));
+    let icon = installed.filter(|i| !i.icon.is_empty()).and(app);
+    computer::Window {
+        id: window.id.clone(),
+        title: window.title.chars().take(MAX_TITLE).collect(),
+        app: app.map(str::to_string).or_else(|| Some(window.app.clone()).filter(|a| !a.is_empty())),
+        app_name: installed.map(|i| i.name.clone()),
+        icon_url: icon.map(|id| format!("/t/{secret}/app/{id}")),
+        active: window.active,
+        minimized: window.minimized,
+        maximized: window.maximized,
+        fullscreen: window.fullscreen,
+        desktops: window.desktops.clone(),
+    }
+}
+
+/// Sources of what does not come from KWin.
+enum Other {
+    Players(Pin<Box<dyn Stream<Item = bool> + Send>>),
+    Power(watch::Receiver<()>),
+    State(Box<Loaded>),
+    Sound(Topic, watch::Receiver<Option<audio::State>>),
+}
+
+impl App {
+    pub async fn windows(&self, caller: &Caller, now: &Windows) -> computer::Windows {
+        let (known, secret) = (self.known.get().await, encode(&caller.secret));
+        computer::Windows {
+            windows: now.windows.iter().take(MAX_WINDOWS).map(|w| describe(w, &known, &secret)).collect(),
+            desktops: now.desktops.clone(),
+        }
+    }
+
+    pub async fn active(&self, caller: &Caller, now: &Windows) -> Active {
+        let Some(window) = now.windows.iter().find(|w| w.active) else { return Active::default() };
+        let known = self.known.get().await;
+        let app = owner(window, &known);
+        let fits = |wanted: &String| window.belongs_to(wanted) || app == Some(wanted);
+        let remotes =
+            self.remotes.list().into_iter().filter(|r| r.approved && r.apps.iter().any(fits)).map(|r| r.id);
+        Active { remotes: remotes.collect(), window: Some(describe(window, &known, &encode(&caller.secret))) }
+    }
+
+    /// Brings the last used window of an application to the front, or starts it
+    /// if the caller may do that too.
+    pub async fn focus(&self, caller: &Caller, app: &str) -> Result<(), Failure> {
+        let (now, known) = (self.desk.now().await?, self.known.get().await);
+        let mine = |w: &&Window| w.belongs_to(app) || owner(w, &known) == Some(app);
+        match now.windows.iter().find(mine) {
+            Some(w) => self.desk.control(&w.id, computer::WindowAction::Focus).await,
+            None if caller.permissions.contains(&Permission::Launch) => apps::launch(app).await,
+            None => Err(missing(Permission::Launch)),
+        }
+    }
+
+    /// Players, with addresses of their pictures that this caller can open.
+    pub async fn players(&self, caller: &Caller) -> Result<Vec<Player>, Failure> {
+        let mut players = self.media.players().await?;
+        for p in &mut players {
+            // Another title gets another address, so that no old picture stays.
+            // The ID is part of a D-Bus name and needs no escaping.
+            p.art_url = p.art_url.take().map(|url| {
+                let what = Sha256::digest(format!("{url} {:?} {:?}", p.title, p.album));
+                format!("/t/{}/art/{}?{}", encode(&caller.secret), p.id, encode(&what[..6]))
+            });
+        }
+        Ok(players)
+    }
+
+    /// Starts reporting these topics. Dropping the result ends it.
+    pub async fn observe(
+        self: &Arc<Self>,
+        caller: &Caller,
+        topics: Vec<Topic>,
+        remote: Option<String>,
+        events: Arc<Latest>,
+    ) -> Result<JoinSet<()>, Failure> {
+        // Everything is checked before anything starts.
+        for topic in &topics {
+            let needed = match topic {
+                Topic::Active | Topic::Windows => Permission::Windows,
+                Topic::Players => Permission::Media,
+                Topic::Volume | Topic::Audio => Permission::Audio,
+                Topic::Power => Permission::Power,
+                // Checked below with everything that the remote declares.
+                Topic::State => continue,
+            };
+            if !caller.permissions.contains(&needed) {
+                return Err(missing(needed));
+            }
+        }
+        let (mut sources, mut others) = (Vec::new(), Vec::new());
+        for topic in BTreeSet::from_iter(topics) {
+            match topic {
+                Topic::Active | Topic::Windows => sources.push((topic, self.desk.watch().await?)),
+                Topic::Players => others.push(Other::Players(Box::pin(self.media.changes().await?))),
+                Topic::Power => others.push(Other::Power(self.later.changes())),
+                Topic::State => {
+                    let remote = remote.as_deref();
+                    let remote = remote.ok_or_else(|| Failure::bad_request("state needs a remote"))?;
+                    others.push(Other::State(Box::new(self.may_show(caller, remote)?)));
+                }
+                _ => others.push(Other::Sound(topic, self.sounds.watch())),
+            }
+        }
+        let watch = events.restart();
+        let mut tasks = JoinSet::new();
+        for (topic, mut desk) in sources {
+            let (app, caller, events) = (self.clone(), caller.clone(), events.clone());
+            tasks.spawn(async move {
+                let mut last = None;
+                loop {
+                    // An error means that KWin has ended: then there are no windows.
+                    let now = desk.borrow_and_update().clone().unwrap_or_default();
+                    let data = match topic {
+                        Topic::Active => Reply::Active(app.active(&caller, &now).await),
+                        _ => Reply::Windows(app.windows(&caller, &now).await),
+                    };
+                    if last.as_ref() != Some(&data) {
+                        events.put(watch, topic, data.clone());
+                        last = Some(data);
+                    }
+                    tokio::time::sleep(PACE).await;
+                    if desk.changed().await.is_err() {
+                        return;
+                    }
+                }
+            });
+        }
+        for other in others {
+            let (app, caller, events) = (self.clone(), caller.clone(), events.clone());
+            match other {
+                Other::Players(mut changes) => tasks.spawn(async move {
+                    let (mut last, mut jumped) = (None, true);
+                    loop {
+                        // Everything up to now is covered by reading once.
+                        while let Some(Some(jump)) = changes.next().now_or_never() {
+                            jumped |= jump;
+                        }
+                        let players = app.players(&caller).await.unwrap_or_default();
+                        let mut still = players.clone();
+                        still.iter_mut().for_each(|p| p.position_ms = None);
+                        if jumped || last.as_ref() != Some(&still) {
+                            events.put(watch, Topic::Players, Reply::Players(players));
+                            last = Some(still);
+                        }
+                        tokio::time::sleep(PACE).await;
+                        let Some(jump) = changes.next().await else { return };
+                        jumped = jump;
+                    }
+                }),
+                Other::State(loaded) => tasks.spawn(async move {
+                    app.show(*loaded, |state| events.put(watch, Topic::State, Reply::State(state))).await;
+                }),
+                Other::Power(mut plans) => tasks.spawn(async move {
+                    let mut screen = match brightness::changes().await {
+                        Some(changes) => changes.boxed(),
+                        None => futures_util::stream::pending().boxed(),
+                    };
+                    loop {
+                        plans.mark_unchanged();
+                        while screen.next().now_or_never().flatten().is_some() {}
+                        events.put(watch, Topic::Power, Reply::PowerState(app.power_state().await));
+                        tokio::time::sleep(PACE).await;
+                        tokio::select! {
+                            changed = plans.changed() => if changed.is_err() { return },
+                            next = screen.next() => if next.is_none() { screen = futures_util::stream::pending().boxed() },
+                        }
+                    }
+                }),
+                Other::Sound(topic, mut sounds) => tasks.spawn(async move {
+                    let mut last = None;
+                    loop {
+                        let now = sounds.borrow_and_update().clone();
+                        let data = match topic {
+                            Topic::Volume => now.and_then(|n| n.volume).map(Reply::Volume),
+                            _ => now.map(|n| Reply::Audio(n.audio)),
+                        };
+                        if let Some(data) = data.filter(|d| last.as_ref() != Some(d)) {
+                            events.put(watch, topic, data.clone());
+                            last = Some(data);
+                        }
+                        tokio::time::sleep(PACE).await;
+                        if sounds.changed().await.is_err() {
+                            return;
+                        }
+                    }
+                }),
+            };
+        }
+        Ok(tasks)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn only_the_newest_state_waits() {
+        let latest = Latest::default();
+        let volume = |level| Reply::Volume(remoteanything_protocol::message::Volume { level, muted: false });
+        let old = latest.restart();
+        latest.put(old, Topic::Volume, volume(0.1));
+        let new = latest.restart();
+        latest.put(old, Topic::Volume, volume(0.2));
+        for level in [0.3, 0.4] {
+            latest.put(new, Topic::Volume, volume(level));
+        }
+        assert_eq!(latest.next().await, ServerMessage::Event { data: volume(0.4) });
+        assert!(latest.next().now_or_never().is_none());
+    }
+
+    #[test]
+    fn windows_find_their_application() {
+        let app = |class: &str| apps::Application {
+            name: "Name".into(),
+            description: String::new(),
+            icon: "icon".into(),
+            window_class: class.into(),
+            listed: true,
+        };
+        let known = Applications::from([
+            ("org.kde.kate".into(), app("")),
+            ("firefox".into(), app("")),
+            ("com.example.Player".into(), app("player-bin")),
+        ]);
+        let window = |app: &str, class: &str| {
+            let json = format!(
+                r#"{{"id":"1","app":{app:?},"window_class":{class:?},"active":true,"minimized":false,"maximized":false,"fullscreen":false}}"#
+            );
+            serde_json::from_str::<Window>(&json).unwrap()
+        };
+        assert_eq!(owner(&window("org.kde.kate", "kate"), &known), Some("org.kde.kate"));
+        assert_eq!(owner(&window("", "Firefox"), &known), Some("firefox"));
+        assert_eq!(owner(&window("other", "player-bin"), &known), Some("com.example.Player"));
+        assert_eq!(owner(&window("", ""), &known), None);
+        let unknown = describe(&window("own.tool", "tool"), &known, "s");
+        assert_eq!(
+            (unknown.app.as_deref(), unknown.app_name, unknown.icon_url),
+            (Some("own.tool"), None, None)
+        );
+        let kate = describe(&window("org.kde.kate", ""), &known, "s");
+        assert_eq!(kate.icon_url.as_deref(), Some("/t/s/app/org.kde.kate"));
+    }
+}

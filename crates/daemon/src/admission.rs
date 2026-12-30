@@ -8,11 +8,12 @@ use std::sync::{Arc, Mutex};
 use crate::net;
 
 /// Connections in the handshake from one address (one /64 for IPv6).
-pub const PER_ADDRESS: usize = 8;
+/// A browser opens several to load the client.
+pub const PER_ADDRESS: usize = 16;
 /// Connections in the handshake from everybody.
-pub const STRANGERS: usize = 24;
+pub const STRANGERS: usize = 48;
 /// More places, only for addresses where a paired device was seen.
-pub const RESERVED: usize = 8;
+pub const RESERVED: usize = 16;
 const REMEMBERED: usize = 64;
 
 #[derive(Default)]
