@@ -75,15 +75,15 @@ goes first; the setup does not look for those.
 
 ### Removing
 
-`./uninstall.sh` removes everything, except your settings and paired devices.
-For what needs the administrator it calls
+`./uninstall.sh` removes what belongs to the user. The rest, as root:
 
 ```sh
 remoteanything-setup --remove
 ```
 
-which deletes the rules noted in `/etc/remoteanything.firewall` and the files for
-the input permission. With `--print` it only shows the commands.
+The uninstaller runs this first by itself. It deletes the rules noted in
+`/etc/remoteanything.firewall` and the files for the input permission. With
+`--print` it only shows the commands. Your settings and paired devices stay.
 
 ### Early versions
 
