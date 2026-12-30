@@ -190,7 +190,7 @@ fd00:1::/64 9797"
         fresh; : >"$REMOTEANYTHING_ETC/refused"
         check "without the password nothing in the system changes" '! run --graphical --home Home --no-tailscale 2>/dev/null; exactly "" && grep -q "stays as it was" "$work/out"'
         rm "$REMOTEANYTHING_ETC/refused"
-        check "with it the same is done as in the terminal" 'run --graphical --no-tailscale; exactly "$home"'
+        check "with it the same is done as in the terminal" 'run --graphical --home Home --no-tailscale; exactly "$home"'
         check "the question for the password stays short" '[ "$(wc -c <"$REMOTEANYTHING_ETC/pkexec")" -lt 80 ]'
         check "the plan knows what was opened" 'setup --plan | grep -q "^network	11111111-aaaa	wifi	chosen	opened	"'
         : >"$REMOTEANYTHING_ETC/refused"
