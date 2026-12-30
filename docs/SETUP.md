@@ -245,9 +245,9 @@ there. The device shows six
 digits and you type them on the computer. The two ways exclude each other: a
 window for the QR code never accepts pairing by code.
 
-A new device may control the computer. Files, the clipboard and the screen are
-asked about separately; later `ractl allow ID files clipboard screen` allows
-them and `ractl deny ID …` takes any permission away, both at once.
+A new device may control the computer. Files, the clipboard, the screen and the
+lights are asked about separately; later `ractl allow ID files clipboard screen lights`
+allows them and `ractl deny ID …` takes any permission away, both at once.
 The clipboard also needs the package `wl-clipboard`.
 
 The picture of the screen needs GStreamer: `gst-launch-1.0`, the usual plugins
@@ -259,6 +259,67 @@ time. While a phone looks, Plasma shows that the screen is shared and can stop i
 
 `ractl devices` lists devices with their permissions. `ractl revoke ID` removes one: its connections
 end and whatever it was typing or running stops at once.
+
+## Lights
+
+The computer talks to the lights itself, in the home network. Their keys are in
+`~/.local/state/remoteanything/lights.json`, readable by you only, and never reach
+a phone, the log or a message. In a foreign network nothing is sent to them.
+A phone sees the lights after `ractl allow ID lights`.
+
+**Tuya**: bulbs and plugs of many names, whose application is made by Tuya, with
+version 3.3, 3.4 or 3.5 of its protocol. Plugs and old bulbs can only be switched.
+
+    ractl lights add
+
+listens for a few seconds, lets you choose the light and asks for its name and its
+local key of 16 characters. The key comes from the maker's cloud:
+
+1. Pair the light with the application Smart Life. Those of other names mostly
+   do not give the key away.
+2. Get the device ID and the local key with a tool that signs in by a QR code
+   scanned in Smart Life, such as the cloud assisted setup of
+   [tuya-local](https://github.com/make-all/tuya-local), or with a free developer
+   account and the wizard of [tinytuya](https://github.com/jasonacox/tinytuya).
+3. Close the application: most of these lights accept one local connection.
+
+The key works without the cloud, until the light is paired again. Then run
+`ractl lights add` once more with the new one; quick actions keep working. If the
+light is not heard, a firewall may hold back UDP port 6667, or the light is in
+another network. Then `ractl lights add --device ID --address IP`.
+
+**Home Assistant**: all its lights at once.
+
+    ractl lights home-assistant http://homeassistant.local:8123
+
+It asks for a long-lived access token, which you create at the bottom of your
+profile in Home Assistant, under Security. Outside of the home network, also
+over Tailscale, the address has to begin with `https://`. The token can do whatever
+its user can, so create a user for this who is no administrator.
+
+`ractl lights` lists them and says why one does not answer. `ractl lights remove ID`
+or `remove home-assistant` forgets one with its key. Keys can also be read with
+`--key-file` and `--token-file` or come through a pipe. They are not accepted as
+arguments, which other programs can see.
+
+### For programs on this computer
+
+The socket `host.sock` takes one line of JSON per request and answers with one:
+
+| `op` | Fields | Answer |
+|---|---|---|
+| `lights` | | `lights` |
+| `lights_find` | takes 8 seconds | `lights_found`: `device`, `address`, `version`, `known` |
+| `light_add` | `name`, `device`, `key`; `address` and `version` if not to be found by listening | `lights` |
+| `light_remove` | `light` | `lights` |
+| `home_assistant_set` | `address`, `token` | `lights` |
+| `home_assistant_remove` | | `lights` |
+
+`lights` has `lights`, each with `light` as in the protocol, `device`, `address`,
+`version` and `problem`, and `home_assistant` with `address`, `lights` and
+`problem`. A light or a Home Assistant that does not answer is not added; `error`
+says why, in words for people and without the key. Adding a known `device` again
+replaces its key and name.
 
 ## When it does not work
 
@@ -376,9 +437,13 @@ If the agent does not start even so, run the command from the top of this page.
 No step needs the administrator. When a new version needs
 `remoteanything-setup` again, the phone says so, and you run it at the computer.
 
+The icon next to the clock changes to the new version by itself.
+
 An agent that runs from anywhere else than where this `install.sh` puts it only
-tells that there is a newer version. The command from the top of this page updates
-it.
+tells that there is a newer version. One from a package is updated with the new
+package, [the way it was installed](#packages-for-linux); `install.sh` stops there
+and prints the commands. Any other one is updated by the command from the top of
+this page.
 
 ### What this protects from
 

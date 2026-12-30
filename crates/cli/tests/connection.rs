@@ -674,6 +674,76 @@ async fn permissions_change_at_once() {
     assert_eq!(pc.app.connect_device(&old).err().unwrap().code, ErrorCode::Failed);
 }
 
+/// A Home Assistant with one lamp. Tells what it was asked for.
+async fn home_assistant() -> (String, Arc<Mutex<Vec<String>>>) {
+    use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    let asked = Arc::<Mutex<Vec<String>>>::default();
+    let log = asked.clone();
+    tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let mut stream = BufReader::new(stream);
+            let (mut head, mut length) = (String::new(), 0);
+            while stream.read_line(&mut head).await.unwrap_or(0) > 2 {
+                let last = head.lines().last().unwrap().to_lowercase();
+                length = last.strip_prefix("content-length: ").map_or(length, |n| n.parse().unwrap());
+            }
+            stream.read_exact(&mut vec![0; length]).await.unwrap();
+            let path = head.split(' ').nth(1).unwrap_or_default().to_string();
+            let body = if path == "/api/states" {
+                r#"[{"entity_id":"light.desk","state":"on","attributes":{"friendly_name":"Desk"}}]"#
+            } else {
+                "[]"
+            };
+            log.lock().unwrap().push(path);
+            let answer = format!(
+                "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            let _ = stream.get_mut().write_all(answer.as_bytes()).await;
+        }
+    });
+    (address, asked)
+}
+
+#[tokio::test]
+async fn lights_are_for_devices_that_may_use_them() {
+    use remoteanything_protocol::light::{LightChange, Secret};
+    let pc = computer().await;
+    let device = key();
+    let mut phone = pc.pair(&device).await;
+    let set = || Request::LightsSet {
+        light: "ha:light.desk".into(),
+        change: LightChange { on: Some(false), ..Default::default() },
+    };
+    let (address, asked) = home_assistant().await;
+    let offered = || pc.app.features().contains(&"lights".to_string());
+    assert!(!offered());
+    pc.app.lights.use_home_assistant(&address, &Secret("very-secret".into()), false).await.unwrap();
+    assert!(offered());
+    asked.lock().unwrap().clear();
+    // Pairing alone does not give them, and nothing reaches the lamp.
+    for request in [Request::LightsList, set()] {
+        assert_eq!(code(phone.request(request).await.unwrap_err()), ErrorCode::Forbidden);
+    }
+    assert!(asked.lock().unwrap().is_empty());
+
+    let id = pc.app.devices.list()[0].id.clone();
+    pc.app.permit(&id, &[Permission::Lights], true).unwrap();
+    let mut phone = pc.connect().await;
+    phone.authenticate(&device).await.unwrap();
+    let answer = phone.request(Request::LightsList).await.unwrap();
+    let Reply::Lights(lights) = &answer else { panic!("{answer:?}") };
+    assert!(lights.len() == 1 && lights[0].name == "Desk" && lights[0].on);
+    assert!(!format!("{answer:?}").contains("very-secret"));
+    let Reply::Light(light) = phone.request(set()).await.unwrap() else { panic!() };
+    assert!(light.available && !light.on);
+    assert_eq!(asked.lock().unwrap().last().unwrap(), "/api/services/light/turn_off");
+    let nothing = Request::LightsSet { light: "ha:light.desk".into(), change: LightChange::default() };
+    assert_eq!(code(phone.request(nothing).await.unwrap_err()), ErrorCode::BadRequest);
+}
+
 /// Sends what a program with other types would send.
 async fn raw(client: &mut Client, text: &str) {
     use futures_util::SinkExt;

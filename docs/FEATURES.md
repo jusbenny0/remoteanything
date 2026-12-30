@@ -21,4 +21,4 @@ Their catalogue lists about 125 remotes, some by the community and some legacy.
 
 ## Only in RemoteAnything (planned)
 
-Tailscale and subnet routes built in, MCP so an assistant can use and build remotes, remotes suggested by the active app, Wayland as a first-class target, open source.
+Tailscale and subnet routes built in, MCP so an assistant can use and build remotes, remotes suggested by the active app, Wayland as a first-class target, lights at home, open source.

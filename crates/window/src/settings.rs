@@ -129,7 +129,7 @@ pub struct Finding {
 }
 
 pub async fn doctor(root: Option<&Path>) -> Result<Vec<Finding>> {
-    let program = std::env::current_exe()?.with_file_name(if cfg!(windows) { "ractl.exe" } else { "ractl" });
+    let program = crate::system::own()?.with_file_name(if cfg!(windows) { "ractl.exe" } else { "ractl" });
     let mut command = quiet(program);
     if let Some(root) = root {
         command.arg("--root").arg(root);

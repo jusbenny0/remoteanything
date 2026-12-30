@@ -4,7 +4,7 @@ import { Refused } from "../protocol/messages.ts";
 import type { Touch } from "../state/letgo.ts";
 import { whileHeld } from "../state/letgo.ts";
 import { computer } from "../state/link.ts";
-import { enqueue, inTurn, isLast, isWaiting, outOfTurn } from "../state/turn.ts";
+import { caughtUp, enqueue, inTurn, isLast, isWaiting, outOfTurn } from "../state/turn.ts";
 import { say } from "../state/notice.ts";
 import { Value } from "../state/value.ts";
 import { tick } from "../ui/feel.ts";
@@ -33,16 +33,21 @@ const BATCH = 60;
 /** What the computer has not confirmed yet, with the places that it takes there. The oldest is first. */
 const flying = new Map<Promise<unknown>, number>();
 
+/** Only for what the computer answers by itself. Something that has to wait for its turn here would never get it. */
 function fly<T>(answer: Promise<T>, places = 1): Promise<T> {
-  flying.set(answer, places);
-  void answer.finally(() => flying.delete(answer));
+  const settled: Promise<void> = answer.then(
+    () => void flying.delete(settled),
+    () => void flying.delete(settled),
+  );
+  flying.set(settled, places);
   return answer;
 }
 
-/** Waits until the computer has caught up. */
+/** Waits until the computer has caught up, also with what it refused at first. */
 async function room(): Promise<void> {
   const taken = () => [...flying.values()].reduce((sum, places) => sum + places, 0);
   while (taken() >= BATCH) await flying.keys().next().value;
+  await caughtUp();
 }
 
 const unlatch = () => latched.set(new Set());
@@ -207,7 +212,7 @@ function writeText(connection: Connection, text: string, isDrawn: boolean): Prom
       if (growing === mine) growing = null;
       if (isStopped()) return resolve("refused");
       const waits = mine.text.length > BATCH || mustWait(mine.text);
-      const outcome = fly(answered(type(connection, mine.text, waits), isDrawn));
+      const outcome = answered(type(connection, mine.text, fly), isDrawn);
       resolve(outcome);
       if (waits) await outcome;
     });

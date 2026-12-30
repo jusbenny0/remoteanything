@@ -1,8 +1,9 @@
 import { useRef } from "preact/hooks";
-import { link, session } from "../state/link.ts";
+import { session } from "../state/link.ts";
 import type { Tab } from "../state/route.ts";
 import { go, open, parentOf, place, sectionOf } from "../state/route.ts";
 import { useText } from "../state/text.ts";
+import { useStatus } from "../state/update.ts";
 import { useValue } from "../state/value.ts";
 import { Dialog } from "./dialog.tsx";
 import type { IconName } from "./icon.tsx";
@@ -27,14 +28,14 @@ export function Menu() {
 
 function Entries() {
   const text = useText();
-  const { is } = useValue(link);
+  const status = useStatus();
   const name = session.computer?.name ?? text.computer;
   return (
     <>
       <button
         type="button"
         class="menu-computer"
-        aria-label={`${text.computers}: ${name}, ${is === "ready" ? text.connected : text.notConnected}`}
+        aria-label={`${text.computers}: ${name}, ${status}`}
         onClick={() => go("computers")}
       >
         <Icon name="computer" />
