@@ -3,11 +3,11 @@ import { Failure } from "./agent.ts";
 
 type Entry = ReplyOf<"folder">["entries"][number];
 
-const window = (id: string, title: string, app: string, more: Partial<ReplyOf<"windows">["windows"][number]> = {}) => ({
+const window = (id: string, title: string, app: string, icon: string, more: Partial<ReplyOf<"windows">["windows"][number]> = {}) => ({
   id,
   title,
   app_name: app,
-  icon_url: "/t/picture.svg",
+  icon_url: `/t/icon/${icon}`,
   desktops: ["d1"],
   active: false,
   minimized: false,
@@ -31,17 +31,17 @@ export class Computer {
   opened: string[] = [];
   ended: { process: string; force: boolean }[] = [];
   apps: ReplyOf<"apps"> = [
-    { id: "org.kde.kate", name: "Kate", description: "Text editor", icon_url: "/t/picture.svg" },
-    { id: "firefox", name: "Firefox", description: "Web browser", icon_url: "/t/missing.svg" },
-    { id: "org.kde.dolphin", name: "Dolphin", description: "Files", icon_url: "/t/picture.svg" },
+    { id: "org.kde.kate", name: "Kate", description: "Text editor", icon_url: "/t/icon/kate" },
+    { id: "firefox", name: "Firefox", description: "Web browser", icon_url: "/t/icon/firefox" },
+    { id: "org.kde.dolphin", name: "Dolphin", description: "Files", icon_url: "/t/icon/system-file-manager" },
     { id: "org.kde.kcalc", name: "Kalkulačka" },
   ];
   windows: ReplyOf<"windows"> = {
     windows: [
-      window("w1", "Plan for the garden.odt", "Writer", { active: true }),
-      window("w2", "Timetable – Firefox", "Firefox"),
-      window("w3", "Notes", "Kate", { minimized: true }),
-      window("w4", "Holiday 2026", "Gwenview", { desktops: ["d2"] }),
+      window("w1", "Plan for the garden.odt", "Writer", "libreoffice-writer", { active: true }),
+      window("w2", "Timetable – Firefox", "Firefox", "firefox"),
+      window("w3", "Notes", "Kate", "kate", { minimized: true }),
+      window("w4", "Holiday 2026", "Gwenview", "gwenview", { desktops: ["d2"] }),
     ],
     desktops: [
       { id: "d1", name: "Desktop 1", active: true },

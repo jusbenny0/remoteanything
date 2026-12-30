@@ -25,6 +25,8 @@ const TYPES: Record<string, string> = {
   ".png": "image/png",
   ".webmanifest": "application/manifest+json",
 };
+/** Icons of this computer, when it has any of these. */
+const ICONS = ["Papirus/48x48/apps", "breeze/apps/48", "hicolor/scalable/apps"].map((path) => join("/usr/share/icons", path));
 const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><path fill="#27435e" d="M0 0h300v300H0z"/>
 <circle cx="205" cy="92" r="38" fill="#f0c987"/><path fill="#8a5a3b" d="M0 190l90-60 70 50 60-34 80 56v98H0z"/>
 <path fill="#e9dfca" d="M0 236l120-30 180 40v54H0z"/><path stroke="#27435e" stroke-width="5" d="M20 268l260-16"/></svg>`;
@@ -124,6 +126,11 @@ export class Agent {
     if (request.url === "/t/picture.svg") {
       response.writeHead(200, { "Content-Type": "image/svg+xml" }).end(PICTURE);
       return;
+    }
+    const [, icon] = /^\/t\/icon\/([a-z-]+)$/.exec(request.url ?? "") ?? [];
+    if (icon) {
+      const found = await Promise.any(ICONS.map((path) => readFile(join(path, `${icon}.svg`)))).catch(() => null);
+      return void response.writeHead(found ? 200 : 404, { "Content-Type": "image/svg+xml" }).end(found);
     }
     if (request.url === "/run") return this.#run(request, response);
     if (request.url?.startsWith("/t/screen")) return this.#show(request, response);

@@ -85,15 +85,15 @@ for (const engine of ["chromium", "firefox"] as const) {
       const pair = () => page.goto(`${phone.address}/?${Math.random()}${phone.agent.invite()}`);
       await pair();
       await button("Only until I close the page").click();
-      await page.locator(".dock").waitFor();
+      await page.locator(".stage").waitFor();
       await page.reload();
       await page.getByText("Connect this device").waitFor();
       await pair();
       await button("Remember").click();
-      await page.locator(".dock").waitFor();
+      await page.locator(".stage").waitFor();
       await page.waitForTimeout(200);
       await page.reload();
-      await page.locator(".dock").waitFor();
+      await page.locator(".stage").waitFor();
     });
 
     test("a real keyboard can leave the whole keyboard", async () => {

@@ -1,7 +1,7 @@
 import { useRef } from "preact/hooks";
 import { link, session } from "../state/link.ts";
 import type { Overlay, Tab } from "../state/route.ts";
-import { go, open, place } from "../state/route.ts";
+import { go, open, place, sectionOf } from "../state/route.ts";
 import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { Dialog } from "./dialog.tsx";
@@ -14,7 +14,7 @@ export function Menu() {
   return (
     <>
       <nav class="menu menu-fixed" aria-label={text.menu}>
-        <Entries />
+        <Entries alone />
       </nav>
       <Dialog name="menu" label={text.menu} class="menu menu-drawer">
         <Entries />
@@ -24,31 +24,37 @@ export function Menu() {
   );
 }
 
-function Entries() {
+/** `alone` where there is no dock below, so that everything is in one place. */
+function Entries({ alone = false }: { alone?: boolean }) {
   const text = useText();
   const state = useValue(link);
   const connected = state.is === "ready";
   return (
     <>
-      <button type="button" class="menu-computer" onClick={() => open("computer")}>
+      <button type="button" class="menu-computer" onClick={() => go("computers")}>
         <span class={connected ? "lamp on" : "lamp"} />
         <span class="menu-computer-name">
           {session.computer?.name}
           <small>{connected ? text.connected : text.notConnected}</small>
         </span>
-        <Icon name="caretDown" />
       </button>
+      {alone && (
+        <>
+          <Place icon="mouse" label={text.mouse} to="mouse" />
+          <Place icon="keyboard" label={text.keyboard} to="keyboard" />
+          <Place icon="media" label={text.media} to="media" />
+        </>
+      )}
       <Place icon="remotes" label={text.remotes} to="remotes" />
       <Place icon="computer" label={text.computers} to="computers" />
       <Place icon="bolt" label={text.actions} to="actions" />
       <Entry icon="settings" label={text.settings} opens="settings" />
-      <Entry icon="gauge" label={text.status} opens="status" />
     </>
   );
 }
 
 function Place({ icon, label, to }: { icon: IconName; label: string; to: Tab }) {
-  const here = useValue(place) === to;
+  const here = sectionOf(useValue(place)) === to;
   return (
     <button type="button" class="menu-entry" aria-current={here ? "page" : undefined} onClick={() => go(to)}>
       <Icon name={icon} />

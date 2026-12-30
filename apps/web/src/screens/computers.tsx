@@ -7,6 +7,7 @@ import { open } from "../state/route.ts";
 import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { useAnswer } from "../tools/answer.ts";
+import { Icon } from "../ui/icon.tsx";
 import { Row } from "../ui/list.tsx";
 
 /** This computer, the way to others, and those that it can wake. */
@@ -58,16 +59,19 @@ function List({ wakes }: { wakes?: Wakes }) {
                 key={name}
                 name={name}
                 note={address}
-                open={isOpen === name}
-                onPress={() => setOpen(isOpen === name ? null : name)}
+                onPress={address ? () => location.assign(`https://${address}/`) : undefined}
               >
+                <button
+                  type="button"
+                  class="round"
+                  aria-label={text.change(name)}
+                  aria-expanded={isOpen === name}
+                  onClick={() => setOpen(isOpen === name ? null : name)}
+                >
+                  <Icon name="edit" />
+                </button>
                 {isOpen === name && (
-                  <span class="list-actions">
-                    {address && (
-                      <a class="button" href={`https://${address}/`}>
-                        {text.goThere}
-                      </a>
-                    )}
+                  <span class="list-actions below">
                     {machine && (
                       <button
                         type="button"

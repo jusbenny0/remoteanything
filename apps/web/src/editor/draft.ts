@@ -27,6 +27,14 @@ export function changeRows(change: (rows: Control[][]) => void): void {
 export function move(row: number, column: number, to: "left" | "right" | "up" | "down"): [number, number] {
   const rows = draft.get()?.rows ?? [];
   const alone = rows[row]?.controls.length === 1;
+  // Out of the first or the last row, if others stay in it, leads to a new one.
+  if (!alone && ((to === "up" && row === 0) || (to === "down" && row === rows.length - 1))) {
+    changeRows((rows) => {
+      const [control] = rows[row]!.splice(column, 1);
+      rows.splice(to === "up" ? 0 : rows.length, 0, [control!]);
+    });
+    return [to === "up" ? 0 : row + 1, 0];
+  }
   let there: [number, number] = [row, column];
   if (to === "left") there = [row, Math.max(0, column - 1)];
   if (to === "right") there = [row, Math.min(rows[row]!.controls.length - 1, column + 1)];

@@ -66,6 +66,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await page.getByRole("region", { name: "In use" }).getByText("Slides").waitFor();
       await button("Study lamp, favourite").click();
       assert.deepEqual((await names()).slice(0, 3), ["Slides", "Study lamp", "Applications"]);
+      await page.getByRole("region", { name: "Favourites" }).getByText("Study lamp").waitFor();
       await page.getByRole("searchbox").fill("ctec");
       assert.deepEqual(await names(), ["Čtečka"]);
       await page.getByRole("searchbox").fill("rec");
@@ -73,6 +74,57 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await page.getByText("ractl approve later").waitFor();
       phone.agent.world.unapproved = [];
       await button("Record").waitFor();
+    });
+
+    test("remotes of the catalogue speak Czech, others stay as they were written", async () => {
+      const czech = await Phone.open(browser, { locale: "cs-CZ" });
+      await czech.pair("#remotes");
+      const { page } = czech;
+      const named = (name: string) => page.getByRole("button", { name, exact: true });
+      await named("Study lamp").waitFor();
+      for (const query of ["prohl", "brow"]) {
+        await page.getByRole("searchbox").fill(query);
+        await named("Lupa").waitFor({ state: "detached" });
+        await named("Prohlížeč").waitFor();
+      }
+      await named("Prohlížeč").click();
+      await page.getByRole("heading", { name: "Prohlížeč" }).waitFor();
+      await named("Zavřít kartu").click();
+      await czech.asked((log) => log.some((r) => r.type === "remotes.run" && r.control === "close"), "the control itself");
+      await page.goto(`${czech.address}/#actions/add/slides`);
+      await named("Další").waitFor();
+      await czech.close();
+    });
+
+    test("the arrow leads back to the list, and the menu shows where it is", async () => {
+      await phone.pair("#remotes");
+      const { page } = phone;
+      await page.getByRole("button", { name: "Slides", exact: true }).click();
+      await button("Menu").click();
+      await page.locator(".menu-drawer [aria-current=page]", { hasText: "Remotes" }).waitFor();
+      await page.keyboard.press("Escape");
+      await page.locator("dialog[open]").waitFor({ state: "detached" });
+      await button("Back").click();
+      await page.getByRole("heading", { name: "Remotes" }).waitFor();
+      assert.equal(await button("Back").count(), 0);
+      // Opened by its address there is no way to walk back, but there is still a list.
+      await page.goto(`${phone.address}/#own/files/Downloads`);
+      await button("Back").click();
+      await page.getByRole("heading", { name: "Remotes" }).waitFor();
+    });
+
+    test("the widest button is the one to find without looking", async () => {
+      await phone.pair("#remote/slides");
+      const size = async (name: string) => (await button(name).boundingBox())!;
+      await button("Next").waitFor();
+      assert.equal(await phone.page.locator(".control.main").innerText(), "Next");
+      const [next, previous, end] = [await size("Next"), await size("Previous"), await size("End")];
+      assert.ok(next.width > previous.width * 2 && next.height > end.height);
+      assert.ok(end.x + end.width < next.x + 30 && end.y + end.height + 20 <= next.y);
+
+      await phone.page.setViewportSize({ width: 360, height: 800 });
+      await phone.page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
+      assert.ok((await size("Next")).width >= (await size("Previous")).width);
     });
 
     test("a remote opens from the list, Back returns, and a reload stays in it", async () => {

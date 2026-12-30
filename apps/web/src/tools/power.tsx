@@ -4,6 +4,7 @@ import { feed, useTopic } from "../state/feed.ts";
 import { session } from "../state/link.ts";
 import { say } from "../state/notice.ts";
 import { useText } from "../state/text.ts";
+import { Pick } from "../ui/pick.tsx";
 import { Slider } from "../ui/slider.tsx";
 import { Sure } from "../ui/sure.tsx";
 import { act, set } from "../state/act.ts";
@@ -11,13 +12,16 @@ import { percent, span } from "./units.ts";
 
 type Action = Extract<Request, { type: "power" }>["action"];
 
-/** In the order in which they are used, the ones that end work last. */
-const ORDER: Action[] = ["lock", "screen_off", "suspend", "hibernate", "log_out", "reboot", "power_off"];
+/** What is used every day, and apart from it what ends the work. */
+const GROUPS: Action[][] = [
+  ["lock", "screen_off", "suspend"],
+  ["hibernate", "log_out", "reboot", "power_off"],
+];
 /** What an agent without the newer requests can do. */
 const ALWAYS: Action[] = ["lock", "suspend", "reboot", "power_off"];
 /** These lose what is not saved. */
 const HARSH = new Set<Action>(["log_out", "reboot", "power_off"]);
-const DELAYS = [0, 15, 30, 60, 90, 120];
+const MINUTES = [0, 15, 30, 60, 90, 120];
 
 export function Power() {
   const text = useText();
@@ -25,7 +29,7 @@ export function Power() {
   const [delay, setDelay] = useState(0);
   const newer = session.has("power");
   if (newer && !state) return null;
-  const actions = ORDER.filter((action) => (state?.actions ?? ALWAYS).includes(action));
+  const known = state?.actions ?? ALWAYS;
   const run = async (action: Action) => {
     const request: Request = delay ? { type: "power.schedule", action, after_s: delay * 60 } : { type: "power", action };
     if (!(await act(request))) return;
@@ -50,29 +54,33 @@ export function Power() {
           </div>
         )}
         {newer && (
-          <label class="row">
-            <span>{text.when}</span>
-            <select value={delay} onChange={(event) => setDelay(Number(event.currentTarget.value))}>
-              {DELAYS.map((minutes) => (
-                <option key={minutes} value={minutes}>
-                  {minutes ? text.inTime(span(minutes * 60)) : text.now}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
-        <div class="power-keys">
-          {actions.map((action) => (
-            <Sure
-              key={action}
-              class={HARSH.has(action) ? "control danger" : "control"}
-              label={text.powerActions[action]}
-              // A plan can still be cancelled.
-              ask={HARSH.has(action) && !delay ? text.powerSure[action] : undefined}
-              onSure={() => void run(action)}
+          <div class="row">
+            <span aria-hidden="true">{text.when}</span>
+            <Pick
+              label={text.when}
+              value={String(delay)}
+              options={MINUTES.map((minutes) => ({
+                value: String(minutes),
+                label: minutes ? text.inTime(span(minutes * 60)) : text.now,
+              }))}
+              onChange={(minutes) => setDelay(Number(minutes))}
             />
-          ))}
-        </div>
+          </div>
+        )}
+        {GROUPS.map((group, index) => (
+          <div class="power-keys" key={index}>
+            {group.filter((action) => known.includes(action)).map((action) => (
+              <Sure
+                key={action}
+                class={HARSH.has(action) ? "control danger" : "control"}
+                label={text.powerActions[action]}
+                // A plan can still be cancelled.
+                ask={delay ? undefined : text.powerSure[action]}
+                onSure={() => void run(action)}
+              />
+            ))}
+          </div>
+        ))}
       </div>
     </div>
   );

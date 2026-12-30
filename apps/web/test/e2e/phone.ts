@@ -37,8 +37,16 @@ export class Phone {
   /** Opens the client the way the QR code does and waits until it is connected. */
   async pair(place = ""): Promise<void> {
     await this.page.goto(`${this.address}/${this.agent.invite()}`);
-    await this.page.locator(".dock").waitFor();
+    await this.page.locator(".stage").waitFor();
     if (place) await this.page.goto(`${this.address}/${place}`);
+  }
+
+  /** Picks from what opens at the bottom when there are many, else from what stands there. */
+  async pick(label: string, option: string): Promise<void> {
+    await this.page.getByRole("button", { name: new RegExp(`^${label}: `) }).click();
+    await this.page.getByRole("option", { name: option, exact: true }).click();
+    // What opened it gets the focus back.
+    await this.page.locator(".pick:focus").waitFor();
   }
 
   async close(): Promise<void> {

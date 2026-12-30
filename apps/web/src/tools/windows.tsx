@@ -1,7 +1,7 @@
+import { useState } from "preact/hooks";
 import type { Request } from "../protocol/messages.ts";
 import { useTopic } from "../state/feed.ts";
 import { useText } from "../state/text.ts";
-import { Icon } from "../ui/icon.tsx";
 import { Picture, Row } from "../ui/list.tsx";
 import { act } from "../state/act.ts";
 
@@ -10,6 +10,8 @@ type Action = Extract<Request, { type: "windows.control" }>["action"];
 export function Windows() {
   const text = useText();
   const known = useTopic("windows");
+  /** The one that was touched last. Only that one can be closed. */
+  const [touched, setTouched] = useState<string | null>(null);
   if (!known) return null;
   const { windows, desktops } = known;
   const here = desktops.find((desktop) => desktop.active)?.id;
@@ -29,16 +31,23 @@ export function Windows() {
               note={minimized ? text.minimized : elsewhere(on)}
               picture={<Picture url={icon} instead="app" />}
               current={id === active?.id}
-              onPress={() => control(id, "focus")}
+              onPress={() => {
+                setTouched(id);
+                control(id, "focus");
+              }}
             >
-              <button
-                type="button"
-                class="round"
-                aria-label={text.closeWindow(title || app || text.unnamed)}
-                onClick={() => control(id, "close")}
-              >
-                <Icon name="close" />
-              </button>
+              {touched === id && (
+                <span class="list-actions">
+                  <button
+                    type="button"
+                    class="button"
+                    aria-label={text.closeWindow(title || app || text.unnamed)}
+                    onClick={() => control(id, "close")}
+                  >
+                    {text.close}
+                  </button>
+                </span>
+              )}
             </Row>
           ))}
         </ul>

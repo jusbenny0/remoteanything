@@ -22,14 +22,24 @@ async function write(page: Page): Promise<void> {
   };
   await page.evaluate((text) => localStorage.setItem("draft", text), JSON.stringify(draft));
   await page.reload();
-  await page.locator(".dock").waitFor();
+  await page.locator(".stage").waitFor();
+}
+
+/** Chooses something for the quick actions, the way a person does it. */
+async function choose(page: Page, remote: RegExp, control: RegExp): Promise<void> {
+  await open(page, "actions");
+  await page.locator(".tool-foot .control").click();
+  await page.getByRole("button", { name: remote }).click();
+  await page.getByRole("button", { name: control }).click();
+  await page.locator(".tool-foot .control").waitFor();
 }
 
 /** How to get to every screen from the first one. */
 export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unknown>> = {
   mouse: async () => {},
   keyboard: async (page) => {
-    await page.getByRole("button", { name: /^(Keyboard|Klávesnice)$/ }).click();
+    await open(page, "keyboard");
+    await page.locator(".writing textarea").focus();
     await page.keyboard.type("Tak zítra v osm u nádraží, ten vlak jede jenom jednou");
   },
   "mouse-air": async (page) => {
@@ -38,7 +48,8 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
     await page.locator(".air").waitFor();
   },
   "keyboard-stranded": async (page, phone) => {
-    await page.getByRole("button", { name: /^(Keyboard|Klávesnice)$/ }).click();
+    await open(page, "keyboard");
+    await page.locator(".writing textarea").focus();
     await page.keyboard.type("Tak zítra ");
     await phone.asked(() => phone.agent.world.typed.endsWith("Tak zítra "), "the beginning");
     await phone.agent.stop();
@@ -47,11 +58,20 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
     await page.locator(".stranded").waitFor();
   },
   "keyboard-whole": async (page) => {
-    await page.getByRole("button", { name: /^(Keyboard|Klávesnice)$/ }).click();
+    await open(page, "keyboard");
     await page.getByRole("button", { name: /Whole|Celá/ }).click();
   },
-  media: (page) => page.getByRole("button", { name: /^(Media|Média)$/ }).click(),
-  remotes: (page) => page.locator(".dock").getByRole("button", { name: /^(Remotes|Ovladače)$/ }).click(),
+  media: (page) => open(page, "media"),
+  "media-muted": async (page, phone) => {
+    await open(page, "media");
+    await page.locator(".mute").click();
+    await phone.asked(() => phone.agent.world.volume.muted, "silence");
+  },
+  remotes: async (page) => {
+    await open(page, "remotes");
+    await page.locator(".star").nth(4).click();
+    await page.locator(".star").nth(6).click();
+  },
   "remote-slides": (page) => open(page, "remote/slides"),
   "remote-video": (page) => open(page, "remote/video"),
   "remote-lamp": (page) => open(page, "remote/lamp"),
@@ -78,19 +98,33 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
     await open(page, "own/tasks");
     await page.locator(".list-main").first().click();
   },
+  "own-window-touched": async (page) => {
+    await open(page, "own/windows");
+    await page.locator(".list-main").nth(1).click();
+  },
+  "own-power-sure": async (page) => {
+    await open(page, "own/power");
+    await page.getByRole("button", { name: /^(Shut down|Vypnout)$/ }).click();
+  },
+  "pick-when": async (page) => {
+    await open(page, "own/power");
+    await page.locator(".pick").click();
+  },
+  "pick-icon": async (page) => {
+    await write(page);
+    await open(page, "edit/1/0");
+    await page.locator(".pick").nth(1).click();
+  },
   actions: async (page) => {
-    await open(page, "actions/add/lamp");
-    await page.getByRole("button", { name: /Night/ }).click();
-    await open(page, "actions/add/slides");
-    await page.getByRole("button", { name: "Next" }).click();
+    await choose(page, /^Study lamp$/, /Night/);
+    await choose(page, /^(Slides|Prezentace)$/, /Next|Další/);
     await open(page, "actions/0");
     await page.getByRole("button", { name: /QR/ }).click();
     await page.locator(".qr").waitFor();
     await open(page, "actions");
   },
   "action-link": async (page) => {
-    await open(page, "actions/add/lamp");
-    await page.getByRole("button", { name: /Night/ }).click();
+    await choose(page, /^Study lamp/, /Night/);
     await open(page, "actions/0");
     await page.getByRole("button", { name: /QR/ }).click();
     await page.locator(".qr").waitFor();
@@ -111,14 +145,20 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
   "edit-slider": async (page) => {
     await write(page);
     await open(page, "edit/2/0");
+    await page.locator("summary").click();
   },
   computers: async (page) => {
     await open(page, "computers");
-    await page.getByRole("button", { name: "Workshop" }).click();
+    await page.locator(".list [aria-expanded]").click();
   },
   "computers-add": async (page) => {
     await open(page, "computers");
     await page.getByRole("button", { name: /^(Add|Přidat)$/ }).click();
+  },
+  "computer-status": async (page) => {
+    await open(page, "computers");
+    await page.locator(".list-main").first().click();
+    await page.getByText(/^\d+\sms$/).waitFor();
   },
   menu: async (page) => {
     const button = page.locator(".menu-button");
@@ -137,7 +177,7 @@ export async function show(phone: Phone, name: string): Promise<void> {
   await page.evaluate(() => localStorage.clear());
   await page.goto("about:blank");
   await page.goto(phone.address);
-  await page.locator(".dock").waitFor();
+  await page.locator(".stage").waitFor();
   phone.agent.world.active = {
     window: { id: "w", title: "Plan", app_name: "LibreOffice Impress", active: true, minimized: false, maximized: true, fullscreen: false },
     remotes: ["slides"],
@@ -148,5 +188,6 @@ export async function show(phone: Phone, name: string): Promise<void> {
 
 /** Puts back what a screen took away from the computer. */
 export async function leave(phone: Phone, name: string): Promise<void> {
+  if (name === "media-muted") phone.agent.world.volume.muted = false;
   if (name === "keyboard-stranded") await phone.agent.listen(Number(new URL(phone.address).port));
 }

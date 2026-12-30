@@ -1,16 +1,17 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { ErrorCode, Remote as Definition, View, ViewRow } from "../protocol/messages.ts";
+import type { ErrorCode, Face, Remote as Definition, View, ViewRow } from "../protocol/messages.ts";
 import { Refused } from "../protocol/messages.ts";
 import { setDraft } from "../editor/draft.ts";
 import { lastKnown, load, refresh } from "../remotes/catalogue.ts";
 import type { Panel } from "../remotes/controls.tsx";
 import { ControlView } from "../remotes/controls.tsx";
+import { translated } from "../remotes/words.ts";
 import { useTopic } from "../state/feed.ts";
 import { computer, link } from "../state/link.ts";
 import { act } from "../state/act.ts";
 import { go, visit } from "../state/route.ts";
 import { sayWhy } from "../state/notice.ts";
-import { useText } from "../state/text.ts";
+import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { Sure } from "../ui/sure.tsx";
 import { canEdit } from "./editor.tsx";
@@ -25,7 +26,9 @@ const isExtra = (row: ViewRow & { more?: boolean }) => row.more === true;
 export function Remote({ id }: { id: string }) {
   const text = useText();
   const { is } = useValue(link);
-  const [remote, setRemote] = useState<View | null>(lastKnown(id));
+  const [loaded, setRemote] = useState<View | null>(lastKnown(id));
+  const words = language();
+  const remote = useMemo(() => loaded && translated(loaded, words), [loaded, words]);
   /** Why there is nothing to show. */
   const [refused, setRefused] = useState<ErrorCode | null>(null);
   const [output, setOutput] = useState("");
@@ -82,11 +85,12 @@ export function Remote({ id }: { id: string }) {
     );
   }
   if (!remote) return null;
+  const main = mainOf(remote.rows);
   return (
     <div class="remote">
       {output && <pre class="remote-output">{output.trim()}</pre>}
-      <div class="remote-rows">
-        {remote.rows.map((row, index) => (whole || !isExtra(row)) && <RowView key={index} row={row} panel={panel} />)}
+      <div class="remote-rows" style={{ "--rows": remote.rows.length }}>
+        {remote.rows.map((row, index) => (whole || !isExtra(row)) && <RowView key={index} row={row} panel={panel} main={main} />)}
       </div>
       {remote.rows.some(isExtra) && <Handle whole={whole} pull={setWhole} />}
     </div>
@@ -169,21 +173,34 @@ function Handle({ whole, pull }: { whole: boolean; pull(whole: boolean): void })
   );
 }
 
-function RowView({ row, panel }: { row: ViewRow; panel: Panel }) {
+/**
+ * The button that is wider than all others in its row, which is how a definition says that it
+ * matters most. It has to be found without looking. Closest to the thumb if there are several.
+ */
+function mainOf(rows: ViewRow[]): Face | null {
+  for (const row of rows.filter((row) => !isExtra(row)).reverse()) {
+    const [first, second] = [...row.controls].sort((a, b) => (b.width ?? 1) - (a.width ?? 1));
+    if (first?.type === "button" && second && (first.width ?? 1) > (second.width ?? 1)) return first;
+  }
+  return null;
+}
+
+function RowView({ row, panel, main }: { row: ViewRow; panel: Panel; main: Face | null }) {
+  const isMain = row.controls.some((control) => control === main);
   return (
-    <div class={`remote-row ${heightOf(row)}`}>
+    <div class={`remote-row ${heightOf(row)}${isMain ? " apart" : ""}`}>
       {row.controls.map((control, index) => (
         <div class="remote-cell" key={"id" in control ? control.id : index} style={{ flexGrow: control.width ?? 1 }}>
-          <ControlView of={control} panel={panel} />
+          <ControlView of={control} panel={panel} main={control === main} />
         </div>
       ))}
     </div>
   );
 }
 
-/** A touchpad and a picture take the room that is left, text only what it needs, keys share the rest. */
+/** A touchpad takes the room that is left, text only what it needs, keys share the rest. */
 function heightOf(row: ViewRow): "open" | "buttons" | "text" {
   const types = row.controls.map((control) => control.type);
-  if (types.some((type) => type === "touchpad" || type === "now_playing")) return "open";
+  if (types.includes("touchpad")) return "open";
   return types.some((type) => ["button", "toggle", "keyboard", "list"].includes(type)) ? "buttons" : "text";
 }

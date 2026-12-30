@@ -5,11 +5,11 @@ import { Slider } from "../ui/slider.tsx";
 import { ticket } from "../link/ticket.ts";
 import { canSet, change, clock, positionOf } from "./players.ts";
 
-/** Picture, title and position. */
-export function NowPlaying({ player }: { player: Player }) {
+/** Title and position, with the picture where there is room for it. */
+export function NowPlaying({ player, plain = false }: { player: Player; plain?: boolean }) {
   return (
     <section class="now">
-      <Picture url={ticket(player.art_url)} />
+      {!plain && <Picture url={ticket(player.art_url)} />}
       <div class="now-title">
         <h2>{player.title || player.name}</h2>
         {player.artists && player.artists.length > 0 && <p>{player.artists.join(", ")}</p>}

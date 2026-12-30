@@ -9,6 +9,7 @@ import { useText } from "../state/text.ts";
 import { tick } from "../ui/feel.ts";
 import type { IconName } from "../ui/icon.tsx";
 import { Icon } from "../ui/icon.tsx";
+import { Pick } from "../ui/pick.tsx";
 
 export function Media() {
   const text = useText();
@@ -19,18 +20,14 @@ export function Media() {
       {player ? (
         <>
           {known.players.length > 1 && (
-            <select
-              class="media-player"
-              aria-label={text.player}
-              value={player.id}
-              onChange={(event) => choosePlayer(event.currentTarget.value)}
-            >
-              {known.players.map(({ id, name }) => (
-                <option key={id} value={id}>
-                  {name}
-                </option>
-              ))}
-            </select>
+            <div class="media-player">
+              <Pick
+                label={text.player}
+                value={player.id}
+                options={known.players.map(({ id, name }) => ({ value: id, label: name }))}
+                onChange={choosePlayer}
+              />
+            </div>
           )}
           <NowPlaying player={player} />
           <Transport player={player} />

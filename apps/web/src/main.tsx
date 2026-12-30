@@ -44,14 +44,18 @@ function Screen() {
   return <Chosen />;
 }
 
+/** These need the whole height of a phone on its side; what they are is plain to see. */
+const TALL = /^(mouse|keyboard|media|own\/screen)$/;
+
 function App() {
   const { is } = useValue(link);
+  const here = useValue(place);
   if (is !== "ready" && is !== "connecting") return <Pair />;
   if (session.computer && isUndecided(session.computer)) return <Keep />;
   return (
     <>
       <Menu />
-      <div class="stage">
+      <div class={TALL.test(here) ? "stage tall" : "stage"}>
         <Bar />
         <main class="screen">
           <Screen />

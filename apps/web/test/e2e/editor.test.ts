@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import type { Browser } from "playwright-core";
+import type { Remote } from "../../src/protocol/messages.ts";
 import { launch, Phone } from "./phone.ts";
 
 for (const engine of ["chromium", "firefox"] as const) {
@@ -27,22 +28,23 @@ for (const engine of ["chromium", "firefox"] as const) {
       const { page } = phone;
       await button("New remote").click();
       await field("Name").fill("Workshop");
-      await button("Add a row").click();
+      await button("Add a button").click();
       await field("Label").fill("Refresh");
       await field("Press keys").fill("F5");
       await button("Done").click();
-      await button("Add beside").click();
+      await button("Add a button").click();
+      await button("Move up").click();
       await button("Done").click();
 
       // It is not finished, so saving leads to what is missing.
       await button("Save").click();
       await page.getByText("This is not finished yet.").waitFor();
-      await page.getByRole("combobox", { name: "Kind" }).selectOption({ label: "Slider" });
+      await phone.pick("Kind", "Slider");
       await field("Label").fill("Light");
       await field("Run command").fill('lamp --level "{value}"');
       await page.reload();
       assert.equal(await field("Run command").inputValue(), "lamp --level {value}");
-      await button("Move down").click();
+      await button("Move right").click();
       await button("Done").click();
       await button("Save").click();
       await page.getByText("ractl approve workshop").waitFor();
@@ -72,6 +74,24 @@ for (const engine of ["chromium", "firefox"] as const) {
       await button("Really remove").click();
       await page.getByRole("searchbox").waitFor();
       assert.equal(saved("workshop"), undefined);
+    });
+
+    test("translations survive a change", async () => {
+      const translations = { cs: { Workshop: "Dílna", Refresh: "Obnovit" } };
+      const control = { type: "button", id: "c1", label: "Refresh", actions: [{ do: "keys", keys: "f5" }] };
+      const remote = { format: 1, id: "workshop", name: "Workshop", rows: [{ controls: [control] }], translations } as unknown as Remote;
+      phone.agent.world.perform({ type: "remotes.save", remote });
+      await phone.pair("#remote/workshop");
+      await button("Edit").click();
+      await button("Add a button").click();
+      await field("Label").fill("Print");
+      await field("Press keys").fill("ctrl+p");
+      await button("Done").click();
+      await button("Save").click();
+      await phone.page.getByText("ractl approve workshop").waitFor();
+      const after = saved("workshop")!;
+      assert.equal(after.rows.length, 2);
+      assert.deepEqual((after as { translations?: unknown }).translations, translations);
     });
 
     test("remotes of others offer no change", async () => {

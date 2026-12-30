@@ -17,7 +17,8 @@ function complaints(): string[] {
     const labels = "labels" in node ? [...((node as HTMLInputElement).labels ?? [])] : [];
     const name = node.getAttribute("aria-label") || labels.map((l) => l.textContent).join("") || node.textContent;
     if (!name?.trim()) say(node, "no name");
-    const { width, height } = node.getBoundingClientRect();
+    const { width, height, left, right } = node.getBoundingClientRect();
+    if ((left < -1 || right > innerWidth + 1) && !node.closest(".menu-drawer")) say(node, "beside the page");
     // The row around a slider and a switch belongs to them.
     if (node.matches("button, a, select") && (height < 40 || width < 28)) say(node, `only ${Math.round(width)}×${Math.round(height)}`);
   }
@@ -40,8 +41,27 @@ function complaints(): string[] {
     range.selectNodeContents(texts.currentNode);
     const box = range.getBoundingClientRect();
     if ((box.right > innerWidth + 1 || box.left < 0) && !node.closest(".menu-drawer")) say(node, "beside the page");
+    // A word or a number with its unit stays on one line. Names of files may be longer than any line.
+    const written = texts.currentNode.textContent!;
+    for (const { 0: word, index } of written.matchAll(/[^\s–-]+(\u00a0[^\s]+)*/g)) {
+      if (word.length > 16) continue;
+      range.setStart(texts.currentNode, index);
+      range.setEnd(texts.currentNode, index + word.length);
+      if (new Set([...range.getClientRects()].map((line) => Math.round(line.top))).size > 1) say(node, `broken word ${word}`);
+    }
     if (node.scrollWidth > node.clientWidth + 2 && getComputedStyle(node).display !== "inline") say(node, "cut off");
   }
+  if (document.querySelector("select")) found.push("a list of the system");
+  // All of it can be brought into sight, and nothing lies below what stands at the bottom.
+  const floor = top === document.body ? Math.min(innerHeight, ...[...document.querySelectorAll(".dock")].map((dock) => dock.getBoundingClientRect()).filter((dock) => dock.top > 0 && dock.width > dock.height).map((dock) => dock.top)) : innerHeight;
+  for (const node of top.querySelectorAll("button, input, textarea, li, p, h2")) {
+    if (!seen(node) || node.closest(".dock, .menu-fixed, .bar")) continue;
+    node.scrollIntoView({ block: "nearest" });
+    const { top: from, bottom: to, height } = node.getBoundingClientRect();
+    if (height < floor / 2 && (to > floor + 1 || from < -1)) say(node, "out of reach");
+  }
+  const ends = new Set([...top.querySelectorAll("[role=switch]")].filter(seen).map((box) => Math.round(box.getBoundingClientRect().right)));
+  if (ends.size > 1) found.push("switches in more than one column");
   if (document.documentElement.scrollWidth > innerWidth) found.push("the page is wider than the screen");
   return found;
 }
@@ -84,6 +104,22 @@ describe("everybody can use it", { concurrency: 3 }, () => {
       assert.deepEqual([...new Set(all)], []);
     });
   }
+
+  test("on a computer the menu does what the dock does", async () => {
+    const phone = await Phone.open(browser, VIEWS.at(-1)!.options);
+    await phone.pair("#remotes");
+    const { page } = phone;
+    const menu = page.locator(".menu-fixed");
+    for (const [name, to] of [["Keyboard", "keyboard"], ["Media", "media"], ["Mouse", "mouse"], ["Remotes", "remotes"]] as const) {
+      await menu.getByRole("button", { name, exact: true }).click();
+      await page.waitForURL(`**/#${to}`);
+      assert.equal(await menu.locator("[aria-current=page]").innerText(), name);
+      assert.equal(await page.locator(".dock").isVisible(), false);
+    }
+    const { width } = (await page.locator(".list-page").boundingBox())!;
+    assert.ok(width <= 640, `${width}`);
+    await phone.close();
+  });
 
   test("nothing slides for those who do not want it", async () => {
     const phone = await Phone.open(browser, { reducedMotion: "reduce" });

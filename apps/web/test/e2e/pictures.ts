@@ -13,6 +13,8 @@ const OUTPUT = join(import.meta.dirname, "../output");
 const DEVICES: Record<string, BrowserContextOptions> = {
   small: { viewport: { width: 360, height: 800 }, deviceScaleFactor: 2 },
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 },
+  // The text of the system twice as large.
+  large: { viewport: { width: 360, height: 800 }, deviceScaleFactor: 2 },
   side: { viewport: { width: 915, height: 412 }, deviceScaleFactor: 2 },
   tablet: { viewport: { width: 800, height: 1180 } },
   computer: { viewport: { width: 1280, height: 800 } },
@@ -29,6 +31,9 @@ for (const [device, options] of Object.entries(DEVICES)) {
     if (names.length === 0) continue;
     const phone = await Phone.open(browser, { ...options, colorScheme, locale });
     await phone.page.addInitScript("globalThis.webkitSpeechRecognition ??= class {}");
+    if (device === "large") {
+      await phone.page.addInitScript(() => addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = "200%")));
+    }
     await phone.pair();
     for (const screen of names) {
       await show(phone, screen);

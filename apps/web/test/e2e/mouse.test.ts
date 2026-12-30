@@ -55,7 +55,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await page.getByRole("button", { name: "Menu" }).click();
       await page.getByRole("button", { name: "Settings" }).click();
       const sheet = page.getByRole("dialog", { name: "Settings" });
-      await sheet.getByLabel("Language").selectOption("cs");
+      await sheet.getByRole("radio", { name: "Čeština" }).check();
       await page.getByRole("dialog", { name: "Nastavení" }).waitFor();
       await page.goBack();
       await page.locator("dialog[open]").waitFor({ state: "detached" });

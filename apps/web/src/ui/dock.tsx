@@ -1,5 +1,5 @@
 import type { Tab } from "../state/route.ts";
-import { go, goToMouse, place } from "../state/route.ts";
+import { go, goToMouse, place, sectionOf } from "../state/route.ts";
 import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { tick } from "./feel.ts";
@@ -32,8 +32,7 @@ export function Dock() {
 }
 
 function Entry({ to, icon, label }: { to: Tab; icon: IconName; label: string }) {
-  const at = useValue(place);
-  const here = at === to || (to === "remotes" && /^(remote|own|edit)\b/.test(at) && at !== "remotes");
+  const here = sectionOf(useValue(place)) === to;
   return (
     <button
       type="button"

@@ -2,19 +2,21 @@ import { useEffect, useState } from "preact/hooks";
 import type { Action } from "../actions/actions.ts";
 import { actions, add, perform, pressesOf, remove } from "../actions/actions.ts";
 import { canWriteTag, copy, writeTag } from "../actions/share.ts";
-import type { Link, View } from "../protocol/messages.ts";
+import type { Link, RemoteSummary, View } from "../protocol/messages.ts";
 import { lastKnown, load, matches, refresh, remotes, sort } from "../remotes/catalogue.ts";
+import { inLanguage, translated } from "../remotes/words.ts";
 import { act } from "../state/act.ts";
 import { computer, link, session } from "../state/link.ts";
 import { say, sayWhy } from "../state/notice.ts";
 import { back, visit } from "../state/route.ts";
-import { useText } from "../state/text.ts";
+import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { useAnswer } from "../tools/answer.ts";
 import { dayOf } from "../tools/units.ts";
 import { tick } from "../ui/feel.ts";
 import { Icon } from "../ui/icon.tsx";
 import { Row, Search } from "../ui/list.tsx";
+import { Pick } from "../ui/pick.tsx";
 import { Qr } from "../ui/qr.tsx";
 
 const DAY = 86_400;
@@ -114,7 +116,13 @@ function AddFrom() {
   const [query, setQuery] = useState("");
   // Some may have been allowed since the list was read.
   useEffect(() => void refresh(), [is]);
-  const ready = known.filter(({ approved, name, description }) => approved && matches(query, name, description));
+  const say = (remote: RemoteSummary, text = "") => inLanguage(remote, language(), text);
+  const ready = known
+    .filter((remote) => {
+      const { approved, name, description } = remote;
+      return approved && matches(query, name, description, say(remote, name), say(remote, description));
+    })
+    .map((remote) => ({ id: remote.id, name: say(remote, remote.name) }));
   return (
     <div class="list-page">
       <Search value={query} onChange={setQuery} />
@@ -136,7 +144,7 @@ function AddOne({ remote: id }: { remote: string }) {
     if (is === "ready") load(id).then(setRemote, sayWhy);
   }, [id, is]);
   if (!remote) return null;
-  const presses = pressesOf(remote, text);
+  const presses = pressesOf(translated(remote, language()), text);
   return (
     <div class="list-page">
       <ul class="list">
@@ -220,16 +228,15 @@ function One({ action }: { action: Action }) {
         ) : (
           canLink() && (
             <>
-              <label class="row">
-                <span>{text.validFor}</span>
-                <select value={days} onChange={(event) => setDays(Number(event.currentTarget.value))}>
-                  {([1, 7, 30, 365] as const).map((count) => (
-                    <option key={count} value={count}>
-                      {text.validDays[count]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+              <div class="row">
+                <span aria-hidden="true">{text.validFor}</span>
+                <Pick
+                  label={text.validFor}
+                  value={String(days)}
+                  options={([1, 7, 30, 365] as const).map((count) => ({ value: String(count), label: text.validDays[count] }))}
+                  onChange={(count) => setDays(Number(count))}
+                />
+              </div>
               <button type="button" class="control" onClick={() => void create()}>
                 {text.createLink}
               </button>

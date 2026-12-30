@@ -1,13 +1,13 @@
 import { useEffect, useState } from "preact/hooks";
 import { favourites, matches, refresh, remotes, sort, toggleFavourite } from "../remotes/catalogue.ts";
+import { inLanguage } from "../remotes/words.ts";
 import { useTopic } from "../state/feed.ts";
 import { link } from "../state/link.ts";
 import type { Place } from "../state/route.ts";
 import { visit } from "../state/route.ts";
-import { useText } from "../state/text.ts";
+import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { isAllowed, nameOf, offered } from "../tools/tools.ts";
-import { canEdit } from "./editor.tsx";
 import { Icon } from "../ui/icon.tsx";
 import { Row, Search } from "../ui/list.tsx";
 
@@ -39,20 +39,22 @@ export function Remotes() {
     note: !isAllowed(tool) && text.notAllowed,
     to: `own/${tool}` as const,
   }));
-  const written = known.map(({ id, name, description, approved }) => ({
-    id,
-    name,
-    description,
-    ready: approved,
-    to: `remote/${id}` as const,
+  const written = known.map((remote) => ({
+    id: remote.id,
+    name: inLanguage(remote, language(), remote.name),
+    description: inLanguage(remote, language(), remote.description ?? ""),
+    original: `${remote.name} ${remote.description ?? ""}`,
+    ready: remote.approved,
+    to: `remote/${remote.id}` as const,
   }));
-  const all = [...own, ...written];
+  const all: (Entry & { description: string; original?: string; ready: boolean })[] = [...own, ...written];
   const found = sort(
-    all.filter((entry) => matches(query, entry.name, entry.description)),
+    all.filter((entry) => matches(query, entry.name, entry.description, entry.original)),
     favourite,
   );
   const fitting = query ? [] : found.filter((entry) => entry.ready && active?.remotes?.includes(entry.id));
   const rest = found.filter((entry) => !fitting.includes(entry));
+  const starred = query ? [] : rest.filter(({ id, ready }) => ready && favourite.includes(id));
   const waiting = rest.filter(({ ready }) => !ready);
   return (
     <div class="list-page">
@@ -63,28 +65,29 @@ export function Remotes() {
           <List entries={fitting} />
         </section>
       )}
-      <List entries={rest.filter(({ ready }) => ready)} />
+      {starred.length > 0 && (
+        <section aria-label={text.favourites}>
+          <h2 class="list-head">{text.favourites}</h2>
+          <List entries={starred} />
+        </section>
+      )}
+      <List entries={rest.filter((entry) => entry.ready && !starred.includes(entry))} apart={fitting.length + starred.length > 0} />
       {waiting.length > 0 && (
         <section aria-label={text.waitsForApproval}>
           <h2 class="list-head">{text.waitsForApproval}</h2>
           <List entries={waiting} />
         </section>
       )}
-      {!query && is === "ready" && canEdit() && (
-        <button type="button" class="link" onClick={() => visit("edit")}>
-          {text.newRemote}
-        </button>
-      )}
       {found.length === 0 && is === "ready" && <p class="nothing">{query ? text.nothingFound : text.noRemotes}</p>}
     </div>
   );
 }
 
-function List({ entries }: { entries: Entry[] }) {
+function List({ entries, apart = false }: { entries: Entry[]; apart?: boolean }) {
   const text = useText();
   const favourite = useValue(favourites);
   return (
-    <ul class="list">
+    <ul class={apart ? "list apart" : "list"}>
       {entries.map(({ id, name, note, to }) => {
         const starred = favourite.includes(id);
         return (

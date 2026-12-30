@@ -4,7 +4,7 @@ import { Value } from "./value.ts";
 const TABS = ["mouse", "keyboard", "media", "remotes", "computers", "actions", "edit"] as const;
 export type Tab = (typeof TABS)[number];
 export type Place = Tab | `actions/${string}` | `edit/${string}` | `remote/${string}` | `own/${string}`;
-export type Overlay = "menu" | "computer" | "settings" | "status";
+export type Overlay = "menu" | "computer" | "settings" | "pick";
 
 /** Where the person is. It lives in the fragment, so that a bookmark can open it. */
 export const place = new Value<Place>(parse(location.hash) ?? parse(read<string>("place") ?? "") ?? "mouse");
@@ -35,15 +35,35 @@ export function partsOf(place: Place): { tool: string; path: string } | null {
   }
 }
 
+/** The place in the menu that something belongs to. */
+export const sectionOf = (place: Place): Tab =>
+  /^(remote|own|edit)\b/.test(place) ? "remotes" : (place.replace(/\/.*/, "") as Tab);
+
+/** Where the arrow beside the title leads. */
+export function parentOf(place: Place): Place | null {
+  if (/^edit\/|^actions\/add\//.test(place)) return place.replace(/^(edit|actions\/add)\/.*/, "$1") as Place;
+  const section = sectionOf(place);
+  return section === place ? null : section;
+}
+
+/** Up to the list. The way that was taken is walked back, so that it does not pile up. */
+export function leave(): void {
+  const to = parentOf(place.get());
+  if (!to) return;
+  if ((history.state as { from?: Place } | null)?.from === to) history.back();
+  else go(to);
+}
+
 /** Goes to one of the places in the dock. They do not pile up behind Back. */
 export function go(to: Place): void {
-  history.replaceState(null, "", `#${to}`);
+  const from = (history.state as { from?: Place } | null)?.from;
+  history.replaceState(from && from === parentOf(to) ? { from } : null, "", `#${to}`);
   follow();
 }
 
 /** Goes deeper; Back returns. */
 export function visit(to: Place): void {
-  history.pushState(null, "", `#${to}`);
+  history.pushState({ from: place.get() }, "", `#${to}`);
   follow();
 }
 

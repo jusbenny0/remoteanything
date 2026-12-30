@@ -11,6 +11,7 @@ import { go } from "../state/route.ts";
 import { useText } from "../state/text.ts";
 import { tick } from "../ui/feel.ts";
 import { Icon } from "../ui/icon.tsx";
+import { BESIDE, Pick } from "../ui/pick.tsx";
 import { Slider } from "../ui/slider.tsx";
 import { iconFor } from "./icons.ts";
 import { isOn } from "./value.ts";
@@ -26,14 +27,12 @@ export interface Panel {
 const FIRST_REPEAT = 420;
 /** The computer takes at most ten in a second. */
 const REPEAT = 100;
-/** Up to so many items are shown at once, more of them as a menu. */
-const CHOICES = 4;
 
 /** Draws any control. Everything it knows comes from the definition. */
-export function ControlView({ of, panel }: { of: Face; panel: Panel }) {
+export function ControlView({ of, panel, main = false }: { of: Face; panel: Panel; main?: boolean }) {
   switch (of.type) {
     case "button":
-      return of.hold ? <HoldButton of={of} hold={of.hold} /> : <Button of={of} panel={panel} />;
+      return of.hold ? <HoldButton of={of} hold={of.hold} /> : <Button of={of} panel={panel} main={main} />;
     case "toggle":
       return <Toggle of={of} panel={panel} />;
     case "slider":
@@ -80,7 +79,7 @@ function Sign({ icon, label }: { icon?: string | null | undefined; label: string
   return name ? <Icon name={name} /> : <span>{label}</span>;
 }
 
-function Button({ of, panel }: { of: Of<"button">; panel: Panel }) {
+function Button({ of, panel, main }: { of: Of<"button">; panel: Panel; main: boolean }) {
   const [busy, setBusy] = useState(false);
   const press = async () => {
     const slow = setTimeout(() => setBusy(true), 300);
@@ -106,7 +105,7 @@ function Button({ of, panel }: { of: Of<"button">; panel: Panel }) {
   return (
     <button
       type="button"
-      class="control"
+      class={main ? "control main" : "control"}
       aria-label={of.label}
       aria-busy={busy}
       {...hold}
@@ -164,7 +163,7 @@ function Choice({ of, panel }: { of: Of<"list">; panel: Panel }) {
   const items = panel.state?.items?.[of.id] ?? of.items ?? [];
   const chosen = panel.state?.values[of.id];
   const current = chosen === undefined ? "" : String(chosen);
-  if (items.length <= CHOICES) {
+  if (items.length <= BESIDE) {
     return (
       <div class="control-choices" role="group" aria-label={of.label}>
         {items.map(({ value, label }) => (
@@ -184,18 +183,7 @@ function Choice({ of, panel }: { of: Of<"list">; panel: Panel }) {
   }
   return (
     <Labelled label={of.label}>
-      <select
-        aria-label={of.label}
-        value={current}
-        onChange={(event) => event.currentTarget.value && void panel.run(of.id, event.currentTarget.value)}
-      >
-        {!items.some((item) => item.value === current) && <option value="">–</option>}
-        {items.map(({ value, label }) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </select>
+      <Pick label={of.label} value={current} options={items} onChange={(value) => void panel.run(of.id, value)} />
     </Labelled>
   );
 }
@@ -243,7 +231,7 @@ function Playing({ prefix }: { prefix: string }) {
   const text = useText();
   const known = usePlayer(prefix);
   if (!known) return null;
-  return known.player ? <NowPlaying player={known.player} /> : <p class="nothing">{text.nothingPlays}</p>;
+  return known.player ? <NowPlaying player={known.player} plain /> : <p class="nothing">{text.nothingPlays}</p>;
 }
 
 function Labelled({ label, children }: { label: string; children: ComponentChildren }) {

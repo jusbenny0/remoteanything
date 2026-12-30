@@ -14,7 +14,6 @@ import enter from "@phosphor-icons/core/regular/arrow-elbow-down-left.svg";
 import folder from "@phosphor-icons/core/regular/folder.svg";
 import forward from "@phosphor-icons/core/fill/fast-forward-fill.svg";
 import fullscreen from "@phosphor-icons/core/regular/corners-out.svg";
-import gauge from "@phosphor-icons/core/regular/gauge.svg";
 import home from "@phosphor-icons/core/regular/house.svg";
 import keyboard from "@phosphor-icons/core/regular/keyboard.svg";
 import keyboardFill from "@phosphor-icons/core/fill/keyboard-fill.svg";
@@ -22,6 +21,7 @@ import left from "@phosphor-icons/core/regular/arrow-left.svg";
 import light from "@phosphor-icons/core/regular/lightbulb.svg";
 import list from "@phosphor-icons/core/regular/list.svg";
 import lock from "@phosphor-icons/core/regular/lock.svg";
+import media from "@phosphor-icons/core/regular/music-notes.svg";
 import mediaFill from "@phosphor-icons/core/fill/music-notes-fill.svg";
 import microphone from "@phosphor-icons/core/fill/microphone-fill.svg";
 import mouse from "@phosphor-icons/core/fill/mouse-fill.svg";
@@ -73,7 +73,6 @@ export const icons = {
   folder,
   forward,
   fullscreen,
-  gauge,
   home,
   keyboard,
   keyboardFill,
@@ -81,6 +80,7 @@ export const icons = {
   light,
   list,
   lock,
+  media,
   mediaFill,
   microphone,
   mouse,

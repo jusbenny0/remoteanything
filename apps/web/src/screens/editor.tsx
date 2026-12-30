@@ -13,6 +13,7 @@ import { useValue } from "../state/value.ts";
 import { useAnswer } from "../tools/answer.ts";
 import type { IconName } from "../ui/icon.tsx";
 import { Icon } from "../ui/icon.tsx";
+import { Pick } from "../ui/pick.tsx";
 import { Sure } from "../ui/sure.tsx";
 import { useState } from "preact/hooks";
 
@@ -30,11 +31,13 @@ export function Editor({ path }: { path: string }) {
 function Whole() {
   const text = useText();
   const remote = useValue(draft) ?? blank();
-  const add = (row: number) => {
+  /** In a row of its own. The arrows take it beside others. */
+  const add = () => {
     if (!draft.get()) setDraft(blank());
+    const row = remote.rows.length;
     const button: Control = { type: "button", id: freshId(remote), label: "", actions: [{ do: "keys", keys: "" }] };
-    changeRows((rows) => void (rows[row] ??= []).push(button));
-    visit(`edit/${row}/${(draft.get()?.rows[row]?.controls.length ?? 1) - 1}`);
+    changeRows((rows) => void (rows[row] = [button]));
+    visit(`edit/${row}/0`);
   };
   const save = async () => {
     const remote = draft.get() ?? blank();
@@ -75,13 +78,10 @@ function Whole() {
                 </button>
               </div>
             ))}
-            <button type="button" class="round" aria-label={text.addBeside} onClick={() => add(row)}>
-              <Icon name="plus" />
-            </button>
           </div>
         ))}
-        <button type="button" class="link" onClick={() => add(remote.rows.length)}>
-          {text.addRow}
+        <button type="button" class="control add" aria-label={text.addControl} onClick={add}>
+          <Icon name="plus" />
         </button>
       </div>
       <div class="tool-foot">
@@ -159,7 +159,7 @@ function One({ control, row, column }: { control: Control; row: number; column: 
       <div class="list-page">
         {isOwn && (
           <Line label={text.kind}>
-            <Select value={control.type as Type} options={pick(TYPES, text.controls)} onChange={retype} />
+            <Select label={text.kind} value={control.type as Type} options={pick(TYPES, text.controls)} onChange={retype} />
           </Line>
         )}
         {("label" in control || control.type === "label") && (
@@ -171,37 +171,22 @@ function One({ control, row, column }: { control: Control; row: number; column: 
         )}
         {(control.type === "button" || control.type === "toggle") && (
           <Line label={text.icon}>
-            <Select
+            <Pick
+              label={text.icon}
               value={control.icon ?? ""}
-              options={[["", "–"], ...iconNames.map((name): [string, string] => [name, name])]}
-              onChange={(icon) => put({ icon: icon || null })}
+              options={[
+                { value: "", label: text.noIcon },
+                ...iconNames.map((name) => ({ value: name, label: text.icons[name] ?? name, icon: iconFor(name)! })),
+              ]}
+              onChange={(icon) => put({ icon: icon || undefined })}
             />
           </Line>
         )}
-        <Line label={text.width}>
-          <Select
-            value={String(control.width ?? 1)}
-            options={["1", "2", "3", "4"].map((width) => [width, `${width}×`])}
-            onChange={(width) => put({ width: Number(width) })}
-          />
-        </Line>
         {control.type === "slider" && (
           <>
             <NumberInput label={text.least} value={control.min} onChange={(min) => put({ min })} />
             <NumberInput label={text.most} value={control.max} onChange={(max) => put({ max })} />
-            <NumberInput label={text.step} value={control.step ?? 1} onChange={(step) => put({ step })} />
           </>
-        )}
-        {control.type === "button" && !control.hold && (
-          <label class="row">
-            <span>{text.repeats}</span>
-            <input
-              type="checkbox"
-              role="switch"
-              checked={control.repeat ?? false}
-              onChange={() => put({ repeat: !control.repeat })}
-            />
-          </label>
         )}
         {control.type === "toggle" ? (
           <>
@@ -219,6 +204,31 @@ function One({ control, row, column }: { control: Control; row: number; column: 
             />
           )
         )}
+        <details class="more">
+          <summary>{text.moreOptions}</summary>
+          <Line label={text.width}>
+            <Pick
+              label={text.width}
+              value={String(control.width ?? 1)}
+              options={["1", "2", "3", "4"].map((width) => ({ value: width, label: `${width}×` }))}
+              onChange={(width) => put({ width: Number(width) })}
+            />
+          </Line>
+          {control.type === "slider" && (
+            <NumberInput label={text.step} value={control.step ?? 1} onChange={(step) => put({ step })} />
+          )}
+          {control.type === "button" && !control.hold && (
+            <label class="row">
+              <span>{text.repeats}</span>
+              <input
+                type="checkbox"
+                role="switch"
+                checked={control.repeat ?? false}
+                onChange={() => put({ repeat: !control.repeat })}
+              />
+            </label>
+          )}
+        </details>
       </div>
       <div class="tool-foot">
         <div class="tool-keys">
@@ -416,25 +426,17 @@ function KnownApp({ value, onChange }: { value: string; onChange(app: string): v
 const pick = <K extends string>(names: readonly K[], labels: Record<K, string>): [K, string][] =>
   names.map((name) => [name, labels[name]]);
 
-/** With a label only for screen readers, because the line above it says the same. */
-function Select<K extends string>(props: { label?: string; value: K; options: [K, string][]; onChange(value: K): void }) {
-  return (
-    <select aria-label={props.label} value={props.value} onChange={(event) => props.onChange(event.currentTarget.value as K)}>
-      {props.options.map(([value, name]) => (
-        <option key={value} value={value}>
-          {name}
-        </option>
-      ))}
-    </select>
-  );
+function Select<K extends string>({ options, ...rest }: { label: string; value: K; options: [K, string][]; onChange(value: K): void }) {
+  return <Pick {...rest} options={options.map(([value, label]) => ({ value, label }))} />;
 }
 
+/** What it holds carries the same words for screen readers. */
 function Line({ label, children }: { label: string; children: ComponentChildren }) {
   return (
-    <label class="row">
-      <span>{label}</span>
+    <div class="row">
+      <span aria-hidden="true">{label}</span>
       {children}
-    </label>
+    </div>
   );
 }
 
@@ -445,16 +447,16 @@ interface InputProps {
   onChange(value: string): void;
 }
 
-function Input({ label, ...rest }: InputProps) {
+function Input(props: InputProps) {
   return (
-    <Line label={label}>
-      <Bare {...rest} />
+    <Line label={props.label}>
+      <Bare {...props} />
     </Line>
   );
 }
 
 /** Its label is only for screen readers, because the line above it says the same. */
-function Bare({ label, value, example, onChange }: Omit<InputProps, "label"> & { label?: string }) {
+function Bare({ label, value, example, onChange }: InputProps) {
   return (
     <input
       type="text"
@@ -474,6 +476,7 @@ function NumberInput({ label, value, onChange }: { label: string; value: number;
     <Line label={label}>
       <input
         type="number"
+        aria-label={label}
         value={value}
         onChange={(event) => Number.isFinite(event.currentTarget.valueAsNumber) && onChange(event.currentTarget.valueAsNumber)}
       />

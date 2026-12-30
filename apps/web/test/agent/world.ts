@@ -115,13 +115,14 @@ export class World {
       }
       case "remotes.list":
         return {
-          remotes: this.remotes.map(({ id, name, description, permissions, apps }) => ({
+          remotes: this.remotes.map(({ id, name, description, permissions, apps, ...rest }) => ({
             id,
             name,
             ...(description && { description }),
             ...(apps && { apps }),
             permissions: permissions ?? [],
             approved: !this.unapproved.includes(id),
+            ...("translations" in rest && { translations: rest.translations }),
           })),
         };
       case "remotes.save": {

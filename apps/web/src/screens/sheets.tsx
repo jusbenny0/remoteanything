@@ -11,6 +11,8 @@ import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { useAnswer } from "../tools/answer.ts";
 import { Sheet } from "../ui/dialog.tsx";
+import { Pick, PickSheet } from "../ui/pick.tsx";
+import { Sure } from "../ui/sure.tsx";
 
 export function Sheets() {
   const text = useText();
@@ -22,27 +24,36 @@ export function Sheets() {
       <Sheet name="settings" label={text.settings}>
         <SettingsSheet />
       </Sheet>
-      <Sheet name="status" label={text.status}>
-        <StatusSheet />
-      </Sheet>
+      <PickSheet />
     </>
   );
 }
 
+/** What there is to know about the connection, and the way to end it for good. */
 function ComputerSheet() {
   const text = useText();
-  const [sure, setSure] = useState(false);
-  const forget = () => {
-    close();
-    session.forget();
-  };
+  const state = useValue(link);
+  const delay = useDelay();
   return (
     <>
+      <Fact label={text.status}>{state.is === "ready" ? text.connected : text.notConnected}</Fact>
       <Fact label={text.address}>{location.host}</Fact>
+      <Fact label={text.delay}>{delay === null ? "–" : `${delay}\u00a0ms`}</Fact>
       {session.has("wake") && session.allows("wake") && <OwnMac />}
-      <button type="button" class="button danger" onClick={() => (sure ? forget() : setSure(true))}>
-        {sure ? text.forgetSure : text.forget}
-      </button>
+      {state.is === "ready" && (
+        <Fact label={text.permissions}>
+          {[...state.permissions].map((name) => text.permission[name] ?? name).join(", ")}
+        </Fact>
+      )}
+      <Sure
+        class="button danger"
+        label={text.forget}
+        ask={text.forgetSure}
+        onSure={() => {
+          close();
+          session.forget();
+        }}
+      />
     </>
   );
 }
@@ -52,24 +63,6 @@ function OwnMac() {
   const text = useText();
   const [wake] = useAnswer({ type: "wake.list" }, "wake");
   return wake?.own.length ? <Fact label={text.mac}>{wake.own.join(", ")}</Fact> : null;
-}
-
-function StatusSheet() {
-  const text = useText();
-  const state = useValue(link);
-  const delay = useDelay();
-  return (
-    <>
-      <Fact label={text.status}>{state.is === "ready" ? text.connected : text.notConnected}</Fact>
-      <Fact label={text.address}>{location.host}</Fact>
-      <Fact label={text.delay}>{delay === null ? "–" : `${delay} ms`}</Fact>
-      {state.is === "ready" && (
-        <Fact label={text.permissions}>
-          {[...state.permissions].map((name) => text.permission[name] ?? name).join(", ")}
-        </Fact>
-      )}
-    </>
-  );
 }
 
 /** Time to the computer and back, measured every second. */
@@ -192,15 +185,14 @@ function Choice<K extends "theme" | "language">(props: {
 }) {
   const value = useValue(settings)[props.name];
   return (
-    <label class="row">
-      <span>{props.label}</span>
-      <select value={value} onChange={(event) => change({ [props.name]: event.currentTarget.value })}>
-        {Object.entries<string>(props.options).map(([option, name]) => (
-          <option key={option} value={option}>
-            {name}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div class="row">
+      <span aria-hidden="true">{props.label}</span>
+      <Pick
+        label={props.label}
+        value={value as string}
+        options={Object.entries<string>(props.options).map(([value, label]) => ({ value, label }))}
+        onChange={(value) => change({ [props.name]: value })}
+      />
+    </div>
   );
 }

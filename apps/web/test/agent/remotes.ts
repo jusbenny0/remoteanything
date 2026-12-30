@@ -22,13 +22,38 @@ const withExtra = (to: View, controls: Face[]): View => ({
   rows: [Object.assign({ controls }, { more: true }), ...to.rows],
 });
 
+/** What the remotes of the catalogue say in Czech. Those that people wrote have nothing like that. */
+const CZECH: Record<string, Record<string, string>> = {
+  slides: { Slides: "Prezentace", End: "Ukončit", Black: "Černá", Start: "Spustit", Previous: "Předchozí", Next: "Další" },
+  video: {
+    "Video player": "Přehrávač videa",
+    Subtitles: "Titulky",
+    "Full screen": "Celá obrazovka",
+    "Back 10 s": "Zpět o 10 s",
+    Play: "Přehrát",
+    "Ahead 10 s": "Vpřed o 10 s",
+  },
+  browser: {
+    Browser: "Prohlížeč",
+    Back: "Zpět",
+    Reload: "Načíst znovu",
+    Forward: "Vpřed",
+    "Search the web": "Hledat na webu",
+    "Close tab": "Zavřít kartu",
+    "New tab": "Nová karta",
+  },
+  game: { "Racing game": "Závody", Left: "Vlevo", Right: "Vpravo" },
+  disk: { "Free space": "Volné místo", Show: "Ukázat" },
+  magnifier: { Magnifier: "Lupa", Closer: "Přiblížit", Farther: "Oddálit" },
+};
+
 /** Remotes with every kind of control, and enough of them for a search. */
 export const REMOTES: View[] = [
   {
     ...remote(
       "slides",
       "Slides",
-      [press("start", "Start"), press("black", "Black"), press("end", "End")],
+      [press("end", "End"), press("black", "Black"), press("start", "Start")],
       [press("previous", "Previous"), press("next", "Next", { width: 3 })],
     ),
     apps: ["org.libreoffice.impress"],
@@ -70,7 +95,7 @@ export const REMOTES: View[] = [
     [{ type: "touchpad" }],
     [press("back", "Back"), press("reload", "Reload"), press("forward", "Forward")],
     [{ type: "field", id: "search", label: "Search the web" }],
-    [press("close", "Close tab"), press("new", "New tab"), { type: "keyboard" }],
+    [press("close", "Close tab"), { type: "keyboard" }, press("new", "New tab")],
   ),
   remote("game", "Racing game", [press("left", "Left", { hold: "left" }), press("right", "Right", { hold: "right" })]),
   remote("disk", "Free space", [press("show", "Show")]),
@@ -80,4 +105,4 @@ export const REMOTES: View[] = [
     press("larger", "Larger"),
   ]),
   remote("later", "Recording", [press("record", "Record")]),
-];
+].map((remote) => (CZECH[remote.id] ? Object.assign(remote, { translations: { cs: CZECH[remote.id] } }) : remote));

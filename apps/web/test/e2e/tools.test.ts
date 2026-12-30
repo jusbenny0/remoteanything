@@ -47,6 +47,8 @@ for (const engine of ["chromium", "firefox"] as const) {
       await phone.page.locator("[aria-current=true]", { hasText: "Notes" }).waitFor();
       await button("Maximize").click();
       await page.locator("[aria-pressed=true]", { hasText: "Maximize" }).waitFor();
+      assert.equal(await button(/^Close/).count(), 1);
+      await button(/^Timetable/).click();
       await button("Close Timetable – Firefox").click();
       await button("Close Timetable – Firefox").waitFor({ state: "detached" });
       await button("Desktop 2").click();
@@ -140,12 +142,46 @@ for (const engine of ["chromium", "firefox"] as const) {
       await button("Really shut down").click();
       await phone.asked(() => computer().done.includes("power_off"), "shutting down");
 
-      await page.getByLabel("When").selectOption("30");
+      for (const [name, sure] of [["Hibernate", "Really hibernate"], ["Log out", "Really log out"], ["Restart", "Really restart"]] as const) {
+        await button(name).click();
+        await button(sure).waitFor();
+      }
+      assert.deepEqual(computer().done, ["power_off"]);
+
+      await phone.pick("When", "in 30 min");
       await button("Shut down").click();
       await page.getByText("Shut down in 30 min").waitFor();
       await button("Cancel").click();
       await page.getByText("Shut down in 30 min").waitFor({ state: "detached" });
       assert.deepEqual(computer().done, ["power_off"]);
+    });
+
+    test("sound is switched off and on beside every volume", async () => {
+      await phone.pair("#own/sound");
+      const main = button(/^Mute, /).first();
+      await main.click();
+      await phone.asked(() => computer().audio.outputs[0]!.muted, "silence");
+      await phone.page.locator(".mute[aria-pressed=true]").first().waitFor();
+      await main.click();
+      await phone.asked(() => !computer().audio.outputs[0]!.muted, "the sound");
+    });
+
+    test("a list is chosen from with the keyboard alone", async () => {
+      await phone.pair("#own/power");
+      const { page } = phone;
+      const opener = button("When: Now");
+      await opener.focus();
+      await page.keyboard.press("Enter");
+      await page.locator("[role=option]:focus", { hasText: "Now" }).waitFor();
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("ArrowDown");
+      await page.keyboard.press("Enter");
+      await button("When: in 30 min").waitFor();
+      await page.locator("dialog[open]").waitFor({ state: "detached" });
+      await page.locator(".pick:focus").waitFor();
+      await page.keyboard.press("Enter");
+      await page.keyboard.press("Escape");
+      await button("When: in 30 min").waitFor();
     });
 
     test("what this computer cannot do says so", async () => {

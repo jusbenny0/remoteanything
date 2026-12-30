@@ -38,7 +38,7 @@ export function Level({ name, level, muted, mute, slide }: LevelProps) {
     <div class="volume">
       <button
         type="button"
-        class="round"
+        class="mute"
         aria-label={`${text.mute}, ${name}`}
         aria-pressed={muted}
         onPointerDown={() => tick()}

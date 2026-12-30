@@ -61,7 +61,7 @@ for (const engine of ["chromium", "firefox"] as const) {
       const { page } = phone;
       await addNight();
       await button(/^Change/).click();
-      await page.getByRole("combobox", { name: "Works for" }).selectOption({ label: "a week" });
+      await phone.pick("Works for", "a week");
       await button("Link and QR code").click();
       await page.locator(".qr").waitFor();
       const [given] = computer().links;
@@ -89,6 +89,28 @@ for (const engine of ["chromium", "firefox"] as const) {
       await guest.context().close();
     });
 
+    test("a touch on another computer goes there", async () => {
+      const other = await Phone.open(browser);
+      await phone.pair();
+      const { page } = phone;
+      await page.evaluate((address) => localStorage.setItem("computers", JSON.stringify([{ name: "Attic", address }])), new URL(other.address).host);
+      await page.reload();
+      await menu("Computers");
+      // The page always asks for HTTPS, which the agent of the tests does not speak.
+      const asked = page.waitForRequest((request) => request.url() === `https://${new URL(other.address).host}/`);
+      await button(/^Attic/).click();
+      await asked;
+      await other.close();
+    });
+
+    test("the connection is told with the computer", async () => {
+      await phone.pair("#computers");
+      await button(/^studio/).click();
+      const sheet = phone.page.getByRole("dialog", { name: "studio" });
+      await sheet.getByText(/^\d+\sms$/).waitFor();
+      await sheet.getByText("mouse and keyboard").waitFor();
+    });
+
     test("another computer is added, woken and removed", async () => {
       await phone.pair();
       const { page } = phone;
@@ -100,13 +122,12 @@ for (const engine of ["chromium", "firefox"] as const) {
       assert.ok(await button("Save").isDisabled());
       await page.getByLabel("MAC address").fill("02-00-00-00-00-03");
       await button("Save").click();
-      await button(/^Attic/).click();
-      assert.equal(await page.getByRole("link", { name: "Open" }).getAttribute("href"), "https://192.168.7.7:9797/");
+      await button("Change Attic").click();
       await button("Wake").click();
       await phone.asked(() => computer().woken.length === 1, "the packet");
       assert.deepEqual(computer().woken, ["02:00:00:00:00:03"]);
       await button("Remove").click();
-      await button(/^Attic/).waitFor({ state: "detached" });
+      await button("Change Attic").waitFor({ state: "detached" });
       assert.deepEqual(computer().wake.machines.map(({ name }) => name), ["Workshop"]);
     });
   });

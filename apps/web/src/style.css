@@ -66,7 +66,6 @@ dd {
 
 button,
 input,
-select,
 textarea {
   font: inherit;
   color: inherit;
@@ -161,6 +160,7 @@ button {
   padding: 0 4px;
   font-size: 1.125rem;
   font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 .bar-status:empty {
@@ -335,13 +335,14 @@ button {
 .stranded {
   flex: none;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 4px 8px 4px 20px;
 }
 
 .stranded p {
-  flex: 1;
+  flex: 1 1 8rem;
   min-width: 0;
   max-height: 4.2em;
   overflow-y: auto;
@@ -352,6 +353,10 @@ button {
   position: relative;
   flex: 0 1 auto;
   min-height: 56px;
+  margin: 0 8px 8px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
@@ -366,7 +371,7 @@ button {
   border: 0;
   outline: 0;
   border-radius: 0;
-  padding: 8px 20px;
+  padding: 8px 16px;
   background: none;
   caret-color: var(--accent);
 }
@@ -389,7 +394,7 @@ button {
 
 .writing-hint {
   position: absolute;
-  inset: auto 20px 14px;
+  inset: auto 16px 11px;
   color: var(--ink-2);
   pointer-events: none;
 }
@@ -445,6 +450,10 @@ button {
 }
 
 @media (min-width: 700px) {
+  .keys.full {
+    max-height: 420px;
+  }
+
   .full .key.word {
     font-size: min(0.8125rem, 1.5vw);
   }
@@ -476,7 +485,7 @@ button {
 }
 
 .media-player {
-  align-self: flex-start;
+  display: flex;
 }
 
 .now {
@@ -579,11 +588,27 @@ button {
   width: 100%;
   display: flex;
   align-items: center;
-  gap: 4px;
+  gap: 12px;
 }
 
-.volume .round {
-  margin-left: -12px;
+.mute {
+  flex: none;
+  width: var(--target);
+  height: var(--target);
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--key);
+  box-shadow: var(--shadow);
+}
+
+.mute:active {
+  background: var(--key-down);
+}
+
+.mute[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .nothing {
@@ -615,6 +640,14 @@ button {
   border: 0;
   border-radius: 12px;
   background: var(--panel);
+}
+
+.list.apart {
+  margin-top: 20px;
+}
+
+.list + .volume {
+  margin-top: 12px;
 }
 
 .list-head {
@@ -688,6 +721,10 @@ button {
   padding: 4px 0;
 }
 
+.list-actions.below {
+  width: 100%;
+}
+
 .list-main small {
   color: var(--ink-2);
   font-size: 0.875rem;
@@ -711,6 +748,12 @@ button {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
+}
+
+/* With large text what stands below may need more than its share. */
+.tool > .list-page {
+  min-height: min(9rem, 40dvh);
 }
 
 .tool.wide {
@@ -748,18 +791,12 @@ button {
 }
 
 .qr {
+  border-radius: 12px;
   display: block;
   width: 100%;
   height: 100%;
   max-width: 420px;
   margin: 0 auto;
-}
-
-a.button {
-  display: grid;
-  place-items: center;
-  color: inherit;
-  text-decoration: none;
 }
 
 .run {
@@ -792,6 +829,7 @@ a.button {
 
 .tool-keys {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--gap);
 }
 
@@ -810,24 +848,18 @@ a.button {
 }
 
 .power-keys {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
+  display: flex;
+  flex-wrap: wrap;
   gap: var(--gap);
 }
 
+.power-keys + .power-keys {
+  margin-top: 24px;
+}
+
 .power-keys .control {
-  grid-column: span 2;
-  min-height: 72px;
-}
-
-/* Two left over share the line, one has it for itself. */
-.power-keys .control:nth-last-child(2):nth-child(3n + 1),
-.power-keys .control:nth-last-child(1):nth-child(3n + 2) {
-  grid-column: span 3;
-}
-
-.power-keys .control:last-child:nth-child(3n + 1) {
-  grid-column: span 6;
+  flex: 1 1 6.5rem;
+  min-height: 64px;
 }
 
 .editor {
@@ -841,6 +873,22 @@ a.button {
   align-items: center;
 }
 
+.control.add {
+  flex: none;
+  width: 100%;
+}
+
+.more {
+  margin-top: 16px;
+}
+
+.more summary {
+  min-height: var(--target);
+  align-content: center;
+  color: var(--accent);
+  font-weight: 600;
+}
+
 .step {
   padding: 4px 0 12px;
   border-bottom: 1px solid var(--line);
@@ -852,12 +900,8 @@ a.button {
   gap: 8px;
 }
 
-.step-head select {
-  flex: 1;
-  min-width: 0;
-}
-
-.step > select,
+.step > .pick,
+.step > .segments,
 .step > input {
   width: 100%;
   margin-top: 8px;
@@ -982,14 +1026,29 @@ a.button {
   transform: rotate(180deg);
 }
 
+/* What does not fit beside the others goes below them; words stay whole. */
 .remote-row {
   display: flex;
+  flex-wrap: wrap;
   gap: var(--gap);
 }
 
 .remote-row.buttons {
-  flex: 1 0 56px;
-  max-height: 104px;
+  --height: clamp(56px, calc((100dvh - 200px) / var(--rows, 6)), 104px);
+  flex: none;
+}
+
+.remote-row.buttons .control {
+  min-height: var(--height);
+}
+
+/* Larger, and away from what must not be touched by mistake. */
+.remote-row.apart {
+  margin-top: 16px;
+}
+
+.remote-row.apart .control {
+  min-height: calc(var(--height) * 1.3);
 }
 
 .remote-row.open {
@@ -1003,7 +1062,8 @@ a.button {
 
 .remote-cell {
   flex: 1 1 0;
-  min-width: 0;
+  min-width: min-content;
+  max-width: 100%;
   display: flex;
   flex-direction: column;
   justify-content: center;
@@ -1011,22 +1071,27 @@ a.button {
 
 .control {
   flex: 1;
-  min-width: 0;
+  min-width: min-content;
+  max-width: 100%;
   min-height: 52px;
   padding: 4px 8px;
   border-radius: 12px;
   background: var(--key);
   box-shadow: var(--shadow);
-  font-size: min(1.0625rem, 7vmin);
+  font-size: 1.0625rem;
   font-weight: 600;
   line-height: 1.2;
   overflow-wrap: break-word;
-  hyphens: auto;
 }
 
-/* Three beside each other leave less room for a larger text. */
-:is(.remote-row, .tool-keys, .control-choices, .power-keys):has(> :nth-child(3)) .control {
-  font-size: min(1.0625rem, 5.5vmin);
+/* The one that has to be found without looking. */
+.control.main {
+  background: var(--ink);
+  color: var(--ground);
+}
+
+.control.main:active {
+  background: var(--ink-2);
 }
 
 .control .icon svg {
@@ -1051,6 +1116,7 @@ a.button {
 .control-choices {
   flex: 1;
   display: flex;
+  flex-wrap: wrap;
   gap: var(--gap);
 }
 
@@ -1073,7 +1139,7 @@ a.button {
   font-weight: 600;
 }
 
-.control-labelled select {
+.control-labelled .pick {
   flex: 1;
 }
 
@@ -1094,6 +1160,11 @@ a.button {
   overflow-wrap: anywhere;
 }
 
+/* The largest even when the text of the others grows. They get a line of their own then. */
+.remote-cell:has(> .main) {
+  min-width: 50%;
+}
+
 .control-field {
   display: flex;
   border-radius: 12px;
@@ -1102,6 +1173,7 @@ a.button {
 
 .control-field input {
   flex: 1;
+  width: 6rem;
   min-width: 0;
   height: 52px;
   padding: 0 16px;
@@ -1118,13 +1190,122 @@ a.button {
   background: var(--panel);
 }
 
-select {
-  min-height: 44px;
+/* One of several */
+
+.pick {
+  flex: 1.6 1 10rem;
   min-width: 0;
-  padding: 0 8px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  background: var(--panel);
+  min-height: var(--target);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: var(--key);
+  box-shadow: var(--shadow);
+  text-align: left;
+}
+
+.pick:active {
+  background: var(--key-down);
+}
+
+.pick .icon:last-child svg {
+  width: 18px;
+  height: 18px;
+  display: block;
+}
+
+.segments {
+  flex: 1 1 18rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 12px;
+  background: var(--key);
+}
+
+.segments label {
+  flex: 1;
+  min-width: min-content;
+  position: relative;
+}
+
+.segments input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+}
+
+.segments span {
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 4px 10px;
+  border-radius: 9px;
+  text-align: center;
+}
+
+.segments :checked + span {
+  background: var(--ink);
+  color: var(--ground);
+  font-weight: 600;
+}
+
+.segments :focus-visible + span {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.pick-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.pick-list button {
+  min-height: 52px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.pick-list button:active {
+  background: var(--key-down);
+}
+
+.pick-list [aria-selected="true"] {
+  background: var(--ink);
+  color: var(--ground);
+  font-weight: 600;
+}
+
+.pick-list.drawn {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(52px, 1fr));
+  gap: 4px;
+}
+
+.pick-list.drawn button:has(.icon) {
+  display: grid;
+  place-items: center;
+  padding: 0;
+}
+
+.pick-list.drawn button:not(:has(.icon)) {
+  grid-column: 1 / -1;
+}
+
+.sheet .search,
+.sheet .pick,
+.sheet .segments {
+  background: var(--ground);
+  box-shadow: none;
 }
 
 /* Menu */
@@ -1261,9 +1442,18 @@ dialog::backdrop {
   box-shadow: none;
 }
 
+/* What is chosen or written stands in one column; what does not fit goes below, as wide as it can. */
+.row > span:first-child {
+  flex: 1 1 7rem;
+}
+
+.row:has(> [role="switch"]) {
+  flex-wrap: nowrap;
+}
+
 .row input[type="text"],
 .row input[type="number"] {
-  flex: 0 1 230px;
+  flex: 1.6 1 10rem;
   min-width: 0;
   height: var(--target);
   padding: 0 12px;
@@ -1292,10 +1482,6 @@ dialog::backdrop {
 
 .row dd {
   overflow-wrap: anywhere;
-}
-
-.row select {
-  background: var(--ground);
 }
 
 input[type="range"] {
@@ -1339,7 +1525,7 @@ input[type="range"]::-moz-range-thumb {
 }
 
 .row input[type="range"] {
-  flex: 0 1 170px;
+  flex: 1.6 1 10rem;
 }
 
 input[role="switch"] {
@@ -1452,8 +1638,33 @@ code {
   }
 
   .menu-button,
-  .menu-edge {
+  .menu-edge,
+  .dock {
     display: none;
+  }
+
+  .stage {
+    padding-bottom: var(--edge);
+  }
+
+  .bar {
+    padding: 4px 16px;
+  }
+
+  /* As wide as a hand and an eye can follow. The picture of the screen may be larger. */
+  .remote,
+  .writing,
+  .stranded,
+  .tool-foot,
+  .keys,
+  .keys.full {
+    width: 100%;
+    max-width: 640px;
+    margin-inline: auto;
+  }
+
+  .full .key.word {
+    font-size: 0.6875rem;
   }
 
   .sheet {
@@ -1466,25 +1677,41 @@ code {
 @media (max-height: 480px) {
   .stage {
     position: relative;
-    flex-direction: row;
+    display: grid;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
   }
 
-  .bar {
+  .screen {
+    grid-area: 2 / 1;
+  }
+
+  .dock {
+    grid-area: 1 / 2 / 3 / 3;
+  }
+
+  .stage.tall .screen {
+    grid-area: 1 / 1 / 3 / 2;
+  }
+
+  .stage.tall .bar {
     position: absolute;
     z-index: 1;
     top: env(safe-area-inset-top);
     left: env(safe-area-inset-left);
+    flex-direction: column;
   }
 
-  /* It would lie across the content. Whoever chose the remote knows its name. */
-  .bar-title {
+  /* It would lie across the content. */
+  .stage.tall .bar-title {
     position: absolute;
+    left: 0;
     clip-path: inset(50%);
     white-space: nowrap;
   }
 
   .dock {
     flex-direction: column;
+    align-items: center;
     width: auto;
     margin: 0;
     padding: var(--edge) var(--edge) var(--edge) var(--gap);
@@ -1502,11 +1729,17 @@ code {
     margin-bottom: var(--edge);
   }
 
-  .keyboard,
-  .remote,
-  .tool,
-  .screen > .list-page {
+  .tall .keyboard,
+  .tall .tool {
     padding: 8px 0 8px 56px;
+  }
+
+  .tool {
+    padding-bottom: 8px;
+  }
+
+  .remote {
+    padding-bottom: 8px;
   }
 
   .media {
@@ -1539,24 +1772,6 @@ code {
   .media > .now > .now-picture {
     grid-area: 1 / 1 / span 5;
     align-self: center;
-  }
-
-  .remote .now:has(.now-picture) {
-    display: grid;
-    flex: 1;
-    grid-template: minmax(0, 1fr) auto / auto minmax(0, 1fr);
-    gap: 0 16px;
-  }
-
-  .remote .now-picture {
-    grid-row: 1 / span 2;
-    width: auto;
-    height: 0;
-    min-height: 100%;
-  }
-
-  .remote .now-title {
-    align-self: end;
   }
 }
 

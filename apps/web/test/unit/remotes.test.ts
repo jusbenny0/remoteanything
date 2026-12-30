@@ -1,8 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { clock, pick } from "../../src/media/players.ts";
-import type { Player } from "../../src/protocol/messages.ts";
+import type { Player, View } from "../../src/protocol/messages.ts";
 import { matches, sort } from "../../src/remotes/catalogue.ts";
+import { inLanguage, translated } from "../../src/remotes/words.ts";
 import { isOn } from "../../src/remotes/value.ts";
 
 test("a search finds beginnings of words, whatever the case and accents", () => {
@@ -37,4 +38,35 @@ test("times read like on a player", () => {
 test("a switch understands what programs print", () => {
   assert.deepEqual([true, false, "on"].map(isOn), [true, false, false]);
   assert.equal(isOn(undefined), null);
+});
+
+test("a remote speaks the language of the person, if it can", () => {
+  const plain: View = {
+    id: "music",
+    name: "Music",
+    permissions: [],
+    rows: [
+      {
+        controls: [
+          { type: "button", id: "next", label: "Next", width: 1 },
+          { type: "button", id: "ok", label: "OK", width: 1 },
+          { type: "label", text: "Queue", width: 1 },
+          { type: "list", id: "mode", label: "Mode", items: [{ value: "Next", label: "Next" }], width: 1 },
+        ],
+      },
+    ],
+  };
+  const view = { ...plain, translations: { cs: { Music: "Hudba", Next: "Další", Queue: "Fronta", Mode: "Režim" } } };
+  const { name, rows } = translated(view, "cs");
+  assert.equal(name, "Hudba");
+  assert.deepEqual(rows[0]!.controls, [
+    { type: "button", id: "next", label: "Další", width: 1 },
+    { type: "button", id: "ok", label: "OK", width: 1 },
+    { type: "label", text: "Fronta", width: 1 },
+    { type: "list", id: "mode", label: "Režim", items: [{ value: "Next", label: "Další" }], width: 1 },
+  ]);
+  assert.equal(translated(view, "en"), view);
+  // An older agent sends no translations.
+  assert.equal(translated(plain, "cs"), plain);
+  assert.equal(inLanguage(view, "cs", "constructor"), "constructor");
 });

@@ -47,9 +47,16 @@ test("controls move within a row and between rows", () => {
   setDraft(remote([label("a")], [label("b")]));
   assert.deepEqual(move(0, 0, "down"), [0, 0]);
   assert.deepEqual(shown(), ["ab"]);
-  assert.deepEqual(move(0, 0, "up"), [0, 0]);
   assert.deepEqual(move(0, 1, "right"), [0, 1]);
   assert.deepEqual(shown(), ["ab"]);
+  // Out of a shared row at the edge it gets a row of its own.
+  assert.deepEqual(move(0, 1, "up"), [0, 0]);
+  assert.deepEqual(shown(), ["b", "a"]);
+  assert.deepEqual(move(0, 0, "up"), [0, 0]);
+  assert.deepEqual(shown(), ["b", "a"]);
+  assert.deepEqual(move(0, 0, "down"), [0, 0]);
+  assert.deepEqual(move(0, 1, "down"), [1, 0]);
+  assert.deepEqual(shown(), ["b", "a"]);
 });
 
 test("what is not finished is found", () => {
