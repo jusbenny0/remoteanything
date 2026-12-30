@@ -1306,6 +1306,16 @@ mod tests {
     }
 
     #[test]
+    fn a_new_note_is_opened_before_it_is_typed() {
+        let desk = Remote::from_toml(include_str!("../../../examples/remotes/desk.toml")).unwrap();
+        let note = desk.rows.iter().flat_map(|r| &r.controls).find(|c| c.id() == Some("note"));
+        let (actions, _) = note.unwrap().actions_with(None).unwrap();
+        let new = actions.iter().position(|a| matches!(a, Action::Keys { keys } if keys == "ctrl+n"));
+        let text = actions.iter().position(|a| matches!(a, Action::Text { .. }));
+        assert!(new.is_some() && new < text);
+    }
+
+    #[test]
     fn values_reach_only_their_places() {
         let text = r#"
             format = 1
