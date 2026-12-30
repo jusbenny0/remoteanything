@@ -3,7 +3,9 @@
 //! A remote runs only if a person approved exactly this content on the
 //! computer. Approval is tied to the hash of the file, so any later change,
 //! whoever makes it, switches the remote off again. The hash also covers the
-//! user's own programs and scripts that the remote names.
+//! user's own programs and scripts that the remote names. Of a remote that
+//! comes with the program it covers what the remote does and not how it looks,
+//! so an update ends the approval only when it changes that.
 //!
 //! A remote that a device saved needs no approval as long as it does only what
 //! this device may do by itself at that moment, and nothing that starts a
@@ -64,6 +66,10 @@ pub struct Loaded {
     pub remote: Remote,
     pub toml: String,
     pub hash: String,
+    /// What earlier programs called the same behaviour of a ready-made remote.
+    /// Accepted where it was kept, which stays as it is: an earlier program that
+    /// is installed again still understands it.
+    earlier: Vec<String>,
     pub approved: bool,
     /// Approved only because the device that saved it may do all this itself.
     /// Assistants and links need more than that.
@@ -78,6 +84,13 @@ pub struct Loaded {
     pub ready: bool,
 }
 
+impl Loaded {
+    /// Whether a person who approved `hash` approved this.
+    pub fn is(&self, hash: &str) -> bool {
+        self.hash == hash || self.earlier.iter().any(|e| e == hash)
+    }
+}
+
 /// What a remote needs. To bring a window to the front for its keys is not
 /// declared in the file; whoever approves it there reads that.
 fn needs(remote: &Remote) -> BTreeSet<Permission> {
@@ -90,7 +103,7 @@ fn obstacles(remote: &Remote, own: &[Permission]) -> BTreeSet<Permission> {
     needs(remote).into_iter().filter(|p| !HARMLESS.contains(p) || !own.contains(p)).collect()
 }
 
-fn hash(bytes: &[u8]) -> String {
+pub fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
@@ -183,21 +196,24 @@ impl Remotes {
         if remote.id != id {
             return Err(Failure::failed(format!("{id}.toml contains a remote called {:?}", remote.id)));
         }
-        let mut content = hash(toml.as_bytes());
-        let own = content.clone();
+        let own = hash(toml.as_bytes());
         let watched = watched(&remote, &std::env::var_os("PATH").unwrap_or_default());
-        for path in &watched {
-            content += &format!("\n{:?} {}", path, stamp(path));
-        }
-        let hash = hash(content.as_bytes());
+        let stamps: String = watched.iter().map(|path| format!("\n{:?} {}", path, stamp(path))).collect();
+        let with_stamps = |content: &str| hash(format!("{content}{stamps}").as_bytes());
         let watched: Vec<String> = watched.iter().map(|p| p.display().to_string()).collect();
-        let ready = ready::find(id).is_some_and(|r| r.toml == toml);
+        let supplied = ready::find(id).filter(|r| r.toml == toml);
+        let ready = supplied.is_some();
+        // A file in its place is approved as it is written, labels and all.
+        let hash = with_stamps(supplied.map_or(&own, |r| &r.behaviour));
+        let earlier: Vec<String> =
+            supplied.iter().flat_map(|r| &r.earlier).map(|text| with_stamps(text)).collect();
+        let is = |known: &String| *known == hash || earlier.contains(known);
         let (by_hash, author) = {
             let approvals = self.approvals.lock().unwrap();
             // The content that was read here, not what the file may be by now.
             let untouched = approvals.drafts.get(id) == Some(&own);
             let author = approvals.authors.get(id).filter(|_| untouched).cloned();
-            (approvals.approved.get(id) == Some(&hash), author)
+            (approvals.approved.get(id).is_some_and(is), author)
         };
         let off = ready && self.ready.is_off(id);
         // What a program of the user does, only the user can approve.
@@ -210,7 +226,7 @@ impl Remotes {
         });
         let paused = allowed && !approved;
         let approved = approved || unreviewed;
-        Ok(Loaded { remote, toml, hash, approved, unreviewed, author, paused, watched, ready })
+        Ok(Loaded { remote, toml, hash, earlier, approved, unreviewed, author, paused, watched, ready })
     }
 
     /// Why a remote of this device waits for approval, empty if it does not.
@@ -346,7 +362,7 @@ impl Remotes {
             );
             return Err(Failure::new(ErrorCode::Forbidden, text));
         }
-        if on && !loaded.watched.is_empty() && approved != Some(&loaded.hash) {
+        if on && !loaded.watched.is_empty() && !approved.is_some_and(|hash| loaded.is(hash)) {
             let text = format!(
                 "remote {id:?} runs {}, which any program of the user can change; allow it on the \
                  computer with `ractl approve {id}`",
@@ -592,6 +608,52 @@ mod tests {
         r.approve("draft", &second.hash).unwrap();
         assert!(r.create(&remote, "").is_err(), "approved by a person");
         assert_eq!(r.list("").len(), 2);
+    }
+
+    /// The hash of a file with this text.
+    fn of_text(text: &str) -> String {
+        hash(hash(text.as_bytes()).as_bytes())
+    }
+
+    #[test]
+    fn approvals_of_ready_made_remotes_from_earlier_programs_stay() {
+        // The text hashes of `vlc` in 0.1.0 and in the first builds of 0.2.0.
+        let earlier = &ready::find("vlc").unwrap().earlier;
+        assert_eq!(earlier.len(), 2);
+        for text in earlier {
+            let dir = tempfile::tempdir().unwrap();
+            let kept = format!(r#"{{"approved": {{"vlc": "{}"}}, "drafts": {{}}}}"#, hash(text.as_bytes()));
+            std::fs::write(dir.path().join("approvals.json"), &kept).unwrap();
+            let r = store(dir.path());
+            assert!(r.get("vlc").unwrap().approved);
+            assert_eq!(std::fs::read_to_string(dir.path().join("approvals.json")).unwrap(), kept);
+            r.disable("vlc").unwrap();
+            assert!(!store(dir.path()).get("vlc").unwrap().approved);
+        }
+        // Approved as something else.
+        let dir = tempfile::tempdir().unwrap();
+        let other = of_text(ready::find("mpv").unwrap().toml);
+        let kept = format!(r#"{{"approved": {{"vlc": "{other}"}}, "drafts": {{}}}}"#);
+        std::fs::write(dir.path().join("approvals.json"), kept).unwrap();
+        assert!(!store(dir.path()).get("vlc").unwrap().approved);
+    }
+
+    #[test]
+    fn a_file_in_the_place_of_a_ready_made_remote_is_approved_as_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        let vlc = r.get("vlc").unwrap();
+        r.approve("vlc", &vlc.hash).unwrap();
+        // It does the same and only looks different.
+        let text = vlc.toml.replacen("name = \"", "name = \"My ", 1);
+        assert_ne!(text, vlc.toml);
+        let mine = r.import(&text).unwrap();
+        assert!(!mine.approved && !mine.is(&vlc.hash));
+        r.approve("vlc", &mine.hash).unwrap();
+        std::fs::write(dir.path().join("vlc.toml"), text.replacen("My ", "Our ", 1)).unwrap();
+        assert!(!r.get("vlc").unwrap().approved);
+        // Approvals of files are kept as they always were.
+        assert_eq!(mine.hash, of_text(&text));
     }
 
     fn device(r: &Remotes, id: &str, permissions: &[Permission]) {
