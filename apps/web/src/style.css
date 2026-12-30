@@ -1173,8 +1173,14 @@ button {
 }
 
 /* The largest even when the text of the others grows. They get a line of their own then. */
-.remote-cell:has(> .main) {
-  min-width: 50%;
+.remote-rows {
+  container-type: inline-size;
+}
+
+/* Half of the row, or more if its own words need it. */
+.remote-cell:has(> .main)::after {
+  content: "";
+  width: 50cqw;
 }
 
 .control-field {

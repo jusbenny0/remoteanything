@@ -18,7 +18,7 @@ import { Icon } from "../ui/icon.tsx";
 const WIDE = matchMedia("(min-width: 640px)");
 
 /** Outlives the screen, and so does what it could not write yet. */
-const writer = new Writer(write, (sure) => notify((text) => (sure ? text.notArrived : text.maybeNotArrived)("")));
+const writer = new Writer((step) => write(step), (sure) => notify((text) => (sure ? text.notArrived : text.maybeNotArrived)("")));
 
 export function Keyboard() {
   const { fullKeyboard: full } = useValue(settings);

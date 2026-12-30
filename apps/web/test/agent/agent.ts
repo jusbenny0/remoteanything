@@ -60,6 +60,10 @@ export class Agent {
   accept: (deviceName: string, code: string) => Promise<boolean> = async () => true;
   /** Milliseconds before a request is looked at, to imitate a slow network. */
   delay = 0;
+  /** Until this is done no request is looked at. */
+  hold: Promise<void> | null = null;
+  /** Milliseconds from a request to its answer on the way. Unlike `delay`, many can be on their way at once. */
+  lag = 0;
   protocol = PROTOCOL;
   serverId = "stand-in";
   permissions = ALL;
@@ -209,7 +213,9 @@ export class Agent {
   #converse(socket: WebSocket): void {
     this.#sockets.add(socket);
     const nonce = handshake.random(32);
-    const send = (message: ServerMessage) => socket.send(JSON.stringify(message));
+    /** After half of the way there and back. */
+    const travel = (arrive: () => void) => void (this.lag ? setTimeout(arrive, this.lag / 2) : arrive());
+    const send = (message: ServerMessage) => travel(() => socket.send(JSON.stringify(message)));
     send({
       type: "hello",
       protocol: this.protocol,
@@ -295,10 +301,11 @@ export class Agent {
       clearTimeout(silence);
       if (held.size > 0) silence = setTimeout(() => socket.terminate(), this.patience);
     };
-    socket.on("message", (raw) => {
+    const hear = (raw: unknown) => {
       const request = JSON.parse(String(raw)) as Request & { id?: number | null };
       turn = turn.then(async () => {
         if (this.ignores.has(request.type)) return;
+        await this.hold;
         if (this.delay) await new Promise((resolve) => setTimeout(resolve, this.delay));
         try {
           const answer = await handle(request);
@@ -310,7 +317,8 @@ export class Agent {
         }
         listenOn();
       });
-    });
+    };
+    socket.on("message", (raw) => travel(() => hear(raw)));
     socket.on("close", () => {
       clearTimeout(silence);
       this.#sockets.delete(socket);

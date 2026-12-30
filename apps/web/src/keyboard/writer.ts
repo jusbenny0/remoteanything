@@ -3,9 +3,12 @@ import { GUARD, Typist } from "./typist.ts";
 
 /**
  * `done`: the computer confirmed it. `lost`: the connection ended before the
- * answer. `unsent`: there was no connection. `refused`: it said no to this text.
+ * answer. `unsent`: there was no connection. `refused`: it said no to this, or to what came before it.
  */
-export type Outcome = "done" | "lost" | "unsent" | { refused: string };
+export type Outcome = "done" | "lost" | "unsent" | "refused";
+
+/** Characters of one step. What arrived is known up to the last of them. */
+export const LONGEST = 300;
 
 /** Text that is only here, or perhaps only here. */
 export interface Stranded {
@@ -14,9 +17,9 @@ export interface Stranded {
   sure: boolean;
 }
 
-/** Steps without an answer, and what the computer has once they are done. */
+/** A step without an answer, and what the computer has once it is done. */
 interface Flight {
-  steps: Step[];
+  step: Step;
   line: string;
   /** Length of all lines up to then. */
   lines: number;
@@ -31,7 +34,7 @@ interface Flight {
 export class Writer {
   /** Told when the field or what is stranded changed by itself. */
   onChange: (() => void) | null = null;
-  readonly #send: (steps: Step[]) => Promise<Outcome>;
+  readonly #send: (step: Step) => Promise<Outcome>;
   /** Told instead when nobody sees the field. */
   readonly #unseen: (sure: boolean) => void;
   readonly #typist = new Typist();
@@ -49,7 +52,7 @@ export class Writer {
   /** How much of the field came back after it had left. */
   #returned = 0;
 
-  constructor(send: (steps: Step[]) => Promise<Outcome>, unseen: (sure: boolean) => void = () => {}) {
+  constructor(send: (step: Step) => Promise<Outcome>, unseen: (sure: boolean) => void = () => {}) {
     this.#send = send;
     this.#unseen = unseen;
   }
@@ -73,28 +76,36 @@ export class Writer {
       if (whole === this.#confirmed) this.#stranded = null;
       return composing || value.startsWith(GUARD) ? null : this.field;
     }
+    let { line } = this.#typist;
+    let lines = this.#before + this.#lines.length;
     const { steps, replace } = this.#typist.follow(value, composing);
     if (replace !== null) this.#field = plain(replace);
-    this.#lines += whole.slice(0, whole.lastIndexOf("\n") + 1);
-    this.#write(steps);
+    const ended = whole.split("\n").slice(0, -1);
+    this.#lines += ended.map((each) => `${each}\n`).join("");
+    for (const step of steps.flatMap(pieces)) {
+      if ("key" in step && step.key === "enter") {
+        lines += ended.shift()!.length + 1;
+        line = "";
+      } else line = replay(line, step);
+      this.#write({ step, line, lines });
+    }
     return replace;
   }
 
-  #write(steps: Step[]): void {
-    if (steps.length === 0) return;
-    const flight = { steps, line: this.#typist.line, lines: this.#before + this.#lines.length };
+  #write(flight: Flight): void {
     this.#flying.push(flight);
-    void this.#send(steps).then((outcome) => {
+    void this.#send(flight.step).then((outcome) => {
       if (this.#away.delete(flight)) return this.#settle(flight, outcome);
       // Thrown away, or already back in the field.
-      if (!this.#flying.includes(flight)) return;
+      const place = this.#flying.indexOf(flight);
+      if (place < 0) return;
       this.#flying = this.#flying.filter((other) => other !== flight);
       if (outcome === "done") {
         this.#confirmed = flight.line;
         this.#lines = this.#lines.slice(flight.lines - this.#before);
         this.#before = flight.lines;
       } else if (outcome === "lost" || outcome === "unsent") {
-        this.#strand(outcome === "unsent" && this.#flying.length === 0);
+        this.#strand(outcome === "unsent" && place === 0);
       } else {
         // What follows is on its way and may well arrive, so each has to answer for itself.
         this.#depart();
@@ -104,12 +115,12 @@ export class Writer {
   }
 
   /** Brings back what was written before the cursor went away and did not arrive. */
-  #settle({ steps }: Flight, outcome: Outcome): void {
+  #settle({ step }: Flight, outcome: Outcome): void {
     if (outcome === "done") return;
     // What is still on its way from here was written after it.
     if (!this.#stranded || this.#confirmed) this.leave();
     const known = this.#field.slice(0, this.#returned);
-    const text = typeof outcome === "object" ? known + outcome.refused : replay(known, steps);
+    const text = replay(known, step);
     if (text === known && !this.#stranded) return this.#changed();
     this.#field = text + this.#field.slice(this.#returned);
     this.#returned = text.length;
@@ -184,15 +195,20 @@ export class Writer {
   }
 }
 
-/** The text that these steps make out of another. */
-function replay(text: string, steps: Step[]): string {
-  let characters = [...text];
-  for (const step of steps) {
-    if ("type" in step) characters.push(...step.type);
-    else if (step.key === "enter") characters.push(..."\n".repeat(step.times));
-    else characters = characters.slice(0, Math.max(0, characters.length - step.times));
-  }
-  return characters.join("");
+/** Long text in parts. */
+function pieces(step: Step): Step[] {
+  if (!("type" in step)) return [step];
+  const characters = [...step.type];
+  const parts: Step[] = [];
+  for (let from = 0; from < characters.length; from += LONGEST) parts.push({ type: characters.slice(from, from + LONGEST).join("") });
+  return parts;
+}
+
+/** The text that this step makes out of another. */
+function replay(text: string, step: Step): string {
+  if ("type" in step) return text + step.type;
+  if (step.key === "enter") return text + "\n".repeat(step.times);
+  return [...text].slice(0, -step.times).join("");
 }
 
 const plain = (value: string): string => value.replaceAll(GUARD, "").replaceAll("\r", "");
