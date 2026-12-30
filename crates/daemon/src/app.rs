@@ -38,7 +38,7 @@ use crate::screen::Screens;
 use crate::tailscale::Tailscale;
 use crate::transfer::{Activity, Transfers};
 use crate::windows::Desk;
-use crate::{apps, audio, brightness, clipboard, http, power, process, processes, web};
+use crate::{apps, audio, brightness, clipboard, http, power, process, processes, wake, web};
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
@@ -54,6 +54,7 @@ pub const FEATURES: &[&str] = &[
     "power",
     "processes",
     "screen",
+    "wake",
     "watch",
     "windows",
 ];
@@ -78,6 +79,7 @@ pub struct App {
     pub folders: Folders,
     pub transfers: Transfers,
     pub screens: Screens,
+    pub machines: wake::Machines,
     pub later: power::Later,
     pub controls: Controls,
     /// Authenticated connections by owner.
@@ -225,6 +227,7 @@ impl App {
             folders,
             transfers: Transfers::default(),
             screens: Screens::new(&dirs.state),
+            machines: wake::Machines::load(&dirs.state)?,
             later: power::Later::default(),
             controls: Controls::default(),
             connections: Mutex::default(),
@@ -480,6 +483,24 @@ impl App {
                 self.record(&caller, "files/upload".into(), Instant::now(), &outcome);
                 Reply::Transfer(result?)
             }
+            Request::WakeList => Reply::Wake(self.machines.list()),
+            Request::WakeAdd { name, mac } => {
+                self.machines.add(&name, &mac)?;
+                Reply::Wake(self.machines.list())
+            }
+            Request::WakeRemove { machine } => {
+                self.machines.remove(&machine)?;
+                Reply::Wake(self.machines.list())
+            }
+            Request::WakeSend { machine } => {
+                let (started, machine) = (Instant::now(), self.machines.find(&machine)?);
+                let listening = self.listening.lock().unwrap().clone();
+                let result = wake::send(&machine.mac, &listening).await;
+                let outcome = result.as_ref().map(|()| machine.name).map_err(Clone::clone);
+                self.record(&caller, "wake/send".into(), started, &outcome);
+                result?;
+                Reply::Empty
+            }
             Request::ScreenMonitors => Reply::Monitors(self.monitors().await?),
             Request::ScreenStart { monitor, max_width, quality } => {
                 let started = Instant::now();
@@ -587,10 +608,6 @@ impl App {
             Request::RemotesDraft { .. }
             | Request::RemotesSave { .. }
             | Request::RemotesRemove { .. }
-            | Request::WakeList
-            | Request::WakeAdd { .. }
-            | Request::WakeRemove { .. }
-            | Request::WakeSend { .. }
             | Request::LinksList
             | Request::LinksCreate { .. }
             | Request::LinksRemove { .. } => return Err(missing_feature("this request")),

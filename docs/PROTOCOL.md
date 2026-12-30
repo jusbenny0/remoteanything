@@ -376,6 +376,13 @@ missing. `can_end` is false for programs of other users, for the agent and what
 it runs in, and for the desktop itself: ending that would end the session.
 `processes.end` asks the program to end; the next list says whether it did.
 
+**Wake on LAN.** The computer that runs the agent wakes others, so it has to be on
+and in the same local network. The list belongs to the computer, not to one
+device. Packets go only into networks where the agent listens. Nobody answers
+them: the empty result means that they were sent. The other computer has to allow
+it in its firmware and for its network card. `own` helps to add this computer to
+another one.
+
 **Links.** `links.create` returns `/#run?s=<secret>`, once; the computer stores
 only its hash. Behind the address of the computer this is a link for a shortcut,
 an NFC tag or another person. Whoever has it can use that one control with that

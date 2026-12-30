@@ -893,3 +893,18 @@ async fn controls_take_values_and_show_them() {
     let end = until(&|s| s.values.is_empty()).await;
     assert_eq!(end.errors["lamp"], "not approved");
 }
+
+#[tokio::test]
+async fn computers_to_wake_are_kept() {
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let add = |mac: &str| Request::WakeAdd { name: "Server".into(), mac: mac.into() };
+    assert_eq!(code(phone.request(add("x")).await.unwrap_err()), ErrorCode::BadRequest);
+    let Reply::Wake(list) = phone.request(add("02:00:00:00:00:01")).await.unwrap() else { panic!() };
+    let machine = list.machines[0].id.clone();
+    // It listens nowhere but on loopback, so nothing is sent.
+    let e = phone.request(Request::WakeSend { machine: machine.clone() }).await.unwrap_err();
+    assert_eq!(code(e), ErrorCode::Unavailable);
+    phone.request(Request::WakeRemove { machine: machine.clone() }).await.unwrap();
+    assert_eq!(code(phone.request(Request::WakeSend { machine }).await.unwrap_err()), ErrorCode::NotFound);
+}
