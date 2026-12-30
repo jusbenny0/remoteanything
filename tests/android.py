@@ -10,7 +10,7 @@ the tile, the notification, and waking the computer. A media player that only
 writes down what it was told shows whether a press arrived. It installs the app
 and sets a PIN, so it touches nothing but an emulator.
 """
-import argparse, os, pty, re, select, signal, subprocess, sys, tempfile, threading, time
+import argparse, os, platform, pty, re, select, signal, subprocess, sys, tempfile, threading, time
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
@@ -191,6 +191,20 @@ class Phone:
                     return node.attrib
         return None
 
+    def all(self, name):
+        return [node.attrib for node in self.nodes() if node.get("content-desc") == name]
+
+    def height(self, node):
+        """In dp."""
+        _, top, _, bottom = map(int, re.findall(r"\d+", node["bounds"]))
+        return (bottom - top) * 160 / int(self.shell("wm density").split()[-1])
+
+    def board(self, widgets, sizes, dark):
+        """Shows widgets in these sizes, with a home screen of the debug build."""
+        self.shell(f"cmd uimode night {dark}; appwidget grantbind --package {APP} --user 0")
+        self.shell("am", "start", "-f", "0x10008000", "-n", f"{APP}/.Board", "--es", "widgets", widgets, "--es", "sizes", sizes)
+        time.sleep(10)
+
     def wait(self, pattern, seconds=40):
         return until(lambda: self.find(pattern) or self.patient(), seconds, f"“{pattern}” on the phone")
 
@@ -325,6 +339,18 @@ def widget(computer, phone):
     check("it is still the same device", len(computer.ractl("devices").splitlines()) == 1)
 
 
+def sizes(computer, phone):
+    """The widget in the sizes that home screens give it."""
+    # Width and height, and how high its buttons have to be. The first is one row of a common phone.
+    wanted = {"353x72": 52, "353x56": 36, "240x72": 52, "353x110": 52, "353x160": 52}
+    for look in ("yes", "no"):
+        phone.board("Widget", ",".join(wanted), look)
+        phone.picture("sizes-" + ("dark" if look == "yes" else "light"))
+        seen = [round(phone.height(node)) for node in phone.all("Play or pause")]
+        check("no button is cut off", len(seen) == len(wanted) and all(a >= b for a, b in zip(seen, wanted.values())), seen)
+    check("the name of the computer is there", phone.find(re.escape(platform.node())) is not None)
+
+
 def tile(computer, phone):
     """The tile."""
     phone.app("-a", f"{APP}.CHANGE")
@@ -412,6 +438,7 @@ def removed(computer, phone):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--player", help=argparse.SUPPRESS)
+    parser.add_argument("--only", nargs="*", help="parts after the pairing, such as: sizes")
     parser.add_argument("--pictures", type=Path, default=Path("pictures"))
     args = parser.parse_args()
     if args.player:
@@ -423,7 +450,9 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         computer, phone = Computer(Path(work)), Phone(args.pictures.resolve())
         try:
-            for part in (pairing, widget, tile, notification, locked, asleep, removed):
+            for part in (pairing, widget, sizes, tile, notification, locked, asleep, removed):
+                if args.only and part.__name__ not in ("pairing", *args.only):
+                    continue
                 print("\n" + part.__doc__, flush=True)
                 try:
                     part(computer, phone)

@@ -83,7 +83,21 @@ object Outside {
     }
 
     /** The name of the computer, or `null` without one. */
-    fun name(context: Context): String? = Store(context).computer?.let(Wake(context)::name)
+    fun name(context: Context): String? =
+        Store(context).computer?.let { Wake(context).name(it) ?: context.getString(R.string.computer) }
+
+    /** Only to hear its name. */
+    fun meet(context: Context, done: () -> Unit) {
+        val app = context.applicationContext
+        worker.execute {
+            try {
+                connected(app)
+            } catch (_: IOException) {
+                // The next press tries again, and says what is wrong.
+            }
+            main.post(done)
+        }
+    }
 
     fun explain(error: IOException): Int = when {
         error is Unguarded -> R.string.old_webview
@@ -95,15 +109,21 @@ object Outside {
     }
 }
 
+/** Lets a receiver work until the returned function is called. */
+fun BroadcastReceiver.goOn(): () -> Unit {
+    val result = goAsync()
+    val isDone = AtomicBoolean()
+    val end = { if (isDone.compareAndSet(false, true)) result.finish() }
+    // The system does not wait for longer. The work itself goes on.
+    Handler(Looper.getMainLooper()).postDelayed({ end() }, 8_500)
+    return end
+}
+
 /** Buttons of the widget and of the notification. Nothing that ends the work at the computer goes through here. */
 class Presses : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val press = ALLOWED.find { it.name == intent.action } ?: return
-        val result = goAsync()
-        val isDone = AtomicBoolean()
-        val end = { if (isDone.compareAndSet(false, true)) result.finish() }
-        // The system does not wait for longer. The press itself goes on.
-        Handler(Looper.getMainLooper()).postDelayed({ end() }, 8_500)
+        val end = goOn()
         Outside.press(context, press) { problem ->
             Widget.tell(context, problem)
             end()

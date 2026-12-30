@@ -7,7 +7,7 @@
     android:gravity="center_vertical"
     android:orientation="vertical"
     android:paddingHorizontal="9dp"
-    android:paddingVertical="6dp">
+    android:paddingVertical="12dp">
 
     <TextView
         android:id="@+id/title"
@@ -21,13 +21,14 @@
         android:textSize="13sp" />
 
     <LinearLayout
+        android:id="@+id/buttons"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content">
+        android:layout_height="56dp">
 
         <ImageButton
             android:id="@+id/play"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="match_parent"
             android:layout_weight="1"
             android:layout_marginHorizontal="3dp"
             android:background="@drawable/button"
@@ -38,7 +39,7 @@
         <ImageButton
             android:id="@+id/next"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="match_parent"
             android:layout_weight="1"
             android:layout_marginHorizontal="3dp"
             android:background="@drawable/button_plain"
@@ -49,7 +50,7 @@
         <ImageButton
             android:id="@+id/quieter"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="match_parent"
             android:layout_weight="1"
             android:layout_marginHorizontal="3dp"
             android:background="@drawable/button_plain"
@@ -60,7 +61,7 @@
         <ImageButton
             android:id="@+id/louder"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="match_parent"
             android:layout_weight="1"
             android:layout_marginHorizontal="3dp"
             android:background="@drawable/button_plain"
@@ -71,7 +72,7 @@
         <ImageButton
             android:id="@+id/rest"
             android:layout_width="0dp"
-            android:layout_height="48dp"
+            android:layout_height="match_parent"
             android:layout_weight="1"
             android:layout_marginHorizontal="3dp"
             android:background="@drawable/button_plain"

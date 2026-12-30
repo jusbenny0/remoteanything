@@ -33,10 +33,22 @@ class Wake(private val context: Context) {
         return Sleeper(macs, computer.places.map { it.address.host })
     }
 
-    /** What the computer calls itself, or else where it is. */
-    fun name(computer: Computer): String =
-        saved.getString("name", null)?.takeIf { it.isNotBlank() && saved.getString("fingerprint", null) == computer.fingerprint.encoded() }
-            ?: computer.places.firstOrNull()?.address?.host ?: computer.name
+    /** What the computer calls itself, or `null` until it told. */
+    fun name(computer: Computer): String? {
+        // Up to 0.2.2 it was kept with the rest only.
+        val owner = saved.getString("named", null) ?: saved.getString("fingerprint", null)
+        return saved.getString("name", null)?.takeIf { it.isNotBlank() && owner == computer.fingerprint.encoded() }
+    }
+
+    /** The computer said its name. Tells whether that is news. */
+    fun called(computer: Computer, name: String): Boolean {
+        if (name.isBlank() || name == name(computer)) return false
+        saved.edit {
+            putString("named", computer.fingerprint.encoded())
+            putString("name", name)
+        }
+        return true
+    }
 
     fun forget() = saved.edit { clear() }
 
@@ -51,7 +63,6 @@ class Wake(private val context: Context) {
             saved.edit {
                 putString("fingerprint", computer.fingerprint.encoded())
                 putString("macs", macs.joinToString(" "))
-                putString("name", link.name)
                 putLong("at", now)
             }
         }

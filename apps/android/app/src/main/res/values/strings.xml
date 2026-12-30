@@ -55,6 +55,7 @@
     <string name="lock">Lock</string>
     <string name="sleep">Sleep</string>
     <string name="nothing_plays">Nothing is playing</string>
+    <string name="computer">Computer</string>
     <string name="pair_first">Open the app and pair the computer</string>
     <string name="not_allowed">This phone is not allowed to do that</string>
     <string name="refused">The computer did not do it</string>

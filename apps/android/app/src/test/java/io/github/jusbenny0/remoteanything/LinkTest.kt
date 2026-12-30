@@ -70,7 +70,7 @@ class LinkTest {
     private val places by lazy { listOf(dead, Place(Address("127.0.0.1", server.port))) }
     private var signed = 0
 
-    private fun open(fingerprint: Fingerprint = own, on: Link.Events = object : Link.Events {}): Link {
+    private fun open(fingerprint: Fingerprint = own, on: Link.Events = object : Link.Events {}, called: (String) -> Unit = {}): Link {
         server.enqueue(MockResponse.Builder().webSocketUpgrade(agent).build())
         return Link.open(Computer(fingerprint, authority, places), { message ->
             signed++
@@ -79,7 +79,7 @@ class LinkTest {
                 update(message(key))
                 sign()
             }
-        }, on)
+        }, on, called)
     }
 
     @After
@@ -102,6 +102,14 @@ class LinkTest {
         open().use { link ->
             assertEquals("forbidden", assertThrows(Refused::class.java) { link.ask("power", "action" to "lock") }.code)
         }
+    }
+
+    @Test
+    fun `the name is told also to a phone that may not sign in`() {
+        isKnown = false
+        val names = mutableListOf<String>()
+        assertThrows(Refused::class.java) { open(called = names::add) }
+        assertEquals(listOf("desk"), names)
     }
 
     @Test

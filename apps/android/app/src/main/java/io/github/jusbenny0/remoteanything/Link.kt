@@ -50,8 +50,6 @@ class Link private constructor(private val computer: Computer, private val on: E
         private set
     lateinit var features: Set<String>
         private set
-    /** What the computer calls itself. */
-    val name get() = hello.await().optString("server_name")
 
     /** The `data` of the answer, or an empty object if there is nothing to tell. */
     fun ask(type: String, vararg fields: Pair<String, Any>): JSONObject {
@@ -78,7 +76,9 @@ class Link private constructor(private val computer: Computer, private val on: E
     /** After the network changed. The connection ends if there is a better way, and stays otherwise. */
     fun refresh() = tunnel.refresh()
 
-    private fun greet(sign: Sign) {
+    private fun greet(sign: Sign, called: (String) -> Unit) {
+        // It says its name first, so that is known also if the rest fails.
+        called(hello.await().optString("server_name"))
         val nonce = hello.await().run {
             if (getInt("protocol") != Handshake.PROTOCOL) throw Refused("unsupported_protocol")
             Handshake.decode(getString("nonce"))
@@ -145,9 +145,11 @@ class Link private constructor(private val computer: Computer, private val on: E
         private val QUIET = object : Events {}
 
         fun open(context: Context, computer: Computer, on: Events = QUIET): Link =
-            open(computer, Signer(context, computer)::sign, on)
+            open(computer, Signer(context, computer)::sign, on) { name ->
+                if (Wake(context).called(computer, name)) Widget.tell(context, null)
+            }
 
-        internal fun open(computer: Computer, sign: Sign, on: Events = QUIET): Link {
+        internal fun open(computer: Computer, sign: Sign, on: Events = QUIET, called: (name: String) -> Unit = {}): Link {
             val link = Link(computer, on)
             link.tunnel.computer = computer
             val trust = Pinned.trust(computer.fingerprint)
@@ -162,7 +164,7 @@ class Link private constructor(private val computer: Computer, private val on: E
                 .build()
             link.socket = client.newWebSocket(Request.Builder().url("${computer.origin}/").build(), link)
             try {
-                link.greet(sign)
+                link.greet(sign, called)
                 return link
             } catch (error: Exception) {
                 link.close()
