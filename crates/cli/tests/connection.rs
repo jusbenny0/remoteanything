@@ -135,14 +135,9 @@ async fn a_new_device_cannot_see_anything_private() {
     ] {
         assert_eq!(code(c.request(private.clone()).await.unwrap_err()), ErrorCode::Forbidden, "{private:?}");
     }
-    // Agreed, but not written yet.
-    for unknown in [Request::PointerMoveTo { monitor: "x".into(), x: 0.0, y: 0.0 }] {
-        assert_eq!(
-            code(c.request(unknown.clone()).await.unwrap_err()),
-            ErrorCode::Unavailable,
-            "{unknown:?}"
-        );
-    }
+    // Moving to a place works without seeing the monitor, but only to a known one.
+    let place = Request::PointerMoveTo { monitor: "x".into(), x: 0.0, y: 0.0 };
+    assert_eq!(code(c.request(place).await.unwrap_err()), ErrorCode::NotFound);
     assert!(pc.input.0.lock().unwrap().is_empty());
 }
 
