@@ -1,6 +1,7 @@
 import { render } from "preact";
 import { parseInvitation } from "./link/login.ts";
 import { isUndecided } from "./link/store.ts";
+import { Loudness, startVolumeKeys } from "./media/keys.tsx";
 import { refresh } from "./remotes/catalogue.ts";
 import { Actions } from "./screens/actions.tsx";
 import { Computers } from "./screens/computers.tsx";
@@ -64,6 +65,7 @@ function App() {
         </main>
       </div>
       <Sheets />
+      <Loudness />
     </>
   );
 }
@@ -97,6 +99,7 @@ async function begin(): Promise<void> {
   await startSession();
   feed.start();
   startDevice();
+  startVolumeKeys();
   session.subscribe(() => void (session.state.is === "ready" && refresh()));
   render(<App />, document.body);
   if (invitation) void session.pair(invitation);

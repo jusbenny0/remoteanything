@@ -1,3 +1,4 @@
+import { hasVolumeKeys } from "../media/keys.tsx";
 import { canPoint, mayPoint } from "../pointer/air.ts";
 import { canBeWhole, canStayAwake, installing, isWhole, setWhole } from "../state/device.ts";
 import { say } from "../state/notice.ts";
@@ -12,7 +13,7 @@ export function Settings() {
   const text = useText();
   const whole = useValue(isWhole);
   const prompt = useValue(installing);
-  const hasDevice = "vibrate" in navigator || canStayAwake || canBeWhole;
+  const hasDevice = "vibrate" in navigator || hasVolumeKeys || canStayAwake || canBeWhole;
   return (
     <div class="list-page">
       <div class="group">
@@ -25,6 +26,7 @@ export function Settings() {
       {hasDevice && (
         <div class="group">
           {"vibrate" in navigator && <Switch name="vibration" label={text.vibration} />}
+          {hasVolumeKeys && <Switch name="volumeKeys" label={text.volumeKeys} />}
           {canStayAwake && <Switch name="stayAwake" label={text.stayAwake} />}
           {canBeWhole && (
             <label class="row">
@@ -106,7 +108,7 @@ function Slider({ name, label, max, onChange }: SliderProps) {
 }
 
 interface SwitchProps {
-  name: "naturalScroll" | "clickButtons" | "vibration" | "stayAwake";
+  name: "naturalScroll" | "clickButtons" | "vibration" | "volumeKeys" | "stayAwake";
   label: string;
   note?: string;
 }
