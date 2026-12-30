@@ -2,7 +2,7 @@ import { render } from "preact";
 import { parseInvitation } from "./link/login.ts";
 import { isUndecided } from "./link/store.ts";
 import { refresh } from "./remotes/catalogue.ts";
-import { colourOf } from "./remotes/look.ts";
+import { colourOf } from "./remotes/paint.ts";
 import { Actions } from "./screens/actions.tsx";
 import { Computers } from "./screens/computers.tsx";
 import { Editor } from "./screens/editor.tsx";

@@ -653,11 +653,6 @@ button {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: var(--key);
-}
-
-.list .mute {
-  background: var(--soft);
 }
 
 .mute:active {
@@ -1349,7 +1344,7 @@ label.list-main > input {
 }
 
 /* One panel with lines between its buttons, like the groups of a list. */
-.remote-row.joined,
+.joined,
 .mouse-media {
   gap: 1px;
   border-radius: 16px;
@@ -1376,6 +1371,13 @@ label.list-main > input {
   flex: none;
 }
 
+.remote-cell > .nothing {
+  margin: 0;
+  padding: 0;
+  font-size: 1rem;
+  text-align: left;
+}
+
 .remote-cell {
   flex: 1 1 0;
   min-width: min-content;
@@ -1398,6 +1400,7 @@ label.list-main > input {
   padding: 8px;
   border-radius: 16px;
   background: var(--key);
+  font-size: 0.875rem;
   font-weight: 500;
   line-height: 1.2;
   text-align: center;
@@ -1408,13 +1411,13 @@ label.list-main > input {
   max-width: 100%;
 }
 
-.control > span {
-  font-size: 0.875rem;
+/* The one that has to be found without looking. */
+.control.main {
+  font-size: 1rem;
 }
 
-/* The one that has to be found without looking. */
-.control.main > span {
-  font-size: 1rem;
+.control > .short {
+  font-size: 1.25rem;
 }
 
 /* Lines are nearly as strong as the filled signs beside them. */
@@ -2025,6 +2028,12 @@ input[role="switch"]:checked::after {
 
 .pair > * {
   flex: none;
+}
+
+.pair-icon {
+  width: 72px;
+  height: 72px;
+  border-radius: 20px;
 }
 
 .pair h1 {

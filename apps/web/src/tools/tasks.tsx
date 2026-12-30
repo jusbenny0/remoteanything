@@ -61,7 +61,7 @@ export function Tasks() {
         {found.length === 0 && <p class="nothing">{text.nothingFound}</p>}
       </div>
       <div class="tool-foot">
-        <div class="tool-keys">
+        <div class="tool-keys joined">
           <button type="button" class="control" aria-pressed={by === "cpu"} onClick={() => setBy("cpu")}>
             {text.processor} {percent(known.cpu)}
           </button>
