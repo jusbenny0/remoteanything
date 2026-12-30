@@ -171,7 +171,7 @@ test("a phone is connected, found again and removed", async () => {
   assert.ok(await allow.isDisabled(), "a press meant for the page before does not count");
   assert.equal(await p.evaluate(() => document.activeElement?.tagName), "H1", "Enter answers nothing");
   await p.keyboard.press("Enter");
-  const sensitive = p.getByRole("checkbox", { name: "Povolit i soubory, schránku a obrazovku" });
+  const sensitive = p.getByRole("checkbox", { name: "Povolit i soubory, schránku, obrazovku a světla" });
   assert.equal(await sensitive.isChecked(), false);
   assert.equal(await p.getByRole("checkbox", { name: "Přidat hotové ovladače pro programy v počítači" }).isChecked(), true);
   await look(p, "3-schvaleni");
@@ -204,7 +204,7 @@ test("a phone is connected, found again and removed", async () => {
   assert.equal(await p.getByRole("checkbox", { name: "Myš a klávesnice" }).isChecked(), true);
   // The sensitive ones come after the others, below a heading, and say what they give.
   const order = await p.locator("details[open] :is(input, h2)").evaluateAll((all) => all.map((e) => (e.tagName === "H2" ? "—" : e.id.split("-")[0])));
-  assert.equal(order.join(" "), "input media audio power launch windows processes wake — files clipboard screen command http edit links update");
+  assert.equal(order.join(" "), "input media audio power launch windows processes wake lights — files clipboard screen command http edit links update");
   assert.equal(await p.locator("details[open] label small").count(), 9, "a sentence for the mouse and each sensitive one");
   await p.locator("details[open]").getByText("může na počítači udělat totéž co člověk u něj, tedy i změnit práva").waitFor();
   await look(p, "10-prava");

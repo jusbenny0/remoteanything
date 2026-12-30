@@ -19,7 +19,7 @@ const words = {
     same: "Allow it only if the phone shows the same number.",
     means: "It will act as you: move the mouse, type and start programs. Allow only phones of people who may sit at this computer.",
     from: (address) => `Address ${address}`,
-    sensitive: "Also allow files, the clipboard and the screen",
+    sensitive: "Also allow files, the clipboard, the screen and the lights",
     remotes: "Add ready-made remotes for the programs on this computer",
     allow: "Allow",
     refuse: "Refuse",
@@ -38,6 +38,7 @@ const words = {
       windows: ["Windows"],
       processes: ["Running programs"],
       wake: ["Waking computers"],
+      lights: ["Lights"],
     },
     sensitivePermissions: "Sensitive",
     sensitiveOnes: {
@@ -153,7 +154,7 @@ const words = {
     same: "Povol, jen když telefon ukazuje stejné číslo.",
     means: "Bude jednat za tebe: hýbat myší, psát a spouštět programy. Povoluj jen telefony lidí, kteří smějí sedět u tohohle počítače.",
     from: (address) => `Adresa ${address}`,
-    sensitive: "Povolit i soubory, schránku a obrazovku",
+    sensitive: "Povolit i soubory, schránku, obrazovku a světla",
     remotes: "Přidat hotové ovladače pro programy v počítači",
     allow: "Povolit",
     refuse: "Odmítnout",
@@ -172,6 +173,7 @@ const words = {
       windows: ["Okna"],
       processes: ["Spuštěné programy"],
       wake: ["Buzení počítačů"],
+      lights: ["Světla"],
     },
     sensitivePermissions: "Citlivá práva",
     sensitiveOnes: {

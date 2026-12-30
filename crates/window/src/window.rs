@@ -629,6 +629,24 @@ mod tests {
         assert!(read(r#"{"do":"permit","device":"d","permission":"files"}"#).is_err());
     }
 
+    /// A new one needs a name in both languages, and a sentence if it is sensitive.
+    #[test]
+    fn the_page_has_a_switch_for_every_permission() {
+        let page = include_str!("../page/page.js");
+        let mut all = Permission::ALL.map(Permission::name);
+        all.sort();
+        let languages: Vec<&str> = page.split("    permissions: {\n").skip(1).collect();
+        assert_eq!(languages.len(), 2);
+        for language in languages {
+            let end = language.find("    allowOne:").expect("what follows the two lists");
+            let entries =
+                language[..end].lines().filter_map(|line| line.strip_prefix("      ")?.split_once(": ["));
+            let mut known: Vec<&str> = entries.map(|(name, _)| name).collect();
+            known.sort();
+            assert_eq!(known, all);
+        }
+    }
+
     #[test]
     fn the_code_is_drawn_square_by_square() {
         let code = Code::new("https://192.168.1.2:9797/#x").unwrap();
