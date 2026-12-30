@@ -83,11 +83,31 @@ object Outside {
     }
 
     /** The name of the computer, or `null` without one. */
-    fun name(context: Context): String? = Store(context).computer?.let(Wake(context)::name)
+    fun name(context: Context): String? =
+        Store(context).computer?.let { Wake(context).name(it) ?: context.getString(R.string.computer) }
+
+    /** Only to hear its name, and whether it lets the phone in. */
+    fun meet(context: Context, done: () -> Unit) {
+        val app = context.applicationContext
+        worker.execute {
+            val problem = try {
+                connected(app)
+                null
+            } catch (error: IOException) {
+                explain(error)
+            }
+            main.post {
+                // It was not asked for, so a computer that is off is no news.
+                if (problem == null || Widget.isLasting(problem)) Widget.tell(app, problem)
+                done()
+            }
+        }
+    }
 
     fun explain(error: IOException): Int = when {
         error is Unguarded -> R.string.old_webview
-        error is Unpaired || error is Refused && error.code == "unauthorized" -> R.string.pair_first
+        error is Unpaired -> R.string.pair_first
+        error is Refused && error.code == "unauthorized" -> R.string.pair_again
         error is Refused && error.code == "forbidden" -> R.string.not_allowed
         error is Refused && error.code == "not_found" -> R.string.nothing_plays
         error is Refused -> R.string.refused
@@ -95,15 +115,21 @@ object Outside {
     }
 }
 
+/** Lets a receiver work until the returned function is called. */
+fun BroadcastReceiver.goOn(): () -> Unit {
+    val result = goAsync()
+    val isDone = AtomicBoolean()
+    val end = { if (isDone.compareAndSet(false, true)) result.finish() }
+    // The system does not wait for longer. The work itself goes on.
+    Handler(Looper.getMainLooper()).postDelayed({ end() }, 8_500)
+    return end
+}
+
 /** Buttons of the widget and of the notification. Nothing that ends the work at the computer goes through here. */
 class Presses : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val press = ALLOWED.find { it.name == intent.action } ?: return
-        val result = goAsync()
-        val isDone = AtomicBoolean()
-        val end = { if (isDone.compareAndSet(false, true)) result.finish() }
-        // The system does not wait for longer. The press itself goes on.
-        Handler(Looper.getMainLooper()).postDelayed({ end() }, 8_500)
+        val end = goOn()
         Outside.press(context, press) { problem ->
             Widget.tell(context, problem)
             end()

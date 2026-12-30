@@ -36,7 +36,7 @@ class OutsideTest {
 
     @Test
     fun `a person learns what to do`() {
-        assertEquals(R.string.pair_first, Outside.explain(Refused("unauthorized")))
+        assertEquals(R.string.pair_again, Outside.explain(Refused("unauthorized")))
         assertEquals(R.string.pair_first, Outside.explain(Unpaired()))
         assertEquals(R.string.old_webview, Outside.explain(Unguarded()))
         assertEquals(R.string.not_allowed, Outside.explain(Refused("forbidden")))

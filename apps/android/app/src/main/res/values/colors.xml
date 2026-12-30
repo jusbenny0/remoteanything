@@ -3,6 +3,7 @@
 <resources>
     <color name="brand">#2563d9</color>
     <color name="ground">#f1f1f4</color>
+    <color name="widget">#f1f1f4</color>
     <color name="key">#fff</color>
     <color name="ink">#17181a</color>
     <color name="ink_2">#595c62</color>

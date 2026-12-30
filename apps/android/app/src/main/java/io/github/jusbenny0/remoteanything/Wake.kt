@@ -33,10 +33,23 @@ class Wake(private val context: Context) {
         return Sleeper(macs, computer.places.map { it.address.host })
     }
 
-    /** What the computer calls itself, or else where it is. */
-    fun name(computer: Computer): String =
-        saved.getString("name", null)?.takeIf { it.isNotBlank() && saved.getString("fingerprint", null) == computer.fingerprint.encoded() }
-            ?: computer.places.firstOrNull()?.address?.host ?: computer.name
+    /** What the computer calls itself, or `null` until it told. */
+    fun name(computer: Computer): String? {
+        // Up to 0.2.2 it was kept with the rest only.
+        val owner = saved.getString("named", null) ?: saved.getString("fingerprint", null)
+        return saved.getString("name", null)?.let(::tidy)?.takeIf { it.isNotEmpty() && owner == computer.fingerprint.encoded() }
+    }
+
+    /** The computer said its name. Tells whether that is news. */
+    fun called(computer: Computer, said: String): Boolean {
+        val name = tidy(said)
+        if (name.isEmpty() || name == name(computer)) return false
+        saved.edit {
+            putString("named", computer.fingerprint.encoded())
+            putString("name", name)
+        }
+        return true
+    }
 
     fun forget() = saved.edit { clear() }
 
@@ -44,14 +57,14 @@ class Wake(private val context: Context) {
     fun learn(computer: Computer) {
         val now = System.currentTimeMillis()
         val isKnown = saved.getString("fingerprint", null) == computer.fingerprint.encoded()
-        if (isKnown && now - saved.getLong("at", 0) in 0..DAY) return
+        // Nothing else tells whether the computer lets the phone in again.
+        if (isKnown && Widget.lasting(context) == null && now - saved.getLong("at", 0) in 0..DAY) return
         Link.open(context, computer).use { link ->
             val mayWake = "wake" in link.permissions && "wake" in link.features
             val macs = if (mayWake) macs(link.ask("wake.list")) else emptyList()
             saved.edit {
                 putString("fingerprint", computer.fingerprint.encoded())
                 putString("macs", macs.joinToString(" "))
-                putString("name", link.name)
                 putLong("at", now)
             }
         }
@@ -98,6 +111,17 @@ class Wake(private val context: Context) {
     }
 
     companion object {
+        /** Longer than any name that a person can read in a widget. */
+        private const val LONGEST = 40
+        private val HIDDEN = Regex("""[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\s]+""")
+
+        /** A name in one line, without characters that nobody sees. */
+        internal fun tidy(name: String): String {
+            val seen = name.replace(HIDDEN, " ").trim()
+            if (seen.length <= LONGEST) return seen
+            return seen.take(LONGEST).dropLastWhile(Char::isHighSurrogate).trim() + "…"
+        }
+
         /** The network cards in the answer, or none if it does not tell them. */
         internal fun macs(answer: JSONObject): List<String> {
             val own = answer.optJSONObject("wake")?.optJSONArray("own") ?: return emptyList()
