@@ -17,3 +17,19 @@ controls = [
   { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "left" }] },
   { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "right" }] },
 ]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "zoom-out", label = "Zoom out", actions = [{ do = "keys", keys = "down" }] },
+  { type = "button", id = "fit", label = "Fit", actions = [{ do = "keys", keys = "/" }] },
+  { type = "button", id = "zoom-in", label = "Zoom in", actions = [{ do = "keys", keys = "up" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "names", label = "Names", actions = [{ do = "keys", keys = "d" }] },
+  { type = "button", id = "exif", label = "EXIF", actions = [{ do = "keys", keys = "e" }] },
+  { type = "button", id = "pointer", label = "Pointer", actions = [{ do = "keys", keys = "o" }] },
+]

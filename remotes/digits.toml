@@ -30,7 +30,7 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "erase", label = "Erase", actions = [{ do = "keys", keys = "backspace" }] },
+  { type = "button", id = "erase", label = "Erase", repeat = true, actions = [{ do = "keys", keys = "backspace" }] },
   { type = "button", id = "0", label = "0", width = 2, actions = [{ do = "keys", keys = "0" }] },
   { type = "button", id = "enter", label = "Enter", actions = [{ do = "keys", keys = "enter" }] },
 ]

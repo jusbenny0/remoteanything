@@ -8,8 +8,8 @@ permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "zoom-out", label = "Zoom out", actions = [{ do = "keys", keys = "alt+super+-" }] },
-  { type = "button", id = "zoom-in", label = "Zoom in", actions = [{ do = "keys", keys = "alt+super+=" }] },
+  { type = "button", id = "zoom-out", label = "Zoom out", repeat = true, actions = [{ do = "keys", keys = "alt+super+-" }] },
+  { type = "button", id = "zoom-in", label = "Zoom in", repeat = true, actions = [{ do = "keys", keys = "alt+super+=" }] },
 ]
 
 [[rows]]

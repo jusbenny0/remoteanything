@@ -18,3 +18,26 @@ controls = [
   { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "left" }] },
   { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "right" }] },
 ]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "first", label = "First", actions = [{ do = "keys", keys = "home" }] },
+  { type = "button", id = "last", label = "Last", actions = [{ do = "keys", keys = "end" }] },
+  { type = "button", id = "white", label = "White", actions = [{ do = "keys", keys = "w" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "notes", label = "Notes", actions = [{ do = "keys", keys = "s" }] },
+  { type = "button", id = "audience", label = "Audience", actions = [{ do = "keys", keys = "a" }] },
+  { type = "button", id = "captions", label = "Captions", actions = [{ do = "keys", keys = "ctrl+shift+c" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "play-video", label = "Play video", actions = [{ do = "keys", keys = "k" }] },
+]

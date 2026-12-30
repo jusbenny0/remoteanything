@@ -1,22 +1,85 @@
-# Checked 2026-12-30 against documentation or source. Live testing: none.
-# https://github.com/altdesktop/playerctl
+# Checked 2026-12-30 against documentation or source. Live testing: agent transport and +/-10 s seeks on a mock MPRIS bus, no live VLC or keys.
+# https://github.com/videolan/vlc/blob/3.0.x/modules/control/dbus/dbus.c
+# https://github.com/videolan/vlc/blob/3.0.x/src/libvlc-module.c
 # https://specifications.freedesktop.org/mpris-spec/latest/Player_Interface.html
-# Enable the D-Bus interface in VLC. Use a seekable video.
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+# https://flathub.org/apps/org.videolan.VLC
+# Enable the VLC D-Bus interface. Use one instance for mixed MPRIS and keyboard control. Speed keys assume a US layout.
 format = 1
 id = "vlc"
 name = "VLC"
-description = "Seek in VLC via its MPRIS interface and playerctl."
-permissions = ["command"]
+description = "MPRIS transport for VLC. Keep VLC focused for volume, tracks and picture controls."
+apps = ["org.videolan.VLC", "vlc"]
+permissions = ["input", "media"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "keys", keys = "ctrl+down" }] },
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "ctrl+up" }] },
+]
 
 [[rows]]
 controls = [
   { type = "button", id = "back-10s", label = "Back 10s", actions = [
-    { do = "command", argv = ["playerctl", "--player=vlc", "position", "10-"], timeout_s = 5 },
+    { do = "media_seek", offset_ms = -10000, player = "vlc" },
   ] },
   { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [
-    { do = "command", argv = ["playerctl", "--player=vlc", "play-pause"], timeout_s = 5 },
+    { do = "media", command = "play_pause", player = "vlc" },
   ] },
   { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [
-    { do = "command", argv = ["playerctl", "--player=vlc", "position", "10+"], timeout_s = 5 },
+    { do = "media_seek", offset_ms = 10000, player = "vlc" },
   ] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "media", command = "previous", player = "vlc" }] },
+  { type = "button", id = "stop", label = "Stop", actions = [{ do = "media", command = "stop", player = "vlc" }] },
+  { type = "button", id = "next", label = "Next", actions = [{ do = "media", command = "next", player = "vlc" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "subtitles", label = "Subtitles", actions = [{ do = "keys", keys = "shift+v" }] },
+  { type = "button", id = "subtitle-track", label = "Subtitle track", actions = [{ do = "keys", keys = "v" }] },
+  { type = "button", id = "audio-track", label = "Audio track", actions = [{ do = "keys", keys = "b" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "slower", label = "Slower", actions = [{ do = "keys", keys = "[" }] },
+  { type = "button", id = "normal", label = "Normal", actions = [{ do = "keys", keys = "=" }] },
+  { type = "button", id = "faster", label = "Faster", actions = [{ do = "keys", keys = "]" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "aspect", label = "Aspect", actions = [{ do = "keys", keys = "a" }] },
+  { type = "button", id = "frame", label = "Frame", actions = [{ do = "keys", keys = "e" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "subs-earlier", label = "Subs earlier", actions = [{ do = "keys", keys = "g" }] },
+  { type = "button", id = "subs-later", label = "Subs later", actions = [{ do = "keys", keys = "h" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "audio-earlier", label = "Audio earlier", actions = [{ do = "keys", keys = "j" }] },
+  { type = "button", id = "audio-later", label = "Audio later", actions = [{ do = "keys", keys = "k" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "now_playing", player = "vlc" },
 ]

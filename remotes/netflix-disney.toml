@@ -20,3 +20,11 @@ controls = [
   { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
   { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [{ do = "keys", keys = "right" }] },
 ]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "keys", keys = "down" }] },
+  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "up" }] },
+]

@@ -9,6 +9,12 @@ permissions = ["audio"]
 
 [[rows]]
 controls = [
+  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "volume", set = { delta = -0.05 } }] },
   { type = "button", id = "mute", label = "Mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
-  { type = "volume", width = 4 },
+  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "volume", set = { delta = 0.05 } }] },
+]
+
+[[rows]]
+controls = [
+  { type = "volume" },
 ]

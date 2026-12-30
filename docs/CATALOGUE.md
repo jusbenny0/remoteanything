@@ -1,19 +1,18 @@
 # Remote catalogue
 
-Pick the task you want on your phone. The installer copies 67 files to
-`share/remoteanything/catalogue` under the installation prefix. Each remote
-stays out of the phone's list until you import it. For example, to control
-slides from a default installation, run
+Choose one task. The installer copies 71 optional TOML files into
+`share/remoteanything/catalogue` under the installation prefix. Nothing is
+approved automatically. For a running slide show, for example, use
 
 ```sh
+ractl remotes
 ractl import "$HOME/.local/share/remoteanything/catalogue/slides.toml"
 ```
 
-From a checkout, use `ractl import remotes/slides.toml`. Check
-`ractl remotes` first. Importing replaces any file with the same ID, even
-before approval. Read the actions before approving. The phone needs the same permissions. See
-[how approval works](REMOTES.md#approval). The separate
-[examples](../examples/remotes) demonstrate the file format.
+From a checkout, use `ractl import remotes/slides.toml`. Check for an existing
+ID first. Import replaces its definition before asking for approval. Review
+every row, including **More**. The phone needs all the permissions of the
+remote. See [approval](REMOTES.md#approval).
 
 ## Choose a remote
 
@@ -21,198 +20,230 @@ before approval. Read the actions before approving. The phone needs the same per
 | --- | --- |
 | Pointer and keys | [Touchpad](../remotes/touchpad.toml), [Navigation](../remotes/navigation.toml), [Digits](../remotes/digits.toml), [Function keys](../remotes/function-keys.toml) |
 | Desktop and displays | [Plasma windows](../remotes/plasma-windows.toml), [Plasma desktops](../remotes/plasma-desktops.toml), [GNOME windows](../remotes/windows.toml), [GNOME workspaces](../remotes/workspaces.toml), [Sway workspaces](../remotes/sway.toml), [Projector](../remotes/projector.toml), [GNOME magnifier](../remotes/magnifier.toml), [X11 display](../remotes/monitor.toml), [Backlight](../remotes/brightness.toml) |
-| Computer | [Power](../remotes/power.toml), [System load](../remotes/performance.toml), [Disc tray](../remotes/disc.toml), [KDE launcher](../remotes/kde-launcher.toml), [Files](../remotes/files.toml), [GNOME Terminal](../remotes/terminal.toml), [Konsole](../remotes/konsole.toml), [Steam](../remotes/steam.toml) |
+| Computer | [Power](../remotes/power.toml), [System load](../remotes/performance.toml), [Disc tray](../remotes/disc.toml), [KDE launcher](../remotes/kde-launcher.toml), [Files](../remotes/files.toml), [GNOME Terminal](../remotes/terminal.toml), [Konsole](../remotes/konsole.toml), [Steam](../remotes/steam.toml), [Minecraft movement](../remotes/minecraft.toml) |
 | Presentations | [Slide clicker](../remotes/slides.toml), [LibreOffice Impress](../remotes/impress.toml), [Google Slides](../remotes/google-slides.toml), [Okular presentation](../remotes/okular.toml) |
 | Browser | [Browser](../remotes/browser.toml), [Browser tabs](../remotes/tabs.toml), [Web reading](../remotes/reading.toml) |
 | Reading and study | [Okular reading](../remotes/okular-read.toml), [Evince](../remotes/evince.toml), [Calibre reader](../remotes/calibre.toml), [Zathura](../remotes/zathura.toml), [LibreOffice Writer](../remotes/writer.toml), [Anki review](../remotes/anki.toml) |
 | Photos and artwork | [Gwenview](../remotes/gwenview.toml), [feh slideshow](../remotes/feh.toml), [GIMP](../remotes/gimp.toml), [Krita](../remotes/krita.toml) |
-| Production and code | [Blender timeline](../remotes/blender.toml), [Kdenlive](../remotes/kdenlive.toml), [OBS recording](../remotes/obs.toml), [VS Code](../remotes/vscode.toml) |
+| Production and code | [Blender timeline](../remotes/blender.toml), [Kdenlive](../remotes/kdenlive.toml), [OBS recording](../remotes/obs.toml), [VS Code](../remotes/vscode.toml), [Blender views](../remotes/blender-views.toml) |
 | Meetings and chat | [Zoom meeting](../remotes/zoom.toml), [Teams web](../remotes/teams.toml), [Discord voice](../remotes/discord.toml), [Telegram Desktop](../remotes/telegram.toml) |
 | Sound and music | [Volume](../remotes/volume.toml), [Music](../remotes/music.toml), [Spotify](../remotes/spotify.toml), [MPD](../remotes/mpd.toml), [cmus](../remotes/cmus.toml), [Rhythmbox](../remotes/rhythmbox.toml), [Audacious](../remotes/audacious.toml), [JRiver Media Center](../remotes/jriver.toml) |
 | Video | [Video](../remotes/video.toml), [VLC](../remotes/vlc.toml), [mpv](../remotes/mpv.toml), [Navigation](../remotes/navigation.toml), [Kodi video](../remotes/kodi.toml), [Plex Media Player](../remotes/plex.toml), [Jellyfin Web](../remotes/jellyfin.toml), [Stremio Web](../remotes/stremio.toml) |
 | Streaming | [YouTube](../remotes/youtube.toml), [Netflix and Disney+](../remotes/netflix-disney.toml), [Prime Video](../remotes/prime-video.toml), [Vimeo review](../remotes/vimeo.toml) |
-| Home (templates) | [Home Assistant light](../remotes/home-assistant.toml), [Hue scenes](../remotes/hue.toml) |
+| Home (templates) | [Home Assistant light](../remotes/home-assistant.toml), [Hue scenes](../remotes/hue.toml), [Home Assistant switch](../remotes/home-switch.toml), [Infrared volume](../remotes/ir-volume.toml) |
 
-### Before pressing a button
+## How the controls work
 
-- **Keys go to the focused window.** Open the intended app first. For a web
-  player, focus the video and leave search or chat fields. Shortcuts assume
-  the documented keymap. Number and punctuation keys depend on the layout.
-  For Discord, set both keybinds as described in the file before use.
-- **Music** uses the agent's media permission. **Video**, **VLC** and
-  **Spotify** use `playerctl` via the broader command permission. Video uses
-  the first available MPRIS player. VLC and Spotify select their player by
-  name. Check availability with `playerctl --list-all`. Seeking requires
-  a seekable stream. The other command remotes need their named utilities
-  on the agent's PATH. Start the intended player or Steam first.
-- **OBS** uses `obs-cmd` with an authenticated OBS WebSocket v5 connection.
-  Supply its configuration in the agent environment. **System load** returns
-  text in the run result and needs a client that displays command output.
-  **Power** can put the computer to sleep and disconnect the phone.
-- **Home Assistant and Hue** are two setup templates. The agent returns the
-  full remote definition to clients through `remotes.get`. Keep credentials,
-  including webhook secrets, out of the file. The examples expect a
-  separately configured loopback relay on port 8124 that adds the Home
-  Assistant bearer token upstream. Restrict it to POST, the listed service
-  paths and specific entity IDs. Only use it where local callers are trusted.
-  Replace the example light and imported Hue scene IDs in a personal copy
-  before importing. If no such relay is configured, leave both unimported.
-  See the [REST API](https://developers.home-assistant.io/docs/api/rest/)
-  and [Hue scenes](https://www.home-assistant.io/integrations/hue/#scenes).
+Use an agent with the [control definitions in #8](https://github.com/jusbenny0/remoteanything/pull/8)
+and [media actions and extra rows in #14](https://github.com/jusbenny0/remoteanything/pull/14).
+Older agents reject unknown fields. Clients choose how to reveal **More**,
+render track information, open a keyboard, repeat a key and release held
+keys. A numeric keypad keeps its whole grid together. Other remotes have
+at most six primary controls. For example, VLC starts with volume, full
+screen, play/pause and two ten-second jumps. Expand it for playlist,
+subtitles, audio tracks, playback speed, sync and frame controls.
 
-### Verification
+**Focused apps.** Keys always go to the focused window. Application IDs are
+suggestion hints. They cannot select a tab or focus an app. Focus a web
+video before using its keys. Use the documented default keymap. Number
+and punctuation keys assume a US layout unless the file says otherwise.
+Enable Emulate Numpad for Blender views. Assign the three Discord bindings
+listed in its file. Keep only one VLC instance open when mixing shortcuts
+and MPRIS. Terminal programs and browser sites cannot be identified reliably
+by the surrounding terminal or browser window.
 
-Checked on 2026-12-30. Each TOML names the documentation or source used and
-separately records live checks. Only the two procps-ng commands were run
-directly. The app shortcuts, desktop launches, media targets, hardware,
-network services and phone-to-agent operation still need live testing.
-Run `cargo test --locked -p remoteanything-protocol --test catalogue` to
-validate the shipped files without executing any of their actions.
+**Media.** The agent sends transport and relative seeks directly over MPRIS.
+Music and Video prefer a playing session, then a paused one. App-specific
+remotes select only matching players. Check `media.players` if a player is
+missing. Enable its MPRIS integration where needed. MPD needs a running
+[mpd-mpris bridge](https://github.com/natsukagami/mpd-mpris). A volume slider
+always adjusts system output. Key-based volume controls affect the focused
+app. Seeking, stop and track navigation depend on the stream.
+
+**Browser sessions.** Both [Firefox on Linux](https://support.mozilla.org/en-US/kb/control-audio-or-video-playback-your-keyboard)
+and [Chromium with D-Bus](https://chromium.googlesource.com/chromium/src/+/refs/heads/main/components/system_media_controls/linux/README.md)
+publish MPRIS controls. Start playback first. The browser and the site's
+[Media Session handlers](https://developer.mozilla.org/en-US/docs/Web/API/Media_Session_API)
+determine which actions work. Try Music for SoundCloud, Pandora, Apple
+Music and YouTube Music, or Video for Twitch, Crunchyroll and Hulu. These
+are conditional browser mappings. No individual service, subscription or
+live stream was tested. Microsoft documents [Edge for Linux](https://learn.microsoft.com/en-us/deployedge/microsoft-edge-supported-operating-systems)
+and its [browser commands](https://learn.microsoft.com/en-us/deployedge/edge-learnmore-configurable-edge-commands).
+
+**Local tools.** For approved command remotes, `ractl remotes` and
+`remotes.list` report missing executable names. A present tool may still
+need hardware, a running service or a supported session. Start Steam first.
+OBS uses `obs-cmd` with an authenticated OBS WebSocket v5 connection.
+Configure it in the agent environment. System load returns text in the run
+result. Power can disconnect the phone.
+
+**Four setup templates.** For infrared volume, configure a transmitter and
+replace the receiver and key names with the output of
+[`irsend list`](https://www.lirc.org/html/irsend.html). The three HTTP
+templates expect a separately configured loopback relay on port 8124 that
+adds a Home Assistant bearer token upstream. Only allow the specified POST
+paths and entity IDs, and only where local callers are trusted. Replace
+the example light, switch and imported Hue scene IDs before import. Keep
+credentials and webhook secrets out of TOML because `remotes.get` returns the
+definition to clients. Without the appropriate relay, leave these files
+unimported. See the [REST API](https://developers.home-assistant.io/docs/api/rest/),
+[Hue scenes](https://www.home-assistant.io/integrations/hue/#scenes),
+[TellStick](https://www.home-assistant.io/integrations/tellstick/) and
+[Telldus Live](https://www.home-assistant.io/integrations/tellduslive/).
+
+## Verification
+
+Each file records references and a check date. Run
+`cargo test --locked -p remoteanything-protocol --test catalogue` to validate
+the catalogue without executing actions. On 2026-12-30 a separate agent
+check used a private D-Bus session and a simulated VLC instance. It received
+play/pause, previous, next and both signed ten-second seeks. An absent Spotify
+target did not reach VLC. The agent also reported a missing OBS utility and
+returned real load and memory data. Real players, shortcuts, phone rendering,
+desktop launches, devices and external services still need live checks.
 
 ## Unified Remote comparison
 
-The [public catalogue](https://www.unifiedremote.com/remotes) reports 125.
-[Browse All](https://www.unifiedremote.com/remotes/all) lists
-[Launcher](https://www.unifiedremote.com/remotes/launcher) twice at the same
-URL. The table counts it once and covers **124 distinct listings**. We used
-the public names and purposes only. Where a detail page was unavailable,
-the purpose is limited to what the listing identifies.
+The [public catalogue](https://www.unifiedremote.com/remotes) advertises
+125 rows. [Browse All](https://www.unifiedremote.com/remotes/all) lists
+[Launcher](https://www.unifiedremote.com/remotes/launcher) twice at the
+same URL. We count 124 distinct entries, using only names and purposes.
+When a detail page was unavailable, we used the purpose indicated by the
+listing. Several apps share one set of controls.
 
-- **Task** (28) means we implement the task described here. Individual
-  buttons, platforms and advanced features can differ.
-- **Partial** (17) identifies a narrower workflow, a template or an example.
-- **Omitted** (79) gives the reason for leaving the entry out. A dash in the
-  counterpart column means we could not substantiate a usable mapping for that app.
-  See [agent capabilities in #3](https://github.com/jusbenny0/remoteanything/issues/3)
-  for work that needs more than a static remote.
+- **Remote** (34) links to a file for the named task. The scope column
+  describes what it does. This does not imply identical features.
+- **Covered by** (50) points to another remote, a client capability, a
+  template or [work tracked in #3](https://github.com/jusbenny0/remoteanything/issues/3).
+  Planned items are explicitly marked. Protocol definitions alone do not
+  provide those features. Check `auth.ok.features` before using them.
+- **No Linux target** (40) means the specified client, platform or legacy
+  interface has no verified native Linux route here. This leaves open
+  third-party ports, compatibility layers and untested hardware.
 
-Several entries share one file. Linux additions such as Kdenlive or Sway
-appear in the task index above. The file count and comparison count measure
-different things.
-
-| Unified Remote | Task or limitation | Counterpart | Status |
+| Unified Remote | Scope or limitation | Where | Status |
 | --- | --- | --- | --- |
-| Amazon Prime Video | Web video with captions and seeking | [Prime Video](../remotes/prime-video.toml) | Task |
-| Anki | Reveal and grade flashcards | [Anki review](../remotes/anki.toml) | Task |
-| Basic Input | Mouse input only. Text entry belongs to the client keyboard. | [Touchpad](../remotes/touchpad.toml) | Partial |
-| Beamer | Stream to Apple TV. The reference targets a Mac sender. | — | Omitted |
-| Blender Numpad | Blender view shortcuts require distinct keypad events. The timeline remote has another purpose. | — | Omitted |
-| Blender Numpad Advanced | Advanced Blender view controls need the same missing keypad codes. | — | Omitted |
-| Boxee (Keyboard) (Legacy) | Navigate the legacy Boxee client. No maintained target keymap verified. | — | Omitted |
-| Boxee Advanced (Legacy) | Control Boxee over the network. No verified current API. | — | Omitted |
-| BSPlayer | Play video and navigate DVDs. No native Linux BSPlayer bindings verified. | — | Omitted |
-| CD/DVD Tray | Eject or close the optical tray | [Disc tray](../remotes/disc.toml) | Task |
-| Chrome | Browse history and switch Chrome tabs | [Browser](../remotes/browser.toml), [Browser tabs](../remotes/tabs.toml) | Task |
-| Command | Fixed diagnostic commands only. No arbitrary shell input. | [System load](../remotes/performance.toml) | Partial |
-| Crunchyroll (Web) | Watch anime. No verified complete playback key set for the web player. | — | Omitted |
-| Custom HTTP | HTTP examples for lights and scenes require a local relay. | [Home Assistant light](../remotes/home-assistant.toml), [Hue scenes](../remotes/hue.toml) | Partial |
-| Custom IR | Teach infrared commands. No infrared action in format 1. | — | Omitted |
-| Custom IR (Offline) | Send IR offline. These remotes run through an agent. | — | Omitted |
-| Custom Keys | A minimal example using two key actions | [Slide clicker](../remotes/slides.toml) | Task |
-| Custom Run | Example starting desktop applications | [KDE launcher](../remotes/kde-launcher.toml) | Task |
-| Custom Scripts | Script example in the existing Desk file, outside the catalogue | [Desk](../examples/remotes/desk.toml) | Partial |
-| Custom USB-UIRT | Demonstrate USB-UIRT commands. No transceiver integration. | — | Omitted |
-| Disney+ | Web video including intro skip | [Netflix and Disney+](../remotes/netflix-disney.toml) | Task |
-| DVBViewer EN | Navigate live TV. No native Linux DVBViewer controls verified. | — | Omitted |
-| Edge | Browse in Edge. Microsoft’s shortcut table covers Windows and macOS. | — | Omitted |
-| EyeTV | Watch TV in the Mac client. No Linux EyeTV target verified. | — | Omitted |
-| File Manager | Navigate folders on the computer. Listing and transferring files on the phone requires #3. | [Files](../remotes/files.toml) | Partial |
-| Firefox | Browse Firefox history, switch tabs and read long pages | [Browser](../remotes/browser.toml), [Browser tabs](../remotes/tabs.toml), [Web reading](../remotes/reading.toml) | Task |
-| foobar2000 | Play music in foobar2000. No native Linux command interface verified. | — | Omitted |
-| GOM Player | Watch videos in GOM Player. No native Linux bindings verified. | — | Omitted |
-| Google Music | Play Google Music. No current service target verified. | — | Omitted |
-| Google Presentation | Present slides and point to content | [Google Slides](../remotes/google-slides.toml) | Task |
-| Groove | Play music in the Windows Groove app. No Linux target. | — | Omitted |
-| HBO GO | Watch HBO GO. No verified bindings for the named player. | — | Omitted |
-| Hulu (Desktop) | Watch in the Hulu desktop client. No Linux client bindings verified. | — | Omitted |
-| Hulu (Web) | Watch Hulu online. No authoritative key mapping verified. | — | Omitted |
-| Internet Explorer | Browse in Internet Explorer. No Linux target. | — | Omitted |
-| iPhoto | Browse an iPhoto library. The reference targets a Mac app. | — | Omitted |
-| IrfanView'er | View images in IrfanView. No native Linux keymap verified. | — | Omitted |
-| iTunes | Browse and play an iTunes library. No Linux iTunes client verified. | — | Omitted |
-| J River | Skip tracks and pause in JRiver Media Center | [JRiver Media Center](../remotes/jriver.toml) | Task |
-| Keyboard | Type on an English keyboard. Full keyboard entry is a client feature. | — | Omitted |
-| Keyboard (Arabic) | Arabic text input requires a matching layout and client text entry. | — | Omitted |
-| Keyboard (Dvorak) | Dvorak text entry needs client layout handling. | — | Omitted |
-| Keyboard (Function) | Send F1 through F12 | [Function keys](../remotes/function-keys.toml) | Task |
-| Keyboard (German) | German text entry needs client layout handling. | — | Omitted |
-| Keyboard (Russian) | Russian text entry needs client layout handling. | — | Omitted |
-| Keyboard (Swedish) | Swedish text entry needs client layout handling. | — | Omitted |
-| Keynote | Present in Keynote. No verified Linux web slideshow bindings. | — | Omitted |
-| KMPlayer | Watch in KMPlayer. No native Linux controls verified. | — | Omitted |
-| KMPlayer X64 | Control the 64-bit KMPlayer variant. No Linux bindings verified. | — | Omitted |
-| Kodi (Keyboard) | Navigate Kodi and control playback | [Navigation](../remotes/navigation.toml), [Kodi video](../remotes/kodi.toml) | Task |
-| Kodi (Keyboard) Dpad | Move and select in Kodi menus | [Navigation](../remotes/navigation.toml) | Task |
-| Kodi Advanced | Playback only. No Kodi web library, artwork or status. | [Kodi video](../remotes/kodi.toml) | Partial |
-| Kodi for video | Seek, pause and toggle subtitles during a movie | [Kodi video](../remotes/kodi.toml) | Task |
-| Launcher | Fixed KDE applications only. Installed-app discovery needs #3. | [KDE launcher](../remotes/kde-launcher.toml) | Partial |
-| Mac OS X | Control the macOS desktop. This agent targets Linux. | — | Omitted |
-| Magnifier | GNOME zoom in place of Windows Magnifier | [GNOME magnifier](../remotes/magnifier.toml) | Partial |
-| Media | Standard transport for the active MPRIS player | [Music](../remotes/music.toml) | Task |
-| Media Monkey | Play a MediaMonkey library. No native Linux control path verified. | — | Omitted |
-| Media Portal | Operate MediaPortal. No verified Linux frontend. | — | Omitted |
-| Minecraft | Automate Minecraft tasks. No verified cross-version actions or hold controls. | — | Omitted |
-| Monitor | Turn a DPMS display off and on under X11 | [X11 display](../remotes/monitor.toml) | Task |
-| Movies & TV | Watch in the Windows Movies & TV app. No Linux target. | — | Omitted |
-| MPC-BE | Control Media Player Classic Black Edition. No native Linux target verified. | — | Omitted |
-| MPC-HC | Control Media Player Classic Home Cinema. No native Linux target verified. | — | Omitted |
-| MPlayerX | Play video in MPlayerX. This entry targets the Mac app. | — | Omitted |
-| Music | Control Apple Music. No Linux web bindings verified. | — | Omitted |
-| MusicBee | Play a MusicBee library. No native Linux control path verified. | — | Omitted |
-| Napster | Control Napster web playback. No official shortcuts verified. | — | Omitted |
-| Navigation | Navigate a menu using directions and confirm | [Navigation](../remotes/navigation.toml) | Task |
-| Netflix (App W10) | Netflix Windows 10 client. Web playback has a separate entry. | — | Omitted |
-| Netflix (App) | Netflix Windows 8 client. Web playback has a separate entry. | — | Omitted |
-| Netflix (Web) | Watch Netflix and skip intros | [Netflix and Disney+](../remotes/netflix-disney.toml) | Task |
-| Numpad | Enter numbers on the US number row. No keypad-specific events. | [Digits](../remotes/digits.toml) | Partial |
-| Opera | Navigate Opera history and reload | [Browser](../remotes/browser.toml) | Task |
-| Pandora | Listen to Pandora. No verified Linux web bindings. | — | Omitted |
-| Performance | On-demand memory and load snapshots only. No continuous graphs. | [System load](../remotes/performance.toml) | Partial |
-| Photos | Browse Apple Photos. No matching Linux library interface. | — | Omitted |
-| Picasa (Legacy) | View pictures in legacy Picasa. No current official controls verified. | — | Omitted |
-| Pixel Color | Read the pixel under the pointer. Requires a screen sampling capability. | — | Omitted |
-| Plex (Home Theater) (Legacy) | Operate legacy Plex Home Theater. The Media Player map is client-specific. | — | Omitted |
-| Plex (Win 10) | Operate Plex for Windows 10. No matching Linux client. | — | Omitted |
-| Plex Media Player | Control video in the classic Plex Media Player TV interface | [Plex Media Player](../remotes/plex.toml) | Task |
-| Popcorn Time | Control Popcorn Time. No authoritative current client keymap verified. | — | Omitted |
-| Porthole | Route Mac audio to AirPlay speakers. No Porthole Linux target. | — | Omitted |
-| PotPlayer | Control PotPlayer. No native Linux keymap verified. | — | Omitted |
-| Powder Player | Control Powder Player. No verified playback command set. | — | Omitted |
-| Power | Lock and suspend only. Wake, login and shutdown scheduling are outside this remote. | [Power](../remotes/power.toml) | Partial |
-| PowerPoint Advanced | Advance PowerPoint web slides. No presenter preview or slide list. | [Slide clicker](../remotes/slides.toml) | Partial |
-| PowerPoint Basic | Move through a running PowerPoint web show | [Slide clicker](../remotes/slides.toml) | Task |
-| Pyxel Edit-H | Horizontal Pyxel Edit tool layout. No authoritative Linux shortcuts verified. | — | Omitted |
-| Pyxel Edit-V | Vertical Pyxel Edit tool layout. Same missing shortcut reference. | — | Omitted |
-| QuickTime Player | Control QuickTime Player. No Linux QuickTime client verified. | — | Omitted |
-| Safari | Browse Safari. No current native Linux target. | — | Omitted |
-| Screen | View and tap the desktop. Screen streaming needs #3. | — | Omitted |
-| Scroll Wheel | Send scroll-wheel motion. Protocol supports scrolling but format 1 has no wheel control. | — | Omitted |
-| Send Text | Send arbitrary text. A text field requires #3. Fixed strings would not do this job. | — | Omitted |
-| Server Manager | Administer the Unified Remote server. This project uses its own local CLI. | — | Omitted |
-| Skype (Legacy) | Start Skype calls or chat. No maintained Linux target verified. | — | Omitted |
-| Slide Show | Advance an already running slide show | [Slide clicker](../remotes/slides.toml) | Task |
-| SoundCloud | Play SoundCloud tracks. No authoritative complete web transport bindings verified. | — | Omitted |
-| Spotify | Control the Spotify desktop player by name | [Spotify](../remotes/spotify.toml) | Task |
-| Spotify Advanced (Legacy) | Transport only. Playlist browsing and search need dynamic data. | [Spotify](../remotes/spotify.toml) | Partial |
-| Spy Mouse | Locate the pointer on screen. No coordinate or image feedback. | — | Omitted |
-| Start | Start a fixed pair of applications only. | [KDE launcher](../remotes/kde-launcher.toml) | Partial |
-| Stremio | Pause, seek and mute in the Stremio web player | [Stremio Web](../remotes/stremio.toml) | Task |
-| Task Manager | Inspect and end processes. Requires scoped process access and lists in #3. | — | Omitted |
-| TellStick | Switch TellStick devices. No verified local adapter commands. | — | Omitted |
-| TellStick Live | Control TellStick Live devices. No supported account or credential handling. | — | Omitted |
-| Twitch (Web) | Control a Twitch stream. No authoritative player shortcut set verified. | — | Omitted |
-| USB-UIRT | Operate infrared equipment. No USB-UIRT transport. | — | Omitted |
-| VLC | Seek and pause in VLC over MPRIS | [VLC](../remotes/vlc.toml) | Task |
-| VLC Advanced | Basic playback only. No web interface, library or status. | [VLC](../remotes/vlc.toml) | Partial |
-| Volume | Set system volume and mute | [Volume](../remotes/volume.toml) | Task |
-| Winamp | Control Winamp. No verified native Linux interface for this client. | — | Omitted |
-| Windows | Switch and resize windows on Plasma. Windows shell commands omitted. | [Plasma windows](../remotes/plasma-windows.toml) | Partial |
-| Windows 8 | Navigate Windows 8. Its shell is specific to Windows. | — | Omitted |
-| Windows Media Center | Control Windows Media Center. No Linux target. | — | Omitted |
-| Windows Media Player | Control Windows Media Player. No Linux target. | — | Omitted |
-| Windows Photo Viewer | Browse photos in Windows Photo Viewer. No Linux target. | — | Omitted |
-| Windows Photos | Browse images in Windows Photos. No Linux target. | — | Omitted |
-| XBMC (Keyboard) (Legacy) | Use current Kodi controls. Legacy XBMC keys unverified. | [Navigation](../remotes/navigation.toml), [Kodi video](../remotes/kodi.toml) | Partial |
-| XBMC Advanced (Legacy) | Control XBMC through its legacy web API. No compatible endpoint verified. | — | Omitted |
-| YouTube (Web) | Seek, toggle captions and pause in YouTube | [YouTube](../remotes/youtube.toml) | Task |
-| Zoom | Control meeting microphone, video and raised hand | [Zoom meeting](../remotes/zoom.toml) | Task |
+| Amazon Prime Video | Web video with captions and seeking | [Prime Video](../remotes/prime-video.toml) | Remote |
+| Anki | Reveal and grade flashcards | [Anki review](../remotes/anki.toml) | Remote |
+| Basic Input | Move and click with the touchpad and open the client keyboard. | [Touchpad](../remotes/touchpad.toml) | Remote |
+| Beamer | Stream to Apple TV. The reference targets a Mac sender. | — | No Linux target |
+| Blender Numpad | Change viewport orientation with Blender’s Emulate Numpad enabled. | [Blender views](../remotes/blender-views.toml) | Remote |
+| Blender Numpad Advanced | Orbit, swap projection and select the opposite views in More. No independent hardware keypad events. | [Blender views](../remotes/blender-views.toml) | Remote |
+| Boxee (Keyboard) (Legacy) | Discontinued Boxee desktop client. No supported keymap for the legacy release. | — | No Linux target |
+| Boxee Advanced (Legacy) | Legacy Boxee network interface. No current service to target. | — | No Linux target |
+| BSPlayer | Play video and navigate DVDs. No native Linux BSPlayer bindings verified. | — | No Linux target |
+| CD/DVD Tray | Eject or close the optical tray | [Disc tray](../remotes/disc.toml) | Remote |
+| Chrome | History, tabs, search, address bar and pointer in Chrome. | [Browser](../remotes/browser.toml), [Browser tabs](../remotes/tabs.toml) | Remote |
+| Command | Approved command actions, including diagnostics. No unrestricted shell prompt. | [Desk](../examples/remotes/desk.toml) | Covered by |
+| Crunchyroll (Web) | Browser MPRIS playback while Crunchyroll owns the session. | [Video](../remotes/video.toml) | Covered by |
+| Custom HTTP | HTTP templates for lights and scenes through a local relay. | [Home Assistant light](../remotes/home-assistant.toml), [Hue scenes](../remotes/hue.toml) | Covered by |
+| Custom IR | Configure receiver codes with LIRC and a supported transmitter. | [Infrared volume](../remotes/ir-volume.toml) | Covered by |
+| Custom IR (Offline) | Offline IR runs on the phone without an agent. Linux agent actions require a connection. | — | No Linux target |
+| Custom Keys | Two-key example showing how to send a shortcut. | [Slide clicker](../remotes/slides.toml) | Covered by |
+| Custom Run | Example starting desktop applications by ID. | [KDE launcher](../remotes/kde-launcher.toml) | Covered by |
+| Custom Scripts | The Desk example demonstrates scripts outside the catalogue. | [Desk](../examples/remotes/desk.toml) | Covered by |
+| Custom USB-UIRT | Adapt the LIRC template if lircd can send through your USB-UIRT model. Hardware untested. | [Infrared volume](../remotes/ir-volume.toml) | Covered by |
+| Disney+ | Web video including intro skip | [Netflix and Disney+](../remotes/netflix-disney.toml) | Remote |
+| DVBViewer EN | Navigate live TV. No native Linux DVBViewer controls verified. | — | No Linux target |
+| Edge | Edge for Linux. Shared history, search, address and tab actions. | [Browser](../remotes/browser.toml) | Remote |
+| EyeTV | Watch TV in the Mac client. No Linux EyeTV target verified. | — | No Linux target |
+| File Manager | Focused file manager today. Phone-side browsing and transfers are planned under #3. | [Files](../remotes/files.toml) | Covered by |
+| Firefox | Browse, switch tabs, enter addresses and search within a page. | [Browser](../remotes/browser.toml), [Browser tabs](../remotes/tabs.toml), [Web reading](../remotes/reading.toml) | Remote |
+| foobar2000 | Play music in foobar2000. No native Linux command interface verified. | — | No Linux target |
+| GOM Player | Watch videos in GOM Player. No native Linux bindings verified. | — | No Linux target |
+| Google Music | For the successor YouTube Music use browser MPRIS. The original Google Music service is retired. | [Music](../remotes/music.toml) | Covered by |
+| Google Presentation | Present slides and point to content | [Google Slides](../remotes/google-slides.toml) | Remote |
+| Groove | Play music in the Windows Groove app. No Linux target. | — | No Linux target |
+| HBO GO | Browser playback where the current regional service publishes a session. No legacy HBO GO API. | [Video](../remotes/video.toml) | Covered by |
+| Hulu (Desktop) | Watch in the Hulu desktop client. No Linux client bindings verified. | — | No Linux target |
+| Hulu (Web) | Browser MPRIS playback and seeking when advertised. | [Video](../remotes/video.toml) | Covered by |
+| Internet Explorer | Browse in Internet Explorer. No Linux target. | — | No Linux target |
+| iPhoto | Browse an iPhoto library. The reference targets a Mac app. | — | No Linux target |
+| IrfanView'er | View images in IrfanView. No native Linux keymap verified. | — | No Linux target |
+| iTunes | Browse and play an iTunes library. No Linux iTunes client verified. | — | No Linux target |
+| J River | Skip, jump, mute, shuffle the remaining queue and adjust volume. | [JRiver Media Center](../remotes/jriver.toml) | Remote |
+| Keyboard | Client keyboard and text.type for characters supported by the host layout. | [Client keyboard](PROTOCOL.md#requests) | Covered by |
+| Keyboard (Arabic) | Arabic phone keyboard with a matching enabled host layout. | [Client keyboard](PROTOCOL.md#requests) | Covered by |
+| Keyboard (Dvorak) | Dvorak text entry through the client. Named physical keys remain separate. | [Client keyboard](PROTOCOL.md#requests) | Covered by |
+| Keyboard (Function) | Send F1 through F12 | [Function keys](../remotes/function-keys.toml) | Remote |
+| Keyboard (German) | German phone keyboard with a matching host layout. | [Client keyboard](PROTOCOL.md#requests) | Covered by |
+| Keyboard (Russian) | Russian phone keyboard with a matching host layout. | [Client keyboard](PROTOCOL.md#requests) | Covered by |
+| Keyboard (Swedish) | Swedish phone keyboard with a matching host layout. | [Client keyboard](PROTOCOL.md#requests) | Covered by |
+| Keynote | Control the web presentation with the pointer and keyboard. No native Keynote presenter interface. | [Touchpad](../remotes/touchpad.toml) | Covered by |
+| KMPlayer | Watch in KMPlayer. No native Linux controls verified. | — | No Linux target |
+| KMPlayer X64 | Control the 64-bit KMPlayer variant. No Linux bindings verified. | — | No Linux target |
+| Kodi (Keyboard) | Navigate menus, queue items and control playback. | [Navigation](../remotes/navigation.toml), [Kodi video](../remotes/kodi.toml) | Remote |
+| Kodi (Keyboard) Dpad | Move and select in Kodi menus | [Navigation](../remotes/navigation.toml) | Remote |
+| Kodi Advanced | On-screen playlists and playback. No remote Kodi library API. | [Kodi video](../remotes/kodi.toml), [Navigation](../remotes/navigation.toml) | Covered by |
+| Kodi for video | Seek, control volume, adjust audio delay and change subtitles. | [Kodi video](../remotes/kodi.toml) | Remote |
+| Launcher | Launch a fixed pair of apps. Discovery and icons need #3. | [KDE launcher](../remotes/kde-launcher.toml) | Covered by |
+| Mac OS X | Control the macOS desktop. This agent targets Linux. | — | No Linux target |
+| Magnifier | GNOME magnification and zoom on the Linux desktop. | [GNOME magnifier](../remotes/magnifier.toml) | Remote |
+| Media | Transport, seek, track information and system volume through the active MPRIS session. | [Music](../remotes/music.toml) | Remote |
+| Media Monkey | Play a MediaMonkey library. No native Linux control path verified. | — | No Linux target |
+| Media Portal | Operate MediaPortal. No verified Linux frontend. | — | No Linux target |
+| Minecraft | Movement, inventory and held keys in Minecraft. No automation macros. | [Minecraft movement](../remotes/minecraft.toml) | Remote |
+| Monitor | X11 display power and laptop backlight. Session-independent screen power needs #3. | [X11 display](../remotes/monitor.toml), [Backlight](../remotes/brightness.toml) | Remote |
+| Movies & TV | Watch in the Windows Movies & TV app. No Linux target. | — | No Linux target |
+| MPC-BE | Control Media Player Classic Black Edition. No native Linux target verified. | — | No Linux target |
+| MPC-HC | Control Media Player Classic Home Cinema. No native Linux target verified. | — | No Linux target |
+| MPlayerX | Play video in MPlayerX. This entry targets the Mac app. | — | No Linux target |
+| Music | Apple Music in a browser via the active MPRIS session, without native library browsing. | [Music](../remotes/music.toml) | Covered by |
+| MusicBee | Play a MusicBee library. No native Linux control path verified. | — | No Linux target |
+| Napster | Browser MPRIS if a Napster player advertises a session. | [Music](../remotes/music.toml) | Covered by |
+| Navigation | Direction keys, back and select. More includes Kodi-specific keys. | [Navigation](../remotes/navigation.toml) | Remote |
+| Netflix (App W10) | Netflix Windows 10 client. Web playback has a separate entry. | — | No Linux target |
+| Netflix (App) | Netflix Windows 8 client. Web playback has a separate entry. | — | No Linux target |
+| Netflix (Web) | Seek, skip intros, adjust volume and enter or exit full screen. | [Netflix and Disney+](../remotes/netflix-disney.toml) | Remote |
+| Numpad | Enter digits on an unshifted number row. No separate keypad events. | [Digits](../remotes/digits.toml) | Covered by |
+| Opera | Opera history, search, address bar and tabs. | [Browser](../remotes/browser.toml) | Remote |
+| Pandora | Browser MPRIS where Pandora and the browser permit transport. | [Music](../remotes/music.toml) | Covered by |
+| Performance | Read memory usage and average load on demand. No continuous chart. | [System load](../remotes/performance.toml) | Remote |
+| Photos | Browse Apple Photos. No matching Linux library interface. | — | No Linux target |
+| Picasa (Legacy) | View pictures in legacy Picasa. No current official controls verified. | — | No Linux target |
+| Pixel Color | A client could sample a pixel from a permitted screen frame. Screen delivery is planned in #3 and the picker is still needed. | [Screen · #3](https://github.com/jusbenny0/remoteanything/issues/3) | Covered by |
+| Plex (Home Theater) (Legacy) | Use Plex Media Player as a replacement. No compatibility claim for old Home Theater. | [Plex Media Player](../remotes/plex.toml) | Covered by |
+| Plex (Win 10) | Operate Plex for Windows 10. No matching Linux client. | — | No Linux target |
+| Plex Media Player | Video playback, tracks, delays and picture controls in classic Plex Media Player. | [Plex Media Player](../remotes/plex.toml) | Remote |
+| Popcorn Time | Generic transport only if a running player exposes MPRIS. No fork-specific keys. | [Video](../remotes/video.toml) | Covered by |
+| Porthole | Route Mac audio to AirPlay speakers. No Porthole Linux target. | — | No Linux target |
+| PotPlayer | Control PotPlayer. No native Linux keymap verified. | — | No Linux target |
+| Powder Player | Generic transport if Powder Player exports MPRIS. Client integration unverified. | [Video](../remotes/video.toml) | Covered by |
+| Power | Lock, suspend or hibernate. Direct power requests also support reboot and shutdown. Wake and scheduling need #3. | [Power](../remotes/power.toml) | Remote |
+| PowerPoint Advanced | PowerPoint web navigation or present an imported deck in Impress. No presenter preview. | [Slide clicker](../remotes/slides.toml), [LibreOffice Impress](../remotes/impress.toml) | Covered by |
+| PowerPoint Basic | Previous and next in a running PowerPoint web show. | [Slide clicker](../remotes/slides.toml) | Remote |
+| Pyxel Edit-H | Use pointer and keyboard for the horizontal Pyxel Edit workspace. No verified tool palette. | [Touchpad](../remotes/touchpad.toml) | Covered by |
+| Pyxel Edit-V | Use pointer and keyboard for the vertical Pyxel Edit workspace. No verified tool palette. | [Touchpad](../remotes/touchpad.toml) | Covered by |
+| QuickTime Player | Control QuickTime Player. No Linux QuickTime client verified. | — | No Linux target |
+| Safari | Browse Safari. No current native Linux target. | — | No Linux target |
+| Screen | Planned in #3. Monitor selection, streaming and absolute input require client support. | [Screen · #3](https://github.com/jusbenny0/remoteanything/issues/3) | Covered by |
+| Scroll Wheel | Client wheel gestures use pointer.scroll for both axes. | [Client scroll](PROTOCOL.md#requests) | Covered by |
+| Send Text | Client text entry uses text.type with the active host layout. | [Client text input](PROTOCOL.md#requests) | Covered by |
+| Server Manager | Manage the agent locally with ractl. No control of a Unified Remote server. | [Local CLI](SETUP.md) | Covered by |
+| Skype (Legacy) | Use Teams web meeting controls for a current calling workflow. The Skype integration is retired. | [Teams web](../remotes/teams.toml) | Covered by |
+| Slide Show | Advance an already running slide show. | [Slide clicker](../remotes/slides.toml) | Remote |
+| SoundCloud | SoundCloud playback through browser MPRIS. Queue controls depend on the site. | [Music](../remotes/music.toml) | Covered by |
+| Spotify | MPRIS transport and system volume. More opens library and queue views in the focused app. | [Spotify](../remotes/spotify.toml) | Remote |
+| Spotify Advanced (Legacy) | Open playlists, filter and browse the queue on the computer. No phone-side library. | [Spotify](../remotes/spotify.toml) | Covered by |
+| Spy Mouse | Pointer location needs a visible cursor in screen frames. Screen delivery is planned in #3. | [Screen · #3](https://github.com/jusbenny0/remoteanything/issues/3) | Covered by |
+| Start | Start a fixed app or open GNOME’s application overview. | [KDE launcher](../remotes/kde-launcher.toml), [GNOME windows](../remotes/windows.toml) | Covered by |
+| Stremio | Playback, audio and subtitle menus, speed and volume. | [Stremio Web](../remotes/stremio.toml) | Remote |
+| Task Manager | Planned in #3. Listing and ending processes require explicit permission. | [Processes · #3](https://github.com/jusbenny0/remoteanything/issues/3) | Covered by |
+| TellStick | Control a TellStick switch exposed in Home Assistant through a relay. | [Home Assistant switch](../remotes/home-switch.toml) | Covered by |
+| TellStick Live | Use a compatible Telldus Live switch entity in Home Assistant. Requires separate setup. | [Home Assistant switch](../remotes/home-switch.toml) | Covered by |
+| Twitch (Web) | Twitch via browser MPRIS. Live broadcasts may reject seeking. | [Video](../remotes/video.toml) | Covered by |
+| USB-UIRT | Requires a transmitter and a working LIRC send configuration. USB-UIRT support depends on the driver. | [Infrared volume](../remotes/ir-volume.toml) | Covered by |
+| VLC | MPRIS transport plus VLC volume, subtitles, full screen, audio tracks and speed. | [VLC](../remotes/vlc.toml) | Remote |
+| VLC Advanced | Track selection, timing and playback controls in More. No VLC web library. | [VLC](../remotes/vlc.toml) | Covered by |
+| Volume | Set system volume and mute | [Volume](../remotes/volume.toml) | Remote |
+| Winamp | Control Winamp. No verified native Linux interface for this client. | — | No Linux target |
+| Windows | Switch or arrange windows with Linux desktop equivalents. | [Plasma windows](../remotes/plasma-windows.toml), [GNOME windows](../remotes/windows.toml) | Covered by |
+| Windows 8 | Navigate Windows 8. Its shell is specific to Windows. | — | No Linux target |
+| Windows Media Center | Control Windows Media Center. No Linux target. | — | No Linux target |
+| Windows Media Player | Control Windows Media Player. No Linux target. | — | No Linux target |
+| Windows Photo Viewer | Browse photos in Windows Photo Viewer. No Linux target. | — | No Linux target |
+| Windows Photos | Browse images in Windows Photos. No Linux target. | — | No Linux target |
+| XBMC (Keyboard) (Legacy) | Use current Kodi controls. Legacy XBMC keys unverified. | [Navigation](../remotes/navigation.toml), [Kodi video](../remotes/kodi.toml) | Covered by |
+| XBMC Advanced (Legacy) | Use Kodi playback and menus. No legacy XBMC network interface. | [Kodi video](../remotes/kodi.toml), [Navigation](../remotes/navigation.toml) | Covered by |
+| YouTube (Web) | Seek, captions, speed, frames, playlist controls and system volume. | [YouTube](../remotes/youtube.toml) | Remote |
+| Zoom | Meeting audio, camera, hand, participants and screen sharing. | [Zoom meeting](../remotes/zoom.toml) | Remote |

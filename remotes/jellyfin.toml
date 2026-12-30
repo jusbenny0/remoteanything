@@ -18,3 +18,45 @@ controls = [
   { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "k" }] },
   { type = "button", id = "ahead", label = "Ahead", actions = [{ do = "keys", keys = "l" }] },
 ]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "keys", keys = "down" }] },
+  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "up" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "prev-chapter", label = "Prev chapter", actions = [{ do = "keys", keys = "pagedown" }] },
+  { type = "button", id = "next-chapter", label = "Next chapter", actions = [{ do = "keys", keys = "pageup" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+p" }] },
+  { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "shift+n" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "frame-back", label = "Frame back", actions = [{ do = "keys", keys = "," }] },
+  { type = "button", id = "frame-next", label = "Frame next", actions = [{ do = "keys", keys = "." }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "slower", label = "Slower", actions = [{ do = "keys", keys = "shift+," }] },
+  { type = "button", id = "faster", label = "Faster", actions = [{ do = "keys", keys = "shift+." }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "restart", label = "Restart", actions = [{ do = "keys", keys = "home" }] },
+  { type = "button", id = "controls", label = "Controls", actions = [{ do = "keys", keys = "enter" }] },
+]

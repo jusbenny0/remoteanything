@@ -1,9 +1,11 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://docs.kdenlive.org/en/user_interface/shortcuts.html
+# https://flathub.org/apps/org.kde.kdenlive
 format = 1
 id = "kdenlive"
 name = "Kdenlive"
 description = "Review a cut in the active monitor."
+apps = ["org.kde.kdenlive"]
 permissions = ["input"]
 
 [[rows]]
@@ -15,7 +17,28 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "frame-back", label = "Frame back", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "frame-back", label = "Frame back", repeat = true, actions = [{ do = "keys", keys = "left" }] },
   { type = "button", id = "play-stop", label = "Play/stop", width = 3, actions = [{ do = "keys", keys = "space" }] },
-  { type = "button", id = "frame-next", label = "Frame next", actions = [{ do = "keys", keys = "right" }] },
+  { type = "button", id = "frame-next", label = "Frame next", repeat = true, actions = [{ do = "keys", keys = "right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "zone-start", label = "Zone start", actions = [{ do = "keys", keys = "shift+i" }] },
+  { type = "button", id = "zone-end", label = "Zone end", actions = [{ do = "keys", keys = "shift+o" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "play-zone", label = "Play zone", actions = [{ do = "keys", keys = "ctrl+space" }] },
+  { type = "button", id = "loop-zone", label = "Loop zone", actions = [{ do = "keys", keys = "ctrl+shift+space" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "back-1s", label = "Back 1s", actions = [{ do = "keys", keys = "shift+left" }] },
+  { type = "button", id = "ahead-1s", label = "Ahead 1s", actions = [{ do = "keys", keys = "shift+right" }] },
 ]

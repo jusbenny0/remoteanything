@@ -13,3 +13,25 @@ controls = [
   { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "ctrl+p" }] },
   { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "ctrl+n" }] },
 ]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "keys", keys = "ctrl+-" }] },
+  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "ctrl+m" }] },
+  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "ctrl+=" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "ctrl+shift+left" }] },
+  { type = "button", id = "ahead", label = "Ahead", actions = [{ do = "keys", keys = "ctrl+shift+right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "shuffle-rest", label = "Shuffle rest", actions = [{ do = "keys", keys = "ctrl+shift+r" }] },
+  { type = "button", id = "stop", label = "Stop", actions = [{ do = "keys", keys = "ctrl+s" }] },
+]

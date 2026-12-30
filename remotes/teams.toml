@@ -16,3 +16,17 @@ controls = [
 controls = [
   { type = "button", id = "mute-unmute", label = "Mute/unmute", actions = [{ do = "keys", keys = "ctrl+shift+m" }] },
 ]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "chats", label = "Chats", actions = [{ do = "keys", keys = "ctrl+alt+b" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "share-tray", label = "Share tray", actions = [{ do = "keys", keys = "ctrl+shift+e" }] },
+  { type = "button", id = "toolbar", label = "Toolbar", actions = [{ do = "keys", keys = "ctrl+shift+space" }] },
+]

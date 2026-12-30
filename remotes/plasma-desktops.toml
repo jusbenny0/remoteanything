@@ -4,7 +4,7 @@
 format = 1
 id = "plasma-desktops"
 name = "Plasma desktops"
-description = "Switch desktops or move a window across a horizontal layout."
+description = "Navigate the desktop grid and move the active window in Plasma."
 permissions = ["input"]
 
 [[rows]]
@@ -17,4 +17,27 @@ controls = [
 controls = [
   { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "meta+ctrl+left" }] },
   { type = "button", id = "next", label = "Next", width = 2, actions = [{ do = "keys", keys = "meta+ctrl+right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "up", label = "Up", actions = [{ do = "keys", keys = "meta+ctrl+up" }] },
+  { type = "button", id = "down", label = "Down", actions = [{ do = "keys", keys = "meta+ctrl+down" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "move-up", label = "Move up", actions = [{ do = "keys", keys = "meta+ctrl+shift+up" }] },
+  { type = "button", id = "move-down", label = "Move down", actions = [{ do = "keys", keys = "meta+ctrl+shift+down" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "desktop-1", label = "Desktop 1", actions = [{ do = "keys", keys = "meta+f1" }] },
+  { type = "button", id = "desktop-2", label = "Desktop 2", actions = [{ do = "keys", keys = "meta+f2" }] },
+  { type = "button", id = "desktop-3", label = "Desktop 3", actions = [{ do = "keys", keys = "meta+f3" }] },
+  { type = "button", id = "desktop-4", label = "Desktop 4", actions = [{ do = "keys", keys = "meta+f4" }] },
 ]

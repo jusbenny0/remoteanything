@@ -1,10 +1,13 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://docs.kde.org/stable_kf6/en/okular/okular/presentationMode.html
 # https://docs.kde.org/stable_kf6/en/okular/okular/navigating.html
+# https://flathub.org/apps/org.kde.okular
+# Move the pointer to the top to reach the presentation toolbar.
 format = 1
 id = "okular"
 name = "Okular presentation"
 description = "Step through a PDF already in presentation mode."
+apps = ["org.kde.okular"]
 permissions = ["input"]
 
 [[rows]]
@@ -16,4 +19,10 @@ controls = [
 [[rows]]
 controls = [
   { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "down" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "touchpad" },
 ]

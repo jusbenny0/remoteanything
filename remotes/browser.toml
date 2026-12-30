@@ -2,10 +2,18 @@
 # https://support.google.com/chrome/answer/157179?hl=en
 # https://support.mozilla.org/en-US/kb/keyboard-shortcuts-perform-firefox-tasks-quickly
 # https://help.opera.com/en/latest/shortcuts/
+# https://learn.microsoft.com/en-us/deployedge/edge-learnmore-configurable-edge-commands
+# https://learn.microsoft.com/en-us/deployedge/microsoft-edge-supported-operating-systems
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+# https://flathub.org/apps/org.mozilla.firefox
+# https://flathub.org/apps/com.google.Chrome
+# https://flathub.org/apps/com.opera.Opera
+# https://flathub.org/apps/com.microsoft.Edge
 format = 1
 id = "browser"
 name = "Browser"
-description = "Browse history in Firefox, Chrome or Opera."
+description = "Navigate Firefox, Chrome, Edge or Opera with the browser focused."
+apps = ["org.mozilla.firefox", "com.google.Chrome", "com.opera.Opera", "com.microsoft.Edge", "firefox"]
 permissions = ["input"]
 
 [[rows]]
@@ -17,4 +25,26 @@ controls = [
 [[rows]]
 controls = [
   { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "alt+left" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "address", label = "Address", actions = [{ do = "keys", keys = "ctrl+l" }] },
+  { type = "button", id = "find", label = "Find", actions = [{ do = "keys", keys = "ctrl+f" }] },
+  { type = "keyboard" },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "new-tab", label = "New tab", actions = [{ do = "keys", keys = "ctrl+t" }] },
+  { type = "button", id = "reopen", label = "Reopen", actions = [{ do = "keys", keys = "ctrl+shift+t" }] },
+  { type = "button", id = "close-tab", label = "Close tab", actions = [{ do = "keys", keys = "ctrl+w" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "touchpad" },
 ]

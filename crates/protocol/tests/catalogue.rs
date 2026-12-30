@@ -4,7 +4,6 @@ use std::fs;
 use std::path::Path;
 
 use remoteanything_protocol::keys;
-use remoteanything_protocol::message::Permission;
 use remoteanything_protocol::remote::{Action, Control, Remote};
 
 // Same action under another label, key alias or modifier order.
@@ -24,22 +23,25 @@ fn check_controls(remote: &Remote) -> BTreeSet<Vec<String>> {
     let id = &remote.id;
     let mut permissions = BTreeSet::new();
     let mut controls = BTreeSet::new();
+    let mut expanded = false;
+    let mut primary = 0;
     for row in &remote.rows {
         assert!(!row.controls.is_empty(), "{id}: empty row");
+        assert!(!expanded || row.more, "{id}: primary row after More");
+        expanded = row.more;
+        if !expanded {
+            primary += row.controls.len();
+        }
         for control in &row.controls {
+            permissions.extend(control.permissions());
             let steps = match control {
                 Control::Label { .. } => continue,
-                Control::Touchpad { .. } => {
-                    permissions.insert(Permission::Input);
-                    vec!["touchpad".into()]
-                }
-                Control::Volume { .. } => {
-                    permissions.insert(Permission::Audio);
-                    vec!["volume".into()]
-                }
-                Control::Button { label, actions, .. } => {
+                Control::Touchpad { .. } => vec!["touchpad".into()],
+                Control::Volume { .. } => vec!["volume".into()],
+                Control::Keyboard { .. } => vec!["keyboard".into()],
+                Control::NowPlaying { player, .. } => vec![format!("now_playing {player:?}")],
+                Control::Button { label, actions, hold, .. } => {
                     assert!(!label.trim().is_empty(), "{id}: missing button label");
-                    permissions.extend(actions.iter().filter_map(Action::permission));
                     for action in actions {
                         if let Action::Launch { app } = action {
                             // Keep this list in sync with the upstream .desktop files linked in TOML.
@@ -49,12 +51,19 @@ fn check_controls(remote: &Remote) -> BTreeSet<Vec<String>> {
                             );
                         }
                     }
-                    actions.iter().map(fingerprint).collect()
+                    if let Some(key) = hold {
+                        vec![format!("hold {}", keys::code(key).unwrap())]
+                    } else {
+                        actions.iter().map(fingerprint).collect()
+                    }
                 }
+                _ => panic!("{id}: add a catalogue check before shipping a new control type"),
             };
             assert!(controls.insert(steps), "{id}: repeated control actions");
         }
     }
+    // A numeric keypad needs its full grid on one screen.
+    assert!(primary <= 6 || id == "digits", "{id}: put secondary controls in More");
     assert!(!controls.is_empty(), "{id}: no usable controls");
     assert_eq!(permissions, remote.permissions, "{id}: excess permissions");
     controls
@@ -63,6 +72,8 @@ fn check_controls(remote: &Remote) -> BTreeSet<Vec<String>> {
 #[test]
 fn catalogue_is_valid_and_distinct() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let index = fs::read_to_string(root.join("docs/CATALOGUE.md")).unwrap();
+    let (index, _) = index.split_once("## How the controls work").unwrap();
     let mut ids = BTreeSet::new();
     let mut names = BTreeSet::new();
     let mut layouts = BTreeMap::new();
@@ -76,6 +87,7 @@ fn catalogue_is_valid_and_distinct() {
         let id = &remote.id;
         assert_eq!(path.file_stem().unwrap(), id.as_str(), "{path:?}");
         assert!(ids.insert(id.clone()), "duplicate ID {id}");
+        assert!(index.contains(&format!("(../remotes/{id}.toml)")), "{id}: missing from the index");
         assert!(
             !root.join("examples/remotes").join(format!("{id}.toml")).exists(),
             "{id}: importing this remote would overwrite a shipped example"

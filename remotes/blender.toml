@@ -1,9 +1,11 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://github.com/blender/blender/blob/ae6115cbca7fd281f4afde8886911429ca8a5030/scripts/presets/keyconfig/keymap_data/blender_default.py
+# https://flathub.org/apps/org.blender.Blender
 format = 1
 id = "blender"
 name = "Blender timeline"
 description = "Review animation with the Blender keymap and Space set to Play."
+apps = ["org.blender.Blender", "blender"]
 permissions = ["input"]
 
 [[rows]]
@@ -14,7 +16,21 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "back", label = "Back", repeat = true, actions = [{ do = "keys", keys = "left" }] },
   { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
-  { type = "button", id = "forward", label = "Forward", actions = [{ do = "keys", keys = "right" }] },
+  { type = "button", id = "forward", label = "Forward", repeat = true, actions = [{ do = "keys", keys = "right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "prev-key", label = "Prev key", actions = [{ do = "keys", keys = "up" }] },
+  { type = "button", id = "next-key", label = "Next key", actions = [{ do = "keys", keys = "down" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "jump-back", label = "Jump back", actions = [{ do = "keys", keys = "ctrl+left" }] },
+  { type = "button", id = "jump-ahead", label = "Jump ahead", actions = [{ do = "keys", keys = "ctrl+right" }] },
 ]

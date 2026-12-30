@@ -1,9 +1,11 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://help.gnome.org/evince/movingaround.html
+# https://flathub.org/apps/org.gnome.Evince
 format = 1
 id = "evince"
 name = "Evince"
 description = "Turn pages in GNOME Document Viewer."
+apps = ["org.gnome.Evince", "evince"]
 permissions = ["input"]
 
 [[rows]]
@@ -16,4 +18,19 @@ controls = [
 controls = [
   { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "ctrl+pageup" }] },
   { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "ctrl+pagedown" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "first", label = "First", actions = [{ do = "keys", keys = "ctrl+home" }] },
+  { type = "button", id = "last", label = "Last", actions = [{ do = "keys", keys = "ctrl+end" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "zoom-out", label = "Zoom out", actions = [{ do = "keys", keys = "ctrl+-" }] },
+  { type = "button", id = "zoom-in", label = "Zoom in", actions = [{ do = "keys", keys = "ctrl+shift+=" }] },
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
 ]

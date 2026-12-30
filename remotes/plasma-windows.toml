@@ -18,3 +18,24 @@ controls = [
 controls = [
   { type = "button", id = "switch", label = "Switch", actions = [{ do = "keys", keys = "alt+tab" }] },
 ]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "tile-left", label = "Tile left", actions = [{ do = "keys", keys = "meta+left" }] },
+  { type = "button", id = "tile-right", label = "Tile right", actions = [{ do = "keys", keys = "meta+right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "restore", label = "Restore", actions = [{ do = "keys", keys = "meta+backspace" }] },
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+alt+tab" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "focus-left", label = "Focus left", actions = [{ do = "keys", keys = "meta+alt+left" }] },
+  { type = "button", id = "focus-right", label = "Focus right", actions = [{ do = "keys", keys = "meta+alt+right" }] },
+]

@@ -18,3 +18,25 @@ controls = [
   { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "k" }] },
   { type = "button", id = "frame-next", label = "Frame next", actions = [{ do = "keys", keys = "shift+right" }] },
 ]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "j" }] },
+  { type = "button", id = "ahead", label = "Ahead", actions = [{ do = "keys", keys = "l" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "keys", keys = "down" }] },
+  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "up" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+  { type = "button", id = "settings", label = "Settings", actions = [{ do = "keys", keys = "h" }] },
+]

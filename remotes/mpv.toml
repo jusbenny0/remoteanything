@@ -1,9 +1,12 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://mpv.io/manual/stable/
+# https://flathub.org/apps/io.mpv.Mpv
+# Number and symbol shortcuts assume a US layout. Audio track uses #.
 format = 1
 id = "mpv"
 name = "mpv"
 description = "Watch a video with the default input bindings."
+apps = ["io.mpv.Mpv", "mpv"]
 permissions = ["input"]
 
 [[rows]]
@@ -17,4 +20,49 @@ controls = [
   { type = "button", id = "back-5s", label = "Back 5s", actions = [{ do = "keys", keys = "left" }] },
   { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
   { type = "button", id = "ahead-5s", label = "Ahead 5s", actions = [{ do = "keys", keys = "right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "keys", keys = "9" }] },
+  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "0" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+," }] },
+  { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "enter" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "subtitle-track", label = "Subtitle track", actions = [{ do = "keys", keys = "j" }] },
+  { type = "button", id = "audio-track", label = "Audio track", actions = [{ do = "keys", keys = "shift+3" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "slower", label = "Slower", actions = [{ do = "keys", keys = "[" }] },
+  { type = "button", id = "normal", label = "Normal", actions = [{ do = "keys", keys = "backspace" }] },
+  { type = "button", id = "faster", label = "Faster", actions = [{ do = "keys", keys = "]" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "subs-earlier", label = "Subs earlier", actions = [{ do = "keys", keys = "z" }] },
+  { type = "button", id = "subs-later", label = "Subs later", actions = [{ do = "keys", keys = "shift+z" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "time", label = "Time", actions = [{ do = "keys", keys = "o" }] },
+  { type = "button", id = "frame-back", label = "Frame back", actions = [{ do = "keys", keys = "," }] },
+  { type = "button", id = "frame-next", label = "Frame next", actions = [{ do = "keys", keys = "." }] },
 ]

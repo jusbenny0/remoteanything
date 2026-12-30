@@ -1,10 +1,12 @@
-# Checked 2026-12-30 against documentation or source. Live testing: none.
+# Checked 2026-12-30 against documentation or source. Live testing: agent detected missing obs-cmd, no live recording.
 # https://github.com/grigio/obs-cmd
-# Enable authenticated WebSocket control. Configure OBS_WEBSOCKET_URL in the agent environment, never here.
+# https://flathub.org/apps/com.obsproject.Studio
+# Enable authenticated WebSocket control. Set OBS_WEBSOCKET_URL in the agent environment. Chapters require Hybrid MP4.
 format = 1
 id = "obs"
 name = "OBS recording"
 description = "Control recording via obs-cmd and OBS WebSocket v5."
+apps = ["com.obsproject.Studio", "obs"]
 permissions = ["command"]
 
 [[rows]]
@@ -21,5 +23,16 @@ controls = [
 controls = [
   { type = "button", id = "pause-resume", label = "Pause/resume", actions = [
     { do = "command", argv = ["obs-cmd", "recording", "toggle-pause"], timeout_s = 5 },
+  ] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "status", label = "Status", actions = [
+    { do = "command", argv = ["obs-cmd", "recording", "status"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "chapter", label = "Chapter", actions = [
+    { do = "command", argv = ["obs-cmd", "recording", "create-chapter"], timeout_s = 5 },
   ] },
 ]

@@ -22,3 +22,14 @@ controls = [
     { do = "command", argv = ["brightnessctl", "-c", "backlight", "set", "50%"], timeout_s = 5 },
   ] },
 ]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "dimmer", label = "Dimmer", repeat = true, actions = [
+    { do = "command", argv = ["brightnessctl", "-c", "backlight", "set", "5%-"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "brighter", label = "Brighter", repeat = true, actions = [
+    { do = "command", argv = ["brightnessctl", "-c", "backlight", "set", "+5%"], timeout_s = 5 },
+  ] },
+]

@@ -1,10 +1,14 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://support.google.com/chrome/answer/157179?hl=en
 # https://support.mozilla.org/en-US/kb/keyboard-shortcuts-perform-firefox-tasks-quickly
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+# https://flathub.org/apps/org.mozilla.firefox
+# https://flathub.org/apps/com.google.Chrome
 format = 1
 id = "tabs"
 name = "Browser tabs"
 description = "Switch between tabs in Chrome or Firefox."
+apps = ["org.mozilla.firefox", "com.google.Chrome", "firefox"]
 permissions = ["input"]
 
 [[rows]]
@@ -16,4 +20,19 @@ controls = [
 [[rows]]
 controls = [
   { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "ctrl+pagedown" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "new", label = "New", actions = [{ do = "keys", keys = "ctrl+t" }] },
+  { type = "button", id = "reopen", label = "Reopen", actions = [{ do = "keys", keys = "ctrl+shift+t" }] },
+  { type = "button", id = "close", label = "Close", actions = [{ do = "keys", keys = "ctrl+w" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "address", label = "Address", actions = [{ do = "keys", keys = "ctrl+l" }] },
+  { type = "keyboard" },
 ]

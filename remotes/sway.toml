@@ -23,3 +23,25 @@ controls = [
     { do = "command", argv = ["swaymsg", "workspace", "back_and_forth"], timeout_s = 5 },
   ] },
 ]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "move-back", label = "Move back", actions = [
+    { do = "command", argv = ["swaymsg", "move", "container", "to", "workspace", "prev"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "move-ahead", label = "Move ahead", actions = [
+    { do = "command", argv = ["swaymsg", "move", "container", "to", "workspace", "next"], timeout_s = 5 },
+  ] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "local-back", label = "Local back", actions = [
+    { do = "command", argv = ["swaymsg", "workspace", "prev_on_output"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "local-next", label = "Local next", actions = [
+    { do = "command", argv = ["swaymsg", "workspace", "next_on_output"], timeout_s = 5 },
+  ] },
+]

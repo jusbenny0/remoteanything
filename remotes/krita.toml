@@ -1,10 +1,12 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://docs.krita.org/en/user_manual/getting_started/navigation.html
+# https://flathub.org/apps/org.kde.krita
 # Use a layout with unshifted number keys.
 format = 1
 id = "krita"
 name = "Krita"
 description = "Check the canvas orientation without changing the artwork."
+apps = ["org.kde.krita"]
 permissions = ["input"]
 
 [[rows]]
@@ -17,4 +19,18 @@ controls = [
 [[rows]]
 controls = [
   { type = "button", id = "mirror", label = "Mirror", actions = [{ do = "keys", keys = "m" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "zoom-out", label = "Zoom out", actions = [{ do = "keys", keys = "-" }] },
+  { type = "button", id = "zoom-in", label = "Zoom in", actions = [{ do = "keys", keys = "shift+=" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "mirror-here", label = "Mirror here", actions = [{ do = "keys", keys = "alt+m" }] },
+  { type = "touchpad", width = 3 },
 ]
