@@ -64,7 +64,7 @@ class MediaService : Service() {
     private var problem: Int? = null
     private var isEnded = false
     /** At the start it tells about the networks there are, which is no news. */
-    private val networks by lazy { Networks(this) { link?.refresh() ?: connect() } }
+    private val networks by lazy { Networks(this) { if (link != null) link?.refresh() else if (failures > 0) connect() } }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {

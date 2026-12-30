@@ -1,0 +1,388 @@
+#!/usr/bin/env python3
+"""The Android app with the real agent, in an emulator that is already running.
+
+    cargo build -p remoteanything-daemon -p remoteanything-cli
+    (cd apps/android && ./gradlew assembleDebug)
+    dbus-run-session -- python3 tests/android.py --pictures pictures
+
+Pairs the app and then uses everything that works without its page: the widget,
+the tile, the notification, and waking the computer. A media player that only
+writes down what it was told shows whether a press arrived. It installs the app
+and sets a PIN, so it touches nothing but an emulator.
+"""
+import argparse, os, pty, re, subprocess, sys, tempfile, threading, time
+import xml.etree.ElementTree as ElementTree
+from pathlib import Path
+
+TOP = Path(__file__).resolve().parent.parent
+BIN = Path(os.environ.get("CARGO_TARGET_DIR", TOP / "target")) / "debug"
+APK = TOP / "apps/android/app/build/outputs/apk/debug/app-debug.apk"
+APP = "io.github.jusbenny0.remoteanything"
+PORT = 29797
+PIN = "1470"
+
+
+def player(log):
+    """A media player on the session bus."""
+    import dbus, dbus.mainloop.glib, dbus.service
+    from gi.repository import GLib
+
+    dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
+    root, own = "org.mpris.MediaPlayer2", "org.mpris.MediaPlayer2.Player"
+    titles = ["Slow Train North", "Over the Hills and Back"]
+
+    class Player(dbus.service.Object):
+        status, title = "Playing", 0
+
+        def told(self, what, **changes):
+            with open(log, "a") as file:
+                file.write(what + "\n")
+            for name, value in changes.items():
+                setattr(self, name, value)
+            now = self.all()
+            self.PropertiesChanged(own, {key: now[key] for key in ("PlaybackStatus", "Metadata")}, [])
+
+        def all(self):
+            meta = {
+                "mpris:trackid": dbus.ObjectPath(f"/track/{self.title}"),
+                "mpris:length": dbus.Int64(214_000_000),
+                "xesam:title": titles[self.title],
+                "xesam:artist": dbus.Array(["The Quiet Post"], signature="s"),
+            }
+            can = {f"Can{what}": True for what in ("Control", "Play", "Pause", "GoNext", "GoPrevious")}
+            return {"PlaybackStatus": self.status, "Metadata": dbus.Dictionary(meta, signature="sv"),
+                    "Position": dbus.Int64(81_000_000), "Rate": 1.0, "CanSeek": False, **can}
+
+        @dbus.service.method(own)
+        def PlayPause(self):
+            self.told("PlayPause", status="Paused" if self.status == "Playing" else "Playing")
+
+        @dbus.service.method(own)
+        def Play(self):
+            self.told("Play", status="Playing")
+
+        @dbus.service.method(own)
+        def Pause(self):
+            self.told("Pause", status="Paused")
+
+        @dbus.service.method(own)
+        def Next(self):
+            self.told("Next", title=(self.title + 1) % 2)
+
+        @dbus.service.method(own)
+        def Previous(self):
+            self.told("Previous", title=(self.title - 1) % 2)
+
+        @dbus.service.method(dbus.PROPERTIES_IFACE, in_signature="ss", out_signature="v")
+        def Get(self, interface, name):
+            return self.GetAll(interface)[name]
+
+        @dbus.service.method(dbus.PROPERTIES_IFACE, in_signature="s", out_signature="a{sv}")
+        def GetAll(self, interface):
+            return self.all() if interface == own else {"Identity": "Player", "DesktopEntry": "player"}
+
+        @dbus.service.signal(dbus.PROPERTIES_IFACE, signature="sa{sv}as")
+        def PropertiesChanged(self, interface, changed, gone):
+            pass
+
+    name = dbus.service.BusName(f"{root}.test", dbus.SessionBus())
+    kept = Player(name, "/org/mpris/MediaPlayer2")
+    GLib.MainLoop().run()
+    return kept
+
+
+class Computer:
+    def __init__(self, work):
+        self.root, self.heard = work / "root", work / "heard"
+        self.heard.touch()
+        (self.root / "config").mkdir(parents=True)
+        (self.root / "config/config.toml").write_text('networks = "everywhere"\ndiscovery = "off"\n')
+        self.log = open(work / "agent.log", "w")
+        self.player = subprocess.Popen([sys.executable, __file__, "--player", self.heard])
+        self.agent = None
+        self.start()
+
+    def start(self):
+        self.agent = subprocess.Popen(
+            [BIN / "remoteanythingd", "--root", self.root, "--port", str(PORT), "--power-dry-run"], stderr=self.log,
+        )
+        until(lambda: self.ractl("devices") is not None, 20, "the agent to start")
+
+    def stop(self):
+        self.agent.terminate()
+        self.agent.wait()
+
+    def end(self):
+        self.stop()
+        self.player.terminate()
+
+    def ractl(self, *args):
+        done = subprocess.run([BIN / "ractl", "--root", self.root, *args], capture_output=True, text=True)
+        return done.stdout if done.returncode == 0 else None
+
+    def pair(self, use):
+        """Runs `ractl pair` as a person would, who agrees. `use` gets the link."""
+        pid, terminal = pty.fork()
+        if pid == 0:
+            os.execv(BIN / "ractl", ["ractl", "--root", str(self.root), "pair"])
+        seen, answered = "", 0
+
+        def read(pattern):
+            nonlocal seen, answered
+            while not (found := re.search(pattern, seen[answered:])):
+                try:
+                    seen += os.read(terminal, 4096).decode(errors="replace")
+                except OSError:
+                    raise SystemExit(f"ractl ended before {pattern}:\n{seen}")
+            answered += found.end()
+            return found
+
+        first = read(r"on your phones\? \[Y/n\]|(https://\S+#pair\S+)\s")
+        if not first[1]:
+            os.write(terminal, b"n\n")
+            first = read(r"(https://\S+#pair\S+)\s")
+        use(first[1])
+        read(r"Allow\? \[y/N\]")
+        os.write(terminal, b"y\n")
+        read(r"screen directly\? \[y/N\]")
+        os.write(terminal, b"n\n")
+        read(r"paired")
+        os.close(terminal)
+        os.waitpid(pid, 0)
+
+    def hears(self, what, do):
+        """Whether the player is told exactly this, once."""
+        before = len(self.heard.read_text().split())
+        do()
+        until(lambda: len(self.heard.read_text().split()) > before, 30, f"the player to hear {what}")
+        time.sleep(1)
+        heard = self.heard.read_text().split()[before:]
+        check(f"the player hears {what}", heard == [what], heard)
+
+
+class Phone:
+    def __init__(self, pictures):
+        self.pictures, self.count = pictures, 0
+
+    def shell(self, *command):
+        return subprocess.run(["adb", "shell", *command], capture_output=True, text=True, timeout=150).stdout.strip()
+
+    def nodes(self):
+        self.shell("rm -f /sdcard/ui.xml; uiautomator dump /sdcard/ui.xml")
+        text = self.shell("cat /sdcard/ui.xml")
+        try:
+            return list(ElementTree.fromstring(text).iter("node"))
+        except ElementTree.ParseError:
+            return []
+
+    def find(self, pattern):
+        for node in self.nodes():
+            for name in ("text", "content-desc"):
+                if re.fullmatch(pattern, node.get(name) or "", re.IGNORECASE):
+                    return node
+        return None
+
+    def wait(self, pattern, seconds=40):
+        return until(lambda: self.find(pattern), seconds, f"“{pattern}” on the phone")
+
+    def tap(self, pattern, seconds=40):
+        left, top, right, bottom = map(int, re.findall(r"\d+", self.wait(pattern, seconds).get("bounds")))
+        self.shell("input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+
+    def picture(self, name):
+        time.sleep(1.5)
+        self.count += 1
+        with open(self.pictures / f"{self.count:02d}-{name}.png", "wb") as file:
+            subprocess.run(["adb", "exec-out", "screencap", "-p"], stdout=file, timeout=60)
+
+    def home(self):
+        self.shell("input", "keyevent", "HOME")
+
+    def app(self, *how):
+        self.shell("am", "start", "-n", f"{APP}/.MainActivity", *how)
+
+    def tile(self):
+        self.shell("cmd", "statusbar", "click-tile", f"{APP}/.PlayTile")
+
+    def quit(self):
+        """Ends the app as Android does when it needs the memory, so nothing of the page is left."""
+        self.home()
+        time.sleep(6)
+        self.shell("am", "kill", APP)
+        until(lambda: not self.shell("pidof", APP), 20, "the app to end")
+
+
+def until(what, seconds, name):
+    end = time.monotonic() + seconds
+    while True:
+        if result := what():
+            return result
+        if time.monotonic() > end:
+            raise AssertionError(f"waited for {name}")
+        time.sleep(0.5)
+
+
+failed = []
+
+
+def check(name, is_right, seen=""):
+    print(("ok    " if is_right else "FAIL  ") + name, "" if is_right else seen, flush=True)
+    if not is_right:
+        failed.append(name)
+
+
+def pairing(computer, phone):
+    """Pairing."""
+    # A phone that has just started is slow, and says so in a window over the app.
+    phone.shell("settings put global hide_error_dialogs 1; am wait-for-broadcast-idle")
+    if late := phone.find("Wait"):
+        phone.tap(late.get("text"))
+    until(lambda: float(phone.shell("cat", "/proc/loadavg").split()[0]) < 4, 120, "the phone to settle")
+    phone.shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0")
+    phone.shell("settings put global animator_duration_scale 0; svc power stayon true; cmd uimode night no")
+
+    # The emulator reaches this computer at another address than the code says.
+    def scan(link):
+        link = re.sub(r"https://[^/]+", f"https://10.0.2.2:{PORT}", link)
+        phone.app("-a", "android.intent.action.SEND", "-t", "text/plain", "--es", "android.intent.extra.TEXT", f"'{link}'")
+        phone.tap("Connect", 120)
+
+    computer.pair(scan)
+    check("one device is paired", len(computer.ractl("devices").splitlines()) == 1, computer.ractl("devices"))
+    time.sleep(12)
+    phone.picture("page")
+
+
+def widget(computer, phone):
+    """The widget, with the app ended."""
+    phone.app("-a", f"{APP}.CHANGE")
+    phone.tap("Outside the app")
+    phone.wait("Quick Settings tile")
+    phone.picture("outside")
+    phone.tap("Add the widget to the home screen")
+    phone.tap("Add to home screen|Add automatically|Add")
+    time.sleep(3)
+    phone.quit()
+    phone.wait("Play or pause")
+    phone.picture("widget")
+    computer.hears("PlayPause", lambda: phone.tap("Play or pause"))
+    computer.hears("Next", lambda: phone.tap("Next"))
+    phone.picture("widget-pressed")
+    check("the app has not opened", phone.find("Connection") is None)
+    phone.tap("Lock or sleep")
+    phone.wait("Sleep")
+    phone.picture("question")
+    check("nothing is locked before the answer", "power/" not in (computer.ractl("log") or ""))
+    phone.tap("Lock")
+    until(lambda: "power/lock" in (computer.ractl("log") or ""), 30, "the lock in the log")
+    check("the computer is locked after it", True)
+    check("it is still the same device", len(computer.ractl("devices").splitlines()) == 1)
+
+
+def tile(computer, phone):
+    """The tile."""
+    phone.app("-a", f"{APP}.CHANGE")
+    phone.tap("Outside the app")
+    phone.tap("Quick Settings tile")
+    phone.tap("Add tile")
+    time.sleep(2)
+    phone.shell("cmd statusbar expand-settings")
+    phone.picture("tile")
+    computer.hears("PlayPause", phone.tile)
+    phone.shell("cmd statusbar collapse")
+
+
+def notification(computer, phone):
+    """The notification."""
+    phone.tap("Media in the notifications")
+    time.sleep(6)
+    phone.home()
+    phone.shell("cmd statusbar expand-notifications")
+    phone.wait("Over the Hills and Back|Slow Train North")
+    phone.picture("notification")
+    computer.hears("Next", lambda: phone.tap("Next"))
+    phone.shell("cmd statusbar collapse")
+
+
+def locked(computer, phone):
+    """On the locked phone."""
+    phone.shell("locksettings", "set-pin", PIN)
+    phone.shell("svc power stayon false; input keyevent SLEEP")
+    time.sleep(3)
+    phone.shell("input keyevent WAKEUP")
+    phone.wait("Over the Hills and Back|Slow Train North")
+    check("the phone is locked", "mDreamingLockscreen=true" in phone.shell("dumpsys window") or "isKeyguardShowing=true" in phone.shell("dumpsys window"))
+    phone.picture("locked")
+    computer.hears("Next", lambda: phone.tap("Next"))
+    computer.hears("PlayPause", phone.tile)
+    phone.shell("input keyevent WAKEUP; wm dismiss-keyguard")
+    time.sleep(2)
+    phone.shell(f"input text {PIN}; input keyevent ENTER")
+    time.sleep(2)
+    phone.shell("locksettings", "clear", "--old", PIN)
+    phone.shell("svc power stayon true")
+
+
+def asleep(computer, phone):
+    """The computer is asleep."""
+    phone.home()
+    computer.stop()
+    phone.app()
+    phone.wait("Wake up", 90)
+    phone.picture("asleep")
+    phone.tap("Wake up")
+    phone.wait("The signal was sent.*")
+    phone.picture("woken")
+    computer.start()
+    until(lambda: phone.find("Wake up") is None, 60, "the page to come back")
+    check("the page comes back by itself", True)
+
+
+def removed(computer, phone):
+    """A removed phone."""
+    computer.ractl("revoke", computer.ractl("devices").split()[0])
+    phone.home()
+    time.sleep(3)
+    before = computer.heard.read_text()
+    phone.tap("Play or pause")
+    phone.wait("Open the app and pair the computer")
+    phone.picture("removed")
+    check("nothing reaches the player any more", computer.heard.read_text() == before)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--player", help=argparse.SUPPRESS)
+    parser.add_argument("--pictures", type=Path, default=Path("pictures"))
+    args = parser.parse_args()
+    if args.player:
+        return player(args.player)
+    if subprocess.run(["adb", "shell", "getprop", "ro.boot.qemu"], capture_output=True, text=True).stdout.strip() != "1":
+        raise SystemExit("this is not an emulator")
+    args.pictures.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["adb", "install", "-r", APK], check=True)
+    with tempfile.TemporaryDirectory() as work:
+        computer, phone = Computer(Path(work)), Phone(args.pictures.resolve())
+        try:
+            for part in (pairing, widget, tile, notification, locked, asleep, removed):
+                print("\n" + part.__doc__, flush=True)
+                try:
+                    part(computer, phone)
+                except (AssertionError, subprocess.TimeoutExpired) as error:
+                    check(str(error), False)
+                    phone.picture("failed")
+                    seen = [node.get("text") or node.get("content-desc") for node in phone.nodes()]
+                    print("on the phone:", [text for text in seen if text], flush=True)
+                    if part is pairing:
+                        break
+                    phone.shell("cmd statusbar collapse")
+        finally:
+            with open(phone.pictures / "phone.log", "w") as file:
+                subprocess.run(["adb", "logcat", "-d"], stdout=file)
+            computer.end()
+            print("\nagent:\n" + (Path(work) / "agent.log").read_text()[-3000:])
+    sys.exit(1 if failed else 0)
+
+
+if __name__ == "__main__":
+    main()
