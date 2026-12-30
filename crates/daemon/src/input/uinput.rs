@@ -3,14 +3,20 @@
 use std::io;
 
 use evdev::uinput::VirtualDevice;
-use evdev::{AttributeSet, EventType, InputEvent, KeyCode, RelativeAxisCode as Rel};
+use evdev::{
+    AbsInfo, AbsoluteAxisCode as Abs, AttributeSet, EventType, InputEvent, KeyCode, RelativeAxisCode as Rel,
+    UinputAbsSetup,
+};
 
 use super::{Event, Sink};
 
 pub const DEVICE_NAME: &str = "RemoteAnything virtual input";
+pub const PLACES_NAME: &str = "RemoteAnything virtual pointer";
 
 pub struct Uinput {
     device: VirtualDevice,
+    /// Of its own, because no mouse has both kinds of axes.
+    places: VirtualDevice,
 }
 
 impl Uinput {
@@ -32,7 +38,16 @@ impl Uinput {
             .with_keys(&keys)?
             .with_relative_axes(&axes)?
             .build()?;
-        Ok(Uinput { device })
+        let far = AbsInfo::new(0, 0, super::FAR, 0, 0, 0);
+        let places = VirtualDevice::builder()?
+            .name(PLACES_NAME)
+            // A button makes it a mouse for the desktop, like that of a virtual
+            // machine. It is never pressed.
+            .with_keys(&AttributeSet::from_iter([KeyCode::BTN_LEFT]))?
+            .with_absolute_axis(&UinputAbsSetup::new(Abs::ABS_X, far))?
+            .with_absolute_axis(&UinputAbsSetup::new(Abs::ABS_Y, far))?
+            .build()?;
+        Ok(Uinput { device, places })
     }
 }
 
@@ -42,9 +57,12 @@ impl Sink for Uinput {
             .iter()
             .map(|e| match *e {
                 Event::Key(code, down) => InputEvent::new(EventType::KEY.0, code, down.into()),
+                Event::Abs(axis, value) => InputEvent::new(EventType::ABSOLUTE.0, axis, value),
                 Event::Rel(axis, value) => InputEvent::new(EventType::RELATIVE.0, axis, value),
             })
             .collect();
-        self.device.emit(&events)
+        // A frame never mixes the two.
+        let is_place = matches!(frame.first(), Some(Event::Abs(..)));
+        if is_place { self.places.emit(&events) } else { self.device.emit(&events) }
     }
 }

@@ -120,6 +120,13 @@ asked about separately; later `ractl allow ID files clipboard screen` allows
 them and `ractl deny ID …` takes any permission away, both at once.
 The clipboard also needs the package `wl-clipboard`.
 
+The picture of the screen needs GStreamer: `gst-launch-1.0`, the usual plugins
+(base and good) and the one for PipeWire (`gst-plugin-pipewire` on Arch,
+`gstreamer1.0-pipewire` on Debian and Ubuntu, `pipewire-gstreamer` on Fedora).
+The first time, the desktop asks on the computer which monitors may be shared.
+Choose all that you want to see and let it remember the answer, or it asks every
+time. While a phone looks, Plasma shows that the screen is shared and can stop it.
+
 `ractl devices` lists devices with their permissions. `ractl revoke ID` removes one: its connections
 end and whatever it was typing or running stops at once.
 

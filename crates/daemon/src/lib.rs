@@ -28,6 +28,7 @@ pub mod process;
 pub mod processes;
 pub mod remotes;
 pub mod runlog;
+pub mod screen;
 pub mod server;
 pub mod session;
 pub mod tailscale;

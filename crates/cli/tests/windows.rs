@@ -1,4 +1,4 @@
-//! Windows, the clipboard and players in a KWin of their own, started by `scripts/test-windows.sh`.
+//! Windows, the clipboard, players and the screen in a KWin of their own, started by `scripts/test-windows.sh`.
 
 use std::collections::HashMap;
 use std::process::{Child, Command};
@@ -365,4 +365,190 @@ async fn players() {
     assert!(get().await.starts_with("HTTP/1.1 404"));
     bus.close().await.unwrap();
     while !next().await.is_empty() {}
+}
+
+/// Stands for the desktop that asks the person which monitors to share.
+#[derive(Default)]
+struct Portal {
+    /// The present source. It ends with whoever looks, so each start makes one.
+    source: Option<Program>,
+    size: (i32, i32),
+    refuses: Arc<std::sync::atomic::AtomicBool>,
+    tokens: Arc<std::sync::Mutex<Vec<Option<String>>>>,
+}
+
+type Options = HashMap<String, zbus::zvariant::OwnedValue>;
+
+/// Answers a request a moment later, as the real one does.
+fn respond(
+    bus: &zbus::Connection,
+    header: &zbus::message::Header<'_>,
+    options: &Options,
+    code: u32,
+    results: HashMap<&'static str, Value<'static>>,
+) -> zbus::zvariant::OwnedObjectPath {
+    let sender = header.sender().unwrap().trim_start_matches(':').replace('.', "_");
+    let token = <&str>::try_from(&options["handle_token"]).unwrap();
+    let path = format!("/org/freedesktop/portal/desktop/request/{sender}/{token}");
+    let (bus, to, own) = (bus.clone(), header.sender().unwrap().to_owned(), path.clone());
+    tokio::spawn(async move {
+        tokio::time::sleep(Duration::from_millis(20)).await;
+        let interface = "org.freedesktop.portal.Request";
+        bus.emit_signal(Some(to), own, interface, "Response", &(code, results)).await.unwrap();
+    });
+    path.try_into().unwrap()
+}
+
+#[zbus::interface(name = "org.freedesktop.portal.ScreenCast")]
+impl Portal {
+    #[zbus(property)]
+    fn available_cursor_modes(&self) -> u32 {
+        7
+    }
+    async fn create_session(
+        &self,
+        options: Options,
+        #[zbus(connection)] bus: &zbus::Connection,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+    ) -> zbus::zvariant::OwnedObjectPath {
+        respond(bus, &header, &options, 0, HashMap::from([("session_handle", "/session/try".into())]))
+    }
+    async fn select_sources(
+        &self,
+        _session: ObjectPath<'_>,
+        options: Options,
+        #[zbus(connection)] bus: &zbus::Connection,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+    ) -> zbus::zvariant::OwnedObjectPath {
+        let token = options.get("restore_token").map(|t| <&str>::try_from(t).unwrap().to_string());
+        self.tokens.lock().unwrap().push(token);
+        respond(bus, &header, &options, 0, HashMap::new())
+    }
+    async fn start(
+        &mut self,
+        _session: ObjectPath<'_>,
+        _parent: &str,
+        options: Options,
+        #[zbus(connection)] bus: &zbus::Connection,
+        #[zbus(header)] header: zbus::message::Header<'_>,
+    ) -> zbus::zvariant::OwnedObjectPath {
+        let refused = self.refuses.load(std::sync::atomic::Ordering::Relaxed);
+        self.source = None;
+        let (source, node) = moving_picture().await;
+        self.source = Some(source);
+        let about: HashMap<&str, Value<'_>> =
+            HashMap::from([("position", (0i32, 0i32).into()), ("size", self.size.into())]);
+        let results =
+            HashMap::from([("streams", vec![(node, about)].into()), ("restore_token", "again".into())]);
+        respond(bus, &header, &options, refused.into(), results)
+    }
+    async fn open_pipe_wire_remote(
+        &self,
+        _session: ObjectPath<'_>,
+        _options: Options,
+    ) -> zbus::zvariant::OwnedFd {
+        let runtime = std::env::var("XDG_RUNTIME_DIR").unwrap();
+        let socket = std::os::unix::net::UnixStream::connect(format!("{runtime}/pipewire-0")).unwrap();
+        std::os::fd::OwnedFd::from(socket).into()
+    }
+}
+
+/// A moving picture in the PipeWire of the test, and its number there.
+async fn moving_picture() -> (Program, u32) {
+    let line = "videotestsrc is-live=true pattern=ball ! video/x-raw,width=640,height=480,framerate=30/1 ! \
+                pipewiresink stream-properties=props,media.class=Video/Source,node.name=try";
+    let program = Program(Command::new("gst-launch-1.0").arg("-q").args(line.split(' ')).spawn().unwrap());
+    for _ in 0..100 {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+        let about =
+            tokio::process::Command::new("pw-cli").args(["info", "try"]).output().await.unwrap().stdout;
+        let about = String::from_utf8_lossy(&about).into_owned();
+        if let Some(node) = about.lines().find_map(|l| l.trim().strip_prefix("id: ")?.parse().ok()) {
+            return (program, node);
+        }
+    }
+    panic!("there is no moving picture");
+}
+
+#[tokio::test]
+#[ignore = "needs a PipeWire of its own, see scripts/test-windows.sh"]
+async fn screen() {
+    let dir = tempfile::tempdir().unwrap();
+    let (app, mut phone, address) = desktop(dir.path()).await;
+    let start = |monitor: &str| Request::ScreenStart { monitor: monitor.into(), max_width: 320, quality: 60 };
+    let Reply::Monitors(monitors) = phone.request(Request::ScreenMonitors).await.unwrap() else { panic!() };
+    let [monitor] = monitors.as_slice() else { panic!("{monitors:?}") };
+    if !matches!(remoteanything_daemon::session::is_locked().await, Ok(false)) {
+        assert!(phone.request(start(&monitor.id)).await.is_err());
+        eprintln!("the session is locked or unknown, the screen was not tested");
+        return;
+    }
+    let size = (monitor.width as i32, monitor.height as i32);
+    let portal = Portal { size, ..Default::default() };
+    let (refuses, tokens) = (portal.refuses.clone(), portal.tokens.clone());
+    let path = "/org/freedesktop/portal/desktop";
+    let builder = zbus::connection::Builder::session().unwrap().serve_at(path, portal).unwrap();
+    let bus = builder.name("org.freedesktop.portal.Desktop").unwrap().build().await.unwrap();
+
+    let refused = async |phone: &mut Client, monitor: &str| {
+        phone.request(start(monitor)).await.unwrap_err().downcast::<Refused>().unwrap().code
+    };
+    assert_eq!(refused(&mut phone, "none").await, ErrorCode::NotFound);
+    refuses.store(true, std::sync::atomic::Ordering::Relaxed);
+    assert_eq!(refused(&mut phone, &monitor.id).await, ErrorCode::Forbidden);
+    refuses.store(false, std::sync::atomic::Ordering::Relaxed);
+
+    let get = async |url: &str, key: &str, after: u64| {
+        let (mut tls, _) = secure(&address, None).await.unwrap();
+        let request = format!(
+            "GET {url}?after={after} HTTP/1.1\r\nHost: {address}\r\nConnection: close\r\nX-Key: {key}\r\n\r\n"
+        );
+        tls.write_all(request.as_bytes()).await.unwrap();
+        let mut answer = Vec::new();
+        let _ = tls.read_to_end(&mut answer).await;
+        let end = answer.windows(4).position(|w| w == b"\r\n\r\n").unwrap() + 4;
+        let head = String::from_utf8_lossy(&answer[..end]).to_lowercase();
+        let number = head.split("x-frame: ").nth(1).map(|n| n.lines().next().unwrap().parse().unwrap());
+        (head[9..12].to_string(), number.unwrap_or(0u64), answer.split_off(end))
+    };
+    let Reply::Screen(s) = phone.request(start(&monitor.id)).await.unwrap() else { panic!() };
+    assert_eq!(s.width, 320);
+    let mut last = 0;
+    for _ in 0..5 {
+        let (status, number, picture) = get(&s.url, &s.key, last).await;
+        assert_eq!(status, "200");
+        assert!(number > last && picture.starts_with(b"\xff\xd8") && picture.ends_with(b"\xff\xd9"));
+        last = number;
+    }
+    // The address alone shows nothing.
+    assert_eq!(get(&s.url, "", 0).await.0, "404");
+    assert_eq!(get(&s.url, &"A".repeat(43), 0).await.0, "404");
+
+    // Another start replaces the first one, and the answer was remembered.
+    let Reply::Screen(second) = phone.request(start(&monitor.id)).await.unwrap() else { panic!() };
+    assert_eq!(get(&s.url, &s.key, 0).await.0, "404");
+    assert_eq!(get(&second.url, &second.key, last).await.0, "200");
+    assert_eq!(*tokens.lock().unwrap(), [None, None, Some("again".to_string())]);
+    phone.request(Request::ScreenStop).await.unwrap();
+    assert_eq!(get(&second.url, &second.key, 0).await.0, "404");
+
+    // The person ends it at the computer.
+    let Reply::Screen(third) = phone.request(start(&monitor.id)).await.unwrap() else { panic!() };
+    assert_eq!(get(&third.url, &third.key, 0).await.0, "200");
+    let session = "org.freedesktop.portal.Session";
+    bus.emit_signal(None::<&str>, "/session/try", session, "Closed", &()).await.unwrap();
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    assert_eq!(get(&third.url, &third.key, 0).await.0, "404");
+
+    // It ends with the connection.
+    phone.request(start(&monitor.id)).await.unwrap();
+    let encoders = || {
+        let all = Command::new("pgrep").args(["-f", "gst-launch.*pipewiresrc fd=0"]).output().unwrap();
+        String::from_utf8(all.stdout).unwrap().lines().count()
+    };
+    assert_eq!(encoders(), 1);
+    phone.close().await;
+    tokio::time::sleep(Duration::from_millis(500)).await;
+    assert_eq!(encoders(), 0);
+    app.desk.close().await;
 }
