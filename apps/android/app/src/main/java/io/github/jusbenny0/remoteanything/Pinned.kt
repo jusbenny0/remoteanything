@@ -34,12 +34,14 @@ object Pinned {
         override fun getAcceptedIssuers() = emptyArray<X509Certificate>()
     }
 
-    private fun factory(check: (X509Certificate) -> Boolean): SSLSocketFactory =
-        SSLContext.getInstance("TLS").apply { init(null, arrayOf(Only(check)), null) }.socketFactory
+    fun trust(fingerprint: Fingerprint): X509TrustManager = Only { fingerprint.fits(it.encoded) }
+
+    fun factory(trust: X509TrustManager): SSLSocketFactory =
+        SSLContext.getInstance("TLS").apply { init(null, arrayOf(trust), null) }.socketFactory
 
     fun open(url: URL, fingerprint: Fingerprint, way: Proxy = Proxy.NO_PROXY): HttpsURLConnection =
         (url.openConnection(way) as HttpsURLConnection).apply {
-            sslSocketFactory = factory { fingerprint.fits(it.encoded) }
+            sslSocketFactory = factory(trust(fingerprint))
             // The certificate itself was compared, the name in it says nothing.
             setHostnameVerifier { _, _ -> true }
             instanceFollowRedirects = false
@@ -53,7 +55,7 @@ object Pinned {
      */
     fun look(ip: InetAddress, port: Int, patience: Int = PATIENCE): Fingerprint {
         var seen: Fingerprint? = null
-        val sockets = factory { seen = Fingerprint.of(it.encoded); false }
+        val sockets = factory(Only { seen = Fingerprint.of(it.encoded); false })
         try {
             (sockets.createSocket() as SSLSocket).use {
                 it.soTimeout = patience
@@ -73,7 +75,7 @@ object Pinned {
      */
     fun answers(ip: InetAddress, port: Int, fingerprint: Fingerprint, patience: Int): Boolean? {
         var isOther = false
-        val sockets = factory { certificate -> fingerprint.fits(certificate.encoded).also { isOther = !it } }
+        val sockets = factory(Only { certificate -> fingerprint.fits(certificate.encoded).also { isOther = !it } })
         val socket = Socket()
         // For all of it together, however slowly the other side goes on.
         val end = clock.schedule({ socket.close() }, patience.toLong(), TimeUnit.MILLISECONDS)

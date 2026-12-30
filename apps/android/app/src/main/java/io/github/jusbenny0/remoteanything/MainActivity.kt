@@ -36,6 +36,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsCompat.Type
+import androidx.lifecycle.Lifecycle
 import androidx.webkit.ProxyConfig
 import androidx.webkit.ProxyController
 import java.io.IOException
@@ -49,6 +50,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
     private val worker = Executors.newCachedThreadPool()
     private val clock = Handler(Looper.getMainLooper())
     private lateinit var store: Store
+    private lateinit var wake: Wake
     private lateinit var root: FrameLayout
     private lateinit var panel: ScrollView
     private var client: Client? = null
@@ -65,6 +67,12 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
     /** The same about an address that is tried for pairing. */
     private var wasForged = false
     private val retry = Retry(clock::postDelayed, clock::removeCallbacks, ::attempt)
+    /** Marks the next question how to wake the computer in [clock]. */
+    private val asking = Any()
+    /** What came of waking the computer, for the screen that says it does not answer. */
+    private var note: Int? = null
+    /** The text of that screen while it is there. */
+    private var shown: String? = null
     private var pageColour: Int? = null
     /** Counts what the person started, so that late answers of the network are dropped. */
     private var turn = 0
@@ -88,6 +96,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
         super.onCreate(savedInstanceState)
         window.isNavigationBarContrastEnforced = false
         store = Store(this)
+        wake = Wake(this)
         tunnel = Tunnel(this)
         networks = Networks(this) { tunnel.refresh() }
         finder = Finder(this, ::discovered)
@@ -133,7 +142,13 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
         super.onStop()
         networks.stop()
         retry.hidden()
+        clock.removeCallbacksAndMessages(asking)
         finder.stop()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        if (!isLost && client != null) soon()
     }
 
     /** Does nothing if all is well. */
@@ -291,6 +306,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
         drop(page)
         WebStorage.getInstance().deleteAllData()
         store.computer = null
+        wake.forget()
         tunnel.computer = null
         settle()
     }
@@ -320,8 +336,10 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
 
     override fun appeared() {
         isLost = false
+        note = null
         // Somebody may just be looking at the addresses above it.
         reveal()
+        soon()
     }
 
     override fun unreachable() {
@@ -373,6 +391,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
     private fun settle() {
         isAway = false
         isForged = false
+        note = null
         finder.stop()
     }
 
@@ -398,7 +417,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
             button(R.string.scan, isMain = true, onPress = ::scan)
             button(R.string.change) { setup() }
         }
-        waiting(R.string.lost, getString(R.string.lost_why, computer.name))
+        lost(note?.let(::getString) ?: getString(R.string.lost_why, computer.name))
     }
 
     private fun openTailscale() {
@@ -414,6 +433,59 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
     private fun showForged(name: String) = show(R.string.forged, getString(R.string.forged_why, name), null) {
         button(R.string.again, isMain = true) { begin() }
         button(R.string.change) { setup() }
+    }
+
+    /** Not at once, the page comes first. */
+    private fun soon() {
+        clock.removeCallbacksAndMessages(asking)
+        clock.postDelayed(::learn, asking, 3_000)
+    }
+
+    /** Remembers how to wake the computer. The page may still be pairing, then it waits. */
+    private fun learn() {
+        val computer = store.computer ?: return
+        if (isLost || client == null || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        worker.execute {
+            try {
+                wake.learn(computer)
+            } catch (_: Unpaired) {
+                clock.postDelayed(::learn, asking, 10_000)
+            } catch (_: IOException) {
+                // The next start asks again.
+            }
+        }
+    }
+
+    /** The same screen stays while the app keeps trying, so that its buttons can be pressed. */
+    private fun lost(text: String) {
+        if (shown == text && panel.visibility == View.VISIBLE) return
+        show(R.string.lost, text, null) { buttons() }
+        shown = text
+    }
+
+    private fun LinearLayout.buttons() {
+        val sleeper = store.computer?.let(wake::sleeper)
+        if (sleeper != null) button(R.string.wake, isMain = true) { wake(sleeper) }
+        button(R.string.change) { setup() }
+    }
+
+    private fun wake(sleeper: Sleeper) {
+        val now = turn
+        worker.execute {
+            val said = try {
+                wake.send(sleeper)
+                R.string.woken
+            } catch (_: NotAtHome) {
+                R.string.not_home
+            } catch (_: IOException) {
+                R.string.not_woken
+            }
+            runOnUiThread {
+                if (now != turn || !isLost && !isAway) return@runOnUiThread
+                note = said
+                showLost()
+            }
+        }
     }
 
     override fun forged() {
@@ -562,6 +634,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
 
     private fun show(title: Int, text: String, back: (() -> Unit)?, fill: LinearLayout.() -> Unit) {
         onBack = back
+        shown = null
         paint(getColor(R.color.ground))
         val list = Column().apply {
             orientation = LinearLayout.VERTICAL
