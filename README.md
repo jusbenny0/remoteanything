@@ -43,8 +43,9 @@ To connect another phone later, run `ractl pair`. To remove everything, run
 |---|---|
 | Linux with KDE Plasma on Wayland | Yes. It is made and tried here. |
 | Linux with another desktop | Partly, and not tried much. Switching windows, logging out and noticing which program you use need Plasma. Typing needs [one setting](docs/SETUP.md#settings). |
-| Windows, macOS | No. |
-| Android phone | Yes, in the browser. So far only first tries. |
+| Windows | Not yet. The part for Windows is [being written](docs/WINDOWS.md), and there is nothing to install. |
+| macOS | No. |
+| Android phone | Yes, in the browser. So far only first tries. An [app](docs/ANDROID.md) is in the source, but not ready to download. |
 | iPhone | Not tried. Safari may refuse the connection without [a certificate from Tailscale](docs/TAILSCALE.md#without-the-browser-warning). |
 
 The ready-made programs need a 64-bit Intel or AMD computer with Fedora, Arch,

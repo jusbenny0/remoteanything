@@ -1,5 +1,6 @@
 # Who can reach the agent, in networks made of namespaces, and what the setup
-# does to a firewall.
+# does to a firewall. Also installing and updating, with stand-ins for GitHub and
+# systemd.
 name: network
 on:
   push:
@@ -21,3 +22,7 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y firewalld iputils-ping libxkbcommon-dev && sudo systemctl disable --now firewalld
       - run: cargo test -p remoteanything-daemon --test doors
       - run: sh tests/setup.sh
+      - run: sh tests/install.sh
+      - run: sh tests/sign.sh
+      - name: An update, and one that fails
+        run: cargo build -p remoteanything-daemon -p remoteanything-cli && python3 tests/update.py

@@ -1,6 +1,7 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
 import { openDraft } from "../editor/draft.ts";
+import { reachable } from "../state/app.ts";
 import { computer, link, session } from "../state/link.ts";
 import { close, go } from "../state/route.ts";
 import { useText } from "../state/text.ts";
@@ -55,7 +56,7 @@ function ComputerSheet() {
     <>
       <div class="group">
         <Fact label={text.status}>{state.is === "ready" ? text.connected : text.notConnected}</Fact>
-        <Fact label={text.address}>{location.host}</Fact>
+        <Fact label={text.address}>{reachable().join(", ")}</Fact>
         <Fact label={text.delay}>{delay === null ? "–" : `${delay}\u00a0ms`}</Fact>
         {session.has("wake") && session.allows("wake") && <OwnMac />}
         {state.is === "ready" && (

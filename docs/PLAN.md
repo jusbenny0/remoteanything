@@ -20,6 +20,8 @@
 | Links | a button as a link, QR code or NFC tag |
 | Assistants | use remotes and draft new ones over MCP |
 | Installing | one command, ready-made programs for x86_64 Linux |
+| Updates | the agent finds and installs signed releases, and goes back if one does not start; no button on the phone yet |
+| Android app | checks the certificate of the computer, volume buttons; no download yet |
 
 "Done" means that it is in the program and has tests. What was tried on a real
 computer is KDE Plasma 6.8 on Wayland: pairing, mouse, keyboard including Czech,
@@ -27,12 +29,13 @@ media, volume, remotes and MCP. Power actions were only tried as dry runs.
 
 ## Missing
 
-- Windows, macOS, and Linux on computers other than x86_64 without building it.
+- Windows, which is being written, and macOS.
+- Ready-made programs for Linux on computers other than x86_64.
 - Trying it on iPhones, on desktops other than Plasma, and with a real certificate
   from Tailscale.
-- What a page in a browser cannot do: widgets, tiles in the quick settings, a remote
-  floating over other apps, infrared, a watch, finding computers by itself, and
-  going over from Wi-Fi to Tailscale without pairing again.
+- What a page in a browser cannot do, so it needs the app: widgets, tiles in the
+  quick settings, a remote floating over other apps, infrared, a watch, finding
+  computers by itself, and going over from Wi-Fi to Tailscale without pairing again.
 - Pairing in a window instead of a terminal.
 
 ## Goal for the setup

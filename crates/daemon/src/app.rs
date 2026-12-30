@@ -38,8 +38,9 @@ use crate::runlog::RunLog;
 use crate::screen::Screens;
 use crate::tailscale::Tailscale;
 use crate::transfer::{Activity, Transfers};
+use crate::update::Updates;
 use crate::windows::Desk;
-use crate::{apps, audio, brightness, clipboard, http, power, process, processes, wake, web};
+use crate::{apps, audio, brightness, clipboard, http, power, process, processes, sys, wake, web};
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
@@ -62,7 +63,6 @@ const FEATURES: &[&str] = &[
     "windows",
 ];
 const MAX_OUTPUT: usize = 16 * 1024;
-const MAX_ICON: u64 = 512 * 1024;
 
 pub struct App {
     pub config: Config,
@@ -101,6 +101,7 @@ pub struct App {
     pub certificate_problem: Mutex<Option<String>>,
     /// Settings that are read again while running.
     pub config_dir: PathBuf,
+    pub updates: Arc<Updates>,
     next_owner: AtomicU64,
 }
 
@@ -156,6 +157,8 @@ fn need(request: &Request) -> Need {
         Request::Ping | Request::RemotesList | Request::RemotesGet { .. } | Request::RemotesRun { .. } => {
             Need::Paired
         }
+        Request::UpdateGet => Need::Paired,
+        Request::UpdateInstall => Need::Permission(Permission::Update),
         // Every topic has its own permission, checked when it is handled.
         Request::Watch { .. } => Need::Paired,
         Request::RemotesDraft { .. }
@@ -220,6 +223,7 @@ impl App {
     pub fn new(dirs: &Dirs, config: Config, input: InputHandle) -> Result<App> {
         let folders = Folders::new(config.folders.as_deref());
         dirs.create()?;
+        let updates = Updates::new(dirs, config.updates)?.with_root(config.root.clone());
         let devices = Arc::new(Devices::load(&dirs.state)?);
         Ok(App {
             identity: Identity::load_or_create(&dirs.state)?,
@@ -252,6 +256,7 @@ impl App {
             local_problem: Mutex::default(),
             certificate_problem: Mutex::default(),
             config_dir: dirs.config.clone(),
+            updates: Arc::new(updates),
             next_owner: AtomicU64::new(1),
         })
     }
@@ -259,7 +264,9 @@ impl App {
     /// Groups of requests that work now.
     pub fn features(&self) -> Vec<String> {
         let ready = (self.remotes.ready_allowed() == Some(true)).then_some("catalogue");
-        FEATURES.iter().copied().chain(ready).map(str::to_string).collect()
+        let update = self.updates.is_on().then_some("update");
+        let works = FEATURES.iter().copied().filter(|f| sys::offers(f));
+        works.chain(ready).chain(update).map(str::to_string).collect()
     }
 
     /// Turns a remote that comes with the agent on or off for a device.
@@ -376,7 +383,7 @@ impl App {
     pub fn own(&self, address: std::net::SocketAddr) -> web::Own {
         let tailscale = self.tailscale.lock().unwrap();
         let there = tailscale.as_ref().filter(|t| t.addresses.contains(&address.ip().to_canonical()));
-        web::Own { address, name: there.map(|t| t.name.clone()) }
+        web::Own { address, name: there.map(|t| t.name.clone()), id: self.identity.server_id() }
     }
 
     pub fn status(&self) -> Status {
@@ -552,6 +559,14 @@ impl App {
             Request::LinksRemove { link } => {
                 self.remove_link(&caller, &link)?;
                 Reply::Empty
+            }
+            Request::UpdateGet => Reply::Update(self.updates.get().await?),
+            Request::UpdateInstall => {
+                let started = Instant::now();
+                let result = self.updates.install().await;
+                let outcome = result.as_ref().map(|_| String::new()).map_err(Clone::clone);
+                self.record(&caller, "update/install".into(), started, &outcome);
+                Reply::Update(result?)
             }
             Request::WakeList => Reply::Wake(self.machines.list()),
             Request::WakeAdd { name, mac } => {
@@ -866,12 +881,8 @@ impl App {
                     && (allowed(Permission::Launch) || allowed(Permission::Windows)) =>
             {
                 let id = id.to_string();
-                let picture = tokio::task::spawn_blocking(move || {
-                    let path = apps::icon(&apps::installed().get(&id)?.icon)?;
-                    let kind = if path.extension()? == "svg" { "image/svg+xml" } else { "image/png" };
-                    let small = std::fs::metadata(&path).ok()?.len() <= MAX_ICON;
-                    Some((kind, std::fs::read(path).ok().filter(|_| small)?))
-                });
+                let picture =
+                    tokio::task::spawn_blocking(move || apps::picture(&apps::installed().get(&id)?.icon));
                 picture.await.ok().flatten().map_or_else(nothing, |(kind, bytes)| web::picture(kind, bytes))
             }
             Some(("art", id)) if request.method() == Method::GET && allowed(Permission::Media) => {
