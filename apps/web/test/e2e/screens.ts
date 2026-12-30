@@ -72,6 +72,19 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
     await page.locator(".star").nth(4).click();
     await page.locator(".star").nth(6).click();
   },
+  "remotes-add": async (page) => {
+    await open(page, "remotes");
+    await page.getByRole("button", { name: /^(New remote|Nový ovladač)$/ }).click();
+  },
+  "remotes-lacking": async (page) => {
+    await open(page, "remotes");
+    await page.getByRole("searchbox").fill("free sp");
+  },
+  "remotes-ready": (page) => open(page, "remotes/ready"),
+  "remotes-missing": async (page) => {
+    await open(page, "remotes/ready");
+    await page.locator("summary").click();
+  },
   "remote-slides": (page) => open(page, "remote/slides"),
   "remote-video": (page) => open(page, "remote/video"),
   "remote-lamp": (page) => open(page, "remote/lamp"),

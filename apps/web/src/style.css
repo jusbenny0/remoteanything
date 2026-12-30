@@ -642,6 +642,11 @@ button {
   background: var(--panel);
 }
 
+/* Nothing is above it where a ring around it could be seen. */
+.search:focus-visible {
+  outline-offset: -2px;
+}
+
 .list.apart {
   margin-top: 20px;
 }
@@ -668,6 +673,13 @@ button {
   flex-wrap: wrap;
   align-items: center;
   border-bottom: 1px solid var(--line);
+}
+
+.list .row {
+  flex: 1;
+  min-width: 0;
+  min-height: 56px;
+  font-size: 1.125rem;
 }
 
 /* Buttons that do not fit next to it go below. */

@@ -4,13 +4,14 @@ import { canPoint, mayPoint } from "../pointer/air.ts";
 import { canBeWhole, canStayAwake, installing, isWhole, setWhole } from "../state/device.ts";
 import { computer, link, session } from "../state/link.ts";
 import { say } from "../state/notice.ts";
-import { close } from "../state/route.ts";
+import { close, go } from "../state/route.ts";
 import type { Settings } from "../state/settings.ts";
 import { change, settings } from "../state/settings.ts";
 import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { useAnswer } from "../tools/answer.ts";
 import { Sheet } from "../ui/dialog.tsx";
+import { Icon } from "../ui/icon.tsx";
 import { Pick, PickSheet } from "../ui/pick.tsx";
 import { Sure } from "../ui/sure.tsx";
 
@@ -23,6 +24,16 @@ export function Sheets() {
       </Sheet>
       <Sheet name="settings" label={text.settings}>
         <SettingsSheet />
+      </Sheet>
+      <Sheet name="add" label={text.newRemote}>
+        <button type="button" class="menu-entry" onClick={() => go("remotes/ready")}>
+          <Icon name="remotes" />
+          {text.readyRemotes}
+        </button>
+        <button type="button" class="menu-entry" onClick={() => go("edit")}>
+          <Icon name="edit" />
+          {text.ownRemote}
+        </button>
       </Sheet>
       <PickSheet />
     </>

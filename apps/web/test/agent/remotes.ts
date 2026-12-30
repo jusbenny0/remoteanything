@@ -106,3 +106,33 @@ export const REMOTES: View[] = [
   ]),
   remote("later", "Recording", [press("record", "Record")]),
 ].map((remote) => (CZECH[remote.id] ? { ...remote, translations: { cs: CZECH[remote.id]! } } : remote));
+
+const ready = (id: string, name: string, czech?: string, ...missing_programs: string[]) => ({
+  id,
+  name,
+  ...(czech && { translations: { cs: { [name]: czech } } }),
+  ...(missing_programs.length > 0 && { missing_programs }),
+});
+
+/** What comes with the agent. Those that are also above are switched on. */
+export const CATALOGUE = [
+  ready("anki", "Anki review", "Anki: opakování", "anki"),
+  ready("browser", "Browser", "Prohlížeč"),
+  ready("tabs", "Browser tabs", "Karty prohlížeče"),
+  ready("digits", "Digits", "Číslice"),
+  ready("files", "Files", "Správce souborů"),
+  ready("function-keys", "Function keys", "Funkční klávesy"),
+  ready("gwenview", "Gwenview"),
+  ready("kodi", "Kodi", undefined, "kodi"),
+  ready("impress", "LibreOffice Impress"),
+  ready("magnifier", "Magnifier", "Lupa"),
+  ready("minecraft", "Minecraft movement", "Minecraft: pohyb", "minecraft-launcher"),
+  ready("music", "Music", "Hudba"),
+  ready("obs", "OBS recording", "OBS: nahrávání", "obs-cmd"),
+  ready("performance", "System load", "Vytížení počítače"),
+  ready("slides", "Slides", "Prezentace"),
+  ready("steam", "Steam", undefined, "steam"),
+  ready("video", "Video player", "Přehrávač videa"),
+  ready("vlc", "VLC"),
+  ready("youtube", "YouTube"),
+];

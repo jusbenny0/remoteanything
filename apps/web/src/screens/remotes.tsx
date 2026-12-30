@@ -45,6 +45,7 @@ export function Remotes() {
     description: inLanguage(remote, language(), remote.description ?? ""),
     original: `${remote.name} ${remote.description ?? ""}`,
     ready: remote.approved,
+    note: !!remote.missing_programs?.length && text.programMissing,
     to: `remote/${remote.id}` as const,
   }));
   const all: (Entry & { description: string; original?: string; ready: boolean })[] = [...own, ...written];

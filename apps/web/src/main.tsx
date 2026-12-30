@@ -10,6 +10,7 @@ import { Keyboard } from "./screens/keyboard.tsx";
 import { Media } from "./screens/media.tsx";
 import { Mouse } from "./screens/mouse.tsx";
 import { Pair } from "./screens/pair.tsx";
+import { Ready } from "./screens/ready.tsx";
 import { Remote } from "./screens/remote.tsx";
 import { Remotes } from "./screens/remotes.tsx";
 import { parseRun, Run } from "./screens/run.tsx";
@@ -36,6 +37,7 @@ function Screen() {
     const id = here.slice("remote/".length);
     return <Remote key={id} id={id} />;
   }
+  if (here === "remotes/ready") return <Ready />;
   const own = partsOf(here);
   if (own) return isTool(own.tool) ? <ToolView key={here} tool={own.tool} path={own.path} /> : <Remotes />;
   if (here === "actions" || here.startsWith("actions/")) return <Actions key={here} path={here.slice("actions/".length)} />;

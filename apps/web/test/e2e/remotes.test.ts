@@ -96,6 +96,52 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await czech.close();
     });
 
+    test("ready-made remotes are switched on and off", async () => {
+      await phone.pair("#remotes");
+      const { page, agent } = phone;
+      const item = (name: string) => page.getByRole("switch", { name, exact: true });
+      await page.locator("li", { hasText: "Free space" }).getByText("Program not installed").waitFor();
+      await button("New remote").click();
+      await button("Ready-made remotes").click();
+      assert.ok(await item("Browser").isChecked());
+      assert.equal(await item("Kodi").isVisible(), false);
+      await page.getByText("Program not installed").click();
+      await item("Kodi").waitFor();
+
+      await item("Music").check();
+      await phone.asked(() => agent.world.remotes.some(({ id }) => id === "music"), "the remote");
+      await item("Browser").uncheck();
+      await phone.asked(() => !agent.world.remotes.some(({ id }) => id === "browser"), "its end");
+      await page.getByRole("searchbox").fill("ko");
+      await item("Music").waitFor({ state: "detached" });
+      assert.ok(await item("Kodi").isVisible());
+
+      agent.refuses.set("catalogue.enable" as never, "forbidden");
+      await item("Kodi").click();
+      await page.locator(".bar-status span").waitFor();
+      assert.equal(await item("Kodi").isChecked(), false);
+
+      await page.goBack();
+      await button("Music").waitFor();
+      assert.equal(await button("Browser").count(), 0);
+    });
+
+    test("nobody is offered a new remote without being allowed to add one", async () => {
+      const { agent } = phone;
+      agent.features = agent.features.filter((name) => name !== "edit");
+      await phone.pair("#remotes");
+      await button("Slides").waitFor();
+      assert.equal(await button("New remote").count(), 0);
+    });
+
+    test("an agent without ready-made remotes leads straight to an own one", async () => {
+      const { agent } = phone;
+      agent.features = agent.features.filter((name) => name !== "catalogue");
+      await phone.pair("#remotes");
+      await button("New remote").click();
+      await phone.page.getByLabel("Name", { exact: true }).waitFor();
+    });
+
     test("the arrow leads back to the list, and the menu shows where it is", async () => {
       await phone.pair("#remotes");
       const { page } = phone;

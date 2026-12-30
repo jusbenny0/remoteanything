@@ -3,8 +3,8 @@ import { Value } from "./value.ts";
 
 const TABS = ["mouse", "keyboard", "media", "remotes", "computers", "actions", "edit"] as const;
 export type Tab = (typeof TABS)[number];
-export type Place = Tab | `actions/${string}` | `edit/${string}` | `remote/${string}` | `own/${string}`;
-export type Overlay = "menu" | "computer" | "settings" | "pick";
+export type Place = Tab | `actions/${string}` | `edit/${string}` | "remotes/ready" | `remote/${string}` | `own/${string}`;
+export type Overlay = "menu" | "computer" | "settings" | "pick" | "add";
 
 /** Where the person is. It lives in the fragment, so that a bookmark can open it. */
 export const place = new Value<Place>(parse(location.hash) ?? parse(read<string>("place") ?? "") ?? "mouse");
@@ -19,7 +19,7 @@ function parse(fragment: string): Place | null {
   const name = fragment.replace(/^#/, "");
   if (/^remote\/[a-z0-9-]+$/.test(name)) return name as Place;
   if (/^actions\/(add(\/[a-z0-9-]+)?|\d+)$/.test(name)) return name as Place;
-  if (/^edit\/\d+\/\d+$/.test(name)) return name as Place;
+  if (/^edit\/\d+\/\d+$/.test(name) || name === "remotes/ready") return name as Place;
   if (/^own\/[a-z]+(\/.+)?$/.test(name)) return name as Place;
   return TABS.find((tab) => tab === name) ?? null;
 }
@@ -77,8 +77,10 @@ export function goToMouse(): void {
 }
 
 export function open(name: Overlay): void {
-  if (overlay.get()) history.replaceState({ overlay: name }, "");
-  else history.pushState({ overlay: name }, "");
+  // A place that is chosen in it takes its entry, and has been come to from here.
+  const state = { overlay: name, from: place.get() };
+  if (overlay.get()) history.replaceState(state, "");
+  else history.pushState(state, "");
   overlay.set(name);
 }
 

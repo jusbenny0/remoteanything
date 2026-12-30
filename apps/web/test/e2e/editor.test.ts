@@ -27,6 +27,9 @@ for (const engine of ["chromium", "firefox"] as const) {
       await phone.pair("#remotes");
       const { page } = phone;
       await button("New remote").click();
+      await button("Own remote").click();
+      // The sheet gives the focus back as it closes.
+      await page.locator("dialog[open]").waitFor({ state: "detached" });
       await field("Name").fill("Workshop");
       await button("Add a button").click();
       await field("Label").fill("Refresh");

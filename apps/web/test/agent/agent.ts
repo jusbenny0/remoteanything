@@ -48,7 +48,7 @@ interface Device {
 }
 
 /** Asked by the page itself; the log is about what the person did. */
-const QUIET = new Set(["ping", "watch", "remotes.list", "processes.list"]);
+const QUIET = new Set(["ping", "watch", "remotes.list", "catalogue.list", "processes.list"]);
 
 export class Agent {
   readonly world: World;
@@ -70,7 +70,7 @@ export class Agent {
   #sockets = new Set<WebSocket>();
 
   /** Groups of newer requests. Without `watch` the client has to ask again and again. */
-  features = ["watch", "windows", "player", "controls", "apps", "processes", "files", "clipboard", "audio", "power", "screen", "point", "wake", "links", "edit"];
+  features = ["watch", "windows", "player", "controls", "apps", "processes", "files", "clipboard", "audio", "power", "screen", "point", "wake", "links", "edit", "catalogue"];
   /** Requests that it refuses, and with what. */
   readonly refuses = new Map<Request["type"], ErrorCode>();
   /** Topics it cannot report though it can report others. */

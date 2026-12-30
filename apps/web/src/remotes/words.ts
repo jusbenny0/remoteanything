@@ -1,7 +1,7 @@
-import type { RemoteSummary, View } from "../protocol/messages.ts";
+import type { View } from "../protocol/messages.ts";
 
 /** A text of a remote for somebody who reads this language. Older agents send no translations. Remotes that people wrote stay as they are. */
-export function inLanguage(of: RemoteSummary | View, language: string, text: string): string {
+export function inLanguage(of: Pick<View, "translations">, language: string, text: string): string {
   const words = of.translations?.[language];
   return words && Object.hasOwn(words, text) ? words[text]! : text;
 }

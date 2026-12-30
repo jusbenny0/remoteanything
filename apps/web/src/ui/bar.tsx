@@ -1,5 +1,6 @@
 import { actions } from "../actions/actions.ts";
 import { remotes } from "../remotes/catalogue.ts";
+import { hasReady } from "../remotes/ready.ts";
 import { inLanguage } from "../remotes/words.ts";
 import { canEdit } from "../screens/editor.tsx";
 import { link, session } from "../state/link.ts";
@@ -19,6 +20,7 @@ const PATIENCE = 2;
 function titleOf(here: Place, text: Text): string | null {
   const own = partsOf(here);
   if (own) return own.path.split("/").at(-1) || (isTool(own.tool) ? nameOf(own.tool, text) : null);
+  if (here === "remotes/ready") return text.readyRemotes;
   const [section, id] = here.split("/");
   if (section === "remote") {
     const remote = remotes.get().find((remote) => remote.id === id);
@@ -61,7 +63,7 @@ export function Bar() {
         )}
       </div>
       {here === "remotes" && state.is === "ready" && canEdit() && (
-        <button type="button" class="round" aria-label={text.newRemote} onClick={() => visit("edit")}>
+        <button type="button" class="round" aria-label={text.newRemote} onClick={() => (hasReady() ? open("add") : visit("edit"))}>
           <Icon name="plus" />
         </button>
       )}
