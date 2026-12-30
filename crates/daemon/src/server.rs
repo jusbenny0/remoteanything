@@ -74,6 +74,9 @@ pub async fn listen(app: Arc<App>) {
     let mut discovery = None;
     let mut home = HomeNetworks::new(&app.config_dir);
     let mut asked = 0;
+    if app.config.tailscale_https {
+        tokio::spawn(tailscale::keep_certificate(app.clone()));
+    }
     loop {
         let config = &app.config;
         let only_home = config.networks == Networks::Home && config.interfaces.is_empty();
@@ -122,7 +125,7 @@ pub async fn listen(app: Arc<App>) {
         let changed = *app.listening.lock().unwrap() != active;
         if active.iter().any(|ip| net::is_tailscale(*ip)) {
             if changed || asked == 0 {
-                *app.tailscale.lock().unwrap() = tailscale::read().await;
+                *app.tailscale.lock().unwrap() = tailscale::read(&app.config.tailscale_socket).await;
             }
             asked = (asked + 1) % ASK_TAILSCALE;
         } else {

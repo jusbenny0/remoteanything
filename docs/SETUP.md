@@ -169,6 +169,7 @@ port = 9797
 networks = "home"           # or "everywhere", see "Network"
 interfaces = ["eth0"]       # exactly these instead; include "tailscale0" if wanted
 discovery = "home"          # or "everywhere", "off", see below
+tailscale_https = false     # no browser warnings, but see "Tailscale" in WEB.md
 power_dry_run = false       # only pretend to suspend, reboot…
 layouts = ["cz:qwerty"]     # desktops other than KDE Plasma
 ```

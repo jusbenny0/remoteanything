@@ -106,6 +106,15 @@ pub fn computer(status: Option<&Status>, port: u16) -> Vec<Finding> {
                 &[&format!("ss -ltnp 'sport = :{port}'")],
             ));
         }
+        if let Some(p) = &s.certificate_problem {
+            found.push(note(
+                format!("browsers warn at the Tailscale name: {p}"),
+                &[
+                    "https://login.tailscale.com/admin/dns   # HTTPS Certificates",
+                    "sudo tailscale set --operator=$USER   # once, see docs/WEB.md",
+                ],
+            ));
+        }
         if let Some(p) = s.discovery_problem.as_ref().filter(|_| s.local_problem.is_none()) {
             found.push(note(
                 format!("phones have to scan the QR code, they do not find the computer by themselves: {p}"),

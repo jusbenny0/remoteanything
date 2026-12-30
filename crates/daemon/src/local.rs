@@ -124,7 +124,14 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
                 let address = address.clone();
                 PairingUri { fingerprint: app.identity.fingerprint, secret, address }.to_string()
             });
-            LocalReply::PairingOpen { uri, address, others, fingerprint, seconds: pairing::WINDOW.as_secs() }
+            LocalReply::PairingOpen {
+                uri,
+                trusted: app.is_trusted(&address),
+                address,
+                others,
+                fingerprint,
+                seconds: pairing::WINDOW.as_secs(),
+            }
         }
         HostRequest::PairWait => match app.pairing.wait_for_ask().await {
             Some(ask) => LocalReply::PairingAsk(ask),

@@ -143,3 +143,75 @@ async fn idle_connections_give_their_places_back() {
     let places: Vec<_> = (0..admission::PER_ADDRESS).map(|_| pc.app.admission.enter(peer)).collect();
     assert!(places.iter().all(Result::is_ok));
 }
+
+/// Stands for the local Tailscale service.
+async fn tailscale(socket: std::path::PathBuf, pem: String) {
+    let listener = tokio::net::UnixListener::bind(socket).unwrap();
+    loop {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        let mut request = vec![0; 1024];
+        let n = stream.read(&mut request).await.unwrap();
+        let request = String::from_utf8_lossy(&request[..n]).into_owned();
+        let body = if request.starts_with("GET /localapi/v0/status") {
+            r#"{"BackendState":"Running","Self":{"DNSName":"desk.example.ts.net.","TailscaleIPs":["127.0.0.1"]},"CertDomains":["desk.example.ts.net"]}"#
+        } else {
+            assert!(request.starts_with("GET /localapi/v0/cert/desk.example.ts.net?type=pair "), "{request}");
+            &pem
+        };
+        let head = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\n\r\n", body.len());
+        stream.write_all((head + body).as_bytes()).await.unwrap();
+    }
+}
+
+#[tokio::test]
+async fn the_tailscale_name_gets_a_trusted_certificate() {
+    use remoteanything_daemon::tailscale;
+    let dir = tempfile::tempdir().unwrap();
+    let socket = dir.path().join("tailscaled.sock");
+    let name = "desk.example.ts.net";
+    let made = rcgen::generate_simple_self_signed(vec![name.to_string()]).unwrap();
+    // The key comes first, as from the real one.
+    tokio::spawn(self::tailscale(socket.clone(), made.signing_key.serialize_pem() + &made.cert.pem()));
+    while !socket.exists() {
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let config = Config { discovery: Announce::Off, tailscale_socket: socket.clone(), ..Config::default() };
+    let port = config.port;
+    let input = InputHandle::start(Box::new(|| Err("no input here".into())));
+    let app = Arc::new(App::new(&Dirs::new(Some(&dir.path().join("root"))).unwrap(), config, input).unwrap());
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(server::accept(app.clone(), listener));
+
+    let own = tailscale::read(&socket).await.unwrap();
+    *app.tailscale.lock().unwrap() = Some(own.clone());
+    *app.listening.lock().unwrap() = vec![address.ip()];
+    assert!(app.pairing_address(Some(name)).is_ok() && !app.is_trusted(&format!("{name}:{port}")));
+
+    let mut roots = rustls::RootCertStore::empty();
+    roots.add(made.cert.der().clone()).unwrap();
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut browser = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .unwrap()
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    // Every visit looks at the certificate again.
+    browser.resumption = rustls::client::Resumption::disabled();
+    let browser = tokio_rustls::TlsConnector::from(Arc::new(browser));
+    let visit = async || {
+        let tcp = TcpStream::connect(address).await.unwrap();
+        browser.connect(name.try_into().unwrap(), tcp).await
+    };
+    assert!(visit().await.is_err(), "only the own certificate so far");
+    tailscale::certify(&app, &own).await.unwrap();
+    let request = format!("GET / HTTP/1.1\r\nHost: {name}:{}\r\nConnection: close\r\n\r\n", address.port());
+    assert!(exchange(visit().await.unwrap(), &request).await.starts_with("HTTP/1.1 200"));
+    assert_eq!(app.pairing_address(None).unwrap(), format!("{name}:{port}"));
+    // Whoever pins still sees the certificate that was paired.
+    assert_eq!(secure(&address.to_string(), None).await.unwrap().1, app.identity.fingerprint);
+
+    let forbidden = tailscale::Tailscale { certificate: false, ..own };
+    assert!(tailscale::certify(&app, &forbidden).await.is_err());
+    assert!(visit().await.is_err() && app.identity.trusted_name().is_none());
+}
