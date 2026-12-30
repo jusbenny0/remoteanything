@@ -8,9 +8,9 @@ permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "pointer", label = "Pointer", actions = [{ do = "keys", keys = "l" }] },
-  { type = "button", id = "black", label = "Black", actions = [{ do = "keys", keys = "b" }] },
   { type = "button", id = "end", label = "End", actions = [{ do = "keys", keys = "esc" }] },
+  { type = "button", id = "pointer", label = "Pointer", width = 2, actions = [{ do = "keys", keys = "l" }] },
+  { type = "button", id = "black", label = "Black", width = 2, actions = [{ do = "keys", keys = "b" }] },
 ]
 
 [[rows]]

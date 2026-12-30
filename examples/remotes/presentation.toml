@@ -12,9 +12,9 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "start", label = "Start", actions = [{ do = "keys", keys = "f5" }] },
-  { type = "button", id = "black", label = "Black screen", actions = [{ do = "keys", keys = "b" }] },
   { type = "button", id = "end", label = "End", actions = [{ do = "keys", keys = "esc" }] },
+  { type = "button", id = "start", label = "Start", width = 2, actions = [{ do = "keys", keys = "f5" }] },
+  { type = "button", id = "black", label = "Black screen", width = 2, actions = [{ do = "keys", keys = "b" }] },
 ]
 
 [[rows]]
