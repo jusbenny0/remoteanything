@@ -530,13 +530,13 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
             && let Some((Envelope { id, request }, size)) = waiting.pop_front()
         {
             waiting_bytes -= size;
-            if let Request::Watch { topics, .. } = request {
+            if let Request::Watch { topics, remote } = request {
                 let (app, caller, answers) = (app.clone(), caller.clone(), answers.clone());
                 let (watching, events) = (watching.clone(), events.clone());
                 tokio::spawn(async move {
                     // Held until the answer, so that the last request wins.
                     let mut watching = watching.lock().await;
-                    let outcome = app.observe(&caller, topics, events).await;
+                    let outcome = app.observe(&caller, topics, remote, events).await;
                     let outcome = outcome.map(|new| *watching = new).map(|()| Reply::Empty);
                     if let Some(m) = answer(id, outcome) {
                         let _ = answers.send(m).await;

@@ -13,9 +13,10 @@ use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, Notify, watch};
 use tokio::task::JoinSet;
 
-use crate::app::{App, Caller, missing, missing_feature};
+use crate::app::{App, Caller, missing};
 use crate::apps::{self, Applications};
 use crate::error::Failure;
+use crate::remotes::Loaded;
 use crate::windows::{Window, Windows};
 use crate::{audio, brightness};
 
@@ -114,6 +115,7 @@ fn describe(window: &Window, known: &Applications, secret: &str) -> computer::Wi
 enum Other {
     Players(Pin<Box<dyn Stream<Item = bool> + Send>>),
     Power(watch::Receiver<()>),
+    State(Box<Loaded>),
     Sound(Topic, watch::Receiver<Option<audio::State>>),
 }
 
@@ -166,6 +168,7 @@ impl App {
         self: &Arc<Self>,
         caller: &Caller,
         topics: Vec<Topic>,
+        remote: Option<String>,
         events: Arc<Latest>,
     ) -> Result<JoinSet<()>, Failure> {
         // Everything is checked before anything starts.
@@ -175,7 +178,8 @@ impl App {
                 Topic::Players => Permission::Media,
                 Topic::Volume | Topic::Audio => Permission::Audio,
                 Topic::Power => Permission::Power,
-                _ => return Err(missing_feature("this topic")),
+                // Checked below with everything that the remote declares.
+                Topic::State => continue,
             };
             if !caller.permissions.contains(&needed) {
                 return Err(missing(needed));
@@ -187,6 +191,11 @@ impl App {
                 Topic::Active | Topic::Windows => sources.push((topic, self.desk.watch().await?)),
                 Topic::Players => others.push(Other::Players(Box::pin(self.media.changes().await?))),
                 Topic::Power => others.push(Other::Power(self.later.changes())),
+                Topic::State => {
+                    let remote = remote.as_deref();
+                    let remote = remote.ok_or_else(|| Failure::bad_request("state needs a remote"))?;
+                    others.push(Other::State(Box::new(self.may_show(caller, remote)?)));
+                }
                 _ => others.push(Other::Sound(topic, self.sounds.watch())),
             }
         }
@@ -235,6 +244,9 @@ impl App {
                         let Some(jump) = changes.next().await else { return };
                         jumped = jump;
                     }
+                }),
+                Other::State(loaded) => tasks.spawn(async move {
+                    app.show(*loaded, |state| events.put(watch, Topic::State, Reply::State(state))).await;
                 }),
                 Other::Power(mut plans) => tasks.spawn(async move {
                     let mut screen = match brightness::changes().await {

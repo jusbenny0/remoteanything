@@ -23,11 +23,20 @@ impl Drop for Group {
 
 /// Runs `argv` without a shell and returns what it printed.
 pub async fn run(argv: &[&str], timeout: Duration) -> Result<String, Failure> {
-    run_long(argv, timeout, MAX_OUTPUT).await
+    start(argv, timeout, MAX_OUTPUT, None).await
 }
 
 /// The same for a program that prints more. The rest above `max` is lost.
 pub async fn run_long(argv: &[&str], timeout: Duration, max: usize) -> Result<String, Failure> {
+    start(argv, timeout, max, None).await
+}
+
+/// The same with the value of a control in the environment.
+pub async fn run_with(argv: &[&str], timeout: Duration, value: Option<&str>) -> Result<String, Failure> {
+    start(argv, timeout, MAX_OUTPUT, value).await
+}
+
+async fn start(argv: &[&str], timeout: Duration, max: usize, value: Option<&str>) -> Result<String, Failure> {
     let (program, args) = argv.split_first().ok_or_else(|| Failure::bad_request("no program given"))?;
     let mut command = Command::new(program);
     command
@@ -37,6 +46,9 @@ pub async fn run_long(argv: &[&str], timeout: Duration, max: usize) -> Result<St
         .stderr(Stdio::piped())
         .process_group(0)
         .kill_on_drop(true);
+    if let Some(value) = value {
+        command.env("VALUE", value);
+    }
     if let Some(home) = std::env::var_os("HOME") {
         command.current_dir(home);
     }
