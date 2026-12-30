@@ -48,6 +48,7 @@ struct Args {
 #[tokio::main]
 async fn main() {
     let args = Args::parse();
+    let _ = system::own();
     if let Err(e) = run(args).await {
         eprintln!("remoteanything: {e:#}");
         std::process::exit(1);

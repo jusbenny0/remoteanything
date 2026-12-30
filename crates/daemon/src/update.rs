@@ -276,6 +276,7 @@ impl Updates {
             version: VERSION.into(),
             available: newest.map(|m| Release { version: m.version, setup: m.setup > done }),
             possible,
+            package: package(),
             installing: *self.installing.lock().unwrap(),
             setup: setup_level() > done,
             checked: known.checked,
@@ -287,8 +288,15 @@ impl Updates {
     pub async fn install(self: &Arc<Self>) -> Result<Update, Failure> {
         self.need_on()?;
         let Some(place) = self.place().await.cloned() else {
-            let text = "this copy of the agent cannot update itself, run install.sh on the computer";
-            return Err(Failure::unavailable(text));
+            return Err(Failure::unavailable(match package().as_deref() {
+                Some("rpm") => {
+                    "RemoteAnything is a package on this computer. Download the new remoteanything-x86_64.rpm there and run: sudo dnf install ./remoteanything-x86_64.rpm"
+                }
+                Some(_) => {
+                    "RemoteAnything is a package on this computer. Download the new remoteanything-amd64.deb there and run: sudo apt install ./remoteanything-amd64.deb"
+                }
+                None => "this copy of the agent cannot update itself, run install.sh on the computer",
+            }));
         };
         {
             let mut installing = self.installing.lock().unwrap();
@@ -502,6 +510,14 @@ fn expand(archive: &Path, to: &Path, max_bytes: u64, max_files: usize) -> Result
 struct Place {
     prefix: PathBuf,
     name: String,
+}
+
+/// `rpm` or `deb` if this program came in one, see `scripts/packages.sh`.
+fn package() -> Option<String> {
+    let program = std::env::current_exe().ok()?;
+    let share = program.parent().filter(|bin| *bin == Path::new("/usr/bin"))?.with_file_name("share");
+    let kind = std::fs::read_to_string(share.join("remoteanything/package")).ok()?;
+    Some(kind.trim().to_string()).filter(|kind| ["rpm", "deb"].contains(&kind.as_str()))
 }
 
 impl Place {

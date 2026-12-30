@@ -33,7 +33,7 @@ fn tip(phones: Phones, words: &Words) -> String {
 
 /// The window is a process of its own, so nothing here waits for it.
 fn open(root: Option<&PathBuf>, pair: bool) -> Result<()> {
-    let mut command = tokio::process::Command::new(std::env::current_exe()?);
+    let mut command = tokio::process::Command::new(system::own()?);
     if let Some(root) = root {
         command.arg("--root").arg(root);
     }
@@ -75,6 +75,8 @@ pub async fn run(dirs: Dirs, root: Option<PathBuf>) -> Result<()> {
         if only.wish() == Some(Wish::Quit) {
             return Ok(());
         }
+        #[cfg(target_os = "linux")]
+        system::renew();
         let now = agent::status(&dirs).await.map(|s| s.connected_devices);
         if now != phones {
             phones = now;
