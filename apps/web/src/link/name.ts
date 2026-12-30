@@ -23,11 +23,16 @@ export async function deviceName({ userAgent, userAgentData }: Browser): Promise
   return [model || system, browser].map((name) => (name && NAMES[name]) || name).filter(Boolean).join(", ");
 }
 
-/** The computer takes at most 64 characters for the whole name. */
+/** The computer takes at most 64 characters for the whole name. Connecting does not wait for a browser that never answers. */
 async function modelOf(data: Browser["userAgentData"]): Promise<string> {
+  let timer = 0;
+  const late = new Promise<undefined>((resolve) => (timer = setTimeout(resolve, 300)));
   try {
-    return (await data?.getHighEntropyValues(["model"]))?.model?.trim().slice(0, 40) ?? "";
+    const values = await Promise.race([data?.getHighEntropyValues(["model"]), late]);
+    return values?.model?.trim().slice(0, 40) ?? "";
   } catch {
     return "";
+  } finally {
+    clearTimeout(timer);
   }
 }
