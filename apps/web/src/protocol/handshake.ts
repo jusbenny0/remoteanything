@@ -1,8 +1,9 @@
 /**
  * Pairing and authentication maths, see `docs/PROTOCOL.md`.
  *
- * In plain JavaScript on purpose: `crypto.subtle` does not exist on a page that
- * the browser does not consider secure, `crypto.getRandomValues` always does.
+ * `crypto.subtle` does not exist on a page that the browser does not consider
+ * secure, only `crypto.getRandomValues` always does. So hashing is plain
+ * JavaScript, and signing has it as a fallback.
  */
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { hmac } from "@noble/hashes/hmac.js";
@@ -73,20 +74,40 @@ export const proof = (secret: Bytes, transcript: Bytes): Bytes => hmac(sha256, s
 export const authMessage = (fingerprint: Bytes, serverNonce: Bytes, id: string): Bytes =>
   hash("remoteanything/1 auth", fingerprint, serverNonce, utf8ToBytes(id));
 
+/** A private key: held by the browser if it can, so that no script reads it. */
+export type PrivateKey = CryptoKey | Bytes;
+
 /** The key pair that stands for this browser on one computer. */
 export class DeviceKey {
-  readonly seed: Bytes;
+  readonly privateKey: PrivateKey;
   readonly publicKey: Bytes;
   readonly id: string;
 
-  constructor(seed: Bytes = random(32)) {
-    this.seed = seed;
-    this.publicKey = ed25519.getPublicKey(seed);
-    this.id = deviceId(this.publicKey);
+  constructor(privateKey: PrivateKey, publicKey: Bytes) {
+    this.privateKey = privateKey;
+    this.publicKey = publicKey;
+    this.id = deviceId(publicKey);
   }
 
-  sign(message: Bytes): Bytes {
-    return ed25519.sign(message, this.seed);
+  static async create(): Promise<DeviceKey> {
+    try {
+      const pair = (await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"])) as CryptoKeyPair;
+      const publicKey = await crypto.subtle.exportKey("raw", pair.publicKey);
+      return new DeviceKey(pair.privateKey, new Uint8Array(publicKey));
+    } catch {
+      return DeviceKey.createWithoutBrowser();
+    }
+  }
+
+  /** For pages without `crypto.subtle` and browsers without Ed25519 in it. */
+  static createWithoutBrowser(): DeviceKey {
+    const seed = random(32);
+    return new DeviceKey(seed, ed25519.getPublicKey(seed));
+  }
+
+  async sign(message: Bytes): Promise<Bytes> {
+    if (this.privateKey instanceof Uint8Array) return ed25519.sign(message, this.privateKey);
+    return new Uint8Array(await crypto.subtle.sign("Ed25519", this.privateKey, message as BufferSource));
   }
 }
 

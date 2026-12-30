@@ -10,22 +10,39 @@ export interface Invitation {
   secret: Bytes;
 }
 
+/** Reads `#pair?v=1&fp=…&s=…`; anything else is `null`. */
+export function parseInvitation(fragment: string): Invitation | null {
+  const [route, query] = fragment.replace(/^#/, "").split("?", 2);
+  const fields = new URLSearchParams(query);
+  if (route !== "pair" || fields.get("v") !== "1") return null;
+  try {
+    return {
+      fingerprint: handshake.decode(fields.get("fp") ?? "", 32),
+      secret: handshake.decode(fields.get("s") ?? "", 16),
+    };
+  } catch {
+    return null;
+  }
+}
+
 /**
- * Pairs over a fresh connection by the secret from the QR code. Returns once the
- * person at the computer agreed; `pending` is called when they are being asked.
+ * Pairs over a fresh connection, by QR code or, without an invitation, by six
+ * digits that the person types on the computer. `pending` is called when the
+ * computer is asking them. Returns the fingerprint once they agreed.
  */
 export async function pair(
   connection: Connection,
   key: DeviceKey,
   deviceName: string,
-  { fingerprint, secret }: Invitation,
-  pending: () => void,
-): Promise<void> {
+  invitation: Invitation | null,
+  pending: (code: string | null) => void,
+): Promise<Bytes> {
+  const fingerprint = invitation?.fingerprint ?? handshake.decode(connection.hello.fingerprint ?? "", 32);
   const clientNonce = handshake.random(32);
   connection.tell({
     type: "pair.request",
     protocol: PROTOCOL,
-    method: "qr",
+    method: invitation ? "qr" : "pin",
     device_name: deviceName,
     device_key: handshake.encode(key.publicKey),
     commitment: handshake.encode(handshake.commitment(clientNonce)),
@@ -41,15 +58,16 @@ export async function pair(
   connection.tell({
     type: "pair.reveal",
     nonce: handshake.encode(clientNonce),
-    signature: handshake.encode(key.sign(transcript)),
-    proof: handshake.encode(handshake.proof(secret, transcript)),
+    signature: handshake.encode(await key.sign(transcript)),
+    ...(invitation && { proof: handshake.encode(handshake.proof(invitation.secret, transcript)) }),
   });
   await connection.expect("pair.pending");
-  pending();
+  pending(invitation ? null : handshake.code(transcript));
   await connection.expect("pair.done");
+  return fingerprint;
 }
 
-export function authenticate(
+export async function authenticate(
   connection: Connection,
   key: DeviceKey,
   fingerprint: Bytes,
@@ -59,7 +77,7 @@ export function authenticate(
     type: "auth",
     protocol: PROTOCOL,
     device_id: key.id,
-    signature: handshake.encode(key.sign(handshake.authMessage(fingerprint, nonce, key.id))),
+    signature: handshake.encode(await key.sign(handshake.authMessage(fingerprint, nonce, key.id))),
   });
   return connection.expect("auth.ok");
 }

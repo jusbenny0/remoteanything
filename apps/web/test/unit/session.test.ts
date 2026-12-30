@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, test } from "node:test";
 import * as handshake from "../../src/protocol/handshake.ts";
+import { parseInvitation } from "../../src/link/login.ts";
 import type { State } from "../../src/link/session.ts";
 import { Session } from "../../src/link/session.ts";
 import type { Computer } from "../../src/link/store.ts";
@@ -33,10 +34,7 @@ function create(computer: Computer | null): Session {
   });
 }
 
-const invitation = () => {
-  const [fingerprint, secret] = agent.invite().slice("pair=".length).split(".");
-  return { fingerprint: handshake.decode(fingerprint!, 32), secret: handshake.decode(secret!, 16) };
-};
+const invitation = () => parseInvitation(agent.invite())!;
 
 function until<S extends State["is"]>(is: S): Promise<Extract<State, { is: S }>> {
   return new Promise((resolve, reject) => {
@@ -65,6 +63,42 @@ test("pairs, stays connected and is remembered", async () => {
   session.start();
   const { connection } = await until("ready");
   assert.deepEqual(await connection.ask({ type: "volume.get" }, "volume"), { level: 0.4, muted: false });
+});
+
+test("pairs by the code that the person types on the computer", async () => {
+  for (const honest of [false, true]) {
+    let type!: (code: string) => void;
+    agent.inviteByCode(new Promise((resolve) => (type = resolve)));
+    const pairing = session.pair(null);
+    await new Promise<void>((resolve) => {
+      const stop = session.subscribe(() => {
+        if (session.state.is !== "pairing" || !session.state.code) return;
+        assert.match(session.state.code, /^\d{6}$/);
+        type(honest ? session.state.code : "wrong");
+        stop();
+        resolve();
+      });
+    });
+    if (honest) await until("ready");
+    else await pairing;
+    if (!honest) assert.equal(session.state.is, "pairing-failed");
+  }
+});
+
+test("an address that now belongs to another computer gets no signature", async () => {
+  void session.pair(invitation());
+  await until("ready");
+  agent.serverId = "somebody else";
+  agent.disconnect();
+  assert.equal((await until("replaced")).name, "studio");
+});
+
+test("only a complete invitation counts", () => {
+  const good = agent.invite();
+  assert.ok(parseInvitation(good));
+  for (const bad of ["", "#", "#mouse", good.replace("v=1", "v=2"), good.slice(0, -1), good.replace("fp=", "x=")]) {
+    assert.equal(parseInvitation(bad), null, bad);
+  }
 });
 
 test("a person who refuses, a closed window and a wrong secret store nothing", async () => {

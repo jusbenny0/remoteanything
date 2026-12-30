@@ -39,3 +39,11 @@ test("base64url survives a round trip and refuses anything else", () => {
   assert.throws(() => handshake.decode(handshake.encode(value), 16));
   assert.throws(() => handshake.decode("a+b=", 2));
 });
+
+test("the browser's own Ed25519 and the bundled one agree", async () => {
+  const message = handshake.random(32);
+  for (const key of [await handshake.DeviceKey.create(), handshake.DeviceKey.createWithoutBrowser()]) {
+    assert.ok(handshake.verify(await key.sign(message), message, key.publicKey));
+  }
+  assert.ok((await handshake.DeviceKey.create()).privateKey instanceof CryptoKey);
+});

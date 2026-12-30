@@ -10,7 +10,7 @@ import { extname, join, normalize } from "node:path";
 import type { WebSocket } from "ws";
 import { WebSocketServer } from "ws";
 import * as handshake from "../../src/protocol/handshake.ts";
-import type { ErrorCode, Permission, Remote, Request, ServerMessage } from "../../src/protocol/messages.ts";
+import type { ErrorCode, Hello, Permission, Remote, Request, ServerMessage } from "../../src/protocol/messages.ts";
 import { World } from "./world.ts";
 
 const DIST = join(import.meta.dirname, "../../dist");
@@ -50,9 +50,11 @@ export class Agent {
   /** Milliseconds before a request is looked at, to imitate a slow network. */
   delay = 0;
   protocol = 1;
+  serverId = "stand-in";
   permissions = ALL;
 
   #secret: Uint8Array | null = null;
+  #typed: Promise<string> | null = null;
   #server: Server | null = null;
   #sockets = new Set<WebSocket>();
 
@@ -81,10 +83,15 @@ export class Agent {
     for (const socket of this.#sockets) socket.terminate();
   }
 
-  /** Opens the pairing window; the result goes behind `#` of the address. */
+  /** Opens the pairing window; the result goes behind the address. */
   invite(): string {
     this.#secret = handshake.random(16);
-    return `pair=${handshake.encode(this.fingerprint)}.${handshake.encode(this.#secret)}`;
+    return `#pair?v=1&fp=${handshake.encode(this.fingerprint)}&s=${handshake.encode(this.#secret)}`;
+  }
+
+  /** Opens it for pairing by code. `typed` is what the person types. */
+  inviteByCode(typed: Promise<string>): void {
+    this.#typed = typed;
   }
 
   async #serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
@@ -112,10 +119,11 @@ export class Agent {
     send({
       type: "hello",
       protocol: this.protocol,
-      server_id: "stand-in",
+      server_id: this.serverId,
       server_name: this.world.name,
+      fingerprint: handshake.encode(this.fingerprint),
       nonce: handshake.encode(nonce),
-    });
+    } as Hello);
     let device: Device | null = null;
     let pairing: { request: Extract<Request, { type: "pair.request" }>; nonce: Uint8Array } | null = null;
     const held = new Set<string>();
@@ -124,14 +132,13 @@ export class Agent {
       switch (request.type) {
         case "pair.request": {
           if (request.protocol !== this.protocol) throw new Failure("unsupported_protocol");
-          if (!this.#secret) throw new Failure("pairing_closed");
+          const open = request.method === "qr" ? this.#secret : this.#typed;
+          if (!open) throw new Failure("pairing_closed");
           pairing = { request, nonce: handshake.random(32) };
           return { type: "pair.challenge", nonce: handshake.encode(pairing.nonce) };
         }
         case "pair.reveal": {
-          if (!pairing || !this.#secret) throw new Failure("pairing_closed");
-          const secret = this.#secret;
-          this.#secret = null;
+          if (!pairing) throw new Failure("bad_request");
           const clientNonce = handshake.decode(request.nonce, 32);
           const publicKey = handshake.decode(pairing.request.device_key, 32);
           const transcript = handshake.transcript({
@@ -141,13 +148,19 @@ export class Agent {
             clientNonce,
             serverNonce: pairing.nonce,
           });
+          const byCode = pairing.request.method === "pin";
           const honest =
             pairing.request.commitment === handshake.encode(handshake.commitment(clientNonce)) &&
-            request.proof === handshake.encode(handshake.proof(secret, transcript)) &&
+            (byCode || request.proof === handshake.encode(handshake.proof(this.#secret!, transcript))) &&
             handshake.verify(handshake.decode(request.signature, 64), transcript, publicKey);
+          if (!byCode) this.#secret = null;
           if (!honest) throw new Failure("pairing_rejected");
           send({ type: "pair.pending" });
-          if (!(await this.accept(pairing.request.device_name))) throw new Failure("pairing_rejected");
+          const agreed = byCode
+            ? (await this.#typed) === handshake.code(transcript)
+            : await this.accept(pairing.request.device_name);
+          this.#typed = null;
+          if (!agreed) throw new Failure("pairing_rejected");
           const id = handshake.deviceId(publicKey);
           this.devices.set(id, { publicKey, permissions: this.permissions });
           return { type: "pair.done", device_id: id, permissions: this.permissions };

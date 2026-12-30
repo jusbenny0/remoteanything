@@ -9,14 +9,16 @@ import type { Computer } from "./store.ts";
 export type State =
   /** No computer is stored. */
   | { is: "unpaired" }
-  /** `asking`: the person has to agree on the computer. */
-  | { is: "pairing"; asking: boolean }
+  /** `asking`: the person has to agree on the computer, or type `code` there. */
+  | { is: "pairing"; asking: boolean; code: string | null }
   | { is: "pairing-failed"; reason: "closed" | "rejected" | "unreachable" | "version" }
   /** `attempts` that failed since the last success. */
   | { is: "connecting"; attempts: number }
   | { is: "ready"; connection: Connection; permissions: ReadonlySet<Permission> }
   /** The computer does not know this device any more. */
   | { is: "revoked" }
+  /** Another computer answers at this address now. */
+  | { is: "replaced"; name: string }
   /** Client and agent speak different versions; the page has to be reloaded. */
   | { is: "outdated" };
 
@@ -28,7 +30,7 @@ export interface Options {
 }
 
 /** Pauses in ms after 0, 1, 2, … failures in a row. */
-const RETRY = [100, 300, 1_000, 2_000, 4_000];
+const RETRY = [100, 500, 1_000, 2_000, 4_000, 5_000];
 const BLOCKED = 20_000;
 const CHECK_EVERY = 10_000;
 
@@ -96,20 +98,22 @@ export class Session {
     this.#set({ is: "unpaired" });
   }
 
-  /** Pairs by QR code and stays connected. */
-  async pair(invitation: Invitation): Promise<void> {
+  /** Pairs by QR code, or by six digits without one, and stays connected. */
+  async pair(invitation: Invitation | null): Promise<void> {
     this.stop();
     const run = ++this.#run;
-    this.#set({ is: "pairing", asking: false });
+    this.#set({ is: "pairing", asking: false, code: null });
     let connection: Connection | null = null;
     try {
       connection = await Connection.open(this.#options.url);
       this.#opening = connection;
-      const key = new DeviceKey();
-      const asking = () => run === this.#run && this.#set({ is: "pairing", asking: true });
-      await pair(connection, key, this.#options.deviceName, invitation, asking);
+      const key = await DeviceKey.create();
+      const fingerprint = await pair(connection, key, this.#options.deviceName, invitation, (code) => {
+        if (run === this.#run) this.#set({ is: "pairing", asking: true, code });
+      });
       if (run !== this.#run) return connection.close();
-      this.computer = { name: connection.hello.server_name, fingerprint: invitation.fingerprint, key };
+      const { server_name: name, server_id: serverId } = connection.hello;
+      this.computer = { name, serverId, fingerprint, key };
       this.#options.save(this.computer);
     } catch (error) {
       connection?.close();
@@ -133,13 +137,18 @@ export class Session {
         const connection = fresh ?? (await Connection.open(this.#options.url));
         fresh = null;
         this.#opening = connection;
+        const { server_id, server_name } = connection.hello;
+        if (server_id !== this.computer.serverId) {
+          connection.close();
+          return this.#set({ is: "replaced", name: server_name });
+        }
         const { permissions } = await authenticate(connection, this.computer.key, this.computer.fingerprint);
         if (run !== this.#run || !this.#visible) {
           connection.close();
           continue;
         }
         attempts = 0;
-        this.#rename(connection.hello.server_name);
+        this.#rename(server_name);
         this.#set({ is: "ready", connection, permissions: new Set(permissions) });
         await this.#watch(connection);
       } catch (error) {
@@ -162,7 +171,7 @@ export class Session {
       if (!(await connection.alive())) connection.close();
     }, CHECK_EVERY);
     this.#wake = async () => {
-      if (!(await connection.alive(1_000))) connection.close();
+      if (!(await connection.alive(1_500))) connection.close();
     };
     await connection.ended;
     this.#wake = null;

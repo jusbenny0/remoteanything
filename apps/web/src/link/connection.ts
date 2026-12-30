@@ -1,5 +1,6 @@
 import type {
   Button,
+  Hello,
   MessageOf,
   ReplyKey,
   ReplyOf,
@@ -32,7 +33,7 @@ type Motion = "pointer.move" | "pointer.scroll";
 export class Connection {
   /** Settles when the connection is over, for whatever reason. */
   readonly ended: Promise<void>;
-  hello!: MessageOf<"hello">;
+  hello!: Hello;
 
   readonly #socket: WebSocket;
   readonly #requests = new Map<number, Waiting>();
