@@ -614,6 +614,8 @@ pub async fn run(dirs: Dirs, root: Option<PathBuf>, pair: bool, open: Open) -> R
 
 #[cfg(test)]
 mod tests {
+    use remoteanything_protocol::computer::SENSITIVE;
+
     use super::*;
 
     #[test]
@@ -629,9 +631,13 @@ mod tests {
         assert!(read(r#"{"do":"permit","device":"d","permission":"files"}"#).is_err());
     }
 
-    /// A new one needs a name in both languages, and a sentence if it is sensitive.
+    /// A new one needs a name in both languages. What the protocol calls sensitive is
+    /// among the sensitive ones here too, and each of those says what it gives.
     #[test]
     fn the_page_has_a_switch_for_every_permission() {
+        fn names(text: &str) -> Vec<(&str, &str)> {
+            text.lines().filter_map(|line| line.strip_prefix("      ")?.split_once(": [")).collect()
+        }
         let page = include_str!("../page/page.js");
         let mut all = Permission::ALL.map(Permission::name);
         all.sort();
@@ -639,9 +645,13 @@ mod tests {
         assert_eq!(languages.len(), 2);
         for language in languages {
             let end = language.find("    allowOne:").expect("what follows the two lists");
-            let entries =
-                language[..end].lines().filter_map(|line| line.strip_prefix("      ")?.split_once(": ["));
-            let mut known: Vec<&str> = entries.map(|(name, _)| name).collect();
+            let (usual, sensitive) = language[..end].split_once("sensitiveOnes: {").expect("two lists");
+            let (usual, sensitive) = (names(usual), names(sensitive));
+            assert!(sensitive.iter().all(|(_, words)| words.contains("\", \"")), "{sensitive:?}");
+            for permission in SENSITIVE {
+                assert!(sensitive.iter().any(|(name, _)| *name == permission.name()), "{permission:?}");
+            }
+            let mut known: Vec<&str> = usual.iter().chain(&sensitive).map(|(name, _)| *name).collect();
             known.sort();
             assert_eq!(known, all);
         }

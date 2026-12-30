@@ -138,7 +138,7 @@ const press = (page: Page, name: string) => page.getByRole("button", { name, exa
 const number = async (page: Page) => (await page.locator(".number").innerText()).replace(/\D/g, "");
 
 /** Both themes, and that nothing is wider than the window, also with large text. */
-async function look(page: Page, name: string): Promise<void> {
+async function look(page: Page, name: string, fullPage = false): Promise<void> {
   const size = page.viewportSize();
   for (const [width, font] of [[320, "100%"], [320, "200%"]] as const) {
     await page.setViewportSize({ width, height: 700 });
@@ -151,7 +151,7 @@ async function look(page: Page, name: string): Promise<void> {
   await wait(800);
   for (const [theme, ending] of [["dark", "tmavy"], ["light", "svetly"]] as const) {
     await page.emulateMedia({ colorScheme: theme });
-    await page.screenshot({ path: join(PICTURES, `${name}-${ending}.png`) });
+    await page.screenshot({ path: join(PICTURES, `${name}-${ending}.png`), fullPage });
   }
 }
 
@@ -204,8 +204,8 @@ test("a phone is connected, found again and removed", async () => {
   assert.equal(await p.getByRole("checkbox", { name: "Myš a klávesnice" }).isChecked(), true);
   // The sensitive ones come after the others, below a heading, and say what they give.
   const order = await p.locator("details[open] :is(input, h2)").evaluateAll((all) => all.map((e) => (e.tagName === "H2" ? "—" : e.id.split("-")[0])));
-  assert.equal(order.join(" "), "input media audio power launch windows processes wake lights — files clipboard screen command http edit links update");
-  assert.equal(await p.locator("details[open] label small").count(), 9, "a sentence for the mouse and each sensitive one");
+  assert.equal(order.join(" "), "input media audio power launch windows processes wake — files clipboard screen lights command http edit links update");
+  assert.equal(await p.locator("details[open] label small").count(), 12, "a sentence for three of the usual ones and each sensitive one");
   await p.locator("details[open]").getByText("může na počítači udělat totéž co člověk u něj, tedy i změnit práva").waitFor();
   await look(p, "10-prava");
   // A sensitive one is only given after a second press in the same row.
@@ -213,8 +213,7 @@ test("a phone is connected, found again and removed", async () => {
   await files.press("Space");
   await give.waitFor();
   assert.equal(await p.evaluate(() => document.activeElement?.textContent), "Zrušit", "Enter gives nothing");
-  await p.getByRole("heading", { name: "Citlivá práva" }).evaluate((e) => e.scrollIntoView());
-  await look(p, "11-prava-potvrzeni");
+  await look(p, "11-prava-potvrzeni", true);
   // A change of another phone draws the list again, and the question stays.
   computer.ctl("allow", computer.ctl("devices").match(/^(\S+)  Tablet/m)?.[1] ?? "", "screen");
   await wait(2500);
