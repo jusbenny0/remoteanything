@@ -332,34 +332,36 @@ async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Resu
     let LocalReply::PairingOpen { uri, address, trusted, others, fingerprint, seconds } = reply else {
         bail!("unexpected answer from the agent");
     };
-    if let Some(uri) = uri {
-        let code = qrcode::QrCode::with_error_correction_level(&uri, qrcode::EcLevel::L)?;
-        let picture = code.render::<qrcode::render::unicode::Dense1x2>().build();
-        // Black on white in every terminal theme; some scanners need that.
-        for line in picture.lines() {
-            println!("\x1b[107;30m{line}\x1b[0m");
-        }
-        println!("{uri}\n\nScan the code with the camera of the phone within {seconds} seconds.");
-    } else {
-        println!("Open https://{address} on the device within {seconds} seconds.");
-    }
     if !others.is_empty() {
-        println!("Other addresses, chosen with --address: {}", others.join(" "));
+        println!("Other addresses, chosen with --address: {}\n", others.join(" "));
     }
     if trusted {
         println!(
-            "\nThis is the Tailscale name, so the device needs Tailscale turned on. The browser must not\n\
-             warn; if it does, do not continue."
+            "This is the Tailscale name, so the device needs Tailscale turned on. The browser must not\n\
+             warn; if it does, do not continue.\n"
         );
     } else {
         let fingerprint: Hash = decode(&fingerprint).map_err(anyhow::Error::msg)?;
         println!(
-            "\nThe browser warns once, because this computer made its certificate itself. Continue only if\n\
-         the details of the certificate show this SHA-256 fingerprint:\n{}",
+            "The browser warns once, because this computer made its certificate itself. Continue only if\n\
+         the details of the certificate show this SHA-256 fingerprint:\n{}\n",
             readable(&fingerprint)
         );
     }
+    // The code comes last, or the text would push it out of a small window.
+    if let Some(uri) = uri {
+        println!("{uri}\n");
+        for line in picture(&uri)? {
+            println!("{line}");
+        }
+        // No new line, so that the code and this fit 24 lines.
+        print!("Scan it within {seconds} s. Is the top cut off? Make the letters smaller: Ctrl and -");
+        std::io::stdout().flush()?;
+    } else {
+        println!("Open https://{address} on the device within {seconds} seconds.");
+    }
     let LocalReply::PairingAsk(ask) = agent.call(&HostRequest::PairWait).await? else {
+        println!();
         bail!("no device paired in time, run `ractl pair` again");
     };
     println!("\n\"{}\" from {} wants to control this computer.", visible(&ask.device_name, false), ask.peer);
@@ -386,6 +388,38 @@ async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Resu
     agent.call(&HostRequest::PairDecide { device_id: ask.device_id, accept, code, sensitive }).await?;
     println!("{}", if accept { "paired" } else { "refused" });
     Ok(())
+}
+
+/// The QR code in half blocks, two rows of it in one line, black on white in
+/// every terminal theme. The standard wants a margin of four, but two are enough
+/// for phones and let the code fit a window of 24 lines.
+fn picture(text: &str) -> Result<Vec<String>> {
+    const MARGIN: usize = 2;
+    const FITS: usize = 23 * 2 - 2 * MARGIN;
+    let encode = |text: &str| qrcode::QrCode::with_error_correction_level(text, qrcode::EcLevel::L);
+    let mut code = encode(text)?;
+    if let Some((host, rest)) = text.strip_prefix("https://").and_then(|t| t.split_once('/'))
+        && code.width() > FITS
+    {
+        // Capital letters take less room in the code, and in a host they mean the same.
+        code = encode(&format!("https://{}/{rest}", host.to_uppercase()))?;
+    }
+    let (size, colors) = (code.width(), code.to_colors());
+    let dark = |x: usize, y: usize| {
+        let inside = (MARGIN..size + MARGIN).contains(&x) && (MARGIN..size + MARGIN).contains(&y);
+        inside && colors[(y - MARGIN) * size + x - MARGIN] == qrcode::Color::Dark
+    };
+    let side = size + 2 * MARGIN;
+    let line = |y| {
+        let blocks = (0..side).map(|x| match (dark(x, y), dark(x, y + 1)) {
+            (true, true) => '█',
+            (true, false) => '▀',
+            (false, true) => '▄',
+            (false, false) => ' ',
+        });
+        format!("\x1b[107;30m{}\x1b[0m", blocks.collect::<String>())
+    };
+    Ok((0..side).step_by(2).map(line).collect())
 }
 
 /// As browsers show it.
@@ -635,4 +669,28 @@ fn discover() -> Result<()> {
 
 fn with_port_number(address: &str, port: u16) -> String {
     if address.contains(':') { format!("[{address}]:{port}") } else { format!("{address}:{port}") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_code_fits_a_small_window() {
+        for host in [
+            "192.168.100.100",
+            "a-long-host-name.tailnet-name.ts.net",
+            "a-long-name-of-a-workstation-or-laptop.tail0a1b2c.ts.net",
+            "[2001:db8:1234:5678:9abc:def0:1234:5678]",
+        ] {
+            let uri = format!("https://{host}:9797/#pair?v=1&fp={}&s={}", "a".repeat(43), "b".repeat(22));
+            let lines = picture(&uri).unwrap();
+            // One more line tells what to do with it.
+            assert!(lines.len() < 24, "{host}: {}", lines.len());
+            for line in lines {
+                println!("{line}");
+                assert!(line.chars().filter(|c| " █▀▄".contains(*c)).count() <= 80);
+            }
+        }
+    }
 }
