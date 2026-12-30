@@ -1,13 +1,12 @@
-import type { ComponentChildren } from "preact";
-import { useState } from "preact/hooks";
+import { useEffect } from "preact/hooks";
 import { canPoint, follow } from "../pointer/air.ts";
-import { hand } from "../pointer/hand.ts";
+import { hand, point } from "../pointer/hand.ts";
 import { Touchpad } from "../pointer/touchpad.tsx";
 import type { Button, Request } from "../protocol/messages.ts";
 import { act } from "../state/act.ts";
 import { useHold } from "../state/letgo.ts";
 import { link, session } from "../state/link.ts";
-import { visit } from "../state/route.ts";
+import { open, visit } from "../state/route.ts";
 import { change, settings } from "../state/settings.ts";
 import { read, write } from "../state/storage.ts";
 import { useText } from "../state/text.ts";
@@ -20,12 +19,18 @@ import { Icon } from "../ui/icon.tsx";
 export function Mouse() {
   const text = useText();
   const { clickButtons, airMouse, mediaRow } = useValue(settings);
+  // Nothing on the surface tells what the fingers can do.
+  useEffect(() => {
+    if (read<boolean>("knowsGestures")) return;
+    write("knowsGestures", true);
+    open("help");
+  }, []);
   return (
     <div class="mouse">
       {mediaRow && <MediaRow />}
-      <Hinted>
+      <div class="mouse-surface">
         <Touchpad />
-      </Hinted>
+      </div>
       {airMouse && canPoint && <Air />}
       {clickButtons && (
         <div class="mouse-buttons">
@@ -47,31 +52,6 @@ export function Mouse() {
           <Icon name="media" />
         </button>
       </div>
-    </div>
-  );
-}
-
-/** What the fingers can do, until they have done something for the first time. */
-function Hinted({ children }: { children: ComponentChildren }) {
-  const text = useText();
-  const [knows, setKnows] = useState(() => read<boolean>("knowsMouse") ?? false);
-  return (
-    <div
-      class="mouse-surface"
-      onPointerDown={() => {
-        if (knows) return;
-        setKnows(true);
-        write("knowsMouse", true);
-      }}
-    >
-      {children}
-      {!knows && (
-        <p class="mouse-hint">
-          {text.gestures.map((line) => (
-            <span key={line}>{line}</span>
-          ))}
-        </p>
-      )}
     </div>
   );
 }
@@ -109,15 +89,12 @@ function Small({ icon, label, on, request }: { icon: IconName; label: string; on
   );
 }
 
-/** Way of the pointer for one degree, before the speed that the person chose. */
-const DEGREE = 16;
-
 /** While it is held, the pointer goes where the phone points. */
 function Air() {
   const text = useText();
   const hold = useHold(() => {
     tick();
-    return { end: follow((right, down) => hand.move(right * DEGREE, down * DEGREE)) };
+    return { end: follow(point) };
   });
   return (
     <div class="mouse-buttons air">

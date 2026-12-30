@@ -12,9 +12,10 @@ use std::time::{Duration, Instant};
 use anyhow::{Context, Result};
 use remoteanything_protocol::remote::{Action, Control, Remote};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use crate::error::Failure;
-use crate::remotes::{missing_programs, on_path};
+use crate::remotes::{hash, missing_programs, on_path};
 use crate::windows::is_snap_of;
 use crate::{apps, files};
 
@@ -55,13 +56,83 @@ const ON_REQUEST: [&str; 8] =
 pub struct Supplied {
     pub remote: Remote,
     pub toml: &'static str,
+    /// See `behaviour`.
+    pub behaviour: String,
+    /// Hashes of the texts with the same behaviour that came with programs
+    /// which tied approvals and links to the text.
+    pub earlier: Vec<&'static str>,
 }
+
+/// What a remote does, as a hash that starts with `b1:`, so that it is never
+/// one of a text. How it looks is left out: names, labels, icons, translations
+/// and the layout. Everything else counts, also what is added to the format
+/// later. If this ever gives another result for the same remote, approvals and
+/// links of ready-made remotes end with the update.
+fn behaviour(remote: &Remote) -> String {
+    let mut remote = remote.clone();
+    let mut controls: Vec<Control> = remote.rows.drain(..).flat_map(|row| row.controls).collect();
+    controls.retain(|c| !matches!(c, Control::Label { text: _, width: _ }));
+    // All fields are named, so that a new one has to be put on one of the sides.
+    for control in &mut controls {
+        match control {
+            Control::Button { label, icon, width, id: _, actions: _, repeat: _, hold: _ } => {
+                (*label, *icon, *width) = (String::new(), None, 1);
+            }
+            Control::Toggle { label, icon, width, id: _, state: _, on_when: _, on: _, off: _ } => {
+                (*label, *icon, *width) = (String::new(), None, 1);
+            }
+            Control::Slider { label, width, id: _, min: _, max: _, step: _, state: _, actions: _ } => {
+                (*label, *width) = (String::new(), 1);
+            }
+            Control::List { label, width, items, id: _, source: _, state: _, actions: _ } => {
+                (*label, *width) = (String::new(), 1);
+                items.iter_mut().for_each(|item| item.label.clear());
+            }
+            Control::Field { label, width, id: _, actions: _ }
+            | Control::Value { label, width, id: _, state: _ } => {
+                (*label, *width) = (String::new(), 1);
+            }
+            Control::NowPlaying { width, player: _ }
+            | Control::Keyboard { width }
+            | Control::Label { width, text: _ }
+            | Control::Touchpad { width }
+            | Control::Volume { width } => *width = 1,
+        }
+    }
+    let sorted = |list: Vec<Value>| {
+        let mut list: Vec<String> = list.iter().map(Value::to_string).collect();
+        list.sort();
+        list
+    };
+    let value = |of: serde_json::Result<Value>| of.expect("a remote is plain data");
+    let controls = sorted(controls.iter().map(|c| value(serde_json::to_value(c))).collect());
+    let permissions = sorted(remote.permissions.iter().map(|p| value(serde_json::to_value(p))).collect());
+    remote.permissions.clear();
+    remote.name.clear();
+    remote.description.clear();
+    remote.icon = None;
+    remote.translations.clear();
+    if !remote.focus {
+        // Then they only say when it is offered first.
+        remote.apps.clear();
+    }
+    let rest = value(serde_json::to_value(&remote));
+    format!("b1:{}", hash(format!("{rest}\n{permissions:?}\n{controls:?}").as_bytes()))
+}
+
+/// Lines with the behaviour of a remote and the hash of its text, as it came
+/// with 0.1.0 and with the builds of 0.2.0 before approvals went by behaviour.
+/// Complete: later programs need no lines here.
+const EARLIER: &str = include_str!("earlier.txt");
 
 static ALL: LazyLock<BTreeMap<String, Supplied>> = LazyLock::new(|| {
     let texts: &[&'static str] = include!(concat!(env!("OUT_DIR"), "/ready.rs"));
     let read = |toml: &&'static str| {
         let remote = Remote::from_toml(toml).expect("tests check every file");
-        (remote.id.clone(), Supplied { remote, toml })
+        let behaviour = behaviour(&remote);
+        let earlier = EARLIER.lines().filter_map(|line| line.split_once(' '));
+        let earlier = earlier.filter(|(b, _)| *b == behaviour).map(|(_, text)| text).collect();
+        (remote.id.clone(), Supplied { remote, toml, behaviour, earlier })
     };
     texts.iter().map(read).collect()
 });
@@ -304,6 +375,95 @@ impl Ready {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const REMOTE: &str = r#"
+        format = 1
+        id = "demo"
+        name = "Demo"
+        description = "Shows"
+        apps = ["some.app"]
+        permissions = ["input", "http", "command"]
+        http_hosts = ["example.com"]
+        [[rows]]
+        controls = [
+          { type = "button", id = "a", label = "A", icon = "up", actions = [{ do = "keys", keys = "a" }] },
+          { type = "button", id = "b", label = "B", actions = [{ do = "command", argv = ["true"] }] },
+        ]
+        [[rows]]
+        controls = [
+          { type = "label", text = "Text" },
+          { type = "list", id = "l", label = "L", items = [{ value = "1", label = "One" }], actions = [
+            { do = "http", method = "GET", url = "http://example.com/{value}" } ] },
+          { type = "slider", id = "s", label = "S", min = 0, max = 9, actions = [
+            { do = "command", argv = ["echo", "{value}"] } ] },
+        ]
+        [translations.cs]
+        Demo = "Ukázka"
+    "#;
+
+    fn of(toml: &str) -> String {
+        behaviour(&Remote::from_toml(toml).unwrap())
+    }
+
+    /// If this fails, approvals and links that people have would end.
+    #[test]
+    fn the_behaviour_of_a_remote_is_the_same_in_every_version() {
+        assert_eq!(of(REMOTE), "b1:458d3096a7f694bedec105d2de39476da749208a7c36cb2e8a17f4f27c66c84a");
+    }
+
+    #[test]
+    fn looks_are_not_behaviour() {
+        for (from, to) in [
+            ("name = \"Demo\"", "name = \"Better\""),
+            ("Shows", "Shows more"),
+            ("description = \"Shows\"", "icon = \"tv\""),
+            ("some.app", "another.app"),
+            ("Ukázka", "Předvedení"),
+            ("label = \"A\", icon = \"up\"", "label = \"Up\", width = 3"),
+            ("label = \"One\"", "label = \"First\""),
+            ("{ type = \"label\", text = \"Text\" },", ""),
+            (
+                "        [[rows]]\n        controls = [\n          { type = \"label\"",
+                "        [[rows]]\n        more = true\n        controls = [\n          { type = \"label\"",
+            ),
+            ("[\"input\", \"http\", \"command\"]", "[\"command\", \"input\", \"http\"]"),
+        ] {
+            assert!(REMOTE.contains(from), "{from}");
+            assert_eq!(of(&REMOTE.replacen(from, to, 1)), of(REMOTE), "{to}");
+        }
+    }
+
+    #[test]
+    fn what_a_remote_does_is_behaviour() {
+        for (from, to) in [
+            ("id = \"demo\"", "id = \"other\""),
+            ("keys = \"a\"", "keys = \"b\""),
+            ("[\"true\"]", "[\"false\"]"),
+            ("[\"true\"]", "[\"true\"], timeout_s = 9"),
+            ("\"command\"]", "\"command\", \"power\"]"),
+            ("[\"example.com\"]", "[\"example.com\", \"example.org\"]"),
+            ("com/{value}", "com/?{value}"),
+            ("value = \"1\"", "value = \"2\""),
+            ("max = 9", "max = 10"),
+            ("id = \"a\"", "id = \"c\""),
+            ("label = \"A\"", "label = \"A\", repeat = true"),
+            ("permissions", "focus = true\n        permissions"),
+            ("{ type = \"label\", text = \"Text\" }", "{ type = \"touchpad\" }"),
+        ] {
+            assert!(REMOTE.contains(from), "{from}");
+            assert_ne!(of(&REMOTE.replacen(from, to, 1)), of(REMOTE), "{to}");
+        }
+        // Where its keys go.
+        let focus = REMOTE.replace("permissions", "focus = true\n        permissions");
+        assert_ne!(of(&focus), of(&focus.replace("some.app", "another.app")));
+    }
+
+    #[test]
+    fn earlier_texts_are_known() {
+        let lines: Vec<_> = EARLIER.lines().map(|line| line.split_once(' ').unwrap()).collect();
+        assert!(lines.iter().all(|(b, text)| b.len() == 67 && b.starts_with("b1:") && text.len() == 64));
+        assert_eq!(lines.len(), 144, "72 remotes in 2 versions");
+    }
 
     fn on(apps: &[&str], desktop: &str) -> Vec<&'static str> {
         let apps = apps.iter().map(|a| a.to_string()).collect();
