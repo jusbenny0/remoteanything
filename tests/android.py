@@ -232,7 +232,7 @@ class Phone:
 
     def unlock(self):
         self.shell("locksettings", "clear", "--old", PIN)
-        self.shell("input keyevent WAKEUP; wm dismiss-keyguard")
+        self.shell("cmd statusbar collapse; input keyevent WAKEUP; wm dismiss-keyguard")
 
     def quit(self):
         """Ends the app as Android does when it needs the memory, so nothing of the page is left."""
@@ -407,7 +407,6 @@ def main():
                     print("on the phone:", [text for text in seen if text], flush=True)
                     if part is pairing:
                         break
-                    phone.shell("cmd statusbar collapse")
                 phone.unlock()
         finally:
             with open(phone.pictures / "phone.log", "w") as file:
