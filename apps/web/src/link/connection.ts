@@ -31,6 +31,7 @@ export class Disconnected extends Error {
 export class TooLong extends Error {}
 
 interface Waiting {
+  since: number;
   resolve(data: unknown): void;
   reject(error: Error): void;
 }
@@ -50,6 +51,8 @@ export class Connection {
   #reader: ((message: ServerMessage | Error) => void) | null = null;
   #listener: (data: Record<string, unknown>) => void = () => {};
   #lastId = 0;
+  /** How long the last answers took. */
+  #times: number[] = [];
   #over = false;
   #settleEnded!: () => void;
   readonly #held = new Map<string, Request>();
@@ -81,6 +84,11 @@ export class Connection {
 
   get isOpen(): boolean {
     return !this.#over && this.#socket.readyState === WebSocket.OPEN;
+  }
+
+  /** Milliseconds to an answer, without what the computer did for longer ones. */
+  get distance(): number {
+    return this.#times.length > 0 ? Math.min(...this.#times) : 0;
   }
 
   close(): void {
@@ -216,7 +224,7 @@ export class Connection {
           clearTimeout(timer);
           done(value);
         };
-      this.#requests.set(id, { resolve: settle(resolve), reject: settle(reject) });
+      this.#requests.set(id, { since: performance.now(), resolve: settle(resolve), reject: settle(reject) });
       this.#flush();
       this.#socket.send(message);
     });
@@ -267,6 +275,7 @@ export class Connection {
   #take(id: number): Waiting | undefined {
     const waiting = this.#requests.get(id);
     this.#requests.delete(id);
+    if (waiting) this.#times = [...this.#times.slice(-3), performance.now() - waiting.since];
     return waiting;
   }
 

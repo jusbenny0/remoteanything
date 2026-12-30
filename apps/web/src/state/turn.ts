@@ -1,4 +1,5 @@
 import type { Connection } from "../link/connection.ts";
+import { computer } from "./link.ts";
 import { say } from "./notice.ts";
 
 /** What waits for its turn, with the names of the keys that it presses or needs. */
@@ -8,8 +9,8 @@ interface Turn {
   drop?: (() => void) | undefined;
 }
 
-/** How long a key waits for a computer that does not answer. Later it could do harm. */
-const PATIENCE = 1_000;
+/** How long a key waits for a computer that does not answer: longer if it is far away. Later it could do harm. */
+const patience = () => Math.min(Math.max(1_000, 2 * (computer()?.distance ?? 0)), 5_000);
 /** More of it for each character that the computer is typing. */
 const TYPING = 10;
 
@@ -38,7 +39,8 @@ let due = 0;
 
 /** The computer goes on, now with a text of this length. */
 export function goesOn(length = 0): void {
-  due = performance.now() + PATIENCE + length * TYPING;
+  // The answer to something short must not take away the time of a long text behind it.
+  due = Math.max(due, performance.now() + patience() + length * TYPING);
 }
 
 interface Key {
@@ -55,13 +57,13 @@ interface Key {
  */
 export function enqueueKey(job: (isLate: boolean) => unknown, { uses = [], ready, late }: Key = {}): void {
   let isLate = false;
-  let end = performance.now() + PATIENCE;
+  let end = performance.now() + patience();
   let timer = setTimeout(function look() {
     end = Math.max(end, due);
     const left = end - performance.now();
     if (left > 0) timer = setTimeout(look, left);
     else dropKeys();
-  }, PATIENCE);
+  }, patience());
   const turn: Turn = enqueue(async () => {
     await ready?.();
     clearTimeout(timer);

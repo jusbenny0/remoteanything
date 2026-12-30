@@ -289,6 +289,33 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       assert.deepEqual([...new Set(keys)], ["backspace", "esc", "ctrl+s"]);
     });
 
+    test("a key waits while the computer types a long text over a selection", async () => {
+      const { agent, page } = phone;
+      await page.keyboard.type("abcd");
+      await typed("abcd");
+      agent.typing = 6;
+      const text = "word ".repeat(50);
+      await page.getByRole("textbox").evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(field.value.length - 2, field.value.length));
+      await page.keyboard.insertText(text);
+      await page.waitForTimeout(150);
+      await page.keyboard.press("Enter");
+      await typed(`ab${text}\n`);
+      assert.equal(await page.getByText("Did not arrive").count(), 0);
+    });
+
+    test("a key waits longer for a computer that is far away", async () => {
+      const { agent, page } = phone;
+      agent.lag = 1_500;
+      agent.disconnect();
+      await page.getByText("studio does not answer").waitFor({ timeout: 2_000 }).catch(() => {});
+      await page.waitForTimeout(6_000);
+      await page.keyboard.type("hi");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(3_500);
+      assert.equal(agent.world.typed, "hi\n");
+      assert.equal(await page.getByText("Did not arrive").count(), 0);
+    });
+
     test("a key behind text without an answer is given up soon and never pressed late", async () => {
       const { agent, page } = phone;
       let answer = () => {};
