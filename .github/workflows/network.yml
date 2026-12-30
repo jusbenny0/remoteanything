@@ -1,0 +1,23 @@
+# Who can reach the agent, in networks made of namespaces, and what the setup
+# does to a firewall.
+name: network
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  network:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Allow namespaces without root
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - run: sudo apt-get update && sudo apt-get install -y firewalld iputils-ping libxkbcommon-dev && sudo systemctl disable --now firewalld
+      - run: cargo test -p remoteanything-daemon --test doors
+      - run: sh tests/setup.sh

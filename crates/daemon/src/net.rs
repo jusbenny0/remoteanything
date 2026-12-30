@@ -1,6 +1,7 @@
 //! Which addresses the daemon listens on and which peers it talks to.
 
 use std::collections::BTreeSet;
+use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::Path;
 
@@ -90,12 +91,36 @@ pub fn doors(interfaces: &[(String, IpAddr)]) -> BTreeSet<(String, IpAddr)> {
     interfaces.iter().flat_map(|(_, own)| through(*own).map(|(name, _)| (name.clone(), *own))).collect()
 }
 
+/// The number of an interface. One that is created again gets a new number under
+/// the same name, and what listened on the old one hears nothing any more.
+pub fn number(name: &str) -> Option<u32> {
+    let any = rustix::net::socket(rustix::net::AddressFamily::INET, rustix::net::SocketType::DGRAM, None);
+    rustix::net::netdevice::name_to_index(any.ok()?, name).ok()
+}
+
+/// Why no address besides loopback works, if the kernel is the reason.
+pub fn kernel_problem() -> Option<String> {
+    let bound = TcpSocket::new_v4().and_then(|any| only_through(&any, "lo"));
+    bound.err().filter(|e| e.kind() == ErrorKind::Unsupported).map(|e| e.to_string())
+}
+
+fn only_through(socket: &TcpSocket, name: &str) -> std::io::Result<()> {
+    socket.bind_device(Some(name.as_bytes())).map_err(|e| match e.kind() {
+        // Before that, only root was allowed to do it.
+        ErrorKind::PermissionDenied => std::io::Error::new(
+            ErrorKind::Unsupported,
+            "Linux 5.7 or newer is needed for local networks and Tailscale",
+        ),
+        _ => e,
+    })
+}
+
 /// Listens on `address` for what arrives through the interface `name`.
 pub fn bind(name: &str, address: SocketAddr) -> std::io::Result<TcpListener> {
     let socket = if address.is_ipv6() { TcpSocket::new_v6() } else { TcpSocket::new_v4() }?;
     socket.set_reuseaddr(true)?;
     if !address.ip().is_loopback() {
-        socket.bind_device(Some(name.as_bytes()))?;
+        only_through(&socket, name)?;
     }
     socket.bind(address)?;
     socket.listen(1024)
@@ -191,8 +216,8 @@ mod tests {
 
     #[tokio::test]
     async fn a_door_opens_without_the_administrator() {
-        let any = TcpSocket::new_v4().unwrap();
-        assert!(any.bind_device(Some(b"lo")).is_ok());
+        assert_eq!(kernel_problem(), None);
+        assert!(number("lo").is_some() && number("surely-not-there").is_none());
         let listener = bind("lo", "127.0.0.1:0".parse().unwrap()).unwrap();
         assert!(tokio::net::TcpStream::connect(listener.local_addr().unwrap()).await.is_ok());
     }

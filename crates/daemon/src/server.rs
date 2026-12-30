@@ -71,7 +71,7 @@ const FAREWELL: Duration = Duration::from_secs(2);
 
 /// Keeps one listener per usable address and follows network changes.
 pub async fn listen(app: Arc<App>) {
-    let mut listeners: HashMap<(String, IpAddr), JoinHandle<()>> = HashMap::new();
+    let mut listeners: HashMap<(String, Option<u32>, IpAddr), JoinHandle<()>> = HashMap::new();
     let mut discovery = None;
     let mut home = HomeNetworks::new(&app.config_dir);
     let mut asked = 0;
@@ -92,12 +92,17 @@ pub async fn listen(app: Arc<App>) {
             tracing::error!("cannot list network interfaces: {e}");
             Vec::new()
         });
-        let doors = net::doors(&interfaces);
+        // The number is read before listening, so if it changes in between, the
+        // next scan notices.
+        let doors: BTreeSet<_> = net::doors(&interfaces)
+            .into_iter()
+            .map(|(name, ip)| (name.clone(), net::number(&name), ip))
+            .collect();
         listeners.retain(|door, task| {
             let keep = doors.contains(door) && !task.is_finished();
             if !keep {
                 task.abort();
-                tracing::info!("no longer listening on {} ({})", door.1, door.0);
+                tracing::info!("no longer listening on {} ({})", door.2, door.0);
             }
             keep
         });
@@ -105,7 +110,7 @@ pub async fn listen(app: Arc<App>) {
             if listeners.contains_key(&door) {
                 continue;
             }
-            let (name, ip) = &door;
+            let (name, _, ip) = &door;
             let address = SocketAddr::new(*ip, app.config.port);
             match net::bind(name, address) {
                 Ok(listener) => {
@@ -116,7 +121,7 @@ pub async fn listen(app: Arc<App>) {
             }
         }
         let mut active = net::sorted(&interfaces);
-        active.retain(|ip| listeners.keys().any(|(_, own)| own == ip));
+        active.retain(|ip| listeners.keys().any(|(_, _, own)| own == ip));
         let mode = app.config.discovery;
         problem = problem.filter(|_| mode == Announce::Home);
         let mut local = discovery::addresses(mode, &interfaces, &at_home);
