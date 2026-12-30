@@ -94,6 +94,18 @@ mod icon {
 
     pub struct Icon(Handle<Shown>);
 
+    /// The name of the icon, if it is installed where the panel looks for it.
+    fn named(phones: Phones) -> Option<&'static str> {
+        let running = phones.is_some();
+        let name = if running { "remoteanything-symbolic" } else { "remoteanything-paused-symbolic" };
+        let set = |name: &str| std::env::var(name).ok().filter(|dirs| !dirs.is_empty());
+        let own = set("XDG_DATA_HOME").or_else(|| Some(set("HOME")? + "/.local/share"));
+        let shared = set("XDG_DATA_DIRS").unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+        let file = format!("icons/hicolor/symbolic/apps/{name}.svg");
+        let there = |dir: &str| std::path::Path::new(dir).join(&file).exists();
+        (own.iter().any(|dir| there(dir)) || shared.split(':').any(there)).then_some(name)
+    }
+
     struct Shown {
         phones: Phones,
         commands: UnboundedSender<Command>,
@@ -119,9 +131,18 @@ mod icon {
             "RemoteAnything".into()
         }
 
+        /// One the panel paints in its own color.
+        fn icon_name(&self) -> String {
+            named(self.phones).unwrap_or_default().into()
+        }
+
         fn icon_pixmap(&self) -> Vec<ksni::Icon> {
+            // Plasma prefers the picture, so it only gets one or the other.
+            if named(self.phones).is_some() {
+                return Vec::new();
+            }
             let draw = |size: usize| {
-                let mut data = crate::icon::draw(size, self.phones.is_some());
+                let mut data = crate::icon::draw(size, self.phones.is_some(), crate::icon::Look::Square);
                 // It wants the opacity first.
                 data.chunks_exact_mut(4).for_each(|point| point.rotate_right(1));
                 ksni::Icon { width: size as i32, height: size as i32, data }
@@ -169,8 +190,10 @@ mod icon {
     use tray_icon::{
         Icon as Picture, MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent,
     };
+    use windows_registry::CURRENT_USER;
 
     use super::{Command, Phones, tip, words};
+    use crate::icon::Look;
 
     /// The icon belongs to a thread, which hears about changes from here.
     pub struct Icon(mpsc::Sender<Phones>);
@@ -191,12 +214,19 @@ mod icon {
         }
     }
 
-    fn picture(phones: Phones) -> Result<Picture> {
-        Ok(Picture::from_rgba(crate::icon::draw(32, phones.is_some()), 32, 32)?)
+    /// As the taskbar is, which has a setting of its own.
+    fn look() -> Look {
+        let themes = CURRENT_USER.open(r"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        let light = themes.and_then(|key| key.get_u32("SystemUsesLightTheme")).unwrap_or(0);
+        if light == 0 { Look::White } else { Look::Black }
+    }
+
+    fn picture(phones: Phones, look: Look) -> Result<Picture> {
+        Ok(Picture::from_rgba(crate::icon::draw(32, phones.is_some(), look), 32, 32)?)
     }
 
     fn serve(
-        phones: Phones,
+        mut phones: Phones,
         commands: UnboundedSender<Command>,
         changed: &mpsc::Receiver<Phones>,
     ) -> Result<()> {
@@ -226,18 +256,25 @@ mod icon {
                 let _ = commands.send(Command::Open);
             }
         }));
+        let mut shown = look();
         let icon: TrayIcon = TrayIconBuilder::new()
             .with_tooltip(tip(phones, words))
-            .with_icon(picture(phones)?)
+            .with_icon(picture(phones, shown)?)
             .with_menu(Box::new(menu))
             .with_menu_on_left_click(false)
             .build()
             .context("the taskbar takes no icon")?;
         loop {
             wait_for_messages();
+            let now = look();
+            if now != shown {
+                shown = now;
+                icon.set_icon(Some(picture(phones, shown)?))?;
+            }
             match changed.try_recv() {
-                Ok(phones) => {
-                    icon.set_icon(Some(picture(phones)?))?;
+                Ok(changed) => {
+                    phones = changed;
+                    icon.set_icon(Some(picture(phones, shown)?))?;
                     icon.set_tooltip(Some(tip(phones, words)))?;
                     pause.set_text(label(phones));
                 }
