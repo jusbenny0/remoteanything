@@ -62,7 +62,8 @@ jobs:
             cp /c/Windows/System32/where.exe target/release/remoteanythingd.exe
           version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -n 1)
           "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" //Qp "//DVersion=$version" packaging/windows/setup.iss
-      - run: ./tests/windows-setup.ps1 -Setup target/release-files/RemoteAnything-Setup.exe
+      - timeout-minutes: 10
+        run: ./tests/windows-setup.ps1 -Setup target/release-files/RemoteAnything-Setup.exe
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: windows

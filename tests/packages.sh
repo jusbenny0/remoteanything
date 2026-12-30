@@ -8,7 +8,7 @@ check() { if eval "$2"; then echo "ok    $1"; else echo "FAIL  $1"; failed=1; fi
 listed() { find /usr /etc -name '*remoteanything*' -not -path '/usr/share/doc/*' | sort; }
 if command -v dnf >/dev/null; then
     install="dnf -y -q install $files/remoteanything-x86_64.rpm" remove="dnf -y -q remove remoteanything"
-    again="rpm -U --force $files/remoteanything-x86_64.rpm" kind=rpm
+    again="dnf -y -q reinstall $files/remoteanything-x86_64.rpm" kind=rpm
 else
     export DEBIAN_FRONTEND=noninteractive
     apt-get -qq update
