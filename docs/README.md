@@ -17,7 +17,7 @@
 |---|---|
 | [Web client](WEB.md) | how the page is served, and what protects against what |
 | [Mouse and keyboard](INPUT.md) | why uinput, how typing works |
-| [Windows](WINDOWS.md) | the agent on Windows, still being written |
+| [Windows](WINDOWS.md) | the agent on Windows |
 | [Protocol](PROTOCOL.md) | messages, pairing, types for TypeScript |
 | [Plan](PLAN.md) | what is done and what is missing |
 

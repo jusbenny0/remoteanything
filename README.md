@@ -44,7 +44,7 @@ is a new version and installs it if you agree. To remove everything, run
 |---|---|
 | Linux with KDE Plasma on Wayland | Yes. It is made and tried here. |
 | Linux with another desktop | Partly, and not tried much. Switching windows, logging out and noticing which program you use need Plasma. Typing needs [one setting](docs/SETUP.md#settings). |
-| Windows | Not yet. The part for Windows is [being written](docs/WINDOWS.md), and there is nothing to install. |
+| Windows 10 and 11 | New, with [an installer](docs/SETUP.md#windows). |
 | macOS | No. |
 | Android phone | Yes, in the browser. So far only first tries. An [app](docs/ANDROID.md) is in the source, but not ready to download. |
 | iPhone | Not tried. Safari may refuse the connection without [a certificate from Tailscale](docs/TAILSCALE.md#without-the-browser-warning). |

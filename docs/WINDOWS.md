@@ -1,7 +1,6 @@
 # Windows
 
-For Windows 10 and 11, x86_64. **It is still being written,** and there is nothing to
-install yet. This page is for people who work on it.
+Windows 10 and 11, x86_64. Installing is described in [SETUP.md](SETUP.md#windows).
 
 ## Files and the local channel
 

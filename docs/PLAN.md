@@ -29,7 +29,7 @@ media, volume, remotes and MCP. Power actions were only tried as dry runs.
 
 ## Missing
 
-- Windows, which is being written, and macOS.
+- macOS.
 - Ready-made programs for Linux on computers other than x86_64.
 - Trying it on iPhones, on desktops other than Plasma, and with a real certificate
   from Tailscale.
