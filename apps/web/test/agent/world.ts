@@ -70,6 +70,8 @@ export class World {
   readonly catalogue = CATALOGUE.map((entry) => ({ ...entry }));
   /** Programs that this computer does not have. */
   missing: Record<string, string[]> = { disk: ["df"] };
+  /** Generic remotes that are kept aside. */
+  extra: string[] = [];
 
   /** Written by a device. */
   readonly saved = new Map<string, Remote>();
@@ -145,6 +147,7 @@ export class World {
             ...(this.trusts && this.saved.has(id) && { own: true, ...(!this.unapproved.includes(id) && { unreviewed: true }) }),
             ...(this.missing[id] && { missing_programs: this.missing[id] }),
             ...(translations && { translations }),
+            ...(this.extra.includes(id) && { extra: true }),
           })),
         };
       case "remotes.save": {

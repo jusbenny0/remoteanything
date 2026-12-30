@@ -3130,6 +3130,10 @@
         "description": {
           "type": "string"
         },
+        "extra": {
+          "description": "A generic remote that nobody chose. Clients keep it aside, to be found\nby looking for it.",
+          "type": "boolean"
+        },
         "icon": {
           "type": "string"
         },

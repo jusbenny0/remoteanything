@@ -26,6 +26,8 @@ interface Entry {
   words?: string;
   ready: boolean;
   waits?: boolean;
+  /** Kept aside, unless chosen or looked for. */
+  extra?: boolean | undefined;
   to: Place;
 }
 
@@ -63,6 +65,7 @@ export function Remotes() {
       words: `${remote.name} ${remote.description ?? ""} ${about}`,
       ready: remote.approved && !lacks,
       waits: !remote.approved && (remote.own || isFromHere(remote.id)),
+      extra: remote.extra && !favourite.includes(remote.id),
       to: `remote/${remote.id}`,
     };
   });
@@ -74,9 +77,10 @@ export function Remotes() {
     favourite,
   );
   const starred = query ? [] : found.filter(({ id, ready }) => ready && favourite.includes(id));
-  const rest = found.filter((entry) => !starred.includes(entry));
+  const aside = query ? [] : found.filter((entry) => entry.extra);
+  const rest = found.filter((entry) => !starred.includes(entry) && !aside.includes(entry));
   // What belongs to the application in use on the computer. It keeps its line below as well.
-  const fitting = sort(written, favourite).find(({ id, ready }) => ready && active?.remotes?.includes(id));
+  const fitting = sort(written, favourite).find(({ id, ready, extra }) => ready && !extra && active?.remotes?.includes(id));
   const [inUse, isSudden] = useCalm(fitting?.id);
   const scroll = useKeptScroll("remotes", !query);
   const first = query ? [] : written.filter(({ id }) => id === inUse);
@@ -101,6 +105,16 @@ export function Remotes() {
       <List label={text.inUse} entries={first} />
       <List head={text.favourites} entries={starred} />
       <List head={query ? undefined : text.allRemotes} entries={rest} />
+      {aside.length > 0 && (
+        <details
+          class="more"
+          // It is the last line, so what it opens would lie below the screen.
+          onToggle={({ currentTarget }) => currentTarget.open && currentTarget.scrollIntoView()}
+        >
+          <summary>{text.moreRemotes}</summary>
+          <List label={text.moreRemotes} entries={aside} />
+        </details>
+      )}
       {found.length === 0 && <p class="nothing">{text.nothingFound}</p>}
     </div>
   );

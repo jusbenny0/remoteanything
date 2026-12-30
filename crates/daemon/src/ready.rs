@@ -51,6 +51,11 @@ const NARROWED: [(&str, &str); 11] = [
     ("youtube", "b1:867e25e433bd8b08597ee1da15a21bddbaa2d313366c1748dba08817dee012d1"),
 ];
 
+/// Generic remotes that repeat what a client has anyway or are seldom wanted.
+/// While nobody chose them, clients keep them aside.
+const EXTRA: [&str; 7] =
+    ["browser", "plasma-desktops", "plasma-windows", "slides", "sway", "windows", "workspaces"];
+
 /// Programs that start Minecraft; the game itself has no desktop file.
 const MINECRAFT: [&str; 6] = [
     "minecraft-launcher",
@@ -167,6 +172,10 @@ pub fn is_page(id: &str) -> bool {
 
 pub fn is_browser(app: &str) -> bool {
     app.ends_with("falkon") || find("browser").is_some_and(|r| r.remote.apps.contains(app))
+}
+
+pub fn is_extra(id: &str) -> bool {
+    EXTRA.contains(&id)
 }
 
 pub fn is_template(id: &str) -> bool {
@@ -325,6 +334,11 @@ impl Ready {
 
     pub fn allow(&self, allowed: bool) -> Result<(), Failure> {
         self.change(|s| s.allowed = Some(allowed))
+    }
+
+    /// Whether somebody turned it on, not only the program.
+    pub fn is_chosen(&self, id: &str) -> bool {
+        self.state.lock().unwrap().on.contains(id)
     }
 
     pub fn is_off(&self, id: &str) -> bool {
@@ -504,6 +518,7 @@ mod tests {
             assert!(r.focus && browsers.is_subset(&r.apps) && r.apps.iter().any(|a| is_browser(a)), "{id}");
         }
         assert_eq!(on(&["firefox"], ""), ["browser", "slides", "youtube"]);
+        assert!(EXTRA.iter().all(|id| find(id).is_some()));
     }
 
     fn on(apps: &[&str], desktop: &str) -> Vec<&'static str> {
