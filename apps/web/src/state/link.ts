@@ -15,6 +15,13 @@ export async function startSession(): Promise<void> {
     createKey,
     save: (computer) => void saveComputer(computer),
   });
+  let last: Connection | null = null;
+  session.subscribe(() => {
+    if (session.connection === last) return;
+    last = session.connection;
+    // What a finger began on one connection must not go on with the next.
+    letGo();
+  });
   const show = () => {
     const visible = document.visibilityState === "visible";
     if (!visible) letGo();

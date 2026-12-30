@@ -8,6 +8,7 @@ import type {
 } from "../protocol/messages.ts";
 import { Refused } from "../protocol/messages.ts";
 
+/** For everything that no person has to decide. */
 const OPEN_TIMEOUT = 5_000;
 const ANSWER_TIMEOUT = 15_000;
 /** Bytes waiting in the browser above which movements are added up instead of queued. */
@@ -64,15 +65,12 @@ export class Connection {
     });
   }
 
-  static async open(url: string, timeout = OPEN_TIMEOUT): Promise<Connection> {
+  /** `created` gets it before it is open, to be able to give it up. */
+  static async open(url: string, created?: (connection: Connection) => void): Promise<Connection> {
     const connection = new Connection(new WebSocket(url));
-    const timer = setTimeout(() => connection.close(), timeout);
-    try {
-      connection.hello = await connection.expect("hello");
-      return connection;
-    } finally {
-      clearTimeout(timer);
-    }
+    created?.(connection);
+    connection.hello = await connection.expect("hello");
+    return connection;
   }
 
   get isOpen(): boolean {
@@ -86,9 +84,15 @@ export class Connection {
     this.#end();
   }
 
-  /** The next message of the handshake, which has to be of this type. */
-  async expect<T extends ServerMessage["type"]>(type: T): Promise<MessageOf<T>> {
-    const message = this.#inbox.shift() ?? (await this.#nextMessage());
+  /** The next message of the handshake, which has to be of this type and come in time. */
+  async expect<T extends ServerMessage["type"]>(type: T, timeout = OPEN_TIMEOUT): Promise<MessageOf<T>> {
+    const timer = setTimeout(() => this.close(), timeout);
+    let message: ServerMessage;
+    try {
+      message = this.#inbox.shift() ?? (await this.#nextMessage());
+    } finally {
+      clearTimeout(timer);
+    }
     if (message.type === "error") throw new Refused(message.code, message.message);
     if (message.type !== type) throw new Error(`expected ${type}, got ${message.type}`);
     return message as MessageOf<T>;

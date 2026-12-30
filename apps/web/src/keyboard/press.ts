@@ -1,17 +1,22 @@
+import type { Connection } from "../link/connection.ts";
+import type { Request } from "../protocol/messages.ts";
 import { Refused } from "../protocol/messages.ts";
-import { computer } from "../state/link.ts";
+import type { Touch } from "../state/letgo.ts";
 import { whileHeld } from "../state/letgo.ts";
+import { computer } from "../state/link.ts";
+import { say } from "../state/notice.ts";
 import { Value } from "../state/value.ts";
 import { tick } from "../ui/feel.ts";
 import type { Key, Modifier } from "./keys.ts";
 import { isModifier, keyOf } from "./keys.ts";
 import type { Step } from "./typist.ts";
+import type { Outcome } from "./writer.ts";
 
 /** Modifiers that wait for the next key after a tap. */
 export const latched = new Value<ReadonlySet<Modifier>>(new Set());
 
-/** Modifiers under a finger right now, and whether another key used them. */
-const held = new Map<Modifier, boolean>();
+/** Modifiers under a finger right now, and the connection on which another key used them. */
+const held = new Map<Modifier, Connection | null>();
 
 /** What the computer could not type, until the next try. */
 export const unwritable = new Value(false);
@@ -22,8 +27,19 @@ const REPEATING = new Set(["backspace", "delete", "left", "right", "up", "down",
 /** Beyond this the computer has to catch up first; it queues 256. */
 const BATCH = 60;
 
-/** A finger on a drawn key. Returns what to do when it leaves. */
-export function touchKey(key: Key): () => void {
+const unlatch = () => latched.set(new Set());
+// A modifier must not wait for a key that is pressed after a break.
+whileHeld(unlatch);
+
+/** Sends a key if the computer is there, else says that it is not. */
+function tell(request: Request): void {
+  const connection = computer();
+  if (connection) connection.tell(request);
+  else say((text) => text.notConnected);
+}
+
+/** A finger on a drawn key. */
+export function touchKey(key: Key): Touch {
   tick();
   if (isModifier(key.key)) return touchModifier(key.key);
   useHeld();
@@ -31,65 +47,70 @@ export function touchKey(key: Key): () => void {
   const shift = waiting.has("shift") || held.has("shift");
   const others = [...waiting, ...held.keys()].some((name) => name !== "shift");
   if (key.shifted && !others) {
-    type(shift ? key.shifted : key.key);
+    typeDrawn([{ type: shift ? key.shifted : key.key }]);
     unlatch();
-    return () => {};
+    return {};
   }
   if (waiting.size > 0) {
     combine(key.key);
-    return () => {};
+    return {};
   }
   if (REPEATING.has(key.key)) return repeat(key.key);
-  computer()?.keyDown(key.key);
-  return () => computer()?.keyUp(key.key);
+  const connection = computer();
+  if (!connection) {
+    press(key.key);
+    return {};
+  }
+  connection.keyDown(key.key);
+  return { end: () => connection.keyUp(key.key) };
 }
 
 /** Tapped, a modifier waits for the next key. Held, it is held on the computer too. */
-function touchModifier(name: Modifier): () => void {
-  held.set(name, false);
-  return () => {
-    const used = held.get(name);
-    held.delete(name);
-    if (used) return computer()?.keyUp(name);
-    // By itself this key opens the menu of the desktop, so a tap has to do that.
-    if (name === "meta") return press("meta");
-    const next = new Set(latched.get());
-    if (!next.delete(name)) next.add(name);
-    latched.set(next);
+function touchModifier(name: Modifier): Touch {
+  held.set(name, null);
+  return {
+    lift() {
+      if (held.get(name)) return;
+      // By itself this key opens the menu of the desktop, so a tap has to do that.
+      if (name === "meta") return press("meta");
+      const next = new Set(latched.get());
+      if (!next.delete(name)) next.add(name);
+      latched.set(next);
+    },
+    end() {
+      held.get(name)?.keyUp(name);
+      held.delete(name);
+    },
   };
 }
 
 function useHeld(): void {
   for (const [name, used] of held) {
-    if (!used) computer()?.keyDown(name);
-    held.set(name, true);
+    if (used) continue;
+    const connection = computer();
+    connection?.keyDown(name);
+    held.set(name, connection);
   }
 }
 
-function repeat(key: string): () => void {
+function repeat(key: string): Touch {
   press(key);
   let timer = setTimeout(function again() {
     press(key);
     timer = setTimeout(again, REPEAT);
   }, FIRST_REPEAT);
-  const stop = () => clearTimeout(timer);
-  const ended = whileHeld(stop);
-  return () => {
-    stop();
-    ended();
-  };
+  return { end: () => clearTimeout(timer) };
 }
 
-export function press(key: string): void {
-  computer()?.tell({ type: "key.event", key, action: "click" });
-}
+export const press = (key: string): void => tell({ type: "key.event", key, action: "click" });
 
 export function combine(key: string): void {
-  computer()?.tell({ type: "key.combo", keys: [...latched.get(), key].join("+") });
+  tell({ type: "key.combo", keys: [...latched.get(), key].join("+") });
   unlatch();
 }
 
-const unlatch = () => latched.set(new Set());
+/** Keys of a real keyboard pressed together. */
+export const combination = (keys: string): void => tell({ type: "key.combo", keys });
 
 /** Whether the next character is a shortcut instead of text. */
 export const isShortcut = (): boolean => latched.get().size > 0 || held.size > 0;
@@ -107,42 +128,63 @@ export function shortcut(steps: Step[]): void {
   }
 }
 
-function type(text: string): void {
-  write([{ type: text }]);
+/** From drawn keys, where no field shows what was typed. */
+export function typeDrawn(steps: Step[]): void {
+  void write(steps).then((outcome) => {
+    if (outcome === "unsent") say((text) => text.notConnected);
+    if (outcome === "lost") say((text) => text.maybeNotArrived(""));
+  });
 }
 
-let writing: Promise<unknown> = Promise.resolve();
+let queue: Promise<unknown> = Promise.resolve();
 
-/** Performs the steps in order. */
-export function write(steps: Step[]): void {
-  writing = writing.then(() => writeNow(steps)).catch(() => {});
-}
-
-async function writeNow(steps: Step[]): Promise<void> {
+/**
+ * Performs the steps after those before them and tells what became of them.
+ * They belong to the connection of this moment: they never turn up later.
+ */
+export function write(steps: Step[]): Promise<Outcome> {
   unwritable.set(false);
-  const answers: Promise<void>[] = [];
   const connection = computer();
+  if (!connection) return Promise.resolve("unsent");
+  return new Promise((resolve) => {
+    queue = queue.then(async () => {
+      const answers = await sendAll(connection, steps);
+      // Not waited for: the next letter must not wait until this one is written.
+      void Promise.all(answers).then(() => resolve("done"), (error) => resolve(whatHappened(error)));
+    });
+  });
+}
+
+function whatHappened(error: unknown): Outcome {
+  if (!(error instanceof Refused)) return "lost";
+  if (error.code === "unsupported_text") unwritable.set(true);
+  else say((text) => text.errors[error.code] ?? text.failed);
+  return "refused";
+}
+
+/** Every step has an answer, or stands before one that has. */
+async function sendAll(connection: Connection, steps: Step[]): Promise<Promise<void>[]> {
+  const answers: Promise<void>[] = [];
+  const ask = (request: Request) => {
+    const answer = connection.do(request);
+    answers.push(answer);
+    return answer.catch(() => {});
+  };
   for (const step of steps) {
-    // The rest must not turn up on the computer minutes later.
-    if (!connection?.isOpen) return;
     if ("type" in step) {
       const characters = [...step.type];
       for (let from = 0; from < characters.length; from += BATCH * 5) {
-        const text = characters.slice(from, from + BATCH * 5).join("");
-        const answer = connection.do({ type: "text.type", text });
-        answers.push(answer);
-        if (characters.length > BATCH) await answer.catch(() => {});
+        const answered = ask({ type: "text.type", text: characters.slice(from, from + BATCH * 5).join("") });
+        if (characters.length > BATCH) await answered;
       }
     } else {
       for (let i = 1; i <= step.times; i++) {
         const click = { type: "key.event", key: step.key, action: "click" } as const;
-        if (i % BATCH === 0) await connection.do(click).catch(() => {});
+        if (i % BATCH === 0) await ask(click);
+        else if (i === step.times) void ask(click);
         else connection.tell(click);
       }
     }
   }
-  // Not waited for: the next letter must not wait until this one is written.
-  void Promise.all(answers).catch((error) => {
-    if (error instanceof Refused && error.code === "unsupported_text") unwritable.set(true);
-  });
+  return answers;
 }

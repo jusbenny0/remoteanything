@@ -14,7 +14,7 @@ beforeEach(() => {
   const note =
     (what: string) =>
     (...values: (string | number)[]) =>
-      void did.push([what, ...values].join(" "));
+      void did.push([what, ...values.map((v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v))].join(" "));
   gestures = new Gestures({
     move: note("move"),
     scroll: note("scroll"),
@@ -51,7 +51,36 @@ test("moving neither clicks nor jumps", () => {
   gestures.move(1, 106, 100, 10);
   gestures.move(1, 109, 104, 20);
   gestures.up(1, 30);
-  assert.deepEqual(did, ["move 3 4"]);
+  assert.deepEqual(did, ["move 1 0", "move 3 4"]);
+});
+
+test("a quick movement in one step is not lost", () => {
+  gestures.down(1, 100, 100, 0);
+  gestures.move(1, 142, 100, 10);
+  gestures.up(1, 20);
+  assert.deepEqual(did, ["move 37 0"]);
+});
+
+test("a quick pinch does not scroll, whichever finger is reported first", () => {
+  gestures.down(1, 100, 100, 0);
+  gestures.down(2, 200, 100, 5);
+  for (let i = 1; i <= 4; i++) {
+    gestures.move(1, 100 - i * 20, 100, i * 10);
+    gestures.move(2, 200 + i * 20, 100, i * 10);
+  }
+  gestures.up(1, 60);
+  gestures.up(2, 70);
+  assert.ok(did.every((line) => line.startsWith("zoom")), did.join());
+  assert.ok(did.includes("zoom 1"));
+});
+
+test("a pinch with one finger still is a pinch", () => {
+  gestures.down(1, 100, 100, 0);
+  gestures.down(2, 200, 100, 5);
+  for (let i = 1; i <= 8; i++) gestures.move(2, 200 + i * 10, 100, i * 10);
+  gestures.up(1, 100);
+  gestures.up(2, 110);
+  assert.ok(did.length > 0 && did.every((line) => line.startsWith("zoom")), did.join());
 });
 
 test("holding still drags, and a second finger can carry on", async () => {

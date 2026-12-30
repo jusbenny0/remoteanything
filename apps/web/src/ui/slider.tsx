@@ -25,6 +25,12 @@ export function Slider({ label, value, min = 0, max = 1, step = 0.01, spoken, on
   const busy = useRef(false);
   useEffect(() => () => clearTimeout(settling.current), []);
 
+  /** Back to the computer once it had time to tell the new value. */
+  const settle = () => {
+    clearTimeout(settling.current);
+    settling.current = setTimeout(() => (busy.current ? settle() : setOwn(null)), SETTLES);
+  };
+
   const send = async (next: number) => {
     waiting.current = next;
     if (busy.current) return;
@@ -60,8 +66,7 @@ export function Slider({ label, value, min = 0, max = 1, step = 0.01, spoken, on
       }}
       onChange={(event) => {
         onChoose?.(Number(event.currentTarget.value));
-        clearTimeout(settling.current);
-        settling.current = setTimeout(() => setOwn(null), SETTLES);
+        settle();
       }}
     />
   );

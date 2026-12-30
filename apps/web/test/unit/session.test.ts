@@ -174,3 +174,20 @@ test("errors reach the caller, and so does the end of the connection", async () 
   agent.disconnect();
   await assert.rejects(waiting, { name: "Disconnected" });
 });
+
+test("a computer that stops answering while signing in does not hold up the next try", async () => {
+  void session.pair(invitation());
+  await until("ready");
+  agent.ignores.add("auth");
+  agent.disconnect();
+  await new Promise((resolve) => setTimeout(resolve, 1_800));
+  agent.ignores.clear();
+  session.retryNow();
+  await until("ready");
+});
+
+test("pairing fails when the computer stops answering in the middle", { timeout: 9_000 }, async () => {
+  agent.ignores.add("pair.request");
+  await session.pair(invitation());
+  assert.equal(session.state.is, "pairing-failed");
+});

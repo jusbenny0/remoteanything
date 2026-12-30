@@ -16,7 +16,6 @@ export function keyOf(character: string): string | null {
 /** Keys of a real keyboard that a text field would keep for itself. */
 const PHYSICAL: Record<string, string> = {
   Escape: "esc",
-  Tab: "tab",
   ArrowLeft: "left",
   ArrowRight: "right",
   ArrowUp: "up",
@@ -34,7 +33,10 @@ const PHYSICAL: Record<string, string> = {
   Enter: "enter",
 };
 
-/** A key press of a real keyboard as a combination; `null` for plain text. */
+/**
+ * A key press of a real keyboard as a combination; `null` for plain text. Tab
+ * stays with the page, otherwise nobody without a pointer could leave.
+ */
 export function comboOf(event: KeyboardEvent): string | null {
   if (event.isComposing || event.key === "Unidentified" || event.getModifierState("AltGraph")) return null;
   const modifiers = [

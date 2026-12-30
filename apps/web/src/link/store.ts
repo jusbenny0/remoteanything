@@ -7,7 +7,12 @@ export interface Computer {
   serverId: string;
   fingerprint: Bytes;
   key: DeviceKey;
+  /** For a key that the browser cannot guard: whether to store it anyway. Undecided until the person was asked. */
+  keep?: boolean;
 }
+
+/** Whether the person still has to decide about storing the key. */
+export const isUndecided = (computer: Computer): boolean => !computer.key.isGuarded && computer.keep === undefined;
 
 interface Saved extends Omit<Computer, "key"> {
   privateKey: PrivateKey;
@@ -27,7 +32,14 @@ function access<T>(mode: IDBTransactionMode, use: (store: IDBObjectStore) => IDB
     opening.onsuccess = () => {
       const database = opening.result;
       const transaction = database.transaction(STORE, mode);
-      const request = use(transaction.objectStore(STORE));
+      let request: IDBRequest<T>;
+      try {
+        request = use(transaction.objectStore(STORE));
+      } catch (error) {
+        // What cannot be stored at all is refused here and not by the transaction.
+        database.close();
+        return reject(error);
+      }
       transaction.oncomplete = () => {
         database.close();
         resolve(request.result);
@@ -54,7 +66,7 @@ export async function loadComputer(): Promise<Computer | null> {
 
 export async function saveComputer(computer: Computer | null): Promise<void> {
   try {
-    if (!computer) return void (await access("readwrite", (store) => store.delete(ONLY)));
+    if (!computer || (!computer.key.isGuarded && !computer.keep)) return void (await access("readwrite", (store) => store.delete(ONLY)));
     const { key, ...rest } = computer;
     const saved: Saved = { ...rest, privateKey: key.privateKey, publicKey: key.publicKey };
     await access("readwrite", (store) => store.put(saved, ONLY));
@@ -69,7 +81,7 @@ export async function saveComputer(computer: Computer | null): Promise<void> {
  */
 export async function createKey(): Promise<DeviceKey> {
   const key = await DeviceKey.create();
-  if (key.privateKey instanceof Uint8Array) return key;
+  if (!key.isGuarded) return key;
   try {
     await access("readwrite", (store) => store.put(key.privateKey, TRIAL));
     const back = await access<CryptoKey>("readonly", (store) => store.get(TRIAL));

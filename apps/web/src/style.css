@@ -324,6 +324,22 @@ button {
   display: flex;
 }
 
+.stranded {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 20px;
+}
+
+.stranded p {
+  flex: 1;
+  min-width: 0;
+  max-height: 4.2em;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+}
+
 .writing {
   position: relative;
   flex: 0 1 auto;
@@ -408,7 +424,7 @@ button {
   box-shadow: none;
 }
 
-.key[aria-pressed] {
+.key[aria-pressed="true"] {
   background: var(--accent);
   color: var(--on-accent);
 }

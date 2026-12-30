@@ -1,10 +1,9 @@
 import { Level } from "../media/volume.tsx";
 import type { ReplyOf } from "../protocol/messages.ts";
 import { feed, useTopic } from "../state/feed.ts";
-import { computer } from "../state/link.ts";
 import { useText } from "../state/text.ts";
 import { Row } from "../ui/list.tsx";
-import { act } from "./answer.ts";
+import { act, set } from "../state/act.ts";
 
 type Audio = ReplyOf<"audio">;
 
@@ -13,28 +12,24 @@ export function Sound() {
   const text = useText();
   const audio = useTopic("audio");
   if (!audio) return null;
-  const change = (part: "outputs" | "programs", id: string, changes: Partial<Audio["programs"][number]>) =>
-    feed.expect("audio", {
-      ...audio,
-      [part]: audio[part].map((sound) => (sound.id === id ? { ...sound, ...changes } : sound)),
-    });
   const level = (part: "outputs" | "programs", { id, name, level, muted }: Audio["programs"][number]) => (
     <Level
       name={name}
       level={level}
       muted={muted}
       mute={(muted) => {
-        change(part, id, { muted });
-        void act({ type: "audio.set", sound: id, mute: muted ? "on" : "off" });
+        const changed = audio[part].map((sound) => (sound.id === id ? { ...sound, muted } : sound));
+        const undo = feed.expect("audio", { ...audio, [part]: changed });
+        void act({ type: "audio.set", sound: id, mute: muted ? "on" : "off" }).then((done) => done || undo());
       }}
-      slide={(level) => computer()?.do({ type: "audio.set", sound: id, level, mute: "off" }).catch(() => {})}
-      choose={(level) => change(part, id, { level, muted: false })}
+      slide={(level) => set({ type: "audio.set", sound: id, level, mute: "off" }, "audio", "audio")}
     />
   );
   const output = audio.outputs.find((sound) => sound.active);
   const choose = (id: string) => {
-    feed.expect("audio", { ...audio, outputs: audio.outputs.map((sound) => ({ ...sound, active: sound.id === id })) });
-    void act({ type: "audio.output", sound: id });
+    const outputs = audio.outputs.map((sound) => ({ ...sound, active: sound.id === id }));
+    const undo = feed.expect("audio", { ...audio, outputs });
+    void act({ type: "audio.output", sound: id }).then((done) => done || undo());
   };
   return (
     <div class="list-page">

@@ -1,6 +1,8 @@
 import { render } from "preact";
 import { parseInvitation } from "./link/login.ts";
+import { isUndecided } from "./link/store.ts";
 import { refresh } from "./remotes/catalogue.ts";
+import { Keep } from "./screens/keep.tsx";
 import { Keyboard } from "./screens/keyboard.tsx";
 import { Media } from "./screens/media.tsx";
 import { Mouse } from "./screens/mouse.tsx";
@@ -39,6 +41,7 @@ function Screen() {
 function App() {
   const { is } = useValue(link);
   if (is !== "ready" && is !== "connecting") return <Pair />;
+  if (session.computer && isUndecided(session.computer)) return <Keep />;
   return (
     <>
       <Menu />

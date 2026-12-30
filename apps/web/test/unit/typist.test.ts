@@ -62,6 +62,12 @@ test("selecting everything and writing over it is not a Backspace", () => {
   assert.equal(follow(g("staré"), "n", "no", "nové").screen, "before nové");
 });
 
+test("a field emptied after everything was replaced can still delete", () => {
+  const { screen, field } = follow(g("abc"), "ř", "");
+  assert.equal(screen, "before ");
+  assert.equal(field, GUARD);
+});
+
 test("Enter ends the line, also in the middle of pasted text", () => {
   const { screen, field } = follow(g("a"), g("a\n"), g("b\r\nc"));
   assert.equal(screen, "before a\nb\nc");

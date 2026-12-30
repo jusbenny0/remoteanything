@@ -1,6 +1,7 @@
 import { useEffect, useReducer } from "preact/hooks";
 import type { Connection } from "../link/connection.ts";
 import type { Permission, ReplyOf, Request, Topic } from "../protocol/messages.ts";
+import { Refused } from "../protocol/messages.ts";
 import { session } from "./link.ts";
 
 /** The part of an answer or event that carries each topic. */
@@ -47,14 +48,25 @@ class Feed {
   #connection: Connection | null = null;
   #timer: ReturnType<typeof setInterval> | undefined;
   #planned = false;
+  /** What this agent turned out not to report. */
+  readonly #unreported = new Set<Topic>();
+  #turn = 0;
 
   get<T extends Topic>(topic: T): { value: Data[T]; at: number } | null {
     return (this.#data.get(topic) as { value: Data[T]; at: number } | undefined) ?? null;
   }
 
-  /** Shows a change at once that the computer will confirm. */
-  expect<T extends Topic>(topic: T, value: Data[T]): void {
+  /** Shows a change at once that the computer will confirm. The result takes it back. */
+  expect<T extends Topic>(topic: T, value: Data[T]): () => void {
+    const before = this.#data.get(topic);
     this.#take(topic, value);
+    return () => {
+      // Not if the computer has told something newer.
+      if (this.#data.get(topic)?.value !== value) return;
+      if (before) this.#data.set(topic, before);
+      else this.#data.delete(topic);
+      this.#tell(topic);
+    };
   }
 
   want(topic: Topic, listener: () => void, remote: string | null): () => void {
@@ -86,6 +98,8 @@ class Feed {
     session.subscribe(() => {
       if (session.connection === this.#connection) return;
       this.#connection = session.connection;
+      this.#unreported.clear();
+      if (!this.#connection) this.#forgetTickets();
       this.#connection?.onEvent((data) => {
         for (const topic of Object.keys(SOURCES) as Topic[]) {
           const value = data[SOURCES[topic].key];
@@ -104,11 +118,14 @@ class Feed {
       const { permission, feature, always } = SOURCES[topic];
       return (!permission || session.allows(permission)) && (always || session.has(feature));
     });
-    const reported = topics.filter((topic) => session.has("watch") && session.has(SOURCES[topic].feature));
+    const reported = topics.filter((topic) => session.has("watch") && session.has(SOURCES[topic].feature) && !this.#unreported.has(topic));
     const asked = topics.filter((topic) => !reported.includes(topic));
     if (session.has("watch")) {
       const remote = reported.includes("state") ? { remote: this.#remote } : {};
-      connection.do({ type: "watch", topics: reported, ...remote }).catch(() => {});
+      const turn = ++this.#turn;
+      connection.do({ type: "watch", topics: reported, ...remote }).catch((error) => {
+        if (error instanceof Refused && turn === this.#turn) void this.#sort(connection, reported, turn);
+      });
     }
     const ask = () => {
       for (const topic of asked) {
@@ -125,9 +142,44 @@ class Feed {
     this.#timer = setInterval(ask, ASK_EVERY);
   }
 
+  /** The agent refuses the list as a whole, so this finds out which of them it means. */
+  async #sort(connection: Connection, topics: Topic[], turn: number): Promise<void> {
+    let found = false;
+    for (const topic of topics) {
+      const remote = topic === "state" ? { remote: this.#remote } : {};
+      try {
+        await connection.do({ type: "watch", topics: [topic], ...remote });
+      } catch (error) {
+        if (!(error instanceof Refused)) return;
+        this.#unreported.add(topic);
+        found = true;
+      }
+      if (turn !== this.#turn) return;
+    }
+    if (!found) for (const topic of topics) this.#unreported.add(topic);
+    this.#watch();
+  }
+
+  /** Addresses of pictures end with the connection that got them. */
+  #forgetTickets(): void {
+    const players = this.get("players")?.value;
+    if (players) this.#keep("players", players.map((player) => ({ ...player, art_url: null })));
+    const known = this.get("windows")?.value;
+    if (known) this.#keep("windows", { ...known, windows: known.windows.map((window) => ({ ...window, icon_url: null })) });
+  }
+
+  #keep<T extends Topic>(topic: T, value: Data[T]): void {
+    this.#data.set(topic, { value, at: this.#data.get(topic)!.at });
+    this.#tell(topic);
+  }
+
   #take(topic: Topic, value: unknown): void {
     if (topic === "state" && (value as Data["state"]).remote !== this.#remote) return;
     this.#data.set(topic, { value, at: performance.now() });
+    this.#tell(topic);
+  }
+
+  #tell(topic: Topic): void {
     for (const listener of this.#wanted.get(topic) ?? []) listener();
   }
 }

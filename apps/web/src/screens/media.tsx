@@ -1,7 +1,8 @@
 import type { Player, Repeat } from "../protocol/messages.ts";
 import { NowPlaying } from "../media/now-playing.tsx";
-import { ask, choosePlayer, update, usePlayer } from "../media/players.ts";
+import { canSet, change, choosePlayer, usePlayer } from "../media/players.ts";
 import { Volume } from "../media/volume.tsx";
+import { act } from "../state/act.ts";
 import { session } from "../state/link.ts";
 import { visit } from "../state/route.ts";
 import { useText } from "../state/text.ts";
@@ -56,21 +57,18 @@ function Transport({ player }: { player: Player }) {
   const { shuffle, repeat } = player;
   const plays = player.status === "playing";
   const control = (command: "previous" | "play_pause" | "next") =>
-    void ask({ type: "media.control", player: player.id, command });
+    ({ type: "media.control", player: player.id, command }) as const;
   return (
     <div class="transport">
-      {shuffle != null && (
+      {canSet() && shuffle != null && (
         <Small
           icon="shuffle"
           label={text.shuffle}
           on={shuffle}
-          press={() => {
-            update(player, { shuffle: !shuffle });
-            void ask({ type: "media.set", player: player.id, shuffle: !shuffle });
-          }}
+          press={() => change(player, { shuffle: !shuffle }, { type: "media.set", player: player.id, shuffle: !shuffle })}
         />
       )}
-      <button type="button" class="transport-step" aria-label={text.previous} onClick={() => control("previous")}>
+      <button type="button" class="transport-step" aria-label={text.previous} onClick={() => void act(control("previous"))}>
         <Icon name="previous" />
       </button>
       <button
@@ -78,24 +76,21 @@ function Transport({ player }: { player: Player }) {
         class="transport-play"
         aria-label={plays ? text.pause : text.play}
         onPointerDown={() => tick()}
-        onClick={() => {
-          update(player, { status: plays ? "paused" : "playing" });
-          control("play_pause");
-        }}
+        onClick={() => change(player, { status: plays ? "paused" : "playing" }, control("play_pause"))}
       >
         <Icon name={plays ? "pause" : "play"} />
       </button>
-      <button type="button" class="transport-step" aria-label={text.next} onClick={() => control("next")}>
+      <button type="button" class="transport-step" aria-label={text.next} onClick={() => void act(control("next"))}>
         <Icon name="next" />
       </button>
-      {repeat != null && (
+      {canSet() && repeat != null && (
         <Small
           icon={repeat === "track" ? "repeatOne" : "repeat"}
           label={text.repeat[repeat]}
           on={repeat !== "off"}
           press={() => {
-            update(player, { repeat: NEXT_REPEAT[repeat] });
-            void ask({ type: "media.set", player: player.id, repeat: NEXT_REPEAT[repeat] });
+            const next = NEXT_REPEAT[repeat];
+            change(player, { repeat: next }, { type: "media.set", player: player.id, repeat: next });
           }}
         />
       )}

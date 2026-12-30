@@ -3,7 +3,8 @@ import { matches } from "../remotes/catalogue.ts";
 import { say } from "../state/notice.ts";
 import { useText } from "../state/text.ts";
 import { Picture, Row, Search } from "../ui/list.tsx";
-import { act, useAnswer } from "./answer.ts";
+import { act } from "../state/act.ts";
+import { useAnswer } from "./answer.ts";
 
 export function Apps() {
   const text = useText();

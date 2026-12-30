@@ -1,12 +1,12 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useState } from "preact/hooks";
 import { NowPlaying } from "../media/now-playing.tsx";
 import { usePlayer } from "../media/players.ts";
 import { Volume } from "../media/volume.tsx";
 import { Touchpad } from "../pointer/touchpad.tsx";
 import type { Face, RemoteState, Value } from "../protocol/messages.ts";
 import { computer } from "../state/link.ts";
-import { whileHeld } from "../state/letgo.ts";
+import { useHold } from "../state/letgo.ts";
 import { go } from "../state/route.ts";
 import { useText } from "../state/text.ts";
 import { tick } from "../ui/feel.ts";
@@ -82,40 +82,34 @@ function Sign({ icon, label }: { icon?: string | null | undefined; label: string
 
 function Button({ of, panel }: { of: Of<"button">; panel: Panel }) {
   const [busy, setBusy] = useState(false);
-  const pressed = useRef(false);
   const press = async () => {
     const slow = setTimeout(() => setBusy(true), 300);
     await panel.run(of.id);
     clearTimeout(slow);
     setBusy(false);
   };
-  const hold = async () => {
-    pressed.current = true;
-    const ended = whileHeld(release);
-    await press();
-    await pause(FIRST_REPEAT);
-    while (pressed.current) {
-      await panel.run(of.id);
-      await pause(REPEAT);
-    }
-    ended();
-  };
-  const release = () => void (pressed.current = false);
-  useEffect(() => release, []);
+  const hold = useHold(() => {
+    tick();
+    if (!of.repeat) return {};
+    // Each touch has its own, so that a new one does not wake the one before.
+    let going = true;
+    void (async () => {
+      await press();
+      await pause(FIRST_REPEAT);
+      while (going) {
+        await panel.run(of.id);
+        await pause(REPEAT);
+      }
+    })();
+    return { end: () => (going = false) };
+  });
   return (
     <button
       type="button"
       class="control"
       aria-label={of.label}
       aria-busy={busy}
-      onPointerDown={(event) => {
-        tick();
-        if (!of.repeat) return;
-        event.currentTarget.setPointerCapture(event.pointerId);
-        void hold();
-      }}
-      onLostPointerCapture={release}
-      onContextMenu={(event) => event.preventDefault()}
+      {...hold}
       onClick={(event) => (!of.repeat || event.detail === 0) && void press()}
     >
       <Sign icon={of.icon} label={of.label} />
@@ -123,20 +117,20 @@ function Button({ of, panel }: { of: Of<"button">; panel: Panel }) {
   );
 }
 
-function HoldButton({ of, hold }: { of: Of<"button">; hold: string }) {
+function HoldButton({ of, hold: key }: { of: Of<"button">; hold: string }) {
+  const hold = useHold(() => {
+    tick();
+    const connection = computer();
+    connection?.keyDown(key);
+    return { end: () => connection?.keyUp(key) };
+  });
   return (
     <button
       type="button"
       class="control"
       aria-label={of.label}
-      onPointerDown={(event) => {
-        tick();
-        event.currentTarget.setPointerCapture(event.pointerId);
-        computer()?.keyDown(hold);
-      }}
-      onLostPointerCapture={() => computer()?.keyUp(hold)}
-      onContextMenu={(event) => event.preventDefault()}
-      onClick={(event) => event.detail === 0 && computer()?.tell({ type: "key.event", key: hold, action: "click" })}
+      {...hold}
+      onClick={(event) => event.detail === 0 && computer()?.tell({ type: "key.event", key, action: "click" })}
     >
       <Sign icon={of.icon} label={of.label} />
     </button>

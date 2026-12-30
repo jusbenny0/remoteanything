@@ -11,7 +11,7 @@ const OUTPUT = join(import.meta.dirname, "../output");
 
 const DEVICES: Record<string, BrowserContextOptions> = {
   small: { viewport: { width: 360, height: 800 }, deviceScaleFactor: 2 },
-  phone: { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 },
+  phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 },
   side: { viewport: { width: 915, height: 412 }, deviceScaleFactor: 2 },
   tablet: { viewport: { width: 800, height: 1180 } },
   computer: { viewport: { width: 1280, height: 800 } },
@@ -23,11 +23,20 @@ const open = (page: Page, route: string) =>
     dispatchEvent(new PopStateEvent("popstate"));
   }, route);
 
-const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
+const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unknown>> = {
   mouse: async () => {},
   keyboard: async (page) => {
     await page.getByRole("button", { name: /^(Keyboard|Klávesnice)$/ }).click();
     await page.keyboard.type("Tak zítra v osm u nádraží, ten vlak jede jenom jednou");
+  },
+  "keyboard-stranded": async (page, phone) => {
+    await page.getByRole("button", { name: /^(Keyboard|Klávesnice)$/ }).click();
+    await page.keyboard.type("Tak zítra ");
+    await phone.asked(() => phone.agent.world.typed.endsWith("Tak zítra "), "the beginning");
+    await phone.agent.stop();
+    await page.waitForTimeout(100);
+    await page.keyboard.type("v osm");
+    await page.locator(".stranded").waitFor();
   },
   "keyboard-whole": async (page) => {
     await page.getByRole("button", { name: /^(Keyboard|Klávesnice)$/ }).click();
@@ -83,9 +92,10 @@ for (const [device, options] of Object.entries(DEVICES)) {
         window: { id: "w", title: "Plan", app_name: "LibreOffice Impress", active: true, minimized: false, maximized: true, fullscreen: false },
         remotes: ["slides"],
       };
-      await SCREENS[screen]!(phone.page);
+      await SCREENS[screen]!(phone.page, phone);
       await phone.page.waitForTimeout(350);
       await phone.page.screenshot({ path: join(OUTPUT, `${screen}-${device}-${colorScheme}.png`) });
+      if (screen === "keyboard-stranded") await phone.agent.listen(Number(new URL(phone.address).port));
     }
     if (phone.problems.length) console.error(device, colorScheme, phone.problems);
     await phone.close();

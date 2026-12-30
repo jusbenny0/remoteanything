@@ -2,7 +2,8 @@ import { useState } from "preact/hooks";
 import type { ReplyOf } from "../protocol/messages.ts";
 import { useText } from "../state/text.ts";
 import { Row, Search } from "../ui/list.tsx";
-import { act, useAnswer } from "./answer.ts";
+import { act } from "../state/act.ts";
+import { useAnswer } from "./answer.ts";
 import { percent, sizeOf } from "./units.ts";
 
 type Known = ReplyOf<"processes">;

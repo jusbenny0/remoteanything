@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useState } from "preact/hooks";
+import { ticket } from "../link/ticket.ts";
 import { useText } from "../state/text.ts";
 import type { IconName } from "./icon.tsx";
 import { Icon } from "./icon.tsx";
@@ -41,7 +42,8 @@ export function Row({ name, note, picture, current, open, onPress, children }: R
 }
 
 /** Picture of an application, or a plain sign where it has none. */
-export function Picture({ url, instead }: { url?: string | null | undefined; instead: IconName }) {
+export function Picture({ url: given, instead }: { url?: string | null | undefined; instead: IconName }) {
+  const url = ticket(given);
   const [broken, setBroken] = useState<string | null>(null);
   if (!url || broken === url) {
     return (

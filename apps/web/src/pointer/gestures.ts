@@ -53,6 +53,8 @@ export class Gestures {
   #began = 0;
   #most = 0;
   #start: Finger = { x: 0, y: 0 };
+  /** Fingers that moved since the gesture was last judged. */
+  readonly #moved = new Set<number>();
   #startSpread = 0;
   #zoomed = 0;
   #hold: ReturnType<typeof setTimeout> | undefined;
@@ -96,13 +98,20 @@ export class Gestures {
     finger.y = y;
     const centre = this.#centre();
 
-    if (this.#doing === "waiting") this.#decide(centre);
+    if (this.#doing === "waiting") {
+      // Fingers are reported one after another. Judged after the first one, a
+      // quick pinch would look like a movement of both to one side.
+      const again = this.#moved.has(id);
+      this.#moved.add(id);
+      if (again || this.#moved.size === this.#fingers.size) this.#decide(at);
+    }
     else if (this.#doing === "moving" || this.#doing === "dragging") this.#hand.move(dx, dy);
     else if (this.#doing === "scrolling") this.#scroll(centre.x - before.x, centre.y - before.y, at);
     else if (this.#doing === "zooming") this.#zoom();
   }
 
   up(id: number, at: number): void {
+    if (this.#doing === "waiting" && this.#moved.size > 0) this.#decide(at);
     if (!this.#fingers.delete(id)) return;
     const last = this.#fingers.size === 0;
     if (this.#doing === "dragging") {
@@ -141,24 +150,34 @@ export class Gestures {
     this.#fling = undefined;
   }
 
-  #decide(centre: Finger): void {
-    const distance = Math.hypot(centre.x - this.#start.x, centre.y - this.#start.y);
+  /** Finds out what the fingers are doing. The way beyond the threshold counts. */
+  #decide(at: number): void {
+    this.#moved.clear();
+    const centre = this.#centre();
+    const x = centre.x - this.#start.x;
+    const y = centre.y - this.#start.y;
+    const distance = Math.hypot(x, y);
     if (this.#fingers.size === 1) {
+      if (distance <= SLOP) return;
+      clearTimeout(this.#hold);
       // One finger that is left of two or three must not move the pointer.
-      if (distance > SLOP) {
-        clearTimeout(this.#hold);
-        this.#doing = this.#most === 1 ? "moving" : "leaving";
-      }
+      this.#doing = this.#most === 1 ? "moving" : "leaving";
+      const beyond = 1 - SLOP / distance;
+      if (this.#doing === "moving") this.#hand.move(x * beyond, y * beyond);
       return;
     }
-    const spread = Math.abs(this.#spread() - this.#startSpread);
-    if (this.#fingers.size === 2 && spread > PINCH_SLOP && spread > distance * 1.5) {
+    const spread = this.#spread() - this.#startSpread;
+    if (this.#fingers.size === 2 && Math.abs(spread) > distance * 1.5) {
+      if (Math.abs(spread) <= PINCH_SLOP) return;
       this.#doing = "zooming";
       this.#zoomed = 0;
-      this.#startSpread = this.#spread();
+      this.#startSpread += Math.sign(spread) * PINCH_SLOP;
+      this.#zoom();
     } else if (distance > TWO_FINGER_SLOP) {
       this.#doing = "scrolling";
-      this.#speed = { x: 0, y: 0, at: 0 };
+      this.#speed = { x: 0, y: 0, at };
+      const beyond = 1 - TWO_FINGER_SLOP / distance;
+      this.#hand.scroll(x * beyond, y * beyond);
     }
   }
 
@@ -204,6 +223,7 @@ export class Gestures {
 
   /** Measures from where the fingers are now. */
   #restart(): void {
+    this.#moved.clear();
     this.#start = this.#centre();
     this.#startSpread = this.#spread();
   }

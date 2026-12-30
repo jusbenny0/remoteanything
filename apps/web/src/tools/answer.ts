@@ -40,16 +40,3 @@ export function useAnswer<K extends ReplyKey>(
 
   return [answer && (keep || answer.to === question) ? answer.data : null, ask];
 }
-
-/** Does something on the computer and tells when it did not work. */
-export async function act(request: Request): Promise<boolean> {
-  const connection = computer();
-  if (!connection) return false;
-  try {
-    await connection.do(request);
-    return true;
-  } catch (error) {
-    sayWhy(error);
-    return false;
-  }
-}

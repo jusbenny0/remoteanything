@@ -47,7 +47,7 @@ export class Phone {
   }
 
   /** Real touches with any number of fingers. Only Chromium can do this. */
-  async touch(type: "touchStart" | "touchMove" | "touchEnd", ...points: [number, number][]): Promise<void> {
+  async touch(type: "touchStart" | "touchMove" | "touchEnd" | "touchCancel", ...points: [number, number][]): Promise<void> {
     this.#touch ??= await this.page.context().newCDPSession(this.page);
     const touchPoints = points.map(([x, y], id) => ({ x, y, id }));
     await this.#touch.send("Input.dispatchTouchEvent", { type, touchPoints });

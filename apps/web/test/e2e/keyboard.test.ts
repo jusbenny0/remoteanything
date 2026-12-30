@@ -48,11 +48,15 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
     });
 
     test("a modifier waits for the next key", async () => {
+      const color = (name: string) => key(name).evaluate((node) => getComputedStyle(node).backgroundColor);
+      assert.equal(await color("Ctrl"), await color("Esc"));
       await key("Ctrl").click();
       assert.equal(await key("Ctrl").getAttribute("aria-pressed"), "true");
+      assert.notEqual(await color("Ctrl"), await color("Esc"));
+      assert.equal(await color("Alt"), await color("Esc"));
       await phone.page.keyboard.type("c");
       await phone.asked((log) => log.some((r) => r.type === "key.combo" && r.keys === "ctrl+c"), "the shortcut");
-      assert.equal(await key("Ctrl").getAttribute("aria-pressed"), null);
+      assert.equal(await key("Ctrl").getAttribute("aria-pressed"), "false");
       await phone.page.keyboard.type("c");
       await typed("c");
     });

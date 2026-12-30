@@ -1,12 +1,12 @@
 import { useEffect, useReducer, useState } from "preact/hooks";
 import type { Request } from "../protocol/messages.ts";
 import { feed, useTopic } from "../state/feed.ts";
-import { computer, session } from "../state/link.ts";
+import { session } from "../state/link.ts";
 import { say } from "../state/notice.ts";
 import { useText } from "../state/text.ts";
 import { Slider } from "../ui/slider.tsx";
 import { Sure } from "../ui/sure.tsx";
-import { act } from "./answer.ts";
+import { act, set } from "../state/act.ts";
 import { percent, span } from "./units.ts";
 
 type Action = Extract<Request, { type: "power" }>["action"];
@@ -45,8 +45,7 @@ export function Power() {
               value={state.brightness}
               min={0.01}
               spoken={percent(state.brightness)}
-              onSlide={(level) => computer()?.do({ type: "brightness.set", level }).catch(() => {})}
-              onChoose={(brightness) => feed.expect("power", { ...state, brightness })}
+              onSlide={(level) => set({ type: "brightness.set", level }, "power_state", "power")}
             />
           </div>
         )}

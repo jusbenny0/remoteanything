@@ -3,7 +3,7 @@ import { useTopic } from "../state/feed.ts";
 import { useText } from "../state/text.ts";
 import { Icon } from "../ui/icon.tsx";
 import { Picture, Row } from "../ui/list.tsx";
-import { act } from "./answer.ts";
+import { act } from "../state/act.ts";
 
 type Action = Extract<Request, { type: "windows.control" }>["action"];
 

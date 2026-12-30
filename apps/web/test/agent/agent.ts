@@ -68,6 +68,12 @@ export class Agent {
 
   /** Groups of newer requests. Without `watch` the client has to ask again and again. */
   features = ["watch", "windows", "player", "controls", "apps", "processes", "files", "clipboard", "audio", "power"];
+  /** Requests that it refuses, and with what. */
+  readonly refuses = new Map<Request["type"], ErrorCode>();
+  /** Topics it cannot report though it can report others. */
+  unreported = new Set<Topic>();
+  /** Requests that it never answers, as if the network had died. */
+  readonly ignores = new Set<Request["type"]>();
   readonly #watching = new Map<WebSocket, () => void>();
 
   constructor(remotes = REMOTES) {
@@ -229,6 +235,11 @@ export class Agent {
         if (request.action === "down") held.add(name);
         if (request.action === "up") held.delete(name);
       }
+      const refusal = this.refuses.get(request.type);
+      if (refusal) throw new Failure(refusal);
+      if (request.type === "watch" && request.topics.some((topic) => this.unreported.has(topic))) {
+        throw new Failure("unavailable");
+      }
       if (request.type === "watch") this.#watch(socket, send, request.topics, request.remote ?? "");
       const data = this.world.perform(request);
       this.changed();
@@ -240,6 +251,7 @@ export class Agent {
     socket.on("message", (raw) => {
       const request = JSON.parse(String(raw)) as Request & { id?: number | null };
       turn = turn.then(async () => {
+        if (this.ignores.has(request.type)) return;
         if (this.delay) await new Promise((resolve) => setTimeout(resolve, this.delay));
         try {
           const answer = await handle(request);

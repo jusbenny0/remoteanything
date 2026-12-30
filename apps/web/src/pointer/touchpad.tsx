@@ -52,6 +52,9 @@ function attach(surface: HTMLElement): () => void {
     gestures.cancel();
     lift(event);
   });
+  // Otherwise the browser prepares to scroll all the same, and after a quick
+  // movement it takes the next tap, on whatever button, for the end of that.
+  on("touchstart", (event) => event.preventDefault());
   // A text field that is being written into keeps the keyboard of the phone open.
   on("mousedown", (event) => event.preventDefault());
   on("contextmenu", (event) => event.preventDefault());

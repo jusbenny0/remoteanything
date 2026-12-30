@@ -17,8 +17,16 @@ export class Typist {
   #sent = "";
   #guarded = true;
 
-  /** The new content of the field, `null` to leave it as it is. */
-  follow(value: string): { steps: Step[]; replace: string | null } {
+  constructor(line = "") {
+    this.#sent = line;
+  }
+
+  /**
+   * `replace` is the new content of the field, `null` to leave it as it is.
+   * While a word is being composed the field must not change, so the guard has
+   * to wait: call this again when the word is finished.
+   */
+  follow(value: string, composing = false): { steps: Step[]; replace: string | null } {
     const steps: Step[] = [];
     const guarded = value.startsWith(GUARD);
     const text = value.replaceAll(GUARD, "").replaceAll("\r", "");
@@ -27,7 +35,7 @@ export class Typist {
       steps.push({ key: "backspace", times: 1 });
       return { steps, replace: GUARD + text };
     }
-    this.#guarded = guarded;
+    this.#guarded = guarded || !composing;
 
     const lines = text.split("\n");
     lines.forEach((line, index) => {
@@ -37,16 +45,19 @@ export class Typist {
       steps.push({ key: "enter", times: 1 });
       this.#sent = "";
     });
-    if (lines.length === 1) return { steps, replace: null };
+    if (lines.length === 1) return { steps, replace: guarded || composing ? null : GUARD + text };
     this.#guarded = true;
     return { steps, replace: GUARD + this.#sent };
   }
 
-  /** The cursor of the computer is somewhere else now, begin again. */
-  reset(): string {
-    this.#sent = "";
+  get line(): string {
+    return this.#sent;
+  }
+
+  /** Begins again, with this much of the line on the computer. */
+  reset(line = ""): void {
+    this.#sent = line;
     this.#guarded = true;
-    return GUARD;
   }
 }
 

@@ -89,6 +89,11 @@ export class DeviceKey {
     this.id = deviceId(publicKey);
   }
 
+  /** Whether the browser keeps it from being read. */
+  get isGuarded(): boolean {
+    return !(this.privateKey instanceof Uint8Array);
+  }
+
   static async create(): Promise<DeviceKey> {
     try {
       const pair = (await crypto.subtle.generateKey("Ed25519", false, ["sign", "verify"])) as CryptoKeyPair;

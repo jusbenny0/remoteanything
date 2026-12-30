@@ -5,8 +5,6 @@ export type * from "./schema.ts";
 export const PROTOCOL = 2;
 
 export type Request = Envelope1;
-export type RequestType = Request["type"];
-export type RequestOf<T extends RequestType> = Extract<Request, { type: T }>;
 export type MessageOf<T extends ServerMessage["type"]> = Extract<ServerMessage, { type: T }>;
 
 /** `{players: Player[]} | {volume: Volume} | …` seen as one object. */

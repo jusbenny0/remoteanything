@@ -42,6 +42,8 @@ export interface Options {
 /** Pauses in ms after 0, 1, 2, … failures in a row. */
 const RETRY = [100, 500, 1_000, 2_000, 4_000, 5_000];
 const BLOCKED = 20_000;
+/** A try older than this gives way to a new one. */
+const STALE = 1_000;
 const CHECK_EVERY = 10_000;
 
 /**
@@ -59,6 +61,7 @@ export class Session {
   #run = 0;
   #wake: (() => void) | null = null;
   #opening: Connection | null = null;
+  #openedAt = 0;
 
   constructor(options: Options) {
     this.#options = options;
@@ -103,7 +106,9 @@ export class Session {
 
   /** Something changed, such as the network: no point in waiting any longer. */
   retryNow(): void {
-    this.#wake?.();
+    if (this.#wake) return this.#wake();
+    // A try that has been waiting for a while may belong to the network before.
+    if (this.state.is === "connecting" && performance.now() - this.#openedAt > STALE) this.#opening?.close();
   }
 
   forget(): void {
@@ -113,6 +118,14 @@ export class Session {
     this.#set({ is: "unpaired" });
   }
 
+  /** Decides whether a key that the browser cannot guard is stored. */
+  keep(keep: boolean): void {
+    if (!this.computer) return;
+    this.computer = { ...this.computer, keep };
+    this.#options.save(this.computer);
+    this.#set(this.state);
+  }
+
   /** Pairs by QR code, or by six digits without one, and stays connected. */
   async pair(invitation: Invitation | null): Promise<void> {
     this.stop();
@@ -120,8 +133,7 @@ export class Session {
     this.#set({ is: "pairing", asking: false, code: null });
     let connection: Connection | null = null;
     try {
-      connection = await Connection.open(this.#options.url);
-      this.#opening = connection;
+      connection = await this.#open();
       const key = await this.#options.createKey();
       const fingerprint = await pair(connection, key, this.#options.deviceName, invitation, (code) => {
         if (run === this.#run) this.#set({ is: "pairing", asking: true, code });
@@ -150,7 +162,7 @@ export class Session {
       if (run !== this.#run) break;
       let pause = RETRY[Math.min(attempts, RETRY.length - 1)]!;
       try {
-        const connection = fresh ?? (await Connection.open(this.#options.url));
+        const connection = fresh ?? (await this.#open());
         fresh = null;
         this.#opening = connection;
         const { server_id, server_name } = connection.hello;
@@ -167,6 +179,8 @@ export class Session {
         this.#rename(server_name);
         this.#set({ is: "ready", connection, permissions: new Set(permissions), features: new Set(features) });
         await this.#watch(connection);
+        // At once, so that nothing goes on as if it were still there.
+        if (run === this.#run) this.#set({ is: "connecting", attempts });
       } catch (error) {
         this.#opening?.close();
         if (run !== this.#run) break;
@@ -179,6 +193,11 @@ export class Session {
       this.#opening = null;
       if (run === this.#run && this.#visible && pause > 0) await this.#sleep(pause);
     }
+  }
+
+  #open(): Promise<Connection> {
+    this.#openedAt = performance.now();
+    return Connection.open(this.#options.url, (connection) => (this.#opening = connection));
   }
 
   /** Until the connection ends, or the computer stops answering. */

@@ -1,10 +1,12 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "preact/hooks";
+import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
 import type { Key } from "../keyboard/keys.ts";
-import { BAR, comboOf, fullKeyboard } from "../keyboard/keys.ts";
-import { isShortcut, latched, shortcut, touchKey, unwritable, write } from "../keyboard/press.ts";
+import { BAR, comboOf, fullKeyboard, isModifier } from "../keyboard/keys.ts";
+import { combination, isShortcut, latched, shortcut, touchKey, typeDrawn, unwritable, write } from "../keyboard/press.ts";
 import { GUARD, Typist } from "../keyboard/typist.ts";
+import { Writer } from "../keyboard/writer.ts";
 import { Touchpad } from "../pointer/touchpad.tsx";
-import { computer } from "../state/link.ts";
+import { useHold } from "../state/letgo.ts";
+import { link } from "../state/link.ts";
 import { change, settings } from "../state/settings.ts";
 import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
@@ -20,52 +22,88 @@ export function Keyboard() {
 /** The keyboard of the phone, with the keys it lacks in a bar above it. */
 function Phone() {
   const text = useText();
+  const { is } = useValue(link);
   const field = useRef<HTMLTextAreaElement>(null);
   const [empty, setEmpty] = useState(true);
-  const [typist] = useState(() => new Typist());
+  const [, render] = useReducer((count: number) => count + 1, 0);
   const refused = useValue(unwritable);
 
-  const show = (value: string) => {
-    setEmpty(value === GUARD || value === "");
-    const area = field.current!;
+  const show = () => {
+    const area = field.current;
+    if (!area) return;
+    setEmpty(area.value === GUARD || area.value === "");
     // As high as the text, so that it stands right above the keys.
     area.style.height = "0";
     area.style.height = `${area.scrollHeight}px`;
   };
   const put = (value: string) => {
-    field.current!.value = value;
-    show(value);
+    const area = field.current;
+    if (!area) return;
+    // The cursor stays behind the same letter, though the guard may be new.
+    const behind = area.value.length - area.selectionStart;
+    area.value = value;
+    area.selectionStart = area.selectionEnd = Math.max(1, value.length - behind);
+    show();
   };
-  const begin = () => put(typist.reset());
+  const [writer] = useState(
+    () =>
+      new Writer(write, () => {
+        put(writer.field);
+        render(null);
+      }),
+  );
+  const { stranded } = writer;
+  /** The cursor on the computer goes somewhere else. */
+  const leave = () => {
+    writer.leave();
+    put(writer.field);
+  };
 
   useLayoutEffect(() => {
-    begin();
+    put(writer.field);
     // Still within the touch that led here, otherwise no keyboard would come up.
     field.current!.focus({ preventScroll: true });
   }, []);
-  useEffect(() => {
-    if (refused) begin();
-  }, [refused]);
 
-  const onInput = () => {
+  const follow = (composing: boolean) => {
     const { value } = field.current!;
-    const { steps, replace } = typist.follow(value);
-    if (!computer()) return begin();
     if (isShortcut()) {
-      shortcut(steps);
-      return begin();
+      const before = writer.field;
+      shortcut(new Typist(before.replace(GUARD, "")).follow(value).steps);
+      return leave();
     }
-    write(steps);
+    const replace = writer.input(value, composing);
     if (replace !== null) put(replace);
-    else show(value);
+    else show();
+    if (writer.stranded) render(null);
   };
 
   return (
     <div class="keyboard">
       {/* Room that is left points at the next field to write into. */}
-      <div class="writing-pad" onPointerDown={begin}>
+      <div class="writing-pad" onPointerDown={leave}>
         <Touchpad />
       </div>
+      {stranded && (
+        <div class="stranded" role="status" onMouseDown={(event) => event.preventDefault()}>
+          <p>{(stranded.sure ? text.notArrived : text.maybeNotArrived)(stranded.text.trim())}</p>
+          <button type="button" class="button" disabled={is !== "ready"} onClick={() => writer.send()}>
+            {text.send}
+          </button>
+          <button
+            type="button"
+            class="round"
+            aria-label={text.discard}
+            onClick={() => {
+              writer.reset();
+              put(writer.field);
+              render(null);
+            }}
+          >
+            <Icon name="close" />
+          </button>
+        </div>
+      )}
       <div class="writing">
         <textarea
           ref={field}
@@ -73,18 +111,19 @@ function Phone() {
           autocapitalize="off"
           autocomplete="off"
           enterkeyhint="enter"
-          onInput={onInput}
+          onInput={(event) => follow((event as InputEvent).isComposing)}
+          onCompositionEnd={() => follow(false)}
           onKeyDown={(event) => {
             const combo = comboOf(event);
             if (!combo) return;
             event.preventDefault();
-            computer()?.tell({ type: "key.combo", keys: combo });
-            begin();
+            combination(combo);
+            leave();
           }}
         />
         {empty && <p class="writing-hint">{refused ? text.errors.unsupported_text : text.writeHere}</p>}
       </div>
-      <div class="keys" onPointerDown={begin}>
+      <div class="keys" onPointerDown={leave}>
         {BAR.map((row, index) => (
           <Row key={index} keys={row}>
             {index === BAR.length - 1 && <Toggle />}
@@ -102,10 +141,12 @@ function Full() {
     const down = (event: KeyboardEvent) => {
       if (document.querySelector("dialog[open]")) return;
       const combo = comboOf(event);
-      if (combo) computer()?.tell({ type: "key.combo", keys: combo });
-      else if ([...event.key].length === 1) write([{ type: event.key }]);
+      if (combo) combination(combo);
+      // Space and Enter press the button that was reached with Tab.
+      else if (/^( |Enter)$/.test(event.key) && document.querySelector("button:focus-visible")) return;
+      else if ([...event.key].length === 1) typeDrawn([{ type: event.key }]);
       else if (event.key === "Backspace" || event.key === "Enter") {
-        write([{ key: event.key === "Enter" ? "enter" : "backspace", times: 1 }]);
+        typeDrawn([{ key: event.key === "Enter" ? "enter" : "backspace", times: 1 }]);
       } else return;
       event.preventDefault();
     };
@@ -139,7 +180,7 @@ function Row({ keys, children }: { keys: Key[]; children?: preact.ComponentChild
 function DrawnKey({ of }: { of: Key }) {
   const text = useText();
   const on = useValue(latched);
-  const lift = useRef<(() => void) | null>(null);
+  const hold = useHold(() => touchKey(of));
   const shift = on.has("shift");
   const label = shift ? (of.shifted ?? (of.label.length === 1 ? of.label.toUpperCase() : of.label)) : of.label;
   return (
@@ -148,19 +189,16 @@ function DrawnKey({ of }: { of: Key }) {
       class={`key${of.label.length > 1 ? " word" : ""}`}
       style={{ flexGrow: of.width ?? 1 }}
       aria-label={text.keys[of.key] ?? label}
-      aria-pressed={(on as ReadonlySet<string>).has(of.key) || undefined}
+      aria-pressed={isModifier(of.key) ? on.has(of.key) : undefined}
+      {...hold}
       // Keeps the focus in the text field, and with it the keyboard of the phone.
       onMouseDown={(event) => event.preventDefault()}
-      onPointerDown={(event) => {
-        event.currentTarget.setPointerCapture(event.pointerId);
-        lift.current = touchKey(of);
+      onClick={(event) => {
+        if (event.detail !== 0) return;
+        const touch = touchKey(of);
+        touch.lift?.();
+        touch.end?.();
       }}
-      onLostPointerCapture={() => {
-        lift.current?.();
-        lift.current = null;
-      }}
-      onContextMenu={(event) => event.preventDefault()}
-      onClick={(event) => event.detail === 0 && touchKey(of)()}
     >
       {label}
     </button>

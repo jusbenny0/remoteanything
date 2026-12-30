@@ -25,6 +25,9 @@ export function parseInvitation(fragment: string): Invitation | null {
   }
 }
 
+/** The computer waits two minutes for the person. */
+const DECISION = 150_000;
+
 /** The agent does not tell pages its fingerprint yet, so digits cannot work. */
 export class TooOld extends Error {}
 
@@ -67,7 +70,7 @@ export async function pair(
   });
   await connection.expect("pair.pending");
   pending(invitation ? null : handshake.code(transcript));
-  await connection.expect("pair.done");
+  await connection.expect("pair.done", DECISION);
   return fingerprint;
 }
 

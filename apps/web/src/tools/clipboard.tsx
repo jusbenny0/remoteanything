@@ -1,7 +1,8 @@
 import { useState } from "preact/hooks";
 import { say } from "../state/notice.ts";
 import { useText } from "../state/text.ts";
-import { act, useAnswer } from "./answer.ts";
+import { act } from "../state/act.ts";
+import { useAnswer } from "./answer.ts";
 
 /** Shows the clipboard of the computer. What is written over it can be sent back. */
 export function ClipboardTool() {

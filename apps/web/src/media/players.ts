@@ -1,7 +1,7 @@
 import type { Player, Request } from "../protocol/messages.ts";
 import { feed, useTopic } from "../state/feed.ts";
-import { computer } from "../state/link.ts";
-import { sayWhy } from "../state/notice.ts";
+import { act } from "../state/act.ts";
+import { session } from "../state/link.ts";
 import { useValue, Value } from "../state/value.ts";
 
 /** The player that was chosen by hand, as long as it is there. */
@@ -37,17 +37,17 @@ export function positionOf(player: Player): number {
   return Math.min((position ?? 0) + since, length ?? Infinity);
 }
 
-export function ask(request: Request): Promise<void> {
-  return computer()?.do(request).catch(sayWhy) ?? Promise.resolve();
-}
-
-/** Changes a player and shows it before the computer confirms. */
-export function update(player: Player, changes: Partial<Player>): void {
+/** Asks for a change and shows it already. If the computer refuses, it is taken back. */
+export function change(player: Player, changes: Partial<Player>, request: Request): void {
   const known = feed.get("players");
   if (!known) return;
   const now = { ...player, position_ms: positionOf(player), ...changes };
-  feed.expect("players", known.value.map((other) => (other.id === player.id ? now : other)));
+  const undo = feed.expect("players", known.value.map((other) => (other.id === player.id ? now : other)));
+  void act(request).then((done) => done || undo());
 }
+
+/** Whether the agent knows `media.set`. */
+export const canSet = (): boolean => session.has("player");
 
 export function clock(ms: number): string {
   const seconds = Math.floor(ms / 1000);

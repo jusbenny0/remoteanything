@@ -2,13 +2,14 @@ import { useEffect, useReducer, useState } from "preact/hooks";
 import type { Player } from "../protocol/messages.ts";
 import { useText } from "../state/text.ts";
 import { Slider } from "../ui/slider.tsx";
-import { ask, clock, positionOf, update } from "./players.ts";
+import { ticket } from "../link/ticket.ts";
+import { canSet, change, clock, positionOf } from "./players.ts";
 
 /** Picture, title and position. */
 export function NowPlaying({ player }: { player: Player }) {
   return (
     <section class="now">
-      <Picture url={player.art_url} />
+      <Picture url={ticket(player.art_url)} />
       <div class="now-title">
         <h2>{player.title || player.name}</h2>
         {player.artists && player.artists.length > 0 && <p>{player.artists.join(", ")}</p>}
@@ -41,7 +42,7 @@ function Position({ player, length }: { player: Player; length: number }) {
   const spoken = `${clock(position)} / ${clock(length)}`;
   return (
     <div class="now-position">
-      {player.can_seek ? (
+      {player.can_seek && canSet() ? (
         <Slider
           label={text.position}
           spoken={spoken}
@@ -49,8 +50,8 @@ function Position({ player, length }: { player: Player; length: number }) {
           max={length}
           step={1000}
           onChoose={(to) => {
-            update(player, { position_ms: to });
-            void ask({ type: "media.set", player: player.id, position_ms: Math.round(to) });
+            const position_ms = Math.round(to);
+            change(player, { position_ms }, { type: "media.set", player: player.id, position_ms });
           }}
         />
       ) : (
