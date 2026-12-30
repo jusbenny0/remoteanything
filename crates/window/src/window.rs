@@ -7,7 +7,7 @@ use std::pin::pin;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use anyhow::{Result, bail};
+use anyhow::{Context, Result, bail};
 use remoteanything_local::Dirs;
 use remoteanything_protocol::handshake::{Hash, decode};
 use remoteanything_protocol::local::{Device, HostRequest, LocalReply, Status};
@@ -64,8 +64,7 @@ struct Phone {
     id: String,
     name: String,
     paired_at: u64,
-    /// It may use files, the clipboard or the screen.
-    sensitive: bool,
+    permissions: Vec<Permission>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -80,6 +79,8 @@ struct Setup {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 struct Network {
     settings: Settings,
+    /// A port that the firewall of Windows does not let in by itself.
+    unopened: Option<u16>,
     plan: Option<Plan>,
     tailscale: Tailscale,
     /// Where the agent listens now, without this computer itself.
@@ -122,6 +123,7 @@ enum Action {
     Cancel,
     Decide(Decision),
     Remove { device: String },
+    Permit { device: String, permission: Permission, allowed: bool },
     Start,
     OpenSetup,
     Setup { networks: Vec<String> },
@@ -210,6 +212,13 @@ impl Window {
                 window.look().await;
                 Ok(())
             }),
+            Action::Permit { device, permission, allowed } => self.run(async move {
+                let permissions = vec![permission];
+                let permit = HostRequest::Permit { device_id: device, permissions, allowed };
+                agent::ask(&window.dirs, permit).await?;
+                window.look().await;
+                Ok(())
+            }),
             Action::OpenNetwork => self.run(async move { window.network().await }),
             Action::SaveNetwork(wanted) => self.busy(async move { window.save(wanted).await }),
             Action::Check => self.busy(async move { window.network().await }),
@@ -226,7 +235,8 @@ impl Window {
                 Ok(())
             }),
             Action::Setup { networks } => self.busy(async move {
-                let arguments: Vec<&str> = networks.iter().flat_map(|n| ["--home", n]).collect();
+                let arguments: Vec<String> =
+                    networks.into_iter().flat_map(|n| ["--home".into(), n]).collect();
                 setup::apply(&arguments).await?;
                 if agent::status(&window.dirs).await.is_none() {
                     window.start().await?;
@@ -257,9 +267,10 @@ impl Window {
         let settings = settings::load(&self.dirs.config)?;
         let (plan, tailscale) = tokio::join!(setup::plan(), settings::tailscale());
         let listening = agent::status(&self.dirs).await.map(|s| reachable(&s)).unwrap_or_default();
+        let unopened = settings::unopened(cfg!(windows), settings.port);
         self.change(|s| {
             let findings = s.network.take().and_then(|n| n.findings);
-            s.network = Some(Network { settings, plan, tailscale, listening, findings });
+            s.network = Some(Network { settings, unopened, plan, tailscale, listening, findings });
         });
         let findings = settings::doctor(self.root.as_deref()).await?;
         self.change(|s| {
@@ -270,25 +281,35 @@ impl Window {
         Ok(())
     }
 
-    /// The system first, because a person may refuse that; then nothing is changed.
+    /// The system before the agent, because a person may refuse that; then nothing
+    /// is changed. The settings are written before both and only put in place
+    /// afterwards, so that the firewall never has another port than the agent.
     async fn save(&self, wanted: Wanted) -> Result<()> {
         settings::check(&wanted)?;
         let now = settings::load(&self.dirs.config)?;
+        let ready = settings::prepare(&self.dirs.config, &wanted)?;
+        let mut before = None;
         if let Some(plan) = setup::plan().await {
-            let port = wanted.port.to_string();
-            let mut arguments = vec!["--port", &port];
-            arguments.push(if wanted.tailscale { "--tailscale" } else { "--no-tailscale" });
-            arguments.extend(wanted.home.iter().flat_map(|n| ["--home", n]));
-            arguments.extend(wanted.forget.iter().flat_map(|n| ["--forget", n]));
             let same = wanted.home.is_empty() && wanted.forget.is_empty();
             if !same || wanted.port != now.port || wanted.tailscale != plan.allowed {
-                setup::apply(&arguments).await?;
+                setup::apply(&arguments(wanted.port, wanted.tailscale, &wanted.home, &wanted.forget)).await?;
+                before = Some(arguments(now.port, plan.allowed, &wanted.forget, &wanted.home));
             }
         }
-        if settings::save(&self.dirs.config, &wanted)? && agent::status(&self.dirs).await.is_some() {
-            // It reads the file only when it starts.
-            agent::quit(&self.dirs).await?;
-            self.start().await?;
+        if let Some(ready) = ready {
+            if let Err(e) = ready.save() {
+                if let Some(before) = before {
+                    setup::apply(&before)
+                        .await
+                        .with_context(|| format!("{e:#}, and the firewall is changed already"))?;
+                }
+                return Err(e);
+            }
+            if agent::status(&self.dirs).await.is_some() {
+                // It reads the file only when it starts.
+                agent::quit(&self.dirs).await?;
+                self.start().await?;
+            }
         }
         // It sees new networks within five seconds.
         tokio::time::sleep(Duration::from_secs(5)).await;
@@ -477,13 +498,21 @@ impl Window {
     }
 }
 
+/// For `remoteanything-setup`.
+fn arguments(port: u16, tailscale: bool, home: &[String], forget: &[String]) -> Vec<String> {
+    let mut all = vec!["--port".into(), port.to_string()];
+    all.push(if tailscale { "--tailscale" } else { "--no-tailscale" }.into());
+    all.extend(home.iter().flat_map(|n| ["--home".into(), n.clone()]));
+    all.extend(forget.iter().flat_map(|n| ["--forget".into(), n.clone()]));
+    all
+}
+
 fn phone(device: &Device) -> Phone {
-    let sensitive = [Permission::Files, Permission::Clipboard, Permission::Screen];
     Phone {
         id: device.id.clone(),
         name: visible(&device.name, false),
         paired_at: device.paired_at,
-        sensitive: device.permissions.iter().any(|p| sensitive.contains(p)),
+        permissions: device.permissions.clone(),
     }
 }
 
@@ -585,6 +614,8 @@ pub async fn run(dirs: Dirs, root: Option<PathBuf>, pair: bool, open: Open) -> R
 
 #[cfg(test)]
 mod tests {
+    use remoteanything_protocol::computer::SENSITIVE;
+
     use super::*;
 
     #[test]
@@ -595,6 +626,35 @@ mod tests {
         assert!(decision.accept && !decision.sensitive && !decision.remotes);
         assert!(read(r#"{"do":"decide","device":"d","accept":true}"#).is_err(), "without the number");
         assert!(read(r#"{"do":"approve"}"#).is_err());
+        assert!(read(r#"{"do":"permit","device":"d","permission":"files","allowed":true}"#).is_ok());
+        assert!(read(r#"{"do":"permit","device":"d","permission":"everything","allowed":true}"#).is_err());
+        assert!(read(r#"{"do":"permit","device":"d","permission":"files"}"#).is_err());
+    }
+
+    /// A new one needs a name in both languages. What the protocol calls sensitive is
+    /// among the sensitive ones here too, and each of those says what it gives.
+    #[test]
+    fn the_page_has_a_switch_for_every_permission() {
+        fn names(text: &str) -> Vec<(&str, &str)> {
+            text.lines().filter_map(|line| line.strip_prefix("      ")?.split_once(": [")).collect()
+        }
+        let page = include_str!("../page/page.js");
+        let mut all = Permission::ALL.map(Permission::name);
+        all.sort();
+        let languages: Vec<&str> = page.split("    permissions: {\n").skip(1).collect();
+        assert_eq!(languages.len(), 2);
+        for language in languages {
+            let end = language.find("    allowOne:").expect("what follows the two lists");
+            let (usual, sensitive) = language[..end].split_once("sensitiveOnes: {").expect("two lists");
+            let (usual, sensitive) = (names(usual), names(sensitive));
+            assert!(sensitive.iter().all(|(_, words)| words.contains("\", \"")), "{sensitive:?}");
+            for permission in SENSITIVE {
+                assert!(sensitive.iter().any(|(name, _)| *name == permission.name()), "{permission:?}");
+            }
+            let mut known: Vec<&str> = usual.iter().chain(&sensitive).map(|(name, _)| *name).collect();
+            known.sort();
+            assert_eq!(known, all);
+        }
     }
 
     #[test]
