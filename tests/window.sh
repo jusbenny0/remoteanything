@@ -5,8 +5,8 @@
 #   cargo build -p remoteanything-daemon -p remoteanything-cli -p remoteanything-window
 #   tests/window.sh [--pictures DIR]
 set -eu
-cd "$(dirname "$0")/../apps/web"
 [ "${1-}" != --pictures ] || { mkdir -p "$2"; PICTURES=$(cd "$2" && pwd); export PICTURES; }
+cd "$(dirname "$0")/../apps/web"
 bin=${CARGO_TARGET_DIR:-$PWD/../../target}/debug
 export BIN="$bin"
 # In a namespace of its own a person may add a network card, and is themselves

@@ -7,6 +7,7 @@ pub struct Words {
     pub quit: &'static str,
     pub running: &'static str,
     pub paused: &'static str,
+    #[cfg(target_os = "linux")]
     pub open: &'static str,
     pub asks: fn(&str) -> String,
 }
@@ -18,6 +19,7 @@ const CZECH: Words = Words {
     quit: "Ukončit",
     running: "Běží, připojené telefony: ",
     paused: "Pozastaveno, telefony nic neovládají",
+    #[cfg(target_os = "linux")]
     open: "Otevřít",
     asks: |name| format!("„{name}“ se chce připojit"),
 };
@@ -29,6 +31,7 @@ const ENGLISH: Words = Words {
     quit: "Quit",
     running: "Running, connected phones: ",
     paused: "Paused, phones control nothing",
+    #[cfg(target_os = "linux")]
     open: "Open",
     asks: |name| format!("“{name}” wants to connect"),
 };
