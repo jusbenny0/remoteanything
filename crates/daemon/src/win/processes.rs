@@ -295,7 +295,8 @@ fn close(pid: u32) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::process::{Child, Command};
+    use std::io::{BufRead, BufReader};
+    use std::process::{Child, Command, Stdio};
     use std::time::Instant;
 
     use super::*;
@@ -312,8 +313,16 @@ mod tests {
 
     #[tokio::test(flavor = "multi_thread")]
     async fn finds_measures_and_ends_its_own() {
-        let mut busy = start("while ($true) {}");
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        let script = "[Console]::Out.WriteLine('busy'); while ($true) {}";
+        let mut busy = Command::new("powershell.exe")
+            .args(["-NoProfile", "-Command", script])
+            .stdout(Stdio::piped())
+            .spawn()
+            .unwrap();
+        // It may take long to start, and does not use the processor all the time then.
+        let mut line = String::new();
+        BufReader::new(busy.stdout.as_mut().unwrap()).read_line(&mut line).unwrap();
+        assert_eq!(line.trim(), "busy");
         let found = find(&busy).await;
         assert!(found.name.eq_ignore_ascii_case("powershell.exe") && found.can_end);
         assert!(found.cpu > 0.0 && found.memory > 0, "{found:?}");
