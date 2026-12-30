@@ -1,0 +1,213 @@
+/* Colours and shapes of the web client, apps/web/src/style.css. */
+:root {
+  color-scheme: light;
+  --ground: #f1f1f4;
+  --panel: #fff;
+  --key-down: #dcdde2;
+  --soft: #ebecef;
+  --ink: #17181a;
+  --ink-2: #595c62;
+  --accent: #1f60b8;
+  --on-accent: #fff;
+  --danger: #b3101f;
+
+  font: 400 1rem/1.4 system-ui, sans-serif;
+  color: var(--ink);
+  background: var(--ground);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark;
+    --ground: #0f1012;
+    --panel: #1c1d20;
+    --key-down: #494c52;
+    --soft: #2a2c30;
+    --ink: #f2f3f4;
+    --ink-2: #a3a6ac;
+    --accent: #7fb2f5;
+    --on-accent: #06182f;
+    --danger: #ff6961;
+  }
+}
+
+*,
+::before,
+::after {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+p,
+ul {
+  margin: 0;
+  padding: 0;
+}
+
+main {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  max-width: 440px;
+  min-height: 100vh;
+  margin: 0 auto;
+  padding: 24px 20px;
+  overflow-wrap: anywhere;
+}
+
+h1 {
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+h1:focus {
+  outline: none;
+}
+
+.quiet {
+  color: var(--ink-2);
+}
+
+.group {
+  list-style: none;
+  padding: 4px 16px;
+  border-radius: 20px;
+  background: var(--panel);
+}
+
+.group > * + * {
+  border-top: 1px solid var(--soft);
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 56px;
+  padding: 8px 0;
+}
+
+.row > :first-child {
+  flex: 1;
+}
+
+.row small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.row input {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+button {
+  min-height: 48px;
+  padding: 12px 20px;
+  border: 0;
+  border-radius: 24px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+  font-weight: 500;
+}
+
+button:active {
+  background: var(--key-down);
+}
+
+button.main {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+button.danger {
+  color: var(--danger);
+}
+
+.group button {
+  min-height: 40px;
+  padding: 8px 16px;
+  background: var(--soft);
+}
+
+button:disabled {
+  opacity: 0.55;
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.actions {
+  display: grid;
+  gap: 12px;
+}
+
+/* Always dark on white, or some phones do not read it. */
+.code {
+  display: block;
+  width: min(100%, 320px);
+  margin: 0 auto;
+  padding: 16px;
+  border-radius: 20px;
+  background: #fff;
+}
+
+.number {
+  font-size: 3rem;
+  font-weight: 700;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.problem {
+  color: var(--danger);
+  font-weight: 500;
+}
+
+summary {
+  min-height: 24px;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+details > * + *,
+section > * + * {
+  margin-top: 8px;
+}
+
+.print {
+  font: 0.875rem/1.6 ui-monospace, monospace;
+}
+
+dialog {
+  width: min(360px, calc(100vw - 32px));
+  padding: 24px 20px 20px;
+  border: 0;
+  border-radius: 20px;
+  background: var(--ground);
+  color: inherit;
+}
+
+dialog::backdrop {
+  background: rgb(0 0 0 / 0.5);
+}
+
+dialog > * + * {
+  margin-top: 16px;
+}
+
+@media (forced-colors: active) {
+  button,
+  .group {
+    border: 1px solid;
+  }
+}

@@ -1,7 +1,7 @@
 //! Showing text from elsewhere so that a person sees what is really there.
 
-pub use remoteanything_daemon::text::visible;
 use remoteanything_protocol::local::LogEntry;
+pub use remoteanything_protocol::text::visible;
 
 /// What a person reads before allowing a remote to run.
 pub fn preview(toml: &str, permissions: &[&str], watched: &[String]) -> String {

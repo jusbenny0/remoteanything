@@ -8,6 +8,7 @@ pub mod keys;
 pub mod local;
 pub mod message;
 pub mod remote;
+pub mod text;
 
 /// Version of the wire protocol implemented by this crate.
 ///

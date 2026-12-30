@@ -167,6 +167,10 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
             catalogue(app)
         }
         HostRequest::Log { limit } => LocalReply::Log(app.log.tail(limit)),
+        HostRequest::Quit => {
+            app.quit.notify_one();
+            LocalReply::Done
+        }
     })
 }
 

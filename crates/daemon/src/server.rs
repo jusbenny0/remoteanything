@@ -18,6 +18,7 @@ use remoteanything_protocol::local::{Device, PairingAsk};
 use remoteanything_protocol::message::{
     Envelope, ErrorCode, PairMethod, Permission, Reply, Request, ServerMessage,
 };
+use remoteanything_protocol::text::brief;
 use remoteanything_protocol::{MAX_MESSAGE_BYTES, PROTOCOL_VERSION};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, mpsc};
@@ -37,7 +38,6 @@ use crate::events::Latest;
 use crate::home::HomeNetworks;
 use crate::net::Places;
 use crate::pairing::Refusal;
-use crate::text::brief;
 use crate::transfer::Activity;
 use crate::{files, net, tailscale, web};
 
