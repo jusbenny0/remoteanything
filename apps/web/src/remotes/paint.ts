@@ -15,6 +15,7 @@ const LOOKS: [IconName, Colour, string][] = [
   ["folder", "amber", "own:files files"],
   ["clipboard", "olive", "own:clipboard"],
   ["sound", "orange", "own:sound volume ir-volume"],
+  ["light", "amber", "own:lights"],
   ["power", "red", "own:power power"],
   ["power", "green", "home-switch"],
   ["media", "green", "spotify"],
