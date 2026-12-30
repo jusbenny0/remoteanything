@@ -1,19 +1,22 @@
 import type { Player, Repeat } from "../protocol/messages.ts";
 import { NowPlaying } from "../media/now-playing.tsx";
-import { canSet, change, choosePlayer, usePlayer } from "../media/players.ts";
+import { canSet, change, choosePlayer, namesOf, usePlayer } from "../media/players.ts";
 import { Volume } from "../media/volume.tsx";
 import { act } from "../state/act.ts";
+import { useTopic } from "../state/feed.ts";
 import { session } from "../state/link.ts";
 import { visit } from "../state/route.ts";
 import { useText } from "../state/text.ts";
 import { tick } from "../ui/feel.ts";
 import { Icon } from "../ui/icon.tsx";
 import { Pick } from "../ui/pick.tsx";
+import { Sign } from "../ui/sign.tsx";
 
 export function Media() {
   const text = useText();
   const known = usePlayer();
   const player = known?.player;
+  const names = namesOf(known?.players ?? []);
   return (
     <div class="media">
       {player ? (
@@ -23,7 +26,7 @@ export function Media() {
               <Pick
                 label={text.player}
                 value={player.id}
-                options={known.players.map(({ id, name }) => ({ value: id, label: name }))}
+                options={known.players.map(({ id }, i) => ({ value: id, label: names[i]! }))}
                 onChange={choosePlayer}
               />
             </div>
@@ -36,14 +39,26 @@ export function Media() {
       )}
       <div class="tool-keys">
         {player && <Order player={player} />}
-        {session.has("audio") && session.allows("audio") && (
-          <button type="button" class="control" aria-label={text.tools.sound} onClick={() => visit("own/sound")}>
-            <Icon name="speaker" />
-          </button>
-        )}
+        {session.has("audio") && session.allows("audio") && <Output />}
       </div>
       <Volume />
     </div>
+  );
+}
+
+/** Where the sound goes, and the way to change that. */
+function Output() {
+  const text = useText();
+  const output = useTopic("audio")?.outputs.find(({ active }) => active)?.name;
+  return (
+    <button
+      type="button"
+      class="control media-output"
+      aria-label={output ? `${text.tools.sound}: ${output}` : undefined}
+      onClick={() => visit("own/sound")}
+    >
+      <Sign icon="speaker" label={output ?? text.tools.sound} />
+    </button>
   );
 }
 

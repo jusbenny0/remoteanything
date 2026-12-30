@@ -103,17 +103,57 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       assert.equal(await button("Next").count(), 0);
     });
 
-    test("what the fingers can do is told until they have done something", async () => {
+    test("what the fingers can do is told once, and again behind the question mark", async () => {
       phone = await Phone.open(browser);
-      await phone.pair("#mouse");
       const { page } = phone;
-      await page.locator(".mouse-hint").waitFor();
+      await page.addInitScript(() => {
+        if (sessionStorage.getItem("began")) return;
+        sessionStorage.setItem("began", "true");
+        localStorage.removeItem("knowsGestures");
+      });
+      await phone.pair("#mouse");
+      const help = page.getByRole("dialog", { name: "Help" });
+      await help.getByText("Tap with two fingers").waitFor();
+      assert.equal(await help.locator("li").count(), 6);
+      await page.goBack();
+      await help.waitFor({ state: "detached" });
       await page.getByRole("application", { name: "Touchpad" }).tap();
       await phone.asked((log) => log.some((r) => r.type === "pointer.button"), "a click");
-      await page.locator(".mouse-hint").waitFor({ state: "detached" });
       await page.reload();
       await page.getByRole("application", { name: "Touchpad" }).waitFor();
-      assert.equal(await page.locator(".mouse-hint").count(), 0);
+      await page.waitForTimeout(300);
+      assert.equal(await help.count(), 0);
+      await page.getByRole("button", { name: "Help" }).click();
+      await help.getByText("Right button").waitFor();
+      await help.getByRole("button", { name: "Close" }).click();
+      await help.waitFor({ state: "detached" });
+    });
+
+    test("only screens with something hidden have a question mark", async () => {
+      phone = await Phone.open(browser);
+      await phone.pair();
+      const { page } = phone;
+      for (const [place, title, lines] of [
+        ["keyboard", "Keyboard", 4],
+        ["own/screen", "Screen", 5],
+        ["actions", "Quick actions", 3],
+        ["edit", "Editing", 2],
+        ["media", "Media", 0],
+        ["settings", "Settings", 0],
+        ["own/sound", "Sound", 0],
+      ] as const) {
+        await page.goto(`${phone.address}/#${place}`);
+        await page.locator(".bar-title", { hasText: title }).waitFor();
+        const button = page.getByRole("button", { name: "Help" });
+        assert.equal(await button.count(), lines ? 1 : 0, place);
+        if (!lines) continue;
+        await button.click();
+        await page.locator(".help li").nth(lines - 1).waitFor();
+        assert.equal(await page.locator(".help li").count(), lines, place);
+        await page.keyboard.press("Escape");
+        await page.locator(".help").waitFor({ state: "detached" });
+        if (place === "keyboard") await page.locator(".writing textarea:focus").waitFor();
+      }
     });
 
     test("comes back when the computer does", async () => {

@@ -1,3 +1,10 @@
+import question from "@phosphor-icons/core/regular/question.svg";
+import leftClick from "@phosphor-icons/core/regular/mouse-left-click.svg";
+import rightClick from "@phosphor-icons/core/regular/mouse-right-click.svg";
+import middleClick from "@phosphor-icons/core/regular/mouse-middle-click.svg";
+import wheel from "@phosphor-icons/core/regular/mouse-scroll.svg";
+import grab from "@phosphor-icons/core/regular/hand-grabbing.svg";
+import tap from "@phosphor-icons/core/regular/hand-tap.svg";
 import copy from "@phosphor-icons/core/regular/copy.svg";
 import link from "@phosphor-icons/core/regular/link.svg";
 import logOut from "@phosphor-icons/core/regular/sign-out.svg";
@@ -84,6 +91,13 @@ import zoomIn from "@phosphor-icons/core/regular/magnifying-glass-plus.svg";
 import zoomOut from "@phosphor-icons/core/regular/magnifying-glass-minus.svg";
 
 export const icons = {
+  question,
+  leftClick,
+  rightClick,
+  middleClick,
+  wheel,
+  grab,
+  tap,
   copy,
   link,
   logOut,

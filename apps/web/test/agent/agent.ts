@@ -81,6 +81,8 @@ export class Agent {
   unreported = new Set<Topic>();
   /** Requests that it never answers, as if the network had died. */
   readonly ignores = new Set<Request["type"]>();
+  /** Pointer, key and text messages of one connection that may wait, as in the real one. */
+  places = 256;
   /** How long a device that holds something may be silent. */
   patience = 5_000;
   readonly #watching = new Map<WebSocket, () => void>();
@@ -301,9 +303,16 @@ export class Agent {
       clearTimeout(silence);
       if (held.size > 0) silence = setTimeout(() => socket.terminate(), this.patience);
     };
+    let waiting = 0;
     const hear = (raw: unknown) => {
       const request = JSON.parse(String(raw)) as Request & { id?: number | null };
+      const isInput = /^(pointer|key|text)\./.test(request.type);
+      if (isInput && waiting >= this.places) {
+        return send({ type: "error", id: request.id ?? undefined, code: "rate_limited", message: "too much input is waiting" });
+      }
+      if (isInput) waiting++;
       turn = turn.then(async () => {
+        if (isInput) waiting--;
         if (this.ignores.has(request.type)) return;
         await this.hold;
         if (this.delay) await new Promise((resolve) => setTimeout(resolve, this.delay));

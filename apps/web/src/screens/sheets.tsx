@@ -10,6 +10,7 @@ import { Sheet } from "../ui/dialog.tsx";
 import type { IconName } from "../ui/icon.tsx";
 import { Icon } from "../ui/icon.tsx";
 import { Row } from "../ui/list.tsx";
+import { Help } from "../ui/help.tsx";
 import { PickSheet } from "../ui/pick.tsx";
 import { Sure } from "../ui/sure.tsx";
 
@@ -33,6 +34,7 @@ export function Sheets() {
           />
         </ul>
       </Sheet>
+      <Help />
       <PickSheet />
     </>
   );
