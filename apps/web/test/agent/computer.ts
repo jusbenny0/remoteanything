@@ -217,9 +217,11 @@ export class Computer {
       case "lights.set": {
         const at = this.lights.findIndex(({ id }) => id === request.light);
         if (at < 0) throw new Failure("not_found");
-        const { type: _, light: __, ...change } = request;
+        const { on, level, temperature, color } = request;
+        const given = Object.entries({ on, level, temperature, color }).filter(([, value]) => value != null);
+        const change: Partial<typeof request> = Object.fromEntries(given);
         let light = this.lights[at]!;
-        if (light.available) light = { ...light, on: true, ...change };
+        if (light.available) light = { ...light, on: true, ...change, id: light.id } as typeof light;
         if (change.color) light = { ...light, temperature: undefined };
         if (change.temperature != null) light = { ...light, color: undefined };
         this.lights = this.lights.with(at, light);

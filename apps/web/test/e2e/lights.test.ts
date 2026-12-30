@@ -24,7 +24,7 @@ for (const engine of ["chromium", "firefox"] as const) {
     const sent = () =>
       phone.agent.log.flatMap((request) => {
         if (request.type !== "lights.set") return [];
-        const { type: _, ...change } = request;
+        const { type: _, id: __, ...change } = request as typeof request & { id: number };
         return [change];
       });
     /** A finger that moves over the whole slider. */
