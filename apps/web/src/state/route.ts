@@ -1,0 +1,108 @@
+import { read, write } from "./storage.ts";
+import { Value } from "./value.ts";
+
+const TABS = ["mouse", "keyboard", "media", "remotes", "computers", "actions", "edit"] as const;
+export type Tab = (typeof TABS)[number];
+export type Place = Tab | `actions/${string}` | `edit/${string}` | "remotes/ready" | `remote/${string}` | `own/${string}`;
+export type Overlay = "menu" | "computer" | "settings" | "pick" | "add";
+
+/** Where the person is. It lives in the fragment, so that a bookmark can open it. */
+export const place = new Value<Place>(parse(location.hash) ?? parse(read<string>("place") ?? "") ?? "mouse");
+
+/** What lies above it. It has its own history entry, so that Back closes it. */
+export const overlay = new Value<Overlay | null>(null);
+
+/** Where the mouse button leads when it is pressed on the mouse. */
+let beforeMouse: Place = "keyboard";
+
+function parse(fragment: string): Place | null {
+  const name = fragment.replace(/^#/, "");
+  if (/^remote\/[a-z0-9-]+$/.test(name)) return name as Place;
+  if (/^actions\/(add(\/[a-z0-9-]+)?|\d+)$/.test(name)) return name as Place;
+  if (/^edit\/\d+\/\d+$/.test(name) || name === "remotes/ready") return name as Place;
+  if (/^own\/[a-z]+(\/.+)?$/.test(name)) return name as Place;
+  return TABS.find((tab) => tab === name) ?? null;
+}
+
+/** The parts of `own/files/Folder%20one/two`. */
+export function partsOf(place: Place): { tool: string; path: string } | null {
+  if (!place.startsWith("own/")) return null;
+  const [, tool = "", ...path] = place.split("/");
+  try {
+    return { tool, path: path.map(decodeURIComponent).join("/") };
+  } catch {
+    return { tool, path: "" };
+  }
+}
+
+/** The place in the menu that something belongs to. */
+export const sectionOf = (place: Place): Tab =>
+  /^(remote|own|edit)\b/.test(place) ? "remotes" : (place.replace(/\/.*/, "") as Tab);
+
+/** Where the arrow beside the title leads. */
+export function parentOf(place: Place): Place | null {
+  if (/^edit\/|^actions\/add\//.test(place)) return place.replace(/^(edit|actions\/add)\/.*/, "$1") as Place;
+  // Out of a folder into the one around it.
+  if (/^own\/files\/./.test(place)) return place.replace(/\/[^/]+$/, "") as Place;
+  const section = sectionOf(place);
+  return section === place ? null : section;
+}
+
+/** Up to the list. The way that was taken is walked back, so that it does not pile up. */
+export function leave(): void {
+  const to = parentOf(place.get());
+  if (!to) return;
+  if ((history.state as { from?: Place } | null)?.from === to) history.back();
+  else go(to);
+}
+
+/** Goes to one of the places in the dock. They do not pile up behind Back. */
+export function go(to: Place): void {
+  const from = (history.state as { from?: Place } | null)?.from;
+  history.replaceState(from && from === parentOf(to) ? { from } : null, "", `#${to}`);
+  follow();
+}
+
+/** Goes deeper; Back returns. */
+export function visit(to: Place): void {
+  history.pushState({ from: place.get() }, "", `#${to}`);
+  follow();
+}
+
+/** Returns from what `visit` opened. */
+export const back = (steps = 1): void => history.go(-steps);
+
+export function goToMouse(): void {
+  if (place.get() === "mouse") return go(beforeMouse);
+  beforeMouse = place.get();
+  go("mouse");
+}
+
+export function open(name: Overlay): void {
+  // A place that is chosen in it takes its entry, and has been come to from here.
+  const state = { overlay: name, from: place.get() };
+  if (overlay.get()) history.replaceState(state, "");
+  else history.pushState(state, "");
+  overlay.set(name);
+}
+
+export function close(): void {
+  if (overlay.get()) history.back();
+}
+
+function follow(): void {
+  // A link for one action or a code to pair with was opened in a page that is already here.
+  if (/^#(run|pair)\?/.test(location.hash)) return location.reload();
+  const to = parse(location.hash);
+  if (to) {
+    place.set(to);
+    write("place", to);
+  }
+  overlay.set((history.state as { overlay?: Overlay } | null)?.overlay ?? null);
+}
+
+export function startRouting(): void {
+  // An overlay does not survive a reload.
+  history.replaceState(null, "", `#${place.get()}`);
+  addEventListener("popstate", follow);
+}
