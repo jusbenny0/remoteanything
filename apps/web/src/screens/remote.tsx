@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ErrorCode, Face, View, ViewRow } from "../protocol/messages.ts";
 import { Refused } from "../protocol/messages.ts";
-import { draft, setDraft } from "../editor/draft.ts";
+import { openDraft } from "../editor/draft.ts";
 import { lastKnown, load, refresh, remotes } from "../remotes/catalogue.ts";
 import type { Panel } from "../remotes/controls.tsx";
 import { ControlView } from "../remotes/controls.tsx";
@@ -122,21 +122,19 @@ async function sayNotRunning(id: string): Promise<void> {
 function Own({ id }: { id: string }) {
   const text = useText();
   const remote = useDraft(id);
-  const unsaved = useValue(draft);
   if (!remote) return null;
-  const isMine = unsaved?.id === id;
   return (
     <p class="nothing-keys">
-      <Sure
+      <button
+        type="button"
         class="button"
-        label={text.edit}
-        ask={unsaved && !isMine && (unsaved.name || unsaved.rows.length > 0) ? text.replaceDraft : undefined}
-        onSure={() => {
-          // What was changed here and not saved yet goes on.
-          if (!isMine) setDraft(remote);
+        onClick={() => {
+          openDraft(remote);
           visit("edit");
         }}
-      />
+      >
+        {text.edit}
+      </button>
       <Sure
         class="button danger"
         label={text.remove}

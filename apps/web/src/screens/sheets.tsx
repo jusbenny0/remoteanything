@@ -1,5 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { useEffect, useState } from "preact/hooks";
+import { openDraft } from "../editor/draft.ts";
 import { canPoint, mayPoint } from "../pointer/air.ts";
 import { canBeWhole, canStayAwake, installing, isWhole, setWhole } from "../state/device.ts";
 import { computer, link, session } from "../state/link.ts";
@@ -30,7 +31,11 @@ export function Sheets() {
           <Icon name="remotes" />
           {text.readyRemotes}
         </button>
-        <button type="button" class="menu-entry" onClick={() => go("edit")}>
+        <button type="button" class="menu-entry" onClick={() => {
+            openDraft();
+            go("edit");
+          }}
+        >
           <Icon name="edit" />
           {text.ownRemote}
         </button>

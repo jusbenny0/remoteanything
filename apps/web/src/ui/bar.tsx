@@ -2,11 +2,11 @@ import { actions } from "../actions/actions.ts";
 import { remotes } from "../remotes/catalogue.ts";
 import { findReady, ready } from "../remotes/ready.ts";
 import { inLanguage } from "../remotes/words.ts";
-import { draft, setDraft } from "../editor/draft.ts";
+import { openDraft } from "../editor/draft.ts";
 import { useDraft } from "../remotes/own.ts";
 import { canEdit } from "../screens/editor.tsx";
 import { link, session } from "../state/link.ts";
-import { notice, say } from "../state/notice.ts";
+import { notice } from "../state/notice.ts";
 import type { Place } from "../state/route.ts";
 import { leave, open, overlay, parentOf, partsOf, place, sectionOf, visit } from "../state/route.ts";
 import type { Text } from "../state/text.ts";
@@ -39,20 +39,27 @@ async function add(): Promise<void> {
   // Something else may have been pressed meanwhile.
   if (place.get() !== "remotes" || overlay.get()) return;
   if (isThere) open("add");
-  else visit("edit");
+  else {
+    openDraft();
+    visit("edit");
+  }
 }
 
 /** What can be done with the remote or tool that is open. */
 function About({ here, name }: { here: Place; name: string }) {
   const own = partsOf(here);
-  if (own) return isTool(own.tool) && !own.path && isAllowed(own.tool) ? <Star id={`own:${own.tool}`} name={name} /> : null;
+  if (own) return isTool(own.tool) && !own.path && isAllowed(own.tool) ? (
+      <div class="bar-more">
+        <Star id={`own:${own.tool}`} name={name} />
+      </div>
+    ) : null;
   const id = here.startsWith("remote/") ? here.slice("remote/".length) : "";
   if (!remotes.get().find((remote) => remote.id === id)?.approved) return null;
   return (
-    <>
+    <div class="bar-more">
       {canEdit() && <Edit id={id} />}
       <Star id={id} name={name} />
-    </>
+    </div>
   );
 }
 
@@ -61,21 +68,14 @@ function Edit({ id }: { id: string }) {
   const text = useText();
   const remote = useDraft(id);
   if (!remote) return null;
-  const edit = () => {
-    setDraft(remote);
-    visit("edit");
-  };
   return (
     <button
       type="button"
       class="round"
       aria-label={text.edit}
       onClick={() => {
-        const unsaved = draft.get();
-        // What was changed here and not saved yet goes on.
-        if (unsaved?.id === id) return visit("edit");
-        if (!unsaved || (!unsaved.name && unsaved.rows.length === 0)) return edit();
-        say((text) => text.otherDraft, { label: (text) => text.discard, go: edit });
+        openDraft(remote);
+        visit("edit");
       }}
     >
       <Icon name="edit" />

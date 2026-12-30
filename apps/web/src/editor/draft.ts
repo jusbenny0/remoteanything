@@ -12,6 +12,38 @@ export function setDraft(remote: Remote | null): void {
 
 export const blank = (): Remote => ({ format: 1, id: "", name: "", rows: [] });
 
+/** What the draft was before anybody changed it. */
+let before = read<Remote>("draft-before");
+
+const isChanged = (): boolean => JSON.stringify(draft.get()) !== JSON.stringify(before ?? blank());
+
+/** Drafts with changes that are not saved while another one is open, by the ID of the remote. */
+const waiting = (): Record<string, Remote> => read("drafts") ?? {};
+
+/** Goes on with what was changed in this remote, else begins with it as it is saved. Without one it is a new remote. */
+export function openDraft(saved: Remote = blank()): void {
+  const now = draft.get();
+  const others = waiting();
+  if (now && isChanged()) others[now.id] = now;
+  const { [saved.id]: changed, ...rest } = others;
+  write("drafts", rest);
+  before = saved;
+  write("draft-before", saved);
+  setDraft(changed ?? saved);
+}
+
+/** Forgets the changes of a remote that is saved or gone. */
+export function forgetDraft(id: string): void {
+  const { [id]: _, ...rest } = waiting();
+  write("drafts", rest);
+  if (draft.get()?.id === id) setDraft(null);
+}
+
+/** Somebody only had a look. */
+export function dropUnchanged(): void {
+  if (draft.get() && !isChanged()) setDraft(null);
+}
+
 export type Row = Remote["rows"][number];
 
 /** Changes the rows. Rows that are left without a control go away. */

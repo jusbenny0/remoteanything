@@ -1,9 +1,9 @@
 import { useEffect, useState } from "preact/hooks";
-import { draft, setDraft } from "../editor/draft.ts";
+import { dropUnchanged, forgetDraft } from "../editor/draft.ts";
 import type { Remote } from "../protocol/messages.ts";
 import { act } from "../state/act.ts";
 import { computer } from "../state/link.ts";
-import { go } from "../state/route.ts";
+import { forget, go, place, remember } from "../state/route.ts";
 import { read, write } from "../state/storage.ts";
 import { refresh } from "./catalogue.ts";
 
@@ -14,7 +14,14 @@ export const isFromHere = (id: string): boolean => saved.has(id);
 
 export function rememberSaved(id: string): void {
   write("saved", [...saved.add(id)]);
+  remember(`remote/${id}`);
 }
+
+const leaveEditor = (): void => {
+  if (!/^edit\b/.test(place.get())) dropUnchanged();
+};
+leaveEditor();
+place.subscribe(leaveEditor);
 
 /** Its definition, if this device may still change it. */
 export function useDraft(id: string): Remote | null {
@@ -30,7 +37,8 @@ export async function removeOwn(id: string): Promise<void> {
   if (!(await act({ type: "remotes.remove", remote: id }))) return;
   saved.delete(id);
   write("saved", [...saved]);
-  if (draft.get()?.id === id) setDraft(null);
+  forgetDraft(id);
+  forget(`remote/${id}`);
   await refresh();
   go("remotes");
 }

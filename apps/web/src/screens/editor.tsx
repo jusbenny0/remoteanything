@@ -1,6 +1,6 @@
 import type { ComponentChildren } from "preact";
 import { createContext } from "preact";
-import { blank, changeRows, draft, finish, freshId, lackOf, move, setDraft, unfinished } from "../editor/draft.ts";
+import { blank, changeRows, draft, finish, forgetDraft, freshId, lackOf, move, setDraft, unfinished } from "../editor/draft.ts";
 import { join, split } from "../editor/words.ts";
 import type { Action, Control, HttpMethod, Interpreter, MediaCommand, PowerAction, VolumeChange } from "../protocol/messages.ts";
 import { refresh, remotes } from "../remotes/catalogue.ts";
@@ -27,13 +27,18 @@ let incomplete = "";
 /** Whether empty fields are marked, which would be too early while somebody only begins. */
 const Marked = createContext(false);
 
+function focusMissing(page: HTMLElement): void {
+  const first = page.querySelector<HTMLElement>(".missing");
+  (first?.querySelector("input") ?? first)?.focus();
+}
+
 /** Marks what is missing if saving led here, and goes to the first of it. */
 function useMarks(here: string) {
   const [isMarked] = useState(incomplete === here);
   const page = useRef<HTMLDivElement>(null);
   // Still within the touch that led here, otherwise no keyboard would come up.
   useLayoutEffect(() => {
-    if (isMarked) page.current!.querySelector<HTMLElement>(".missing")?.focus();
+    if (isMarked) focusMissing(page.current!);
     return () => {
       incomplete = "";
       if (isMarked) hush();
@@ -81,7 +86,7 @@ function Whole() {
     if (!(await act({ type: "remotes.save", remote: whole }))) return;
     hush();
     rememberSaved(whole.id);
-    setDraft(null);
+    forgetDraft(remote.id);
     await refresh();
     go(`remote/${whole.id}`);
   };
@@ -128,7 +133,7 @@ function Whole() {
             label={text.discard}
             ask={text.discardSure}
             onSure={() => {
-              setDraft(null);
+              forgetDraft(remote.id);
               go("remotes");
             }}
           />
@@ -175,6 +180,11 @@ function make(type: Type, id: string, label: string): Control {
 
 const MOVES = ["left", "up", "down", "right"] as const;
 
+const labelOf = (control: Control): string => ("label" in control ? (control.label ?? "") : control.type === "label" ? control.text : "");
+
+/** What a control was as other kinds, the latest at the end, for somebody who only tries them. */
+const earlier = new WeakMap<Control, Control[]>();
+
 /** Some fields of whatever kind of control it is. */
 type Changes = Partial<Record<"label" | "text" | "icon" | "width" | "min" | "max" | "step" | "repeat" | "on" | "off" | "actions", unknown>>;
 
@@ -184,14 +194,30 @@ function One({ control, row, column }: { control: Control; row: number; column: 
   const replace = (next: (now: Control) => Control) =>
     changeRows((rows) => {
       const { controls } = rows[row]!;
-      controls[column] = next(controls[column]!);
+      const now = controls[column]!;
+      controls[column] = next(now);
+      const others = (earlier.get(now) ?? []).filter(({ type }) => type !== now.type);
+      earlier.set(controls[column], [...others, now]);
     });
   /** Into what is there now, which may be newer than what is shown. */
   const put = (changes: Changes) => replace((now) => ({ ...now, ...changes }) as Control);
-  const label = "label" in control ? (control.label ?? "") : control.type === "label" ? control.text : "";
+  const label = labelOf(control);
   const retype = (type: Type) => {
-    const id = "id" in control ? control.id : freshId(remote);
-    replace(({ width }) => ({ ...make(type, id, label), ...(width && { width }) }));
+    const known = earlier.get(control) ?? [];
+    const taken = remote.rows.flatMap(({ controls }) => controls.map((one) => ("id" in one ? one.id : "")));
+    const ids = [control, ...known].flatMap((one) => ("id" in one ? [one.id] : []));
+    const id = "id" in control ? control.id : (ids.find((id) => !taken.includes(id)) ?? freshId(remote));
+    const hasLabel = "label" in control || control.type === "label";
+    const words = hasLabel ? label : (known.map(labelOf).findLast(Boolean) ?? "");
+    replace(({ width }) => {
+      const { width: _, ...again } = known.find((one) => one.type === type) ?? make(type, id, words);
+      return {
+        ...again,
+        ...("id" in again && { id, label: words }),
+        ...(again.type === "label" && { text: words }),
+        ...(width && { width }),
+      } as Control;
+    });
   };
   const { isMarked, page } = useMarks(`${row}/${column}`);
   const isOwn = (TYPES as readonly string[]).includes(control.type);
@@ -341,6 +367,8 @@ function Steps({ head, steps, onChange, hasValue = false }: StepsProps) {
   const put = (index: number, step: Action) => onChange(steps.map((old, i) => (i === index ? step : old)));
   /** Steps have no names of their own, but their fields must not pass to a neighbour. */
   const keys = useRef<number[]>([]);
+  /** What was written into a step before it became another kind. */
+  const written = useRef(new Map<string, Action>());
   while (keys.current.length < steps.length) keys.current.push(freshKey++);
   return (
     <section class="steps">
@@ -352,7 +380,12 @@ function Steps({ head, steps, onChange, hasValue = false }: StepsProps) {
               label={head}
               value={step.do}
               options={pick(KINDS, text.steps)}
-              onChange={(kind) => kind !== step.do && put(index, EMPTY[kind])}
+              onChange={(kind) => {
+                if (kind === step.do) return;
+                const key = keys.current[index];
+                written.current.set(`${key} ${step.do}`, step);
+                put(index, written.current.get(`${key} ${kind}`) ?? EMPTY[kind]);
+              }}
             />
             <button
               type="button"
@@ -498,6 +531,10 @@ function KnownApp({ value, lacks, onChange }: AppProps) {
   const isMissing = useContext(Marked) && lacks;
   const text = useText();
   const [apps] = useAnswer({ type: "apps.list" }, "apps");
+  // It could not be gone to before the list was there.
+  useLayoutEffect(() => {
+    if (apps && isMissing && document.activeElement === document.body) focusMissing(document.body);
+  }, [apps !== null]);
   if (!apps) return null;
   const known = apps.map(({ id, name }): [string, string] => [id, name]);
   const missing: [string, string][] = known.some(([id]) => id === value) ? [] : [[value, value || "–"]];

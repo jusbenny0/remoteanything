@@ -93,11 +93,21 @@ export function close(): void {
   if (overlay.get()) history.back();
 }
 
+/** Places that are gone though Back may still lead to them. */
+const gone = new Set<Place>();
+export const forget = (place: Place): void => void gone.add(place);
+export const remember = (place: Place): void => void gone.delete(place);
+
 function follow(): void {
   // A link for one action or a code to pair with was opened in a page that is already here.
   if (/^#(run|pair)\?/.test(location.hash)) return location.reload();
   const to = parse(location.hash);
   const state = history.state as { from?: Place; overlay?: Overlay } | null;
+  if (to && gone.has(to)) {
+    // Whatever led there lies right before it.
+    if (state?.from) return history.back();
+    return go("remotes");
+  }
   // What lies above the place comes from the place itself.
   if (!state?.overlay) origin = state?.from;
   if (to) {

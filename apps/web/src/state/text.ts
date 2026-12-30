@@ -153,7 +153,6 @@ const en = {
   edit: "Edit",
   removeSure: "Really remove",
   discardSure: "Really discard",
-  replaceDraft: "Discard the unsaved remote",
   nameFirst: "It needs a name.",
   lacks: {
     label: "The label is missing.",
@@ -165,7 +164,6 @@ const en = {
     script: "The script is missing.",
     address: "The address is missing.",
   },
-  otherDraft: "Another remote is not saved.",
   removeRemote: "Remove remote",
   addControl: "Add a button",
   moreOptions: "More",
@@ -519,7 +517,6 @@ const cs: Text = {
   edit: "Upravit",
   removeSure: "Opravdu odebrat",
   discardSure: "Opravdu zahodit",
-  replaceDraft: "Zahodit neuložený ovladač",
   nameFirst: "Ještě mu chybí název.",
   lacks: {
     label: "Chybí popisek.",
@@ -531,7 +528,6 @@ const cs: Text = {
     script: "Chybí skript.",
     address: "Chybí adresa.",
   },
-  otherDraft: "Jiný ovladač není uložený.",
   removeRemote: "Odebrat ovladač",
   addControl: "Přidat tlačítko",
   moreOptions: "Více",

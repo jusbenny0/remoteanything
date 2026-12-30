@@ -246,9 +246,7 @@ for (const engine of ["chromium", "firefox"] as const) {
     test("what is not allowed says how to allow it", async () => {
       phone.agent.permissions = ["input"];
       await phone.pair("#remotes");
-      assert.equal(await button(/^Files/).count(), 0);
-      await phone.page.getByRole("searchbox").fill("files");
-      await button(/^Files/).first().click();
+      await button("Files").click();
       await phone.page.getByText("ractl allow ID files").waitFor();
     });
   });

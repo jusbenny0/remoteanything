@@ -8,7 +8,7 @@ import type { Place } from "../state/route.ts";
 import { visit } from "../state/route.ts";
 import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
-import { isAllowed, nameOf, offered } from "../tools/tools.ts";
+import { nameOf, offered } from "../tools/tools.ts";
 import { Row, Search } from "../ui/list.tsx";
 import { Star } from "../ui/star.tsx";
 
@@ -36,8 +36,7 @@ export function Remotes() {
     id: `own:${tool}`,
     name: nameOf(tool, text),
     description: text.toolWords[tool],
-    ready: isAllowed(tool),
-    note: !isAllowed(tool) && text.notAllowed,
+    ready: true,
     to: `own/${tool}` as const,
   }));
   const written = known.map((remote) => ({
