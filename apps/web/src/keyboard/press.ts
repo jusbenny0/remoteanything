@@ -4,15 +4,16 @@ import { Refused } from "../protocol/messages.ts";
 import type { Touch } from "../state/letgo.ts";
 import { whileHeld } from "../state/letgo.ts";
 import { computer } from "../state/link.ts";
-import { enqueue, inTurn, isWaiting } from "../state/turn.ts";
+import { enqueue, inTurn, isLast, isWaiting, outOfTurn } from "../state/turn.ts";
 import { say } from "../state/notice.ts";
 import { Value } from "../state/value.ts";
 import { tick } from "../ui/feel.ts";
 import type { Key, Modifier } from "./keys.ts";
 import { isModifier, keyOf } from "./keys.ts";
-import { mustWait, type } from "./paste.ts";
+import { isPasted, mustWait, type } from "./paste.ts";
 import type { Step } from "./typist.ts";
 import type { Outcome } from "./writer.ts";
+import { LONGEST } from "./writer.ts";
 
 /** Modifiers that wait for the next key after a tap. */
 export const latched = new Value<ReadonlySet<Modifier>>(new Set());
@@ -33,15 +34,22 @@ const unlatch = () => latched.set(new Set());
 // A modifier must not wait for a key that is pressed after a break.
 whileHeld(unlatch);
 
+const nameOf = (key: string) => `key ${key}`;
+
+/** After the text before it, and not at all if that fails. */
+function afterText(connection: Connection, send: () => void, uses: string[] = []): void {
+  const isStopped = stopping();
+  inTurn(connection, () => isStopped() || send(), [...uses, ...[...held.keys()].map(nameOf)]);
+}
+
 /** Sends a key if the computer is there, else says that it is not. */
 function tell(request: Request): void {
   const connection = computer();
-  if (connection) inTurn(connection, () => connection.tell(request));
+  if (connection) afterText(connection, () => connection.tell(request));
   else say((text) => text.notConnected);
 }
 
-const keyDown = (connection: Connection | null, key: string) => inTurn(connection, (computer) => computer.keyDown(key));
-const keyUp = (connection: Connection | null, key: string) => inTurn(connection, (computer) => computer.keyUp(key));
+const keyUp = (connection: Connection | null, key: string) => outOfTurn(connection, nameOf(key), (computer) => computer.keyUp(key));
 
 /** A finger on a drawn key. */
 export function touchKey(key: Key): Touch {
@@ -66,7 +74,7 @@ export function touchKey(key: Key): Touch {
     press(key.key);
     return {};
   }
-  keyDown(connection, key.key);
+  afterText(connection, () => connection.keyDown(key.key), [nameOf(key.key)]);
   return { end: () => keyUp(connection, key.key) };
 }
 
@@ -93,7 +101,7 @@ function useHeld(): void {
   for (const [name, used] of held) {
     if (used) continue;
     const connection = computer();
-    keyDown(connection, name);
+    inTurn(connection, (computer) => computer.keyDown(name), [nameOf(name)]);
     held.set(name, connection);
   }
 }
@@ -136,71 +144,105 @@ export function shortcut(steps: Step[]): void {
 
 /** From drawn keys, where no field shows what was typed. */
 export function typeDrawn(steps: Step[]): void {
-  void write(steps).then((outcome) => {
-    if (outcome === "unsent") say((text) => text.notConnected);
-    if (outcome === "lost") say((text) => text.maybeNotArrived(""));
+  void Promise.all(steps.map((step) => write(step, true))).then((outcomes) => {
+    if (outcomes.includes("unsent")) say((text) => text.notConnected);
+    else if (outcomes.includes("lost")) say((text) => text.maybeNotArrived(""));
   });
 }
 
 /**
- * Performs the steps after those before them and tells what became of them.
- * They belong to the connection of this moment: they never turn up later.
+ * Performs the step after those before it and tells what became of it.
+ * It belongs to the connection of this moment: it never turns up later.
  */
-export function write(steps: Step[]): Promise<Outcome> {
+export function write(step: Step, isDrawn = false): Promise<Outcome> {
   unwritable.set(false);
   const connection = computer();
   if (!connection) return Promise.resolve("unsent");
+  return "type" in step ? writeText(connection, step.type, isDrawn) : writeKey(connection, step.key, step.times, isDrawn);
+}
+
+/** Text that waits for its turn. What is typed meanwhile goes with it, so that not every letter waits for an answer. */
+interface Growing {
+  connection: Connection;
+  text: string;
+  isDrawn: boolean;
+  isLast: () => boolean;
+  outcome: Promise<Outcome>;
+}
+
+let growing: Growing | null = null;
+
+function writeText(connection: Connection, text: string, isDrawn: boolean): Promise<Outcome> {
+  if (
+    growing?.isLast() &&
+    growing.connection === connection &&
+    growing.isDrawn === isDrawn &&
+    growing.text.length + text.length <= LONGEST &&
+    isPasted(growing.text) === isPasted(text)
+  ) {
+    growing.text += text;
+    return growing.outcome;
+  }
+  const mine: Growing = { connection, text, isDrawn, isLast: () => false, outcome: Promise.resolve("done") };
+  mine.outcome = new Promise((resolve) => {
+    const isStopped = stopping(isDrawn);
+    const turn = enqueue(async () => {
+      if (growing === mine) growing = null;
+      if (isStopped()) return resolve("refused");
+      const waits = mine.text.length > BATCH || mustWait(mine.text);
+      const outcome = answered(type(connection, mine.text, waits), isDrawn);
+      resolve(outcome);
+      if (waits) await outcome;
+    });
+    mine.isLast = () => isLast(turn);
+  });
+  growing = mine;
+  return mine.outcome;
+}
+
+function writeKey(connection: Connection, key: string, times: number, isDrawn: boolean): Promise<Outcome> {
   return new Promise((resolve) => {
+    const isStopped = stopping(isDrawn);
     enqueue(async () => {
-      const answers = await sendAll(connection, steps);
+      if (isStopped()) return resolve("refused");
+      const click = { type: "key.event", key, action: "click" } as const;
+      const outcomes: Promise<Outcome>[] = [];
+      for (let i = 1; i <= times; i++) {
+        if (i < times && i % BATCH !== 0) {
+          connection.tell(click);
+          continue;
+        }
+        const outcome = answered(connection.do(click), isDrawn);
+        outcomes.push(outcome);
+        if (i % BATCH === 0) await outcome;
+      }
       // Not waited for: the next letter must not wait until this one is written.
-      void Promise.all(answers).then((failures) => resolve(whatHappened(failures.filter((failure) => failure !== null))));
+      resolve(Promise.all(outcomes).then((all) => all.find((outcome) => outcome !== "done") ?? "done"));
     });
   });
 }
 
-/** Why a part did not get there, and what it would have written. */
-interface Failure {
-  error: unknown;
-  text: string;
+/** How often text of the field did not get through. */
+let failures = 0;
+
+/**
+ * Whether text before this failed since now. What was typed behind it would end
+ * up in front of it, so it comes back to the field too. Drawn keys have no field.
+ */
+function stopping(isDrawn = false): () => boolean {
+  const before = failures;
+  return () => !isDrawn && failures !== before;
 }
 
-function whatHappened(failures: Failure[]): Outcome {
-  if (failures.length === 0) return "done";
-  for (const { error } of failures) {
-    if (!(error instanceof Refused)) return "lost";
-    if (error.code === "unsupported_text") unwritable.set(true);
-    else say((text) => text.errors[error.code] ?? text.failed);
-  }
-  return { refused: failures.map(({ text }) => text).join("") };
-}
-
-/** Every step has an answer, or stands before one that has. */
-async function sendAll(connection: Connection, steps: Step[]): Promise<Promise<Failure | null>[]> {
-  const answers: Promise<Failure | null>[] = [];
-  const keep = (answer: Promise<void>, text: string) => {
-    const kept = answer.then(() => null, (error: unknown) => ({ error, text }));
-    answers.push(kept);
-    return kept;
-  };
-  for (const step of steps) {
-    if ("type" in step) {
-      const characters = [...step.type];
-      for (let from = 0; from < characters.length; from += BATCH * 5) {
-        const text = characters.slice(from, from + BATCH * 5).join("");
-        const wait = characters.length > BATCH || mustWait(connection, text);
-        const answered = keep(type(connection, text), text);
-        if (wait) await answered;
-      }
-    } else {
-      for (let i = 1; i <= step.times; i++) {
-        const click = { type: "key.event", key: step.key, action: "click" } as const;
-        const ask = () => keep(connection.do(click), step.key === "enter" ? "\n" : "");
-        if (i % BATCH === 0) await ask();
-        else if (i === step.times) void ask();
-        else connection.tell(click);
-      }
-    }
-  }
-  return answers;
+function answered(answer: Promise<void>, isDrawn: boolean): Promise<Outcome> {
+  return answer.then(
+    () => "done",
+    (error: unknown) => {
+      if (!isDrawn) failures++;
+      if (!(error instanceof Refused)) return "lost";
+      if (error.code === "unsupported_text") unwritable.set(true);
+      else say((text) => text.errors[error.code] ?? text.failed);
+      return "refused";
+    },
+  );
 }

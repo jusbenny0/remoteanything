@@ -1,5 +1,6 @@
+import type { Connection } from "../link/connection.ts";
 import { computer } from "../state/link.ts";
-import { inTurn } from "../state/turn.ts";
+import { inTurn, outOfTurn } from "../state/turn.ts";
 import { settings } from "../state/settings.ts";
 import { tick } from "../ui/feel.ts";
 import type { Hand } from "./gestures.ts";
@@ -22,13 +23,14 @@ export const hand: Hand = {
     computer()?.scroll(dx * notches, dy * notches);
   },
   zoom(steps) {
-    inTurn(computer(), (connection) => {
+    const send = (connection: Connection) => {
       connection.keyDown("ctrl");
       connection.scroll(0, -steps);
-    });
+    };
+    inTurn(computer(), send, ["key ctrl"]);
   },
   zoomDone() {
-    inTurn(computer(), (connection) => connection.keyUp("ctrl"));
+    outOfTurn(computer(), "key ctrl", (connection) => connection.keyUp("ctrl"));
   },
   click(button) {
     tick();
@@ -36,9 +38,9 @@ export const hand: Hand = {
   },
   press(button) {
     tick(16);
-    inTurn(computer(), (connection) => connection.buttonDown(button));
+    inTurn(computer(), (connection) => connection.buttonDown(button), [button]);
   },
   release(button) {
-    inTurn(computer(), (connection) => connection.buttonUp(button));
+    outOfTurn(computer(), button, (connection) => connection.buttonUp(button));
   },
 };

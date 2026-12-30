@@ -121,7 +121,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await page.keyboard.type("jk");
       await page.keyboard.press("Control+KeyS");
       await phone.asked(() => log().includes("ctrl+s"), "the shortcut");
-      assert.deepEqual(log(), ["h", "i", "esc down", "esc up", "j", "k", "ctrl+s"]);
+      assert.equal(log().join(" ").replace("j k", "jk"), "h i esc down esc up jk ctrl+s");
       assert.deepEqual(agent.world.heldAtEnd, []);
     });
 
@@ -146,11 +146,12 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
 
     test("a key that waits is not left down when the connection ends", async () => {
       const { agent, page } = phone;
-      agent.delay = 60;
+      agent.ignores.add("text.type");
       await page.keyboard.type("hi");
       await key("Esc").hover();
       await page.mouse.down();
       agent.disconnect();
+      agent.ignores.clear();
       await page.waitForTimeout(700);
       await page.mouse.up();
       await key("Tab").click();
@@ -180,6 +181,95 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await phone.page.keyboard.type("🙂");
       await typed("🙂");
       assert.ok(!phone.agent.log.some((r) => r.type === "clipboard.set"));
+    });
+
+    test("on a slow network letters do not wait for each other, not even after a new connection", async () => {
+      const { agent, page } = phone;
+      agent.lag = 300;
+      const text = "Dobrý den, příště přijdu dřív. ";
+      for (const [count, limit] of [[1, 3_000], [2, 900]] as const) {
+        const start = Date.now();
+        await page.keyboard.type(text);
+        await typed(text.repeat(count));
+        assert.ok(Date.now() - start < limit, `${Date.now() - start} ms`);
+        if (count === 2) break;
+        // What was typed has to be confirmed, or it would be offered again.
+        await page.waitForTimeout(400);
+        agent.disconnect();
+        await page.locator(".keyboard").waitFor();
+        await page.waitForTimeout(2_500);
+      }
+    });
+
+    for (const end of ["the connection ends", "an answer does not come"]) test(`of a long text only what is missing is sent again when ${end}`, async () => {
+      const { agent, page } = phone;
+      await page.clock.install();
+      const text = "Slovo za slovem. ".repeat(90).slice(0, 1_500);
+      const perform = agent.world.perform.bind(agent.world);
+      agent.world.perform = (request) => {
+        const answer = perform(request);
+        if (agent.world.typed.length === 600) agent.ignores.add("text.type");
+        return answer;
+      };
+      await page.getByRole("textbox").fill(text);
+      await phone.asked(() => agent.world.typed.length === 600, "the first parts");
+      await page.waitForTimeout(200);
+      agent.world.perform = perform;
+      agent.ignores.clear();
+      if (end === "the connection ends") agent.disconnect();
+      else await page.clock.fastForward(15_000);
+      const send = page.getByRole("button", { name: "Send", exact: true });
+      await send.waitFor();
+      await page.waitForTimeout(200);
+      assert.equal(agent.world.typed.length, 600);
+      await send.click();
+      await typed(text);
+    });
+
+    test("without the clipboard nothing overtakes a refused character", async () => {
+      const { agent, page } = phone;
+      agent.features = agent.features.filter((feature) => feature !== "clipboard");
+      agent.disconnect();
+      await page.waitForTimeout(1_000);
+      agent.world.unwritable = /ř/;
+      agent.lag = 200;
+      await page.keyboard.type("přes");
+      await page.keyboard.press("Enter");
+      await key("Tab").click();
+      await page.getByText("does not have this character").waitFor();
+      await page.waitForTimeout(500);
+      assert.equal(agent.world.typed, "p");
+      assert.ok(!agent.log.some((r) => r.type === "key.event"), "a key behind the text");
+      agent.world.unwritable = null;
+      await page.getByRole("button", { name: "Send", exact: true }).click();
+      await typed("přes\n");
+    });
+
+    test("a key is let go at once though text before that has no answer", async () => {
+      const { agent, page } = phone;
+      await key("Esc").hover();
+      await page.mouse.down();
+      await phone.asked((log) => log.some((r) => r.type === "key.event" && r.action === "down"), "the key");
+      agent.ignores.add("text.type");
+      await page.keyboard.type("ab");
+      await page.mouse.up();
+      await phone.asked((log) => log.some((r) => r.type === "key.event" && r.action === "up"), "letting go");
+    });
+
+    test("what was copied is there again though the computer was back at once", async () => {
+      const { agent, page } = phone;
+      const { world } = agent;
+      const before = world.computer.clipboard.text;
+      world.unwritable = /🙂/;
+      const perform = world.perform.bind(world);
+      world.perform = (request) => {
+        const answer = perform(request);
+        if (request.type === "key.combo") setTimeout(() => agent.disconnect(), 20);
+        return answer;
+      };
+      await page.keyboard.type("🙂");
+      await typed("🙂");
+      await phone.asked(() => world.computer.clipboard.text === before, "what was copied before");
     });
 
     if (engine === "chromium") {
