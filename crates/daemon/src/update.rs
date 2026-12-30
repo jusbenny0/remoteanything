@@ -276,6 +276,7 @@ impl Updates {
             version: VERSION.into(),
             available: newest.map(|m| Release { version: m.version, setup: m.setup > done }),
             possible,
+            package: package(),
             installing: *self.installing.lock().unwrap(),
             setup: setup_level() > done,
             checked: known.checked,
@@ -287,8 +288,15 @@ impl Updates {
     pub async fn install(self: &Arc<Self>) -> Result<Update, Failure> {
         self.need_on()?;
         let Some(place) = self.place().await.cloned() else {
-            let text = "this copy of the agent cannot update itself, run install.sh on the computer";
-            return Err(Failure::unavailable(text));
+            return Err(Failure::unavailable(match package().as_deref() {
+                Some("rpm") => {
+                    "RemoteAnything is a package on this computer. Download the new remoteanything-x86_64.rpm there and run: sudo dnf install ./remoteanything-x86_64.rpm"
+                }
+                Some(_) => {
+                    "RemoteAnything is a package on this computer. Download the new remoteanything-amd64.deb there and run: sudo apt install ./remoteanything-amd64.deb"
+                }
+                None => "this copy of the agent cannot update itself, run install.sh on the computer",
+            }));
         };
         {
             let mut installing = self.installing.lock().unwrap();
@@ -297,6 +305,8 @@ impl Updates {
                 return Err(Failure::unavailable("an update is in progress"));
             }
             *installing = true;
+            // What went wrong earlier does not belong to this one.
+            let _ = std::fs::remove_file(failure_file(&self.dirs));
         }
         let updates = self.clone();
         // Not tied to the connection: a phone that goes away does not stop it.
@@ -315,7 +325,6 @@ impl Updates {
 
     /// Normally ends with this process.
     async fn replace(&self, place: &Place, version: &mut String) -> Result<()> {
-        let _ = std::fs::remove_file(failure_file(&self.dirs));
         let newest = self.look().await.context("cannot look for the new version")?;
         let Some(newest) = newest else {
             // Not a failure: somebody pressed twice, or it was done at the computer.
@@ -501,6 +510,14 @@ fn expand(archive: &Path, to: &Path, max_bytes: u64, max_files: usize) -> Result
 struct Place {
     prefix: PathBuf,
     name: String,
+}
+
+/// `rpm` or `deb` if this program came in one, see `scripts/packages.sh`.
+fn package() -> Option<String> {
+    let program = std::env::current_exe().ok()?;
+    let share = program.parent().filter(|bin| *bin == Path::new("/usr/bin"))?.with_file_name("share");
+    let kind = std::fs::read_to_string(share.join("remoteanything/package")).ok()?;
+    Some(kind.trim().to_string()).filter(|kind| ["rpm", "deb"].contains(&kind.as_str()))
 }
 
 impl Place {
@@ -975,6 +992,23 @@ mod tests {
         let text = std::fs::read_to_string(failure_file(&dirs)).unwrap();
         std::fs::write(failure_file(&dirs), text.replace(VERSION, "0.0.1")).unwrap();
         assert_eq!(failure(&dirs), None, "another version runs now");
+    }
+
+    #[tokio::test]
+    async fn the_next_update_forgets_the_failure_at_once() {
+        let dir = tempfile::tempdir().unwrap();
+        let dirs = Dirs::new(Some(dir.path())).unwrap();
+        dirs.create().unwrap();
+        let mut updates = Updates::new(&dirs, true).unwrap();
+        updates.on = true;
+        // There is no newer release, so it ends after a look.
+        updates.release = serve("404 Not Found", vec![]).trim_end_matches("/x").into();
+        updates.place.set(Some(Place { prefix: dir.path().into(), name: "0.2.0.x".into() })).unwrap();
+        let updates = Arc::new(updates);
+        note_failure(&dirs, "9.0.0", "x");
+        assert!(updates.get().await.unwrap().failed.is_some());
+        let begun = updates.install().await.unwrap();
+        assert!(begun.installing && begun.failed.is_none());
     }
 
     #[test]

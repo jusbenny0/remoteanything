@@ -33,6 +33,8 @@ class Client(context: Context, private val computer: Computer, private val on: E
         fun download(url: String, name: String)
         fun stayAwake(wanted: Boolean)
         fun colour(css: String)
+        /** Where else the computer can be reached, as it says itself. */
+        fun learned(addresses: List<Address>)
     }
 
     private var hasFailed = false
@@ -71,6 +73,9 @@ class Client(context: Context, private val computer: Computer, private val on: E
             "download" -> message.getString("url").let { if (computer.owns(it)) on.download(it, message.optString("name")) }
             "awake" -> on.stayAwake(message.getBoolean("wanted"))
             "volume-keys" -> keys = reply.takeIf { message.getBoolean("wanted") }
+            "addresses" -> message.getJSONArray("list").let { list ->
+                on.learned(List(minOf(list.length(), 16)) { list.optString(it) }.mapNotNull(Address::parse))
+            }
             "colour" -> on.colour(message.getString("css"))
         }
     }

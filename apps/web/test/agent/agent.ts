@@ -30,7 +30,7 @@ const ICONS = ["Papirus/48x48/apps", "breeze/apps/48", "hicolor/scalable/apps"].
 const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><path fill="#27435e" d="M0 0h300v300H0z"/>
 <circle cx="205" cy="92" r="38" fill="#f0c987"/><path fill="#8a5a3b" d="M0 190l90-60 70 50 60-34 80 56v98H0z"/>
 <path fill="#e9dfca" d="M0 236l120-30 180 40v54H0z"/><path stroke="#27435e" stroke-width="5" d="M20 268l260-16"/></svg>`;
-const ALL: Permission[] = ["input", "media", "audio", "power", "launch", "command", "http", "windows", "processes", "files", "clipboard", "screen", "wake", "links", "edit"];
+const ALL: Permission[] = ["input", "media", "audio", "power", "launch", "command", "http", "windows", "processes", "files", "clipboard", "screen", "wake", "links", "edit", "update"];
 
 /** Thrown while handling a request, sent as an `error`. */
 export class Failure extends Error {
@@ -48,7 +48,7 @@ interface Device {
 }
 
 /** Asked by the page itself; the log is about what the person did. */
-const QUIET = new Set(["ping", "watch", "remotes.list", "catalogue.list", "processes.list"]);
+const QUIET = new Set(["ping", "watch", "remotes.list", "catalogue.list", "processes.list", "update.get"]);
 
 export class Agent {
   readonly world: World;
@@ -76,7 +76,7 @@ export class Agent {
   #sockets = new Set<WebSocket>();
 
   /** Groups of newer requests. Without `watch` the client has to ask again and again. */
-  features = ["watch", "windows", "player", "controls", "apps", "processes", "files", "clipboard", "audio", "power", "screen", "point", "wake", "links", "edit", "catalogue"];
+  features = ["watch", "windows", "player", "controls", "apps", "processes", "files", "clipboard", "audio", "power", "screen", "point", "wake", "links", "edit", "catalogue", "update"];
   /** Requests that it refuses, and with what. */
   readonly refuses = new Map<Request["type"], ErrorCode>();
   /** Topics it cannot report though it can report others. */
@@ -85,6 +85,8 @@ export class Agent {
   readonly ignores = new Set<Request["type"]>();
   /** Pointer, key and text messages of one connection that may wait, as in the real one. */
   places = 256;
+  /** Goes behind the script of the page, as in another version of it. */
+  addition = "";
   /** How long a device that holds something may be silent. */
   patience = 5_000;
   readonly #watching = new Map<WebSocket, () => void>();
@@ -158,7 +160,8 @@ export class Agent {
     const path = normalize(new URL(request.url ?? "/", "http://x").pathname);
     const file = join(DIST, path === "/" ? "index.html" : path);
     try {
-      const body = await readFile(file);
+      const found = await readFile(file);
+      const body = extname(file) === ".js" ? Buffer.concat([found, Buffer.from(this.addition)]) : found;
       response.writeHead(200, {
         "Content-Type": TYPES[extname(file)] ?? "application/octet-stream",
         "Content-Security-Policy":
@@ -289,6 +292,7 @@ export class Agent {
       }
       const refusal = this.refuses.get(request.type);
       if (refusal) throw new Failure(refusal);
+      if (request.type === "update.install" && !device.permissions.includes("update")) throw new Failure("forbidden");
       if (request.type === "watch" && request.topics.some((topic) => this.unreported.has(topic))) {
         throw new Failure("unavailable");
       }

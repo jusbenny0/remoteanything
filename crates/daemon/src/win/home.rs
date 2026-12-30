@@ -14,6 +14,11 @@ impl HomeNetworks {
         HomeNetworks
     }
 
+    /// There is no such choice here yet.
+    pub fn refuses_tailscale(&self) -> bool {
+        false
+    }
+
     /// Interfaces that are in a home network right now, or why there is none.
     pub async fn interfaces(&mut self) -> Result<BTreeSet<String>, String> {
         Err(NONE_CHOSEN.into())

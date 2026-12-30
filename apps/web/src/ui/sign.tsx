@@ -9,7 +9,8 @@ export function Sign({ icon, label }: { icon?: IconName | null | undefined; labe
   return (
     <>
       {icon && <Icon name={icon} />}
-      <span>{kept(label)}</span>
+      {/* A digit or F5 is a sign itself. */}
+      <span class={!icon && label.length <= 3 ? "short" : undefined}>{kept(label)}</span>
     </>
   );
 }
