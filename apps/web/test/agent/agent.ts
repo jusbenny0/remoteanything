@@ -26,7 +26,7 @@ const TYPES: Record<string, string> = {
 const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><path fill="#27435e" d="M0 0h300v300H0z"/>
 <circle cx="205" cy="92" r="38" fill="#f0c987"/><path fill="#8a5a3b" d="M0 190l90-60 70 50 60-34 80 56v98H0z"/>
 <path fill="#e9dfca" d="M0 236l120-30 180 40v54H0z"/><path stroke="#27435e" stroke-width="5" d="M20 268l260-16"/></svg>`;
-const ALL: Permission[] = ["input", "media", "audio", "power", "launch", "command", "http", "windows"];
+const ALL: Permission[] = ["input", "media", "audio", "power", "launch", "command", "http", "windows", "processes", "files", "clipboard"];
 
 /** Thrown while handling a request, sent as an `error`. */
 export class Failure extends Error {
@@ -44,7 +44,7 @@ interface Device {
 }
 
 /** Asked by the page itself; the log is about what the person did. */
-const QUIET = new Set(["ping", "watch", "remotes.list"]);
+const QUIET = new Set(["ping", "watch", "remotes.list", "processes.list"]);
 
 export class Agent {
   readonly world: World;
@@ -66,7 +66,7 @@ export class Agent {
   #sockets = new Set<WebSocket>();
 
   /** Groups of newer requests. Without `watch` the client has to ask again and again. */
-  features = ["watch", "windows", "player", "controls"];
+  features = ["watch", "windows", "player", "controls", "apps", "processes", "files", "clipboard", "audio", "power"];
   readonly #watching = new Map<WebSocket, () => void>();
 
   constructor(remotes = REMOTES) {
@@ -113,6 +113,19 @@ export class Agent {
   async #serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
     if (request.url === "/t/picture.svg") {
       response.writeHead(200, { "Content-Type": "image/svg+xml" }).end(PICTURE);
+      return;
+    }
+    const [, direction, name = ""] = /^\/t\/(up|down)\/(.+)$/.exec(request.url ?? "") ?? [];
+    if (direction) {
+      const path = decodeURIComponent(name);
+      if (direction === "down") {
+        response.writeHead(200, { "Content-Disposition": "attachment" }).end(this.world.computer.contents[path] ?? "");
+        return;
+      }
+      const parts: Buffer[] = [];
+      for await (const part of request) parts.push(part as Buffer);
+      this.world.computer.store(path, Buffer.concat(parts));
+      response.writeHead(204).end();
       return;
     }
     const path = normalize(new URL(request.url ?? "/", "http://x").pathname);

@@ -43,6 +43,12 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
     await page.locator(".remote-handle").click();
   },
   "remote-browser": (page) => open(page, "remote/browser"),
+  ...Object.fromEntries(
+    ["apps", "windows", "tasks", "files/Downloads", "clipboard", "sound", "power"].map((tool) => [
+      `own-${tool.split("/")[0]}`,
+      (page: Page) => open(page, `own/${tool}`),
+    ]),
+  ),
   menu: async (page) => {
     const button = page.locator(".menu-button");
     if (await button.isVisible()) await button.click();

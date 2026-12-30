@@ -1,0 +1,70 @@
+import type { ComponentChildren } from "preact";
+import { useState } from "preact/hooks";
+import { useText } from "../state/text.ts";
+import type { IconName } from "./icon.tsx";
+import { Icon } from "./icon.tsx";
+
+interface RowProps {
+  name: string;
+  /** Something about this one that differs from the others, not an explanation. */
+  note?: string | false | undefined;
+  picture?: ComponentChildren;
+  current?: boolean | undefined;
+  open?: boolean | undefined;
+  onPress?: (() => void) | undefined;
+  /** Buttons at the end of the line. */
+  children?: ComponentChildren;
+}
+
+export function Row({ name, note, picture, current, open, onPress, children }: RowProps) {
+  const inside = (
+    <>
+      {picture}
+      <span class="list-text">
+        <span>{name}</span>
+        {note && <small>{note}</small>}
+      </span>
+    </>
+  );
+  return (
+    <li>
+      {onPress ? (
+        <button type="button" class="list-main" aria-current={current || undefined} aria-expanded={open} onClick={onPress}>
+          {inside}
+        </button>
+      ) : (
+        <div class="list-main">{inside}</div>
+      )}
+      {children}
+    </li>
+  );
+}
+
+/** Picture of an application, or a plain sign where it has none. */
+export function Picture({ url, instead }: { url?: string | null | undefined; instead: IconName }) {
+  const [broken, setBroken] = useState<string | null>(null);
+  if (!url || broken === url) {
+    return (
+      <span class="list-picture">
+        <Icon name={instead} />
+      </span>
+    );
+  }
+  return <img class="list-picture" src={url} alt="" loading="lazy" onError={() => setBroken(url)} />;
+}
+
+export function Search({ value, onChange }: { value: string; onChange(value: string): void }) {
+  const text = useText();
+  return (
+    <input
+      type="search"
+      class="search"
+      aria-label={text.search}
+      placeholder={text.search}
+      enterkeyhint="search"
+      autocomplete="off"
+      value={value}
+      onInput={(event) => onChange(event.currentTarget.value)}
+    />
+  );
+}

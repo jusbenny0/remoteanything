@@ -1,0 +1,145 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import { after, afterEach, before, beforeEach, describe, test } from "node:test";
+import type { Browser } from "playwright-core";
+import { launch, Phone } from "./phone.ts";
+
+for (const engine of ["chromium", "firefox"] as const) {
+  describe(engine, () => {
+    let browser: Browser;
+    let phone: Phone;
+    before(async () => {
+      browser = await launch(engine);
+    });
+    after(() => browser.close());
+    beforeEach(async () => {
+      phone = await Phone.open(browser);
+    });
+    afterEach(async () => {
+      await phone.close();
+      assert.deepEqual(phone.problems.filter((text) => !text.includes("404")), []);
+    });
+    const button = (name: string | RegExp) => phone.page.getByRole("button", { name, exact: true });
+    const computer = () => phone.agent.world.computer;
+
+    test("the tools are in the list with the remotes and are found by other words", async () => {
+      await phone.pair("#remotes");
+      const { page } = phone;
+      await page.getByRole("searchbox").fill("shut down");
+      await button("Power").click();
+      await button("Lock").waitFor();
+      await page.goBack();
+      await page.getByRole("searchbox").waitFor();
+    });
+
+    test("an application is found and started", async () => {
+      await phone.pair("#own/apps");
+      await phone.page.getByRole("searchbox").fill("kalk");
+      await button("Kalkulačka").click();
+      await phone.page.getByText("Starting Kalkulačka").waitFor();
+      assert.deepEqual(computer().started, ["org.kde.kcalc"]);
+    });
+
+    test("windows are switched, closed and changed", async () => {
+      await phone.pair("#own/windows");
+      const { page } = phone;
+      await button(/^Notes/).click();
+      await phone.page.locator("[aria-current=true]", { hasText: "Notes" }).waitFor();
+      await button("Maximize").click();
+      await page.locator("[aria-pressed=true]", { hasText: "Maximize" }).waitFor();
+      await button("Close Timetable – Firefox").click();
+      await button("Close Timetable – Firefox").waitFor({ state: "detached" });
+      await button("Desktop 2").click();
+      await page.locator("[aria-pressed=true]", { hasText: "Desktop 2" }).waitFor();
+    });
+
+    test("a program is ended only after it was opened", async () => {
+      await phone.pair("#own/tasks");
+      await button(/^Memory/).click();
+      const first = phone.page.locator(".list li").first();
+      await first.getByText("soffice.bin").click();
+      await button("Force").click();
+      await phone.page.getByText("soffice.bin").waitFor({ state: "detached" });
+      assert.deepEqual(computer().ended, [{ process: "14", force: true }]);
+      assert.equal(await phone.page.locator("button", { hasText: "kwin_wayland" }).count(), 0);
+    });
+
+    test("files are walked through, opened, fetched and sent", async () => {
+      await phone.pair("#own/files");
+      const { page } = phone;
+      await button(/^Downloads/).click();
+      await button(/^Trip to the lake/).click();
+      await page.getByText("map 1.png").waitFor();
+      await button("Downloads").click();
+      await button(/^timetable.pdf/).click();
+      await button("Open there").click();
+      await page.getByText("Opening timetable.pdf").waitFor();
+      assert.deepEqual(computer().opened, ["Downloads/timetable.pdf"]);
+
+      const coming = page.waitForEvent("download");
+      await button("Download").click();
+      const file = await coming;
+      assert.equal(file.suggestedFilename(), "timetable.pdf");
+      assert.equal(await readFile(await file.path(), "utf8"), "%PDF");
+
+      const note = { name: "note č. 1.txt", mimeType: "text/plain", buffer: Buffer.from("ahoj") };
+      await page.locator("input[type=file]").setInputFiles(note);
+      await button(/^note č. 1.txt/).waitFor();
+      assert.equal(computer().contents["Downloads/note č. 1.txt"], "ahoj");
+      await page.locator("input[type=file]").setInputFiles(note);
+      await page.getByText("It exists already.").waitFor();
+
+      await button("Show hidden files").click();
+      await button(/^.hidden/).waitFor();
+    });
+
+    test("the clipboard goes both ways", async () => {
+      if (engine === "chromium") await phone.page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
+      await phone.pair("#own/clipboard");
+      const area = phone.page.getByRole("textbox", { name: "Clipboard" });
+      await button("Copy to this device").click();
+      await phone.page.getByText("Copied", { exact: true }).waitFor();
+      if (engine === "chromium") {
+        assert.equal(await phone.page.evaluate(() => navigator.clipboard.readText()), "Meet at the station at 8:05");
+      }
+      await area.fill("Příště v devět");
+      await button("Send to the computer").click();
+      await phone.page.getByText("Sent", { exact: true }).waitFor();
+      assert.equal(computer().clipboard.text, "Příště v devět");
+    });
+
+    test("sound goes to another output, and a program is quieter", async () => {
+      await phone.pair("#media");
+      await button("Sound").click();
+      await button("Headphones").click();
+      await phone.asked(() => computer().audio.outputs[1]!.active === true, "the output");
+      await phone.page.getByRole("slider", { name: "Firefox" }).fill("0.3");
+      await phone.asked(() => computer().audio.programs[0]!.level === 0.3, "the level");
+      await button("Mute, Calls").click();
+      await phone.asked(() => !computer().audio.programs[1]!.muted, "the program");
+    });
+
+    test("shutting down asks once more, a plan can be cancelled", async () => {
+      await phone.pair("#own/power");
+      const { page } = phone;
+      await button("Shut down").click();
+      assert.deepEqual(computer().done, []);
+      await button("Really shut down").click();
+      await phone.asked(() => computer().done.includes("power_off"), "shutting down");
+
+      await page.getByLabel("When").selectOption("30");
+      await button("Shut down").click();
+      await page.getByText("Shut down in 30 min").waitFor();
+      await button("Cancel").click();
+      await page.getByText("Shut down in 30 min").waitFor({ state: "detached" });
+      assert.deepEqual(computer().done, ["power_off"]);
+    });
+
+    test("what is not allowed says how to allow it", async () => {
+      phone.agent.permissions = ["input"];
+      await phone.pair("#remotes");
+      await button(/^Files/).first().click();
+      await phone.page.getByText("ractl allow ID files").waitFor();
+    });
+  });
+}

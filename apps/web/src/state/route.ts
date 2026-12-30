@@ -3,7 +3,7 @@ import { Value } from "./value.ts";
 
 const TABS = ["mouse", "keyboard", "media", "remotes"] as const;
 export type Tab = (typeof TABS)[number];
-export type Place = Tab | `remote/${string}`;
+export type Place = Tab | `remote/${string}` | `own/${string}`;
 export type Overlay = "menu" | "computer" | "settings" | "status";
 
 /** Where the person is. It lives in the fragment, so that a bookmark can open it. */
@@ -18,7 +18,19 @@ let beforeMouse: Place = "keyboard";
 function parse(fragment: string): Place | null {
   const name = fragment.replace(/^#/, "");
   if (/^remote\/[a-z0-9-]+$/.test(name)) return name as Place;
+  if (/^own\/[a-z]+(\/.+)?$/.test(name)) return name as Place;
   return TABS.find((tab) => tab === name) ?? null;
+}
+
+/** The parts of `own/files/Folder%20one/two`. */
+export function partsOf(place: Place): { tool: string; path: string } | null {
+  if (!place.startsWith("own/")) return null;
+  const [, tool = "", ...path] = place.split("/");
+  try {
+    return { tool, path: path.map(decodeURIComponent).join("/") };
+  } catch {
+    return { tool, path: "" };
+  }
 }
 
 /** Goes to one of the places in the dock. They do not pile up behind Back. */

@@ -1,9 +1,11 @@
 import type { Active, Player, Remote, RemoteState, Reply, Request, Topic, Volume } from "../../src/protocol/messages.ts";
 import { Failure } from "./agent.ts";
+import { Computer } from "./computer.ts";
 
 /** The pretended computer behind the stand-in agent. */
 export class World {
   name = "studio";
+  readonly computer = new Computer();
   /** What a text field in the focused window would contain. */
   typed = "";
   /** Characters that no keyboard layout has. */
@@ -47,6 +49,12 @@ export class World {
         return { players: this.players };
       case "volume":
         return { volume: this.volume };
+      case "windows":
+        return { windows: this.computer.windows };
+      case "audio":
+        return { audio: this.computer.audio };
+      case "power":
+        return { power_state: this.computer.power };
       case "active":
         return { active: this.active };
       case "state":
@@ -57,6 +65,8 @@ export class World {
   }
 
   perform(request: Request): Reply | null {
+    const answer = this.computer.perform(request);
+    if (answer !== undefined) return answer;
     switch (request.type) {
       case "pointer.move":
         this.pointer.x += request.dx;
@@ -96,8 +106,6 @@ export class World {
         this.volume = { level: Math.min(1, Math.max(0, level)), muted };
         return { volume: this.volume };
       }
-      case "power":
-        return { power: { action: request.action, allowed: "yes", performed: true } };
       case "remotes.list":
         return {
           remotes: this.remotes.map(({ id, name, description, permissions, apps }) => ({

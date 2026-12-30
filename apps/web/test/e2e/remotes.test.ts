@@ -45,7 +45,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       agent.world.players = [];
       agent.changed();
       await page.getByText("Nothing is playing").waitFor();
-      assert.equal(await button("Mute").getAttribute("aria-pressed"), "true");
+      assert.equal(await button("Mute, Volume").getAttribute("aria-pressed"), "true");
     });
 
     test("media works with an agent that does not report changes", async () => {
@@ -62,10 +62,10 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await phone.pair();
       const { page } = phone;
       await button("Remotes").click();
-      const names = () => page.locator(".list-main > span").allInnerTexts();
+      const names = () => page.locator(".list-text > span").allInnerTexts();
       await page.getByRole("region", { name: "In use" }).getByText("Slides").waitFor();
       await button("Study lamp, favourite").click();
-      assert.deepEqual((await names()).slice(0, 3), ["Slides", "Study lamp", "Browser"]);
+      assert.deepEqual((await names()).slice(0, 3), ["Slides", "Study lamp", "Applications"]);
       await page.getByRole("searchbox").fill("ctec");
       assert.deepEqual(await names(), ["Čtečka"]);
       await page.getByRole("searchbox").fill("rec");

@@ -594,11 +594,49 @@ button {
   min-width: 0;
   min-height: 56px;
   display: flex;
-  flex-direction: column;
-  justify-content: center;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 0;
   text-align: left;
   font-size: 1.125rem;
   overflow-wrap: anywhere;
+}
+
+.list-text {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.list-main[aria-current] {
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.list-picture {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+  object-fit: contain;
+}
+
+.list-number {
+  color: var(--ink-2);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.list-actions {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--gap);
+  max-width: 65%;
+  padding: 4px 0;
 }
 
 .list-main small {
@@ -612,6 +650,117 @@ button {
 
 .star {
   color: var(--ink-2);
+}
+
+/* What every computer can do */
+
+.tool {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+}
+
+.tool-room {
+  flex: 1;
+}
+
+.tool-foot {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+  padding: var(--gap) var(--edge) 0;
+}
+
+.tool-foot > .control {
+  flex: none;
+}
+
+.tool-keys {
+  display: flex;
+  gap: var(--gap);
+}
+
+.control:disabled {
+  color: var(--ink-2);
+  box-shadow: none;
+}
+
+.control.danger {
+  color: var(--danger);
+}
+
+.control.asked {
+  background: var(--danger);
+  color: var(--ground);
+}
+
+.power-keys {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: var(--gap);
+}
+
+.power-keys .control {
+  grid-column: span 2;
+  min-height: 72px;
+}
+
+/* Two left over share the line, one has it for itself. */
+.power-keys .control:nth-last-child(2):nth-child(3n + 1),
+.power-keys .control:nth-last-child(1):nth-child(3n + 2) {
+  grid-column: span 3;
+}
+
+.power-keys .control:last-child:nth-child(3n + 1) {
+  grid-column: span 6;
+}
+
+.scheduled {
+  font-weight: 600;
+}
+
+.clipboard {
+  flex: 1;
+  min-height: 0;
+  margin: 0 var(--edge);
+  padding: 16px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--panel);
+  resize: none;
+}
+
+.sound {
+  padding-top: 8px;
+}
+
+.media-volume {
+  flex: none;
+  display: flex;
+  align-items: center;
+}
+
+.media-volume > .round {
+  flex: none;
+  margin-right: -12px;
+}
+
+.upload {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+
+.upload progress {
+  width: 100%;
+  accent-color: var(--accent);
 }
 
 /* A remote from its definition */
@@ -1155,7 +1304,8 @@ code {
 
   .keyboard,
   .remote,
-  .list-page {
+  .tool,
+  .screen > .list-page {
     padding: 8px 0 8px 56px;
   }
 

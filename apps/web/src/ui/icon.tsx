@@ -1,3 +1,6 @@
+import app from "@phosphor-icons/core/regular/app-window.svg";
+import file from "@phosphor-icons/core/regular/file.svg";
+import speaker from "@phosphor-icons/core/regular/speaker-hifi.svg";
 import back from "@phosphor-icons/core/regular/arrow-u-up-left.svg";
 import backspace from "@phosphor-icons/core/regular/backspace.svg";
 import bolt from "@phosphor-icons/core/regular/lightning.svg";
@@ -51,6 +54,9 @@ import zoomIn from "@phosphor-icons/core/regular/magnifying-glass-plus.svg";
 import zoomOut from "@phosphor-icons/core/regular/magnifying-glass-minus.svg";
 
 export const icons = {
+  app,
+  file,
+  speaker,
   back,
   backspace,
   bolt,

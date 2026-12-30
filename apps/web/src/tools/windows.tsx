@@ -1,0 +1,89 @@
+import type { Request } from "../protocol/messages.ts";
+import { useTopic } from "../state/feed.ts";
+import { useText } from "../state/text.ts";
+import { Icon } from "../ui/icon.tsx";
+import { Picture, Row } from "../ui/list.tsx";
+import { act } from "./answer.ts";
+
+type Action = Extract<Request, { type: "windows.control" }>["action"];
+
+export function Windows() {
+  const text = useText();
+  const known = useTopic("windows");
+  if (!known) return null;
+  const { windows, desktops } = known;
+  const here = desktops.find((desktop) => desktop.active)?.id;
+  const active = windows.find((window) => window.active);
+  const control = (window: string, action: Action) => void act({ type: "windows.control", window, action });
+  /** The desktop of a window that is not on the one in front. */
+  const elsewhere = (on: string[] | undefined) =>
+    on?.length && here && !on.includes(here) ? desktops.find((desktop) => on.includes(desktop.id))?.name : undefined;
+  return (
+    <div class="tool">
+      <div class="list-page">
+        <ul class="list">
+          {windows.map(({ id, title, app_name: app, icon_url: icon, desktops: on, minimized }) => (
+            <Row
+              key={id}
+              name={title || app || text.unnamed}
+              note={minimized ? text.minimized : elsewhere(on)}
+              picture={<Picture url={icon} instead="app" />}
+              current={id === active?.id}
+              onPress={() => control(id, "focus")}
+            >
+              <button
+                type="button"
+                class="round"
+                aria-label={text.closeWindow(title || app || text.unnamed)}
+                onClick={() => control(id, "close")}
+              >
+                <Icon name="close" />
+              </button>
+            </Row>
+          ))}
+        </ul>
+        {windows.length === 0 && <p class="nothing">{text.noWindows}</p>}
+      </div>
+      <div class="tool-foot">
+        {desktops.length > 1 && (
+          <div class="tool-keys" role="group" aria-label={text.desktops}>
+            {desktops.map(({ id, name, active }) => (
+              <button
+                key={id}
+                type="button"
+                class="control"
+                aria-pressed={active}
+                onClick={() => void act({ type: "desktops.switch", desktop: id })}
+              >
+                {name}
+              </button>
+            ))}
+          </div>
+        )}
+        {active && (
+          <div class="tool-keys" role="group" aria-label={active.title}>
+            <button type="button" class="control" onClick={() => control(active.id, "minimize")}>
+              {text.minimize}
+            </button>
+            <button
+              type="button"
+              class="control"
+              aria-pressed={active.maximized}
+              onClick={() => control(active.id, "maximize")}
+            >
+              {text.maximize}
+            </button>
+            <button
+              type="button"
+              class="control"
+              aria-pressed={active.fullscreen}
+              onClick={() => control(active.id, "fullscreen")}
+            >
+              {text.fullscreen}
+            </button>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

@@ -1,9 +1,10 @@
 import { link, session } from "../state/link.ts";
 import { remotes } from "../remotes/catalogue.ts";
 import { notice } from "../state/notice.ts";
-import { open, place } from "../state/route.ts";
+import { open, partsOf, place } from "../state/route.ts";
 import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
+import { isTool, nameOf } from "../tools/tools.ts";
 import { Icon } from "./icon.tsx";
 
 /** Failures in a row before it is worth a word; a short gap heals by itself. */
@@ -16,7 +17,10 @@ export function Bar() {
   const list = useValue(remotes);
   const problem = useValue(notice);
   const id = here.startsWith("remote/") ? here.slice("remote/".length) : null;
-  const title = id && (list.find((remote) => remote.id === id)?.name ?? id);
+  const own = partsOf(here);
+  const title = id
+    ? (list.find((remote) => remote.id === id)?.name ?? id)
+    : own && (own.path.split("/").at(-1) || (isTool(own.tool) ? nameOf(own.tool, text) : null));
   const lost = state.is === "connecting" && state.attempts >= PATIENCE;
   return (
     <header class="bar">

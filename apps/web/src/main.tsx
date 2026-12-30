@@ -11,10 +11,12 @@ import { Sheets } from "./screens/sheets.tsx";
 import { feed } from "./state/feed.ts";
 import { link, session, startSession } from "./state/link.ts";
 import type { Tab } from "./state/route.ts";
-import { place, startRouting } from "./state/route.ts";
+import { partsOf, place, startRouting } from "./state/route.ts";
 import { settings } from "./state/settings.ts";
 import { language } from "./state/text.ts";
 import { useValue } from "./state/value.ts";
+import { ToolView } from "./tools/tool.tsx";
+import { isTool } from "./tools/tools.ts";
 import { Bar } from "./ui/bar.tsx";
 import { Dock } from "./ui/dock.tsx";
 import { Menu } from "./ui/menu.tsx";
@@ -28,6 +30,8 @@ function Screen() {
     const id = here.slice("remote/".length);
     return <Remote key={id} id={id} />;
   }
+  const own = partsOf(here);
+  if (own) return isTool(own.tool) ? <ToolView key={here} tool={own.tool} path={own.path} /> : <Remotes />;
   const Chosen = SCREENS[here as Tab];
   return <Chosen />;
 }

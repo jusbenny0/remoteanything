@@ -1,0 +1,43 @@
+import type { ComponentType } from "preact";
+import { link } from "../state/link.ts";
+import { useText } from "../state/text.ts";
+import { useValue } from "../state/value.ts";
+import { Apps } from "./apps.tsx";
+import { ClipboardTool } from "./clipboard.tsx";
+import { Files } from "./files.tsx";
+import { Power } from "./power.tsx";
+import { Sound } from "./sound.tsx";
+import { Tasks } from "./tasks.tsx";
+import type { Tool } from "./tools.ts";
+import { isAllowed, permissionFor } from "./tools.ts";
+import { Windows } from "./windows.tsx";
+
+const VIEWS: Record<Tool, ComponentType<{ path: string }>> = {
+  apps: Apps,
+  windows: Windows,
+  tasks: Tasks,
+  files: Files,
+  clipboard: ClipboardTool,
+  sound: Sound,
+  power: Power,
+};
+
+export function ToolView({ tool, path }: { tool: Tool; path: string }) {
+  const text = useText();
+  const { is } = useValue(link);
+  if (is === "ready" && !isAllowed(tool)) {
+    return (
+      <div class="nothing">
+        <p>{text.allowFirst}</p>
+        <p>
+          <code>ractl devices</code>
+        </p>
+        <p>
+          <code>ractl allow ID {permissionFor(tool)}</code>
+        </p>
+      </div>
+    );
+  }
+  const View = VIEWS[tool];
+  return <View path={path} />;
+}

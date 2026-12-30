@@ -2,6 +2,8 @@ import type { Player, Repeat } from "../protocol/messages.ts";
 import { NowPlaying } from "../media/now-playing.tsx";
 import { ask, choosePlayer, update, usePlayer } from "../media/players.ts";
 import { Volume } from "../media/volume.tsx";
+import { session } from "../state/link.ts";
+import { visit } from "../state/route.ts";
 import { useText } from "../state/text.ts";
 import { tick } from "../ui/feel.ts";
 import type { IconName } from "../ui/icon.tsx";
@@ -35,7 +37,14 @@ export function Media() {
       ) : (
         known && <p class="nothing">{text.nothingPlays}</p>
       )}
-      <Volume />
+      <div class="media-volume">
+        <Volume />
+        {session.has("audio") && session.allows("audio") && (
+          <button type="button" class="round" aria-label={text.tools.sound} onClick={() => visit("own/sound")}>
+            <Icon name="speaker" />
+          </button>
+        )}
+      </div>
     </div>
   );
 }

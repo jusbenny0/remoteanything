@@ -33,7 +33,7 @@ export function Dock() {
 
 function Entry({ to, icon, label }: { to: Tab; icon: IconName; label: string }) {
   const at = useValue(place);
-  const here = at === to || (to === "remotes" && at.startsWith("remote/"));
+  const here = at === to || (to === "remotes" && /^(remote|own)\//.test(at));
   return (
     <button
       type="button"
