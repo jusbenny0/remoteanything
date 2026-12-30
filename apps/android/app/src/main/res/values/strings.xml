@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">RemoteAnything</string>
+    <string name="welcome">Connect your computer</string>
+    <string name="how">Run ractl pair on the computer and scan the code that it shows.</string>
+    <string name="scan">Scan QR code</string>
+    <string name="enter">Enter address</string>
+    <string name="enter_how">Run ractl pair --pin on the computer. It shows the address.</string>
+    <string name="connect">Connect</string>
+    <string name="cancel">Cancel</string>
+    <string name="change">Change computer</string>
+    <string name="forget">Forget this computer</string>
+    <string name="forget_sure">Forget %1$s? You will have to pair again.</string>
+    <string name="connect_to">Connect to %1$s?</string>
+    <string name="replaces">It replaces %1$s, which you would have to pair again.</string>
+    <string name="connecting">Connecting…</string>
+    <string name="lost">The computer does not answer</string>
+    <string name="lost_why">%1$s\n\nIs it on, and is the phone in the same network? I keep trying.</string>
+    <string name="forged">This is not your computer</string>
+    <string name="forged_why">Something else answers at %1$s, with another certificate. The connection was refused and nothing was sent.\n\nIf you installed RemoteAnything again on the computer, pair again.</string>
+    <string name="again">Try again</string>
+    <string name="compare">Is this your computer?</string>
+    <string name="compare_how">Connect only if ractl pair --pin shows exactly this fingerprint on the computer:\n\n%1$s</string>
+    <string name="matches">It is the same</string>
+    <string name="differs">It is different</string>
+    <string name="only_one">The app holds one computer at a time. Do you want to change it?</string>
+    <string name="scan_hint">Point the camera at the code on the computer</string>
+    <string name="other_code">This is not a pairing code of RemoteAnything</string>
+    <string name="no_camera">The camera is not allowed. Allow it in the settings of the phone, or enter the address.</string>
+    <string name="no_address">This is not an address of a computer</string>
+    <string name="no_answer">%1$s does not answer</string>
+    <string name="not_found">%1$s was not found. Does the phone need Tailscale turned on?</string>
+    <string name="saving">Saving %1$s</string>
+    <string name="saved">%1$s is in Downloads</string>
+    <string name="not_saved">%1$s could not be saved</string>
+</resources>

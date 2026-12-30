@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ground">#0f1012</color>
+    <color name="key">#2e3034</color>
+    <color name="ink">#f2f3f4</color>
+    <color name="ink_2">#a3a6ac</color>
+    <color name="accent">#7fb2f5</color>
+    <color name="on_accent">#06182f</color>
+    <color name="ripple">#29ffffff</color>
+</resources>
