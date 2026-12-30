@@ -1,5 +1,6 @@
 package io.github.jusbenny0.remoteanything
 
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -141,6 +142,8 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
     }
 
     /** The buttons on the side change the volume of the computer while its page wants them. */
+    // Public in Android. Only the class from AndroidX in between marks it as its own.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val way = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> 1
