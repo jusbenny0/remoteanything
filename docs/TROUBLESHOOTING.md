@@ -143,7 +143,7 @@ browser keeps what belongs to one address away from all others.
 
 1. Open RemoteAnything on the computer, choose *Connect a phone* and scan the new
    code.
-2. Remove the old entry there under *Phones*.
+2. Remove the old entry there: click it under *Phones*, then *Remove*.
 
 The [Android app](ANDROID.md) looks for the new address in the home network by itself.
 
@@ -164,7 +164,9 @@ the address to somebody else. Do the same steps.
 | Pointer and keys | `ractl doctor` has to say `mouse and keyboard: allowed`. If not, run `remoteanything-setup`. |
 | Some characters are not typed | No keyboard layout of the computer has them. For Czech, for example, add a Czech layout in the settings of the system. It does not have to be the active one in Plasma. |
 | Volume | It needs `wpctl`, which belongs to WirePlumber. |
-| Files, clipboard, screen | They are off until you allow them: `ractl devices` shows the ID of the phone, then `ractl allow ID files clipboard screen`. |
+| Files, clipboard, screen, lights | They are off until you allow them. Open RemoteAnything on the computer, click the phone under *Phones* and turn them on. In a terminal: `ractl devices` shows the ID of the phone, then `ractl allow ID files clipboard screen lights`. |
+| A remote is not in the list | General ones, such as Browser or Slide clicker, are under *More remotes* at the end of the list. The search finds them, and a favourite stays at the top. |
+| Lights | They have to be [added on the computer](SETUP.md#lights) first. *Not available* means that the light has no power or does not answer. |
 | Clipboard | It also needs the package `wl-clipboard`. |
 | Screen | It also needs [GStreamer](SETUP.md#pairing-in-a-terminal), and the computer asks which monitor it may show. |
 | Windows, logging out | They need KDE Plasma. |
@@ -176,7 +178,8 @@ If the new version does not start, the computer goes back to the one before by
 itself. If RemoteAnything does not start at all,
 [install it](../README.md#install) again. Your phones and settings stay. If the
 phone does not offer an update to the computer, it may have been connected before
-there were any: `ractl allow ID update` allows it. More is in
+there were any. Open RemoteAnything on the computer, click the phone under *Phones*
+and turn on *Updating RemoteAnything*, or run `ractl allow ID update`. More is in
 [SETUP.md](SETUP.md#updates).
 
 ## Asking for help

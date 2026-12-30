@@ -22,6 +22,8 @@ await mkdir(OUTPUT, { recursive: true });
 for (const colorScheme of ["light", "dark"] as const) {
   const phone = await Phone.open(browser, { viewport: SIZE, deviceScaleFactor: 2, colorScheme, locale: "en-GB" });
   phone.agent.world.remotes.push(await shipped("vlc"));
+  // As the agent marks it: under "More remotes".
+  phone.agent.world.extra = ["browser"];
   await phone.pair();
   const pictures: string[] = [];
   for (const screen of SHOWN) {

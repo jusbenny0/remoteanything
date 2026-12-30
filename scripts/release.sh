@@ -46,7 +46,9 @@ cp install.sh "$out/"
 (cd "$out" && sha256sum "$name.tar.gz" >"$name.tar.gz.sha256")
 sh scripts/packages.sh "$top" "$out"
 # What the agent reads to find a newer version, see crates/daemon/src/update.rs.
-sh scripts/describe-release.sh "$out" >"/tmp/$name.json"
-mv "/tmp/$name.json" "$out/"
+described=$(mktemp)
+sh scripts/describe-release.sh "$out" >"$described"
+chmod 644 "$described"
+mv "$described" "$out/$name.json"
 [ -z "${OWNER-}" ] || chown -R "$OWNER" "$out"
 ls -l "$out"

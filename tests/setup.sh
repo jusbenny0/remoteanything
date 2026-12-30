@@ -123,6 +123,10 @@ check "for private networks only, by both kinds of address" '[ "$(echo "$out" | 
 check "the agent is told about it" 'echo "$out" | grep -qx "11111111-aaaa Home"'
 check "nothing is written with --print" '[ ! -e "$work/config/remoteanything/home-networks" ]'
 check "a Wi-Fi without a password is refused" '! setup --print --home Cafe 2>/dev/null'
+for odd in "" --print "Home
+Cafe"; do
+    check "--home takes one name" '! setup --print --home "$odd" >/dev/null 2>"$work/odd" && grep -q "of one connection" "$work/odd"'
+done
 check "an unknown network is refused" '! setup --print --home Nowhere 2>/dev/null'
 for port in 0 65536 99999 08080 99999999999999999999 x '' '1;id'; do
     check "port '$port' is refused" '! setup --print --port "$port" 2>/dev/null'

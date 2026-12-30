@@ -65,6 +65,8 @@ every login and opens the window at the end.
   Windows. It adds one rule to the firewall, `RemoteAnything`: TCP port 9797, only
   for the agent, only in networks marked as private. Without it the rest is
   installed, but the firewall keeps phones out. An update does not ask again.
+  If you set another `port` in `config.toml`, allow that one in the firewall
+  yourself; the window reminds you under Network.
 - **Removing** in the settings of Windows ends the programs and deletes them, the
   entry in Start, the start at login and, after the same question, the rule. It
   asks whether to delete paired phones and settings too.
@@ -203,10 +205,11 @@ clock.
   the question for the password comes only if something does.
 - **Connect a phone** shows the QR code, valid for two minutes. When a phone asks,
   the window shows its name and a number. Allow it only if the phone shows the
-  same one. Files, the clipboard and the screen are a separate choice, off unless
-  you tick it.
-- **Phones** lists those that are paired. Removing one disconnects it at once.
-
+  same one. Files, the clipboard, the screen and the lights are a separate choice,
+  off unless you tick it.
+- **Phones** lists those that are paired. Click one to see what it may do, with a
+  switch for each permission. A sensitive one asks for a second press. Changes work
+  at once, and so does *Remove*, which disconnects the phone.
 - **Network** is a page of its own: the network at home, Tailscale, and what is wrong,
   with a button if the window can fix it. *More options* has other networks, the port,
   whether phones find the computer by its name, where it listens now, and *Check*,
@@ -256,9 +259,11 @@ The first time, `ractl pair` also asks whether phones get the
 there. The device shows six digits and you type them on the computer. The two
 ways exclude each other: while the QR code is shown, digits are not accepted.
 
-A new device may control the computer. Files, the clipboard and the screen are
-one separate question. Later `ractl allow ID files clipboard screen` allows them,
-and `ractl deny ID …` takes any permission away. Both work at once. The clipboard also needs the package `wl-clipboard`.
+A new device may control the computer. Files, the clipboard, the screen and the
+lights are asked about separately. Later the window has a switch for each of
+them: click the phone in the list. `ractl allow ID files clipboard screen lights`
+and `ractl deny ID …` do the same. All of it takes effect at once.
+The clipboard also needs the package `wl-clipboard`.
 
 The picture of the screen needs GStreamer: `gst-launch-1.0`, the usual plugins
 (base and good) and the one for PipeWire (`gst-plugin-pipewire` on Arch,
@@ -276,6 +281,69 @@ One computer with the agent can wake others in its home network (Wake on LAN). O
 the phone open Computers, add one with its name and MAC address, and choose Wake.
 This has to be turned on in the other computer, usually in its BIOS or UEFI. The
 computer that sends has to be on; one that sleeps cannot wake itself.
+
+## Lights
+
+The computer talks to the lights itself, in the home network. Their keys are in
+`~/.local/state/remoteanything/lights.json`, readable by you only, and never reach
+a phone, the log or a message. In a foreign network nothing is sent to them.
+A phone sees them after you allow *Lights* for it in [the window](#the-window), or
+with `ractl allow ID lights`. This was tested with pretended lights and a pretended
+Home Assistant, not with a real bulb.
+
+**Tuya**: bulbs and plugs of many names, whose application is made by Tuya, with
+version 3.3, 3.4 or 3.5 of its protocol. Plugs and old bulbs can only be switched.
+
+    ractl lights add
+
+listens for a few seconds, lets you choose the light and asks for its name and its
+local key of 16 characters. The key comes from the maker's cloud:
+
+1. Pair the light with the application Smart Life. Those of other names mostly
+   do not give the key away.
+2. Get the device ID and the local key with a tool that signs in by a QR code
+   scanned in Smart Life, such as the cloud assisted setup of
+   [tuya-local](https://github.com/make-all/tuya-local), or with a free developer
+   account and the wizard of [tinytuya](https://github.com/jasonacox/tinytuya).
+3. Close the application: most of these lights accept one local connection.
+
+The key works without the cloud, until the light is paired again. Then run
+`ractl lights add` once more with the new one; quick actions keep working. If the
+light is not heard, a firewall may hold back UDP port 6667, or the light is in
+another network. Then `ractl lights add --device ID --address IP`.
+
+**Home Assistant**: all its lights at once.
+
+    ractl lights home-assistant http://homeassistant.local:8123
+
+It asks for a long-lived access token, which you create at the bottom of your
+profile in Home Assistant, under Security. Outside of the home network, also
+over Tailscale, the address has to begin with `https://`. The token can do whatever
+its user can, so create a user for this who is no administrator.
+
+`ractl lights` lists them and says why one does not answer. `ractl lights remove ID`
+or `remove home-assistant` forgets one with its key. Keys can also be read with
+`--key-file` and `--token-file` or come through a pipe. They are not accepted as
+arguments, which other programs can see.
+
+### For programs on this computer
+
+The socket `host.sock` takes one line of JSON per request and answers with one:
+
+| `op` | Fields | Answer |
+|---|---|---|
+| `lights` | | `lights` |
+| `lights_find` | takes 8 seconds | `lights_found`: `device`, `address`, `version`, `known` |
+| `light_add` | `name`, `device`, `key`; `address` and `version` if not to be found by listening | `lights` |
+| `light_remove` | `light` | `lights` |
+| `home_assistant_set` | `address`, `token` | `lights` |
+| `home_assistant_remove` | | `lights` |
+
+`lights` has `lights`, each with `light` as in the protocol, `device`, `address`,
+`version` and `problem`, and `home_assistant` with `address`, `lights` and
+`problem`. A light or a Home Assistant that does not answer is not added; `error`
+says why, in words for people and without the key. Adding a known `device` again
+replaces its key and name.
 
 ## When it does not work
 
@@ -371,7 +439,8 @@ computer, as with any visit, and nothing about it or you. `updates = false` in t
 settings turns all of this off.
 
 A phone with the permission `update` can then ask for the update. New phones have
-it; to one that was paired before, give it with `ractl allow PHONE update`. The
+it; to one that was paired before, give it in
+[the window](#the-window) with *Updating RemoteAnything*, or with `ractl allow PHONE update`. The
 phone says only yes. Where the release comes from and what the files are called
 is part of the program. The agent
 

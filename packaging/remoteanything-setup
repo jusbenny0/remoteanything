@@ -58,7 +58,10 @@ while [ $# -gt 0 ]; do
         --tailscale) tailscale=yes ;;
         --remove) remove=yes ;;
         --port) [ $# -gt 1 ] || usage; port=$2; shift ;;
-        --home) [ $# -gt 1 ] || usage; homes="$homes$2$newline"; shift ;;
+        --home)
+            [ $# -gt 1 ] || usage
+            case $2 in '' | -* | *[[:cntrl:]]*) fail "--home needs the name or UUID of one connection" ;; esac
+            homes="$homes$2$newline"; shift ;;
         --forget)
             [ $# -gt 1 ] || usage
             case $2 in '' | *[!0-9a-f-]*) fail "--forget needs a UUID" ;; esac

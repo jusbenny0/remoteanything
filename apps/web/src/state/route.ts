@@ -15,7 +15,7 @@ export const overlay = new Value<Overlay | null>(null);
 function parse(fragment: string): Place | null {
   const name = fragment.replace(/^#/, "");
   if (/^remote\/[a-z0-9-]+$/.test(name)) return name as Place;
-  if (/^actions\/(add(\/[a-z0-9-]+)?|\d+)$/.test(name)) return name as Place;
+  if (/^actions\/(add(\/(own:)?[a-z0-9-]+)?|\d+)$/.test(name)) return name as Place;
   if (/^edit\/\d+\/\d+$/.test(name) || name === "remotes/ready") return name as Place;
   if (/^own\/[a-z]+(\/.+)?$/.test(name)) return name as Place;
   return TABS.find((tab) => tab === name) ?? null;

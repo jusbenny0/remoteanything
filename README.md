@@ -13,9 +13,13 @@ RemoteAnything turns your phone into a remote control for your computer.
   type with the keyboard of the phone.
 - **Music and films.** Play, pause, skip and change the volume.
 - **Remotes for your programs.** 72 come with it, for example for VLC, Firefox
-  and LibreOffice Impress. You can make your own on the phone.
+  and LibreOffice Impress. The list shows those for the programs you have, and
+  general ones are under *More remotes*. You can make your own on the phone.
 - **The computer itself.** Start programs, switch windows, send files both ways,
   copy text between the two, see the screen, lock it or shut it down.
+- **Lights at home.** Turn them on, dim them and change their colour, through Home
+  Assistant or straight to lights that work with Tuya. [Set them up](docs/SETUP.md#lights)
+  on the computer first. Not tried with a real bulb yet.
 
 It is free and open source. There is no account and no paid version. Nothing has
 to be installed on the phone: it opens a page that your computer serves. For
@@ -41,10 +45,10 @@ You need a computer with Linux and a phone on the same Wi-Fi.
 
 ### With a command
 
-For Arch, and for anybody who prefers it. Open the program *Terminal* (in Plasma *Konsole*) from the menu of applications, paste
-the command with Ctrl+Shift+V and press Enter; when it asks for your password, nothing shows
-while you type.
-Run it as yourself, not as root:
+For Arch, and for anybody who prefers it. Open the program *Terminal* (in Plasma
+*Konsole*) from the menu of applications, paste the command with Ctrl+Shift+V and
+press Enter; when it asks for your password, nothing shows while you type. Run it
+as yourself, not as root:
 
 ```sh
 curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/install.sh | sh
@@ -56,6 +60,8 @@ If `curl` is missing, install it first, on Debian and Ubuntu with
 ### Later
 
 - **Another phone:** open RemoteAnything and choose *Connect a phone*.
+- **What a phone may do:** open RemoteAnything and click the phone. Files, the
+  clipboard, the screen and the lights are off until you allow them.
 - **A new version:** the phone tells you. If you installed with the command, choose
   *Update* there. With a package, download the new one and
   install it the same way.
@@ -83,8 +89,8 @@ over it once, either way.
 
 ## Security
 
-A phone can connect only after you allow it on the computer. *Remove* in the
-window disconnects it at once. The connection is encrypted, and the computer listens only in
+A phone can connect only after you allow it on the computer. In the window you
+see what each phone may do, and *Remove* disconnects it at once. The connection is encrypted, and the computer listens only in
 the networks you chose as home and on Tailscale, never on the open internet. A
 connected phone can do almost everything you can do at the keyboard, so connect
 only your own, and do it at home.

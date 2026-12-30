@@ -1,10 +1,14 @@
-import type { View } from "../protocol/messages.ts";
+import type { Light, View } from "../protocol/messages.ts";
 import type { Value as Given } from "../protocol/messages.ts";
 import { act } from "../state/act.ts";
 import { say } from "../state/notice.ts";
 import { read, write } from "../state/storage.ts";
 import type { Text } from "../state/text.ts";
 import { Value } from "../state/value.ts";
+import { change } from "../tools/lamps.ts";
+
+/** Stands for the remote of an action that turns a light on or off; its `control` is the light. */
+export const LIGHTS = "own:lights";
 
 /** One press of a remote, kept on this device to be at hand. */
 export interface Action {
@@ -27,7 +31,18 @@ export const add = (action: Action): void => keep([...actions.get(), action]);
 export const remove = (action: Action): void => keep(actions.get().filter((other) => other !== action));
 
 export async function perform({ name, remote, control, value }: Action): Promise<void> {
+  if (remote === LIGHTS) {
+    if (await change(control, { on: value === true })) say(() => name);
+    return;
+  }
   if (await act({ type: "remotes.run", remote, control, ...(value !== undefined && { value }) })) say(() => name);
+}
+
+export function pressesOfLights(lights: readonly Light[], text: Text): Action[] {
+  return lights.flatMap(({ id: control, name }) => [
+    { name: text.turnOn(name), of: text.tools.lights, remote: LIGHTS, control, value: true },
+    { name: text.turnOff(name), of: text.tools.lights, remote: LIGHTS, control, value: false },
+  ]);
 }
 
 /** Everything in a remote that is done with a single press. */

@@ -109,7 +109,7 @@ over Wi-Fi has to be connected once more, now with the Tailscale address.
 3. Scan the code. The browser warns once, because the computer made its
    certificate itself. [How to check it](TROUBLESHOOTING.md#the-browser-warns-about-the-certificate).
 4. If the phone shows the same number as the computer, answer `y` to *Allow?*. The
-   next question, about files, clipboard and screen, is up to you; Enter means no.
+   next question, about files, clipboard, screen and lights, is up to you; Enter means no.
 
 Save the page as a bookmark or on the home screen. The same address also works at
 home while Tailscale is on, so this one is enough. You can remove the first one:

@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| [Setup](SETUP.md) | installing, the window, connecting phones, permissions, settings, updates, removing |
+| [Setup](SETUP.md) | installing, the window, connecting phones, permissions, lights, settings, updates, removing |
 | [Away from home](TAILSCALE.md) | step by step with Tailscale, on the computer and the phone |
 | [Troubleshooting](TROUBLESHOOTING.md) | the phone does not reach the computer, warnings, firewall |
 | [Ready-made remotes](CATALOGUE.md) | which there are and what they need |

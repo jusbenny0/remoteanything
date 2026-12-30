@@ -53,7 +53,7 @@ class Computer {
     writeFileSync(join(this.root, "config/config.toml"), 'name = "studio"\nport = 29797\ninterfaces = ["home0"]\ndiscovery = "off"\npower_dry_run = true\n');
     this.#script("systemctl", `echo "$*" >>"${this.dir}/systemctl"\ncase "$*" in *remoteanything.service*) nohup "${BIN}/remoteanythingd" --root "${this.root}" >/dev/null 2>&1 & echo $! >"${this.dir}/agent" ;; esac`);
     if (plan !== undefined) {
-      this.#script("remoteanything-setup", `echo "$*" >>"${this.dir}/setup"\n[ "$1" != --plan ] || { cat "${this.dir}/plan"; exit; }\n[ ! -e "${this.dir}/refused" ] || { echo "remoteanything-setup: no password" >&2; exit 1; }\necho "11-aa Home" >"${this.root}/config/home-networks"`);
+      this.#script("remoteanything-setup", `echo "$*" >>"${this.dir}/setup"\n[ "$1" != --plan ] || { cat "${this.dir}/plan"; exit; }\n[ ! -e "${this.dir}/refused" ] || { echo "remoteanything-setup: no password" >&2; exit 1; }\n[ ! -e "${this.dir}/broken" ] || { rm "${this.dir}/broken"; mv "${this.root}/config/config.toml" "${this.dir}/config.toml"; mkdir "${this.root}/config/config.toml"; }\necho "11-aa Home" >"${this.root}/config/home-networks"`);
       this.plan(plan);
     }
     // No session bus: a notification falls back to opening the window.
@@ -138,7 +138,7 @@ const press = (page: Page, name: string) => page.getByRole("button", { name, exa
 const number = async (page: Page) => (await page.locator(".number").innerText()).replace(/\D/g, "");
 
 /** Both themes, and that nothing is wider than the window, also with large text. */
-async function look(page: Page, name: string): Promise<void> {
+async function look(page: Page, name: string, fullPage = false): Promise<void> {
   const size = page.viewportSize();
   for (const [width, font] of [[320, "100%"], [320, "200%"]] as const) {
     await page.setViewportSize({ width, height: 700 });
@@ -151,7 +151,7 @@ async function look(page: Page, name: string): Promise<void> {
   await wait(800);
   for (const [theme, ending] of [["dark", "tmavy"], ["light", "svetly"]] as const) {
     await page.emulateMedia({ colorScheme: theme });
-    await page.screenshot({ path: join(PICTURES, `${name}-${ending}.png`) });
+    await page.screenshot({ path: join(PICTURES, `${name}-${ending}.png`), fullPage });
   }
 }
 
@@ -171,7 +171,7 @@ test("a phone is connected, found again and removed", async () => {
   assert.ok(await allow.isDisabled(), "a press meant for the page before does not count");
   assert.equal(await p.evaluate(() => document.activeElement?.tagName), "H1", "Enter answers nothing");
   await p.keyboard.press("Enter");
-  const sensitive = p.getByRole("checkbox", { name: "Povolit i soubory, schránku a obrazovku" });
+  const sensitive = p.getByRole("checkbox", { name: "Povolit i soubory, schránku, obrazovku a světla" });
   assert.equal(await sensitive.isChecked(), false);
   assert.equal(await p.getByRole("checkbox", { name: "Přidat hotové ovladače pro programy v počítači" }).isChecked(), true);
   await look(p, "3-schvaleni");
@@ -195,6 +195,46 @@ test("a phone is connected, found again and removed", async () => {
   assert.match(computer.ctl("devices"), /Tablet.*files/);
   await press(p, "Hotovo");
   await look(p, "5-prehled");
+
+  // What a phone may do is changed at the computer, at once.
+  const more = (name: string) => p.locator("summary", { hasText: name }).click();
+  const files = p.getByRole("checkbox", { name: "Soubory" });
+  await more("Pixel 8");
+  assert.equal(await files.isChecked(), false);
+  assert.equal(await p.getByRole("checkbox", { name: "Myš a klávesnice" }).isChecked(), true);
+  // The sensitive ones come after the others, below a heading, and say what they give.
+  const order = await p.locator("details[open] :is(input, h2)").evaluateAll((all) => all.map((e) => (e.tagName === "H2" ? "—" : e.id.split("-")[0])));
+  assert.equal(order.join(" "), "input media audio power launch windows processes wake — files clipboard screen lights command http edit links update");
+  assert.equal(await p.locator("details[open] label small").count(), 12, "a sentence for three of the usual ones and each sensitive one");
+  await p.locator("details[open]").getByText("může na počítači udělat totéž co člověk u něj, tedy i změnit práva").waitFor();
+  await look(p, "10-prava");
+  // A sensitive one is only given after a second press in the same row.
+  const give = p.getByRole("button", { name: "Povolit: Soubory" });
+  await files.press("Space");
+  await give.waitFor();
+  assert.equal(await p.evaluate(() => document.activeElement?.textContent), "Zrušit", "Enter gives nothing");
+  await look(p, "11-prava-potvrzeni", true);
+  // A change of another phone draws the list again, and the question stays.
+  computer.ctl("allow", computer.ctl("devices").match(/^(\S+)  Tablet/m)?.[1] ?? "", "screen");
+  await wait(2500);
+  assert.ok(await give.isVisible());
+  await p.getByRole("button", { name: "Zrušit: Soubory" }).click();
+  await files.waitFor();
+  assert.equal(await files.isChecked(), false);
+  assert.doesNotMatch(computer.ctl("devices"), /Pixel.*files/, "ticking alone gives nothing");
+  await files.click();
+  await give.click();
+  await until(() => /Pixel.*files/.test(computer.ctl("devices")), "the permission");
+  assert.doesNotMatch(computer.ctl("devices"), /Pixel.*(clipboard|screen)/, "only that one");
+  await p.getByRole("checkbox", { name: "Myš a klávesnice" }).press("Space");
+  await until(() => !/Pixel.*input/.test(computer.ctl("devices")), "the permission to go");
+  assert.match(computer.ctl("devices"), /Tablet.*input/, "the other phone keeps its own");
+  await wait(300);
+  assert.ok((await files.isChecked()) && (await files.isVisible()), "the list stays open and tells what holds");
+  assert.match(await p.evaluate(() => document.activeElement?.id ?? ""), /^input-/, "so does the focus");
+  // Changed elsewhere.
+  computer.ctl("deny", computer.ctl("devices").match(/^(\S+)  Pixel/m)?.[1] ?? "", "files");
+  await until(async () => !(await files.isChecked()), "the change from elsewhere");
 
   // With the keyboard, and only after a question.
   await p.getByRole("button", { name: "Odebrat Pixel 8" }).press("Enter");
@@ -323,6 +363,26 @@ test("an agent that was ended is shown and can be started", async () => {
   await title(p, "studio");
 });
 
+test("on Windows another port is told, because the firewall does not let it in", async () => {
+  computer = new Computer("en_US.UTF-8");
+  await computer.agent();
+  computer.open();
+  const p = await page("about:blank");
+  await p.addInitScript(() => {
+    const parse = JSON.parse;
+    JSON.parse = (text: string) => {
+      const state = parse(text);
+      if (state.network) state.network.unopened = 9001;
+      return state;
+    };
+  });
+  await p.goto(await computer.address());
+  await title(p, "Connect a phone");
+  await press(p, "Cancel");
+  await press(p, "Network");
+  await p.getByText("RemoteAnything uses 9001. Allow that port in the firewall yourself.").waitFor();
+});
+
 test("the page about the network", async () => {
   computer = new Computer("cs_CZ.UTF-8", `input\tok\nfirewall\tfirewalld\nport\t29797\nallowed\tyes\nnetwork\t11-aa\twifi\tchosen\topened\t192.168.50.0/24\tDomácí Wi-Fi\nnetwork\t22-bb\tcable\t-\tunknown\t10.0.0.0/24\tKabel 1\naway\t33-cc\twifi\t-\tChata\naway\t44-dd\twifi\t-\tHotel\n`);
   writeFileSync(join(computer.root, "config/home-networks"), "11-aa Domácí Wi-Fi\n");
@@ -371,6 +431,19 @@ test("the page about the network", async () => {
   ).waitFor();
 
   const before = readFileSync(join(computer.root, "config/config.toml"), "utf8");
+  // Settings that cannot be written leave the firewall alone.
+  chmodSync(join(computer.root, "config"), 0o500);
+  await press(p, "Uložit");
+  await p.getByRole("alert").getByText("cannot write").waitFor();
+  assert.doesNotMatch(computer.read("setup"), /--graphical/);
+  chmodSync(join(computer.root, "config"), 0o700);
+  // And if that shows only afterwards, the firewall is as it was again.
+  writeFileSync(join(computer.dir, "broken"), "");
+  await press(p, "Uložit");
+  await p.getByRole("alert").getByText("cannot replace").waitFor();
+  assert.match(computer.read("setup"), /--forget 11-aa\n(--plan\n)*--graphical --port 29797 --tailscale --home 11-aa --forget 22-bb --forget 33-cc$/m);
+  rmSync(join(computer.root, "config/config.toml"), { recursive: true });
+  writeFileSync(join(computer.root, "config/config.toml"), before);
   writeFileSync(join(computer.dir, "refused"), "");
   await press(p, "Uložit");
   await p.getByRole("alert").getByText("no password").waitFor();

@@ -15,12 +15,13 @@
 | Part | |
 |---|---|
 | Agent | pairing, mouse, keyboard, media, volume, power, applications, windows, programs, files, clipboard, screen, Wake on LAN |
+| Lights | Tuya lights in the home network and all lights of Home Assistant; not tried with a real bulb |
 | Web client | all of this on the phone, light and dark, six colours, English and Czech |
 | Remotes | the format, 72 ready-made ones, an editor on the phone, scripts with approval |
 | Links | a button as a link, QR code or NFC tag |
 | Assistants | use remotes and draft new ones over MCP |
 | Installing | packages for Fedora, Debian and Ubuntu, or one command; ready-made programs for x86_64 Linux |
-| Window | choosing the home network, connecting phones, checking what is wrong; an icon next to the clock |
+| Window | choosing the home network, connecting phones and what each may do, checking what is wrong; an icon next to the clock |
 | Updates | the agent finds and installs signed releases, and goes back if one does not start; one tap on the phone. Not tried with a real release yet |
 | Android app | checks the certificate of the computer, one pairing for home and Tailscale, finds a changed address, volume buttons |
 
