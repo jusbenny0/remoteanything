@@ -47,7 +47,8 @@ data class Playing(val title: String?, val artist: String?, val isPlaying: Boole
 /**
  * The notification that controls media, also on the locked screen. Turned on in
  * [OutsideActivity]. It is connected only while the screen is on: nobody sees it
- * otherwise, and the phone can sleep.
+ * otherwise, and the phone can sleep. If the computer stays away it stops trying
+ * until the screen goes on again or the network changes.
  */
 class MediaService : Service() {
     private val worker = Executors.newSingleThreadExecutor()
@@ -68,6 +69,7 @@ class MediaService : Service() {
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
+            failures = 0
             if (intent.action == Intent.ACTION_SCREEN_ON) connect() else disconnect()
         }
     }
@@ -183,12 +185,12 @@ class MediaService : Service() {
     }
 
     private fun retry(why: Int?) {
-        val pause = PAUSES[minOf(failures++, PAUSES.size - 1)]
-        if (why != null) {
+        val pause = PAUSES.getOrNull(failures++)
+        if (why != null || pause == null) {
             playing = null
-            show(why)
+            show(why ?: R.string.lost)
         }
-        main.postDelayed(::connect, RETRY, pause)
+        if (pause != null) main.postDelayed(::connect, RETRY, pause)
     }
 
     /** No permission is asked for: a notification of a media session does not need it, and any other can stay away. */
