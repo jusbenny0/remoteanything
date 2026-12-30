@@ -285,12 +285,13 @@ close() { # OWNER ZONE SOURCE PORT/PROTOCOL
         ! ufw show added | grep -F "ufw $text " | grep -q RemoteAnything || { old=yes; ufw delete $text; }
     else
         for when in --permanent --quiet; do
-            if [ "$1$when" = saved--quiet ]; then
-                echo "Port $4 for $3 ($2) was open before until the next start of the firewall, and stays so."
-            elif there $when "$2" "$text"; then
-                old=yes
-                firewall-cmd --quiet $when --zone="$2" --remove-rich-rule="$text"
+            there $when "$2" "$text" || continue
+            if [ "$1" = saved ] && [ $when = --quiet ]; then
+                echo "Port $4 for $3 ($2) stays open until the next start of the firewall, as it was before."
+                return
             fi
+            old=yes
+            firewall-cmd --quiet $when --zone="$2" --remove-rich-rule="$text"
         done
     fi
     [ -z "$old" ] || echo "Closed port $4 for $3 ($2)."

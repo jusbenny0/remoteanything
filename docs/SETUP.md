@@ -183,7 +183,7 @@ It never listens on public addresses and refuses peers with one. A
 foreign network cannot reach the address of the home network either while the
 computer is in both, because the agent answers there only what arrives through
 an interface in a home network. If a cable and Wi-Fi both lead to your home,
-choose both. Programs on the computer itself use `127.0.0.1`.
+choose both; with only one, phones may be refused, and `ractl doctor` says so. Programs on the computer itself use `127.0.0.1`.
 
 That needs Linux 5.7 or newer. On an older one the agent works only on the
 computer itself, and its log and `ractl doctor` say why.

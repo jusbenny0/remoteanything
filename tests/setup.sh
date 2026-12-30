@@ -243,7 +243,7 @@ fd00:1::/64 9797"'
         fresh; mine $now 192.168.1.0/24
         check "a rule of the person that is not saved is used" 'run --home Home --no-tailscale; exactly "$home" && [ "$(state home0)" = opened ]'
         run --no-tailscale
-        check "and stays until the next start, but is not saved" 'run --remove; [ "$(rules $now/public.xml)" = "192.168.1.0/24 9797" ] && [ -z "$(rules $zones/public.xml)" ] && grep -q "stays so" "$work/out"'
+        check "and stays until the next start, but is not saved" 'run --remove; [ "$(rules $now/public.xml)" = "192.168.1.0/24 9797" ] && [ -z "$(rules $zones/public.xml)" ] && grep -q "9797/tcp .* stays open" "$work/out" && ! grep "Closed port 9797/tcp for 192" "$work/out"'
         fresh; echo 10.0.0.0/8 >"$REMOTEANYTHING_ETC/home0"
         check "it shows first whom it lets in and where" 'run --print --home Home --no-tailscale; sed "/^As root/,\$d" "$work/out" | grep -qx "    from 10.0.0.0/8 to TCP port 9797 and UDP port 5353 (search)"'
         run --home Home --no-tailscale

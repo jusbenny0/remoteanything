@@ -132,6 +132,16 @@ pub fn computer(status: Option<&Status>, port: u16, chosen: &[String]) -> Vec<Fi
             ));
         }
     }
+    if let Some(s) = status.filter(|_| chosen.is_empty()) {
+        let listening: Vec<IpAddr> =
+            s.listening.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).map(|a| a.ip()).collect();
+        found.extend(beside_home(&net::possible(&[]), &listening).into_iter().map(|name| {
+            let text = format!(
+                "{name} has an address in the subnet of your home network, but its network is not chosen as home. If it is the same network, phones are refused when their connection arrives there; choose it too"
+            );
+            note(text, &["remoteanything-setup --home NAME   # with a name from: nmcli connection show"])
+        }));
+    }
     found.push(tailscale());
     let listening: Option<Vec<SocketAddr>> =
         status.map(|s| s.listening.iter().filter_map(|a| a.parse().ok()).collect());
@@ -297,6 +307,17 @@ pub async fn reach(address: &str) -> Finding {
     }
 }
 
+/// Interfaces the agent does not listen on, in the same subnet as one it does.
+/// Linux may answer the phones there in place of the right one.
+fn beside_home(all: &[(String, IpAddr)], listening: &[IpAddr]) -> BTreeSet<String> {
+    let home = |ip: &IpAddr| !ip.is_loopback() && !net::is_tailscale(*ip) && listening.contains(ip);
+    all.iter()
+        .filter(|(_, ip)| !listening.contains(ip))
+        .filter(|(_, ip)| all.iter().any(|(_, own)| home(own) && same_network(*own, *ip)))
+        .map(|(name, _)| name.clone())
+        .collect()
+}
+
 /// Home networks practically always use /24 and /64.
 fn same_network(a: IpAddr, b: IpAddr) -> bool {
     match (a, b) {
@@ -326,6 +347,19 @@ mod tests {
         assert!(matches!(refused.level, Level::Note) && refused.fix.is_empty());
         // Nothing the setup could do.
         assert!(state("unknown", "br0").fix.is_empty());
+    }
+
+    #[test]
+    fn notices_a_second_way_into_the_home_network() {
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        let all =
+            [("lo", "127.0.0.1"), ("eth0", "192.168.1.2"), ("wlan0", "192.168.1.3"), ("eth1", "10.0.0.2")]
+                .map(|(name, addr)| (name.to_string(), ip(addr)));
+        let beside =
+            |listening: &[&str]| beside_home(&all, &listening.iter().map(|a| ip(a)).collect::<Vec<_>>());
+        assert_eq!(beside(&["127.0.0.1", "192.168.1.3"]), BTreeSet::from(["eth0".to_string()]));
+        assert!(beside(&["127.0.0.1", "192.168.1.2", "192.168.1.3"]).is_empty());
+        assert!(beside(&["127.0.0.1"]).is_empty());
     }
 
     #[test]
