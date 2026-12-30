@@ -5,6 +5,7 @@
 
 The newer version is the same program with another number in it. systemctl is a
 stand-in, so the agent of whoever runs this notices nothing.
+Names of functions below, for example "twice", run only those.
 """
 
 import base64, functools, hashlib, http.server, json, os, re, shutil, socket, subprocess, sys, tarfile
@@ -449,7 +450,9 @@ def twice(port):
     bus = tray = None
     try:
         c.write("bin/google-chrome-stable", '#!/bin/sh\necho "$*" >>"$WORK/opened"\n')
-        os.chmod(c.work + "/bin/google-chrome-stable", 0o755)
+        c.write("bin/xdg-settings", "#!/bin/sh\necho google-chrome-stable.desktop\n")
+        for stub in ["google-chrome-stable", "xdg-settings"]:
+            os.chmod(c.work + "/bin/" + stub, 0o755)
         c.start()
         bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address"], stdout=subprocess.PIPE, text=True)
         c.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
@@ -472,11 +475,12 @@ def twice(port):
         c.check("the version from the beginning is gone", not os.path.exists(c.work + "/home/.local/lib/remoteanything/" + first))
         click = ["busctl", "--address=" + c.env["DBUS_SESSION_BUS_ADDRESS"], "call",
                  "org.kde.StatusNotifierItem-%d-1" % tray.pid, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", "0", "0"]
-        said = subprocess.run(click, env=c.env, capture_output=True, text=True, timeout=30)
-        end = time.monotonic() + 15
+        said, end = "", time.monotonic() + 15
         while not os.path.exists(c.work + "/opened") and time.monotonic() < end:
-            time.sleep(0.2)
-        opened = open(c.work + "/opened").read() if os.path.exists(c.work + "/opened") else said.stderr
+            # The new version needs a moment to reach the bus.
+            said = subprocess.run(click, env=c.env, capture_output=True, text=True, timeout=30).stderr
+            time.sleep(1)
+        opened = open(c.work + "/opened").read() if os.path.exists(c.work + "/opened") else print(said) or ""
         c.check("a click opens the window", "--app=http://127.0.0.1:" in opened)
         subprocess.run([program, *root, "--quit"], env=c.env, check=True, timeout=30)
         c.check("both end when asked", tray.wait(10) == 0)
@@ -520,7 +524,8 @@ def guarded(run, port):
         failed.append(run.__name__)
 
 
-runs = [threading.Thread(target=guarded, args=(run, 29801 + i)) for i, run in enumerate([works, goes_back, cut_off, not_installed, twice])]
+runs = [threading.Thread(target=guarded, args=(run, 29801 + i)) for i, run in enumerate([works, goes_back, cut_off, not_installed, twice])
+        if run.__name__ in (sys.argv[1:] or run.__name__)]
 for run in runs:
     run.start()
 for run in runs:
