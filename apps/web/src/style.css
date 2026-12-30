@@ -1348,8 +1348,8 @@ label.list-main > input {
 .mouse-media {
   gap: 1px;
   border-radius: 16px;
-  background: var(--line);
-  overflow: hidden;
+  background: var(--track);
+  overflow: clip;
 }
 
 .joined .control,
