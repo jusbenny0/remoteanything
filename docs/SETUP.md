@@ -5,10 +5,11 @@ curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/
 ```
 
 Downloads the latest release and checks its sum, installs it into `~/.local`,
-starts the agent now and at every login, checks the computer and shows the
-pairing code. The administrator password is needed at most once, for the steps
-below. The same command updates it. `remoteanything-uninstall` removes it
-again.
+starts the agent now and at every login, and opens [the window](#the-window),
+which does the rest. The administrator password is needed at most once, for the
+steps below. The same command updates it. `remoteanything-uninstall` removes it
+again. Without a desktop, over SSH, without `pkexec` or with `--terminal` the
+questions come in the terminal instead.
 
 The sum finds a damaged download. It lies next to the archive, so it does not
 protect from somebody who can change the release.
@@ -19,6 +20,45 @@ are links to it. The version before stays until the next update.
 
 Needed: a systemd desktop session, libxkbcommon, WirePlumber (`wpctl`) for the
 volume. The ready made programs run on x86_64 with glibc 2.35 or newer.
+
+### Packages for Linux
+
+From the first release that has them: `remoteanything-x86_64.rpm` for Fedora and
+`remoteanything-amd64.deb` for Debian from 12 and Ubuntu from 22.04. Open the file
+with a double click, or run `sudo dnf install ./FILE` or `sudo apt install ./FILE`.
+Then open RemoteAnything from the menu of applications. They are not signed, so
+the system may say that it does not know where they come from.
+
+A package starts nothing by itself: only a person who opens the window and
+continues there gets the agent. Removing the package ends it for those who are
+logged in and deletes the rules of the firewall and the access to the mouse and
+keyboard. Settings and paired phones stay.
+
+A package takes the place of a copy from the command above: it removes that copy
+and goes on with the same settings, phones and rules. The other way round,
+`install.sh` stops beside a package. If somebody has another copy anyway, removing
+the package leaves it, the rules and the access alone.
+
+[Signatures](#signatures) tells how to check a package before it is installed.
+
+### Windows
+
+The installer is prepared; the agent for Windows is still being written, see
+[WINDOWS.md](WINDOWS.md). `RemoteAnything-Setup.exe` installs for the current user
+into `%LOCALAPPDATA%\Programs\RemoteAnything`, adds an entry to Start, starts at
+every login and opens the window at the end.
+
+- **The file is not signed.** Windows shows a blue window, *Windows protected your
+  PC*, with *Unknown publisher*. *More info* and then *Run anyway* continue. The
+  browser may warn before, because few people have downloaded the file. With Smart
+  App Control turned on, Windows blocks such files and offers no way to continue.
+- **One question of the administrator**, for *Network Command Shell* by Microsoft
+  Windows. It adds one rule to the firewall, `RemoteAnything`: TCP port 9797, only
+  for the agent, only in networks marked as private. Without it the rest is
+  installed, but the firewall keeps phones out. An update does not ask again.
+- **Removing** in the settings of Windows ends the programs and deletes them, the
+  entry in Start, the start at login and, after the same question, the rule. It
+  asks whether to delete paired phones and settings too.
 
 ### Building it yourself
 
@@ -144,7 +184,34 @@ rm -f /etc/remoteanything.port /etc/remoteanything.opened
 
 Then run `remoteanything-setup` again.
 
-## Pairing
+## The window
+
+RemoteAnything in the menu of applications, or a click on its icon next to the
+clock.
+
+- **The first time** it lists the connected networks. Choose the one at home;
+  nothing is chosen in advance. Below it says what will change in the system, and
+  the question for the password comes only if something does.
+- **Connect a phone** shows the QR code, valid for two minutes. When a phone asks,
+  the window shows its name and a number. Allow it only if the phone shows the
+  same one. Files, the clipboard and the screen are a separate choice, off unless
+  you tick it.
+- **Phones** lists those that are paired. Removing one disconnects it at once.
+
+Closing the window does not end the agent. While a code is valid and the window is
+closed, a phone that asks brings up a notification that opens it again.
+
+The icon has the color of the panel or taskbar and is struck through when the agent
+does not run. Its menu connects a phone, pauses (the agent ends until you resume it or log in
+again) and quits both. Some desktops, for example GNOME, show no such icons;
+everything else works without it.
+
+The window is a page that a small program, `remoteanything`, serves only to a
+browser of the same person on this computer. It needs a browser; one built on
+Chromium shows it as a window of its own, others in a tab. It can do nothing that
+`ractl` cannot.
+
+## Pairing in a terminal
 
 `ractl pair` shows a QR code for two minutes. The camera of the phone opens it
 in the browser, nothing has to be installed. It fits a
@@ -319,11 +386,26 @@ it.
 
 ### Signatures
 
-`remoteanything-x86_64-linux.json` has the version and the sum of the archive.
+`remoteanything-x86_64-linux.json` has the version and the sums of all files of the
+release, also of the packages and the setup for Windows.
 `remoteanything-x86_64-linux.json.sig` is the Ed25519 signature of that file, 64
 bytes. The private key is not on GitHub, also not as a secret of a workflow. The
 public one is in `KEYS` in `crates/daemon/src/update.rs`. An agent refuses a
 release without a right signature, and does not offer it either.
+
+The agent checks the archive by itself. For any other file, download it with these
+two and look:
+
+```sh
+echo MCowBQYDK2VwAyEAspVK3eTUZ4nSfehA1YjSYUo3IreuZHPFur4+hCUit64= | base64 -d >key
+openssl pkeyutl -verify -rawin -pubin -keyform DER -inkey key \
+    -in remoteanything-x86_64-linux.json -sigfile remoteanything-x86_64-linux.json.sig
+grep -c "\"remoteanything-amd64.deb\": \"$(sha256sum <remoteanything-amd64.deb | cut -c 1-64)\"" \
+    remoteanything-x86_64-linux.json
+```
+
+It is the right file if the first says *Signature Verified Successfully* and the
+second prints 1.
 
 There is a second, empty place for the next key. To change it, put the new public
 key there, publish that version signed with the old key, and sign with the new
@@ -347,7 +429,7 @@ scripts/sign-release.sh release KEY.pem
 gh release upload v0.2.0 release/remoteanything-x86_64-linux.json.sig
 ```
 
-The script needs OpenSSL 3. It compares the sums, signs, and writes the signature
+The script needs OpenSSL 3. It compares the sums of all files, signs, and writes the signature
 only if a public key in the source fits. It does not look into the archive: what
 you sign is what GitHub built from the tag, so look at the tag and at the run that
 built it first. A release that is published without the signature is refused by

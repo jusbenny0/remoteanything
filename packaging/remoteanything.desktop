@@ -1,0 +1,19 @@
+[Desktop Entry]
+Type=Application
+Name=RemoteAnything
+Comment=Control this computer from your phone
+Comment[cs]=Ovládání počítače z telefonu
+Exec=@BINDIR@/remoteanything
+# Not in the menu after going back to a version without it.
+TryExec=@BINDIR@/remoteanything
+Icon=remoteanything
+Terminal=false
+Categories=Utility;RemoteAccess;
+Keywords=phone;remote;mouse;keyboard;telefon;ovladač;
+StartupNotify=false
+Actions=pair;
+
+[Desktop Action pair]
+Name=Connect a phone
+Name[cs]=Připojit telefon
+Exec=@BINDIR@/remoteanything --pair
