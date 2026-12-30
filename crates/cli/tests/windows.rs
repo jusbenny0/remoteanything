@@ -101,13 +101,13 @@ async fn windows() {
 
     // The agent tells about a change by itself.
     let caller = app.connect_device(&app.devices.list()[0]).unwrap();
-    let (out, mut events) = tokio::sync::mpsc::channel(8);
-    let _watch = app.observe(&caller.caller, vec![Topic::Windows], out).await.unwrap();
-    let first = serde_json::to_string(&events.recv().await.unwrap()).unwrap();
+    let events = Arc::new(remoteanything_daemon::events::Latest::default());
+    let _watch = app.observe(&caller.caller, vec![Topic::Windows], events.clone()).await.unwrap();
+    let first = serde_json::to_string(&events.next().await).unwrap();
     assert!(first.contains("\"One\"") && first.contains("\"Two\""), "{first}");
     phone.request(control(&two, WindowAction::Close)).await.unwrap();
     until(&mut phone, "Two", |w| w.is_none()).await;
-    let next = tokio::time::timeout(Duration::from_secs(2), events.recv()).await.unwrap();
-    assert!(!serde_json::to_string(&next.unwrap()).unwrap().contains("\"Two\""));
+    let next = tokio::time::timeout(Duration::from_secs(2), events.next()).await.unwrap();
+    assert!(!serde_json::to_string(&next).unwrap().contains("\"Two\""));
     app.desk.close().await;
 }

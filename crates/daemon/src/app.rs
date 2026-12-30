@@ -29,6 +29,7 @@ use crate::media::Media;
 use crate::pairing::Pairing;
 use crate::remotes::Remotes;
 use crate::runlog::RunLog;
+use crate::tailscale::Tailscale;
 use crate::windows::Desk;
 use crate::{apps, audio, power, process, web};
 
@@ -56,6 +57,7 @@ pub struct App {
     /// Authenticated connections by owner.
     connections: Mutex<HashMap<u64, Caller>>,
     pub listening: Mutex<Vec<IpAddr>>,
+    pub tailscale: Mutex<Option<Tailscale>>,
     pub discovery_problem: Mutex<Option<String>>,
     next_owner: AtomicU64,
 }
@@ -185,6 +187,7 @@ impl App {
             known: Known::default(),
             connections: Mutex::default(),
             listening: Mutex::default(),
+            tailscale: Mutex::default(),
             discovery_problem: Mutex::default(),
             next_owner: AtomicU64::new(1),
         })
@@ -259,16 +262,30 @@ impl App {
             });
         };
         let port = self.config.port;
+        let name = self.tailscale_name();
         let full = match chosen.parse::<IpAddr>() {
             Ok(ip) => std::net::SocketAddr::new(ip, port).to_string(),
             Err(_) if chosen.contains(':') => chosen.to_lowercase(),
             Err(_) => format!("{}:{port}", chosen.to_lowercase()),
         };
-        let named = std::net::SocketAddr::new(IpAddr::from([0, 0, 0, 0]), port);
-        if addresses.contains(&full) || web::is_own_name(&full, named) {
+        if addresses.contains(&full) || name.is_some_and(|name| full == format!("{name}:{port}")) {
             return Ok(full);
         }
         Err(Failure::bad_request(format!("the agent does not listen on {chosen:?}")))
+    }
+
+    /// Name in Tailscale, if the agent can be reached there.
+    pub fn tailscale_name(&self) -> Option<String> {
+        let tailscale = self.tailscale.lock().unwrap().clone()?;
+        let listening = self.listening.lock().unwrap();
+        tailscale.addresses.iter().any(|ip| listening.contains(ip)).then_some(tailscale.name)
+    }
+
+    /// What a connection that arrived here may call this computer.
+    pub fn own(&self, address: std::net::SocketAddr) -> web::Own {
+        let tailscale = self.tailscale.lock().unwrap();
+        let there = tailscale.as_ref().filter(|t| t.addresses.contains(&address.ip().to_canonical()));
+        web::Own { address, name: there.map(|t| t.name.clone()) }
     }
 
     pub fn status(&self) -> Status {

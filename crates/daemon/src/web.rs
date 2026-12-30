@@ -138,7 +138,7 @@ pub fn picture(kind: &'static str, bytes: Vec<u8>) -> Response {
 
 /// For requests without encryption, which browsers send if a person types only
 /// the address. Nothing else is ever answered there.
-pub fn redirect(request: &Request, own: SocketAddr) -> Result<Response, Infallible> {
+pub fn redirect(request: &Request, own: &Own) -> Result<Response, Infallible> {
     let Some(host) = own_host(request.headers(), own) else {
         return Ok(foreign());
     };
@@ -157,45 +157,43 @@ pub fn foreign() -> Response {
     plain(StatusCode::FORBIDDEN, "this is not an address of this computer")
 }
 
+/// What this computer is called on one connection.
+#[derive(Debug, Clone)]
+pub struct Own {
+    /// Where the connection arrived.
+    pub address: SocketAddr,
+    /// Its name there, as the local Tailscale service says.
+    pub name: Option<String>,
+}
+
+impl Own {
+    /// Exactly the address or the name, with the port. Names that only a
+    /// network or a neighbour vouches for, such as `desk.local`, could belong to
+    /// somebody else tomorrow.
+    pub fn is(&self, host: &str) -> bool {
+        if let Ok(address) = host.parse::<SocketAddr>() {
+            return address.ip() == self.address.ip().to_canonical() && address.port() == self.address.port();
+        }
+        let Some((called, port)) = host.rsplit_once(':') else { return false };
+        port.parse() == Ok(self.address.port())
+            && (called.eq_ignore_ascii_case("localhost") && self.address.ip().to_canonical().is_loopback()
+                || self.name.as_ref().is_some_and(|name| called.eq_ignore_ascii_case(name)))
+    }
+}
+
 /// The `Host` header, if it names this computer.
-pub fn own_host(headers: &HeaderMap, own: SocketAddr) -> Option<&str> {
+pub fn own_host<'a>(headers: &'a HeaderMap, own: &Own) -> Option<&'a str> {
     let mut hosts = headers.get_all(header::HOST).iter();
     let host = hosts.next()?.to_str().ok()?;
-    (hosts.next().is_none() && is_own(host, own, &host_name())).then_some(host)
+    (hosts.next().is_none() && own.is(host)).then_some(host)
 }
 
 /// Browsers send `Origin` with every WebSocket, and no page but the own client
 /// may use one as a bridge. The same goes for names that somebody pointed here.
-pub fn is_allowed(headers: &HeaderMap, own: SocketAddr) -> bool {
+pub fn is_allowed(headers: &HeaderMap, own: &Own) -> bool {
     let Some(host) = own_host(headers, own) else { return false };
     let mut origins = headers.get_all(header::ORIGIN).iter();
     origins.all(|o| o.to_str().ok().and_then(|o| o.strip_prefix("https://")) == Some(host))
-}
-
-fn host_name() -> String {
-    std::fs::read_to_string("/proc/sys/kernel/hostname").unwrap_or_default().trim().to_lowercase()
-}
-
-/// Whether `host:port` names the address this connection arrived at: the
-/// address itself, the host name, or that name from mDNS or Tailscale.
-pub fn is_own_name(host: &str, own: SocketAddr) -> bool {
-    is_own(host, own, &host_name())
-}
-
-fn is_own(host: &str, own: SocketAddr, name: &str) -> bool {
-    if let Ok(address) = host.parse::<SocketAddr>() {
-        return address.ip() == own.ip().to_canonical() && address.port() == own.port();
-    }
-    let Some((called, port)) = host.rsplit_once(':') else { return false };
-    let called = called.to_lowercase();
-    let rest = called.strip_prefix(name).filter(|_| !name.is_empty());
-    let label = |c: char| c.is_ascii_alphanumeric() || ".-_".contains(c);
-    port.parse() == Ok(own.port())
-        && called.chars().all(label)
-        && (called == "localhost" && own.ip().is_loopback()
-            || rest.is_some_and(|r| {
-                r.is_empty() || r == ".local" || r.starts_with('.') && r.ends_with(".ts.net")
-            }))
 }
 
 #[cfg(test)]
@@ -208,7 +206,7 @@ mod tests {
 
     #[test]
     fn only_own_addresses_are_accepted() {
-        let own: SocketAddr = "192.168.1.5:9797".parse().unwrap();
+        let own = &Own { address: "192.168.1.5:9797".parse().unwrap(), name: None };
         let allowed = |host: &str, origin: Option<&str>| {
             let origin = origin.map(|o| ("origin", o));
             is_allowed(&headers(&[&[("host", host)][..], origin.as_slice()].concat()), own)
@@ -232,23 +230,32 @@ mod tests {
 
     #[test]
     fn own_names() {
-        let own = |host: &str| is_own(host, "192.168.1.5:9797".parse().unwrap(), "desk");
-        assert!(own("desk:9797") && own("Desk.local:9797") && own("desk.tail1234.ts.net:9797"));
+        let own = |address: &str, name: Option<&str>, host: &str| {
+            Own { address: address.parse().unwrap(), name: name.map(String::from) }.is(host)
+        };
+        let (remote, name) = ("100.64.0.7:9797", Some("desk.example.ts.net"));
+        assert!(
+            own(remote, name, "desk.example.ts.net:9797") && own(remote, name, "Desk.Example.ts.net:9797")
+        );
+        assert!(own(remote, name, "100.64.0.7:9797") && !own(remote, None, "desk.example.ts.net:9797"));
         for other in [
-            "desk",
-            "desk:80",
-            "desk.evil.example:9797",
-            "deskts.net:9797",
+            "desk:9797",
+            "desk.local:9797",
+            "desk.other.ts.net:9797",
+            "desk.example.ts.net",
+            "desk.example.ts.net:80",
+            "desk.example.ts.net.:9797",
+            "desk.example.ts.net.evil.example:9797",
             "localhost:9797",
             ":9797",
             // Would otherwise get into the header of the policy.
-            "desk.; script-src *;.ts.net:9797",
+            "desk; script-src *;.example.ts.net:9797",
         ] {
-            assert!(!own(other), "{other}");
+            assert!(!own(remote, name, other), "{other}");
         }
-        assert!(is_own("localhost:9797", "127.0.0.1:9797".parse().unwrap(), ""));
-        assert!(is_own("[::1]:9797", "[::1]:9797".parse().unwrap(), ""));
-        assert!(!is_own(":9797", "127.0.0.1:9797".parse().unwrap(), ""));
+        assert!(own("127.0.0.1:9797", None, "localhost:9797") && own("[::1]:9797", None, "[::1]:9797"));
+        assert!(own("[::ffff:127.0.0.1]:9797", None, "127.0.0.1:9797"));
+        assert!(!own("127.0.0.1:9797", None, ":9797"));
     }
 
     #[test]

@@ -134,8 +134,11 @@ pub struct Status {
 pub struct PairingAsk {
     pub device_id: String,
     pub device_name: String,
-    /// For `pin` the code is left out on purpose: it has to be typed.
     pub method: PairMethod,
+    /// The number that the device shows too, only for `qr`. For `pin` it is left
+    /// out on purpose: there it has to be typed.
+    #[serde(default)]
+    pub code: Option<String>,
     pub peer: String,
 }
 

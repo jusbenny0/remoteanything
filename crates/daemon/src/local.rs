@@ -117,7 +117,8 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
             let address = app.pairing_address(address.as_deref())?;
             let secret = app.pairing.open(method);
             opened.1 = true;
-            let others = app.addresses().into_iter().filter(|a| *a != address).collect();
+            let name = app.tailscale_name().map(|name| format!("{name}:{}", app.config.port));
+            let others = app.addresses().into_iter().chain(name).filter(|a| *a != address).collect();
             let fingerprint = handshake::encode(&app.identity.fingerprint);
             let uri = (method == PairMethod::Qr).then(|| {
                 let address = address.clone();

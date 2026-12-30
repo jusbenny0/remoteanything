@@ -1,12 +1,13 @@
 //! What a client sees of the desktop, and telling it when that changes.
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use remoteanything_protocol::computer::{self, Active};
 use remoteanything_protocol::handshake::encode;
 use remoteanything_protocol::message::{Permission, Reply, ServerMessage, Topic};
-use tokio::sync::{Mutex, mpsc};
+use tokio::sync::{Mutex, Notify};
 use tokio::task::JoinSet;
 
 use crate::app::{App, Caller, missing, missing_feature};
@@ -18,6 +19,45 @@ use crate::windows::{Window, Windows};
 const PACE: Duration = Duration::from_millis(100);
 /// How long the list of applications is good enough for naming windows.
 const FRESH: Duration = Duration::from_secs(60);
+
+/// More windows than this are left out, and longer titles are cut.
+const MAX_WINDOWS: usize = 300;
+const MAX_TITLE: usize = 300;
+
+/// Events that wait until the connection has time: the newest of each topic.
+#[derive(Default)]
+pub struct Latest {
+    /// Which `watch` they belong to, and the events.
+    waiting: std::sync::Mutex<(u64, BTreeMap<Topic, Reply>)>,
+    ready: Notify,
+}
+
+impl Latest {
+    /// Forgets what was watched before. Whoever still reports that is ignored.
+    fn restart(&self) -> u64 {
+        let mut waiting = self.waiting.lock().unwrap();
+        *waiting = (waiting.0 + 1, BTreeMap::new());
+        waiting.0
+    }
+
+    fn put(&self, watch: u64, topic: Topic, data: Reply) {
+        let mut waiting = self.waiting.lock().unwrap();
+        if waiting.0 == watch {
+            waiting.1.insert(topic, data);
+            self.ready.notify_one();
+        }
+    }
+
+    pub async fn next(&self) -> ServerMessage {
+        loop {
+            let ready = self.ready.notified();
+            if let Some((_, data)) = self.waiting.lock().unwrap().1.pop_first() {
+                return ServerMessage::Event { data };
+            }
+            ready.await;
+        }
+    }
+}
 
 /// Applications as they were a moment ago.
 #[derive(Default)]
@@ -54,7 +94,7 @@ fn describe(window: &Window, known: &Applications, secret: &str) -> computer::Wi
     let icon = installed.filter(|i| !i.icon.is_empty()).and(app);
     computer::Window {
         id: window.id.clone(),
-        title: window.title.clone(),
+        title: window.title.chars().take(MAX_TITLE).collect(),
         app: app.map(str::to_string).or_else(|| Some(window.app.clone()).filter(|a| !a.is_empty())),
         app_name: installed.map(|i| i.name.clone()),
         icon_url: icon.map(|id| format!("/t/{secret}/app/{id}")),
@@ -70,7 +110,7 @@ impl App {
     pub async fn windows(&self, caller: &Caller, now: &Windows) -> computer::Windows {
         let (known, secret) = (self.known.get().await, encode(&caller.secret));
         computer::Windows {
-            windows: now.windows.iter().map(|w| describe(w, &known, &secret)).collect(),
+            windows: now.windows.iter().take(MAX_WINDOWS).map(|w| describe(w, &known, &secret)).collect(),
             desktops: now.desktops.clone(),
         }
     }
@@ -101,7 +141,7 @@ impl App {
         self: &Arc<Self>,
         caller: &Caller,
         topics: Vec<Topic>,
-        out: mpsc::Sender<ServerMessage>,
+        events: Arc<Latest>,
     ) -> Result<JoinSet<()>, Failure> {
         // Everything is checked before anything starts.
         for topic in &topics {
@@ -113,10 +153,14 @@ impl App {
                 return Err(missing(needed));
             }
         }
+        let mut sources = Vec::new();
+        for topic in BTreeSet::from_iter(topics) {
+            sources.push((topic, self.desk.watch().await?));
+        }
+        let watch = events.restart();
         let mut tasks = JoinSet::new();
-        for topic in std::collections::BTreeSet::from_iter(topics) {
-            let mut desk = self.desk.watch().await?;
-            let (app, caller, out) = (self.clone(), caller.clone(), out.clone());
+        for (topic, mut desk) in sources {
+            let (app, caller, events) = (self.clone(), caller.clone(), events.clone());
             tasks.spawn(async move {
                 let mut last = None;
                 loop {
@@ -127,9 +171,7 @@ impl App {
                         _ => Reply::Windows(app.windows(&caller, &now).await),
                     };
                     if last.as_ref() != Some(&data) {
-                        if out.send(ServerMessage::Event { data: data.clone() }).await.is_err() {
-                            return;
-                        }
+                        events.put(watch, topic, data.clone());
                         last = Some(data);
                     }
                     tokio::time::sleep(PACE).await;
@@ -145,7 +187,24 @@ impl App {
 
 #[cfg(test)]
 mod tests {
+    use futures_util::FutureExt;
+
     use super::*;
+
+    #[tokio::test]
+    async fn only_the_newest_state_waits() {
+        let latest = Latest::default();
+        let volume = |level| Reply::Volume(remoteanything_protocol::message::Volume { level, muted: false });
+        let old = latest.restart();
+        latest.put(old, Topic::Volume, volume(0.1));
+        let new = latest.restart();
+        latest.put(old, Topic::Volume, volume(0.2));
+        for level in [0.3, 0.4] {
+            latest.put(new, Topic::Volume, volume(level));
+        }
+        assert_eq!(latest.next().await, ServerMessage::Event { data: volume(0.4) });
+        assert!(latest.next().now_or_never().is_none());
+    }
 
     #[test]
     fn windows_find_their_application() {

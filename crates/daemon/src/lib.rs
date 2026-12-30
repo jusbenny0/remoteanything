@@ -22,6 +22,7 @@ pub mod process;
 pub mod remotes;
 pub mod runlog;
 pub mod server;
+pub mod tailscale;
 pub mod text;
 pub mod web;
 pub mod windows;
