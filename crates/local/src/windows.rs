@@ -29,7 +29,7 @@ use windows::Win32::Security::{
     OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
     SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
 };
-use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
+use windows::Win32::Storage::FileSystem::{FILE_SHARE_DELETE, FILE_SHARE_READ};
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::core::{BOOL, PCWSTR, PWSTR};
 
@@ -177,7 +177,7 @@ fn is(e: &io::Error, code: u32) -> bool {
 pub struct Listener {
     name: String,
     security: Security,
-    /// While it is open, no other agent can write there.
+    /// While it is open, no other agent can write there, only `forget` it.
     _address: File,
     /// Waits for the next program. There is always one, or the name would be free.
     next: NamedPipeServer,
@@ -188,7 +188,7 @@ impl Listener {
     pub async fn bind(address: &Path) -> Result<Listener> {
         let security = private()?;
         let mut options = File::options();
-        options.write(true).create(true).truncate(true).share_mode(FILE_SHARE_READ.0);
+        options.write(true).create(true).truncate(true).share_mode((FILE_SHARE_READ | FILE_SHARE_DELETE).0);
         let mut file = match options.open(address) {
             Err(e) if is(&e, ERROR_SHARING_VIOLATION.0) => {
                 anyhow::bail!("another remoteanythingd is already running ({})", address.display())
@@ -218,8 +218,10 @@ fn serve(name: &str, security: &Security, first: bool) -> io::Result<NamedPipeSe
     unsafe { options.create_with_security_attributes_raw(name, (&raw mut attributes).cast()) }
 }
 
-/// The pipe disappears with the last instance, and its name leads nowhere.
-pub fn forget(_: &Path) {}
+/// The pipe disappears with its last instance, the file with its name does not.
+pub fn forget(address: &Path) {
+    let _ = std::fs::remove_file(address);
+}
 
 /// What is in it later inherits the same.
 pub fn create_private(dir: &Path) -> io::Result<()> {

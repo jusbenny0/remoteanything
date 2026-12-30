@@ -40,6 +40,7 @@ async fn programs_of_the_user_reach_the_agent() {
     agent.abort();
     let _ = agent.await;
     forget(&address);
+    assert!(!address.exists() && Local::connect(&address).await.is_err());
 }
 
 /// Asks the system, because that is what others see.
@@ -84,6 +85,9 @@ async fn pipes_have_a_new_name_at_every_start() {
         let taken =
             tokio::net::windows::named_pipe::ServerOptions::new().first_pipe_instance(true).create(&name);
         assert!(taken.is_err());
+        // As the agent does it at its end.
+        forget(&address);
+        assert!(!address.exists());
         drop(listener);
         assert!(Local::connect(&address).await.is_err(), "it ended");
         names.insert(name);
