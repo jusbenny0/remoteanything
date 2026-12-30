@@ -339,6 +339,13 @@ answered like an empty clipboard. An empty text clears it. The computer needs
 `wl-clipboard` and a Wayland desktop that shares the clipboard with it, such as
 KDE Plasma, else the answer is `unavailable`.
 
+**Players and sounds.** `art_url` is there if the player names a picture in a
+file; pictures from the internet are left out, because the computer would have
+to load any address that a web page tells a player. `media.set` answers
+`unavailable` if the player does not offer one of the changes, and then changes
+nothing. IDs of sounds come from PipeWire and are never used twice; the number of
+a program changes when it opens its sound again.
+
 **Files.** Paths start with the name of an allowed folder, `Downloads/a/b.pdf`,
 and are never absolute. Which folders are allowed is set on the computer.
 Nothing outside of them is reachable: `..` and symbolic links are `not_found`,

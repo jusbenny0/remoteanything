@@ -39,7 +39,8 @@ use crate::{apps, audio, clipboard, power, process, processes, web};
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
 /// Groups of requests that already work, as named in `docs/PROTOCOL.md`.
-pub const FEATURES: &[&str] = &["apps", "clipboard", "files", "processes", "watch", "windows"];
+pub const FEATURES: &[&str] =
+    &["apps", "audio", "clipboard", "files", "player", "processes", "watch", "windows"];
 const MAX_OUTPUT: usize = 16 * 1024;
 const MAX_ICON: u64 = 512 * 1024;
 
@@ -51,6 +52,7 @@ pub struct App {
     pub limiter: Limiter,
     pub input: InputHandle,
     pub media: Media,
+    pub sounds: audio::Sounds,
     pub remotes: Remotes,
     pub log: RunLog,
     pub admission: Admission,
@@ -195,6 +197,7 @@ impl App {
             limiter: Limiter::default(),
             input,
             media: Media::default(),
+            sounds: audio::Sounds::default(),
             admission: Admission::default(),
             desk: Desk::new(&dirs.runtime),
             known: Known::default(),
@@ -385,13 +388,17 @@ impl App {
     async fn slow(self: Arc<Self>, caller: Caller, request: Request) -> Result<Reply, Failure> {
         Ok(match request {
             Request::Ping => Reply::Empty,
-            Request::MediaPlayers => Reply::Players(self.media.players().await?),
+            Request::MediaPlayers => Reply::Players(self.players(&caller).await?),
             Request::MediaControl { command, player } => {
                 self.media.control(player.as_deref(), command).await?;
                 Reply::Empty
             }
             Request::MediaSeek { offset_ms, player } => {
                 self.media.seek(player.as_deref(), offset_ms).await?;
+                Reply::Empty
+            }
+            Request::MediaSet { player, change } => {
+                self.media.set(player.as_deref(), &change).await?;
                 Reply::Empty
             }
             Request::AppsList => {
@@ -488,6 +495,9 @@ impl App {
             }
             Request::VolumeGet => Reply::Volume(audio::get().await?),
             Request::VolumeSet(change) => Reply::Volume(audio::change(&change).await?),
+            Request::AudioList => Reply::Audio(audio::list().await?),
+            Request::AudioSet { sound, change } => Reply::Audio(audio::change_sound(&sound, &change).await?),
+            Request::AudioOutput { sound } => Reply::Audio(audio::use_output(&sound).await?),
             Request::Power { action, dry_run } => {
                 let started = Instant::now();
                 let result = power::run(action, dry_run || self.config.power_dry_run).await;
@@ -529,10 +539,6 @@ impl App {
             | Request::RemotesDraft { .. }
             | Request::RemotesSave { .. }
             | Request::RemotesRemove { .. }
-            | Request::MediaSet { .. }
-            | Request::AudioList
-            | Request::AudioSet { .. }
-            | Request::AudioOutput { .. }
             | Request::PowerGet
             | Request::PowerCancel
             | Request::BrightnessSet { .. }
@@ -689,6 +695,10 @@ impl App {
                     Some((kind, std::fs::read(path).ok().filter(|_| small)?))
                 });
                 picture.await.ok().flatten().map_or_else(nothing, |(kind, bytes)| web::picture(kind, bytes))
+            }
+            Some(("art", id)) if request.method() == Method::GET && allowed(Permission::Media) => {
+                let picture = self.media.picture(id).await;
+                picture.map_or_else(nothing, |(kind, bytes)| web::picture(kind, bytes))
             }
             _ => nothing(),
         }

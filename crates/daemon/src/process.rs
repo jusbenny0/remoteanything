@@ -23,6 +23,11 @@ impl Drop for Group {
 
 /// Runs `argv` without a shell and returns what it printed.
 pub async fn run(argv: &[&str], timeout: Duration) -> Result<String, Failure> {
+    run_long(argv, timeout, MAX_OUTPUT).await
+}
+
+/// The same for a program that prints more. The rest above `max` is lost.
+pub async fn run_long(argv: &[&str], timeout: Duration, max: usize) -> Result<String, Failure> {
     let (program, args) = argv.split_first().ok_or_else(|| Failure::bad_request("no program given"))?;
     let mut command = Command::new(program);
     command
@@ -41,7 +46,7 @@ pub async fn run(argv: &[&str], timeout: Duration) -> Result<String, Failure> {
     })?;
     let group = Group(child.id().and_then(|id| rustix::process::Pid::from_raw(id as i32)));
     let (out, err) = (child.stdout.take().expect("piped"), child.stderr.take().expect("piped"));
-    let work = async { tokio::join!(read(out), read(err), child.wait()) };
+    let work = async { tokio::join!(read(out, max), read(err, MAX_OUTPUT), child.wait()) };
     let Ok((out, err, status)) = tokio::time::timeout(timeout, work).await else {
         drop(group);
         return Err(Failure::failed(format!("{program} was stopped after {} s", timeout.as_secs())));
@@ -58,10 +63,10 @@ pub async fn run(argv: &[&str], timeout: Duration) -> Result<String, Failure> {
 }
 
 /// Reads to the end but keeps only the beginning.
-async fn read(mut pipe: impl AsyncRead + Unpin) -> String {
+async fn read(mut pipe: impl AsyncRead + Unpin, max: usize) -> String {
     let (mut kept, mut buffer) = (Vec::new(), [0; 4096]);
     while let Ok(n @ 1..) = pipe.read(&mut buffer).await {
-        kept.extend_from_slice(&buffer[..n.min(MAX_OUTPUT - kept.len())]);
+        kept.extend_from_slice(&buffer[..n.min(max - kept.len())]);
     }
     String::from_utf8_lossy(&kept).into_owned()
 }
