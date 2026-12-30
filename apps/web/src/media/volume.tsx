@@ -6,12 +6,13 @@ import { tick } from "../ui/feel.ts";
 import { Icon } from "../ui/icon.tsx";
 import { Slider } from "../ui/slider.tsx";
 
-export function Volume() {
+export function Volume({ wide = false }: { wide?: boolean }) {
   const text = useText();
   const volume = useTopic("volume");
   if (!volume) return null;
   return (
     <Level
+      wide={wide}
       name={text.volume}
       {...volume}
       mute={(muted) => {
@@ -29,10 +30,11 @@ interface LevelProps {
   muted: boolean;
   mute(muted: boolean): void;
   slide(level: number): Promise<unknown>;
+  wide?: boolean;
 }
 
 /** How loud something is, and a button that silences it. */
-export function Level({ name, level, muted, mute, slide }: LevelProps) {
+export function Level({ name, level, muted, mute, slide, wide = false }: LevelProps) {
   const text = useText();
   return (
     <div class="volume">
@@ -51,6 +53,7 @@ export function Level({ name, level, muted, mute, slide }: LevelProps) {
         spoken={percent(level)}
         value={muted ? 0 : level}
         onSlide={slide}
+        wide={wide}
       />
     </div>
   );

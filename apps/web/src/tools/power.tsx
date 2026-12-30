@@ -25,6 +25,8 @@ const SIGNS: Record<Action, IconName> = {
 };
 /** What an agent without the newer requests can do. */
 const ALWAYS: Action[] = ["lock", "suspend", "reboot", "power_off"];
+/** The most used action that takes nothing back: leaving the desk. It is shown large. */
+const MAIN: Action = "lock";
 const MINUTES = [0, 15, 30, 60, 90, 120];
 
 export function Power() {
@@ -34,6 +36,8 @@ export function Power() {
   const newer = session.has("power");
   if (newer && !state) return null;
   const known = state?.actions ?? ALWAYS;
+  const actions = (Object.keys(SIGNS) as Action[]).filter((action) => known.includes(action));
+  const main = actions.includes(MAIN) ? MAIN : undefined;
   const run = async (action: Action) => {
     const request: Request = delay ? { type: "power.schedule", action, after_s: delay * 60 } : { type: "power", action };
     if (!(await act(request))) return;
@@ -41,7 +45,7 @@ export function Power() {
     if (delay) setDelay(0);
   };
   return (
-    <div class="list-page">
+    <div class="list-page power">
       {newer && (
         <div class="group">
           {state?.scheduled && <Scheduled {...state.scheduled} />}
@@ -71,17 +75,28 @@ export function Power() {
           </div>
         </div>
       )}
-      <div class="tiles">
-        {(Object.keys(SIGNS) as Action[]).filter((action) => known.includes(action)).map((action) => (
-          <Sure
-            key={action}
-            class={action === "power_off" ? "control wide harm" : "control"}
-            icon={SIGNS[action]}
-            label={text.powerActions[action]}
-            ask={text.powerSure[action]}
-            onSure={() => void run(action)}
-          />
-        ))}
+      {main && (
+        <Sure
+          class="power-main"
+          icon={SIGNS[main]}
+          label={text.powerActions[main]}
+          ask={text.powerSure[main]}
+          onSure={() => void run(main)}
+        />
+      )}
+      <div class="power-list tiles">
+        {actions
+          .filter((action) => action !== main)
+          .map((action) => (
+            <Sure
+              key={action}
+              class={action === "power_off" ? "control power-row harm" : "control power-row"}
+              icon={SIGNS[action]}
+              label={text.powerActions[action]}
+              ask={text.powerSure[action]}
+              onSure={() => void run(action)}
+            />
+          ))}
       </div>
     </div>
   );

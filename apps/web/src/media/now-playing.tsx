@@ -4,32 +4,68 @@ import { useText } from "../state/text.ts";
 import { Slider } from "../ui/slider.tsx";
 import { ticket } from "../link/ticket.ts";
 import { canSet, change, clock, positionOf } from "./players.ts";
+import { dominant, type RGB } from "./tint.ts";
 
 /** Title and position, with the picture where there is room for it. */
-export function NowPlaying({ player, plain = false }: { player: Player; plain?: boolean }) {
+export function NowPlaying({
+  player,
+  plain = false,
+  wide = false,
+  onColour,
+}: {
+  player: Player;
+  plain?: boolean;
+  /** The playback bar is a broad one that fills the row. */
+  wide?: boolean;
+  /** The colour the picture has, once it is loaded; null when it cannot be read. */
+  onColour?: (url: string, colour: RGB | null) => void;
+}) {
   return (
     <section class="now">
-      {!plain && <Picture url={ticket(player.art_url)} />}
+      {!plain && <Picture url={ticket(player.art_url)} onColour={onColour} />}
       <div class="now-title">
         <h2>{player.title || player.name}</h2>
         {player.artists && player.artists.length > 0 && <p>{player.artists.join(", ")}</p>}
       </div>
-      {player.position_ms != null && player.length_ms ? <Position player={player} length={player.length_ms} /> : null}
+      {player.position_ms != null && player.length_ms ? <Position player={player} length={player.length_ms} wide={wide} /> : null}
     </section>
   );
 }
 
-function Picture({ url }: { url?: string | null | undefined }) {
+function Picture({ url, onColour }: { url?: string | null | undefined; onColour?: (url: string, colour: RGB | null) => void }) {
   const [broken, setBroken] = useState<string | null>(null);
   if (!url || broken === url) return null;
   return (
     <div class="now-picture">
-      <img src={url} alt="" onError={() => setBroken(url)} />
+      <img
+        src={url}
+        alt=""
+        onLoad={(event) => onColour?.(url, colourOf(event.currentTarget))}
+        onError={() => {
+          setBroken(url);
+          onColour?.(url, null);
+        }}
+      />
     </div>
   );
 }
 
-function Position({ player, length }: { player: Player; length: number }) {
+/** The average of the picture as it is drawn, from 16 by 16 points. Null when the page does not allow to read it. */
+function colourOf(image: HTMLImageElement): RGB | null {
+  try {
+    const canvas = document.createElement("canvas");
+    canvas.width = 16;
+    canvas.height = 16;
+    const context = canvas.getContext("2d", { willReadFrequently: true });
+    if (!context) return null;
+    context.drawImage(image, 0, 0, 16, 16);
+    return dominant(context.getImageData(0, 0, 16, 16).data);
+  } catch {
+    return null;
+  }
+}
+
+function Position({ player, length, wide }: { player: Player; length: number; wide: boolean }) {
   const text = useText();
   const [, tick] = useReducer((count: number) => count + 1, 0);
   const runs = player.status === "playing";
@@ -49,6 +85,7 @@ function Position({ player, length }: { player: Player; length: number }) {
           value={position}
           max={length}
           step={1000}
+          wide={wide}
           onChoose={(to) => {
             const position_ms = Math.round(to);
             change(player, { position_ms }, { type: "media.set", player: player.id, position_ms });
