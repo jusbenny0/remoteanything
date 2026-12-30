@@ -344,7 +344,7 @@ async fn everything_stops(end: impl AsyncFnOnce(&Computer, &SigningKey, Client))
         match e {
             Event::Key(code, true) => drop(down.insert(*code)),
             Event::Key(code, false) => drop(down.remove(code)),
-            Event::Rel(..) => {}
+            Event::Rel(..) | Event::Abs(..) => {}
         }
     }
     assert!(down.is_empty(), "still pressed: {down:?}");

@@ -164,6 +164,23 @@ pub fn picture(kind: &'static str, bytes: Vec<u8>) -> Response {
     response
 }
 
+/// A picture of the screen, with its number.
+pub fn frame(number: u64, bytes: Bytes) -> Response {
+    let mut response = Response::new(whole(bytes));
+    let headers = response.headers_mut();
+    headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("image/jpeg"));
+    headers.insert(HeaderName::from_static("x-frame"), number.into());
+    private(headers);
+    response
+}
+
+pub fn nothing_new() -> Response {
+    let mut response = Response::new(whole(Bytes::new()));
+    *response.status_mut() = StatusCode::NO_CONTENT;
+    private(response.headers_mut());
+    response
+}
+
 /// For requests without encryption, which browsers send if a person types only
 /// the address. Nothing else is ever answered there.
 pub fn redirect(request: &Request, own: &Own) -> Result<Response, Infallible> {

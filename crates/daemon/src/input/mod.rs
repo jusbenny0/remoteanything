@@ -20,6 +20,10 @@ use layouts::Layouts;
 pub use queue::InputHandle;
 use typing::{Keyboard, LayoutName, Letter};
 
+const ABS_X: u16 = 0;
+const ABS_Y: u16 = 1;
+/// Largest absolute position.
+const FAR: i32 = 65_535;
 const REL_X: u16 = 0;
 const REL_Y: u16 = 1;
 const REL_HWHEEL: u16 = 6;
@@ -36,6 +40,8 @@ const MAX_SCROLL: f64 = 100.0;
 pub enum Event {
     Key(u16, bool),
     Rel(u16, i32),
+    /// Of the second device, which only knows places.
+    Abs(u16, i32),
 }
 
 /// Something that performs input events; one call is one simultaneous frame.
@@ -45,9 +51,20 @@ pub trait Sink: Send {
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Input {
-    Move { dx: f64, dy: f64 },
+    Move {
+        dx: f64,
+        dy: f64,
+    },
+    /// To a place on all monitors together, both 0 to 1.
+    Place {
+        x: f64,
+        y: f64,
+    },
     Button(Button, Press),
-    Scroll { dx: f64, dy: f64 },
+    Scroll {
+        dx: f64,
+        dy: f64,
+    },
     Combo(String),
     Key(String, Press),
     Text(String),
@@ -101,6 +118,10 @@ fn button_code(button: Button) -> u16 {
 
 /// Adds a movement to the one waiting before it. Returns whether it fitted.
 fn merge(last: &mut Input, next: &Input) -> bool {
+    if let (Input::Place { x, y }, Input::Place { x: new_x, y: new_y }) = (&mut *last, next) {
+        (*x, *y) = (*new_x, *new_y);
+        return true;
+    }
     let (dx, dy, more_x, more_y, limit) = match (last, next) {
         (Input::Move { dx, dy }, Input::Move { dx: x, dy: y }) => (dx, dy, x, y, MAX_STEP),
         (Input::Scroll { dx, dy }, Input::Scroll { dx: x, dy: y }) => (dx, dy, x, y, MAX_SCROLL),
@@ -168,6 +189,9 @@ impl Engine {
     }
 
     fn movement(&mut self, input: &Input) -> Result<(), Failure> {
+        if let Input::Place { x, y } = *input {
+            return self.place(x, y);
+        }
         let events = match *input {
             Input::Move { dx, dy } => {
                 vec![(REL_X, self.whole(0, dx, MAX_STEP)?), (REL_Y, self.whole(1, dy, MAX_STEP)?)]
@@ -189,6 +213,18 @@ impl Engine {
         let frame: Vec<Event> =
             events.into_iter().filter(|(_, v)| *v != 0).map(|(a, v)| Event::Rel(a, v)).collect();
         if frame.is_empty() { Ok(()) } else { self.emit(&frame) }
+    }
+
+    fn place(&mut self, x: f64, y: f64) -> Result<(), Failure> {
+        if ![x, y].iter().all(|v| (0.0..=1.0).contains(v)) {
+            return Err(Failure::bad_request("the place is out of range"));
+        }
+        let [x, y] = [x, y].map(|v| (v * f64::from(FAR)).round() as i32);
+        // The kernel drops a position that is the same as the last one, although
+        // the mouse may have moved the pointer away meanwhile.
+        let beside = |v: i32| if v == 0 { 1 } else { v - 1 };
+        self.emit(&[Event::Abs(ABS_X, beside(x)), Event::Abs(ABS_Y, beside(y))])?;
+        self.emit(&[Event::Abs(ABS_X, x), Event::Abs(ABS_Y, y)])
     }
 
     /// Adds to a running rest and returns the whole part that is due.

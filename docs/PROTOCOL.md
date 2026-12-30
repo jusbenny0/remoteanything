@@ -333,6 +333,12 @@ position needs a desktop that takes absolute positions, so it has a feature of
 its own, `point`. Without it the picture is only for looking, and the pointer is
 moved as with a touchpad.
 
+At most two devices look at the same time. `forbidden` also means that the person
+refused, or did not choose this monitor. After an end the address is 404. The
+list of monitors comes from KWin so far; on other desktops it is `unavailable`,
+and so are the picture and the place. `pointer.move_to` uses the last list and
+does not need a picture, but `screen.monitors` needs the permission `screen`.
+
 **Clipboard.** Nothing is ever read by itself, only for a `clipboard.get`, and
 not while the session is locked. What a password manager marks as secret is
 answered like an empty clipboard. An empty text clears it. The computer needs

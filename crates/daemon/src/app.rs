@@ -34,6 +34,7 @@ use crate::media::{Media, Target};
 use crate::pairing::Pairing;
 use crate::remotes::Remotes;
 use crate::runlog::RunLog;
+use crate::screen::Screens;
 use crate::tailscale::Tailscale;
 use crate::transfer::{Activity, Transfers};
 use crate::windows::Desk;
@@ -42,8 +43,20 @@ use crate::{apps, audio, brightness, clipboard, http, power, process, processes,
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
 /// Groups of requests that already work, as named in `docs/PROTOCOL.md`.
-pub const FEATURES: &[&str] =
-    &["apps", "audio", "clipboard", "controls", "files", "player", "power", "processes", "watch", "windows"];
+pub const FEATURES: &[&str] = &[
+    "apps",
+    "audio",
+    "clipboard",
+    "controls",
+    "files",
+    "player",
+    "point",
+    "power",
+    "processes",
+    "screen",
+    "watch",
+    "windows",
+];
 const MAX_OUTPUT: usize = 16 * 1024;
 const MAX_ICON: u64 = 512 * 1024;
 
@@ -64,6 +77,7 @@ pub struct App {
     pub known: Known,
     pub folders: Folders,
     pub transfers: Transfers,
+    pub screens: Screens,
     pub later: power::Later,
     pub controls: Controls,
     /// Authenticated connections by owner.
@@ -109,6 +123,8 @@ impl Drop for Connection {
         self.caller.gone.cancel();
         self.app.connections.lock().unwrap().remove(&self.caller.owner);
         self.app.transfers.forget(self.caller.owner);
+        // After `gone`, so that nothing new can start.
+        self.app.screens.stop(self.caller.owner);
         self.app.input.release(self.caller.owner);
     }
 }
@@ -208,6 +224,7 @@ impl App {
             known: Known::default(),
             folders,
             transfers: Transfers::default(),
+            screens: Screens::new(&dirs.state),
             later: power::Later::default(),
             controls: Controls::default(),
             connections: Mutex::default(),
@@ -374,7 +391,10 @@ impl App {
             Request::KeyCombo { keys } => Input::Combo(keys),
             Request::KeyEvent { key, action } => Input::Key(key, action),
             Request::TextType { text } => Input::Text(text),
-            Request::PointerMoveTo { .. } => return failed(missing_feature("pointer.move_to")),
+            Request::PointerMoveTo { monitor, x, y } => match self.place(&monitor, x, y) {
+                Ok((x, y)) => Input::Place { x, y },
+                Err(e) => return failed(e),
+            },
             other => {
                 let (gone, work) = (caller.gone.clone(), self.clone().slow(caller.clone(), other));
                 return async move {
@@ -459,6 +479,18 @@ impl App {
                 let outcome = result.as_ref().map(|_| format!("{folder}/{name}")).map_err(Clone::clone);
                 self.record(&caller, "files/upload".into(), Instant::now(), &outcome);
                 Reply::Transfer(result?)
+            }
+            Request::ScreenMonitors => Reply::Monitors(self.monitors().await?),
+            Request::ScreenStart { monitor, max_width, quality } => {
+                let started = Instant::now();
+                let result = self.start_screen(&caller, &monitor, max_width, quality).await;
+                let outcome = result.as_ref().map(|_| monitor).map_err(Clone::clone);
+                self.record(&caller, "screen/start".into(), started, &outcome);
+                Reply::Screen(result?)
+            }
+            Request::ScreenStop => {
+                self.screens.stop(caller.owner);
+                Reply::Empty
             }
             Request::ProcessesList { search } => Reply::Processes(processes::list(&search).await?),
             Request::ProcessesEnd { process, force } => {
@@ -555,9 +587,6 @@ impl App {
             Request::RemotesDraft { .. }
             | Request::RemotesSave { .. }
             | Request::RemotesRemove { .. }
-            | Request::ScreenMonitors
-            | Request::ScreenStart { .. }
-            | Request::ScreenStop
             | Request::WakeList
             | Request::WakeAdd { .. }
             | Request::WakeRemove { .. }
@@ -718,6 +747,14 @@ impl App {
         let caller = self.connections.lock().unwrap().values().find(find).cloned();
         let Some(caller) = caller else { return nothing() };
         let allowed = |p| caller.permissions.contains(&p);
+        if what == "screen" && request.method() == Method::GET && allowed(Permission::Screen) {
+            activity.go_on();
+            let key = request.headers().get("x-key").and_then(|k| handshake::decode(k.to_str().ok()?).ok());
+            let Some(key) = key else { return nothing() };
+            let query = request.uri().query().unwrap_or_default();
+            let after = query.split('&').find_map(|q| q.strip_prefix("after=")?.parse().ok());
+            return self.picture(caller.owner, key, after.unwrap_or(0)).await;
+        }
         match what.split_once('/') {
             Some(("app", id))
                 if request.method() == Method::GET

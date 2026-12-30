@@ -193,7 +193,6 @@ pub async fn serve(app: Arc<App>, stream: TcpStream, peer: IpAddr) -> anyhow::Re
 /// Returns when the connection should end: pages have a fixed time, a file as
 /// long as it makes progress and the device may have it.
 async fn overtime(activity: &Activity) {
-    let mut pages = Instant::now() + PAGES;
     loop {
         match activity.current() {
             Some(moving) => {
@@ -201,9 +200,9 @@ async fn overtime(activity: &Activity) {
                 if moving.stop.is_cancelled() || moving.is_stalled() {
                     return;
                 }
-                pages = Instant::now() + PAGES;
+                activity.go_on();
             }
-            None if Instant::now() >= pages => return,
+            None if activity.since().elapsed() >= PAGES => return,
             None => tokio::time::sleep(TICK).await,
         }
     }

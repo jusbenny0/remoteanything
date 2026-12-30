@@ -73,10 +73,25 @@ impl Moving {
 
 /// What the HTTP connection of a transfer has to know, because a transfer that
 /// makes no progress is not asked for anything.
-#[derive(Default)]
-pub struct Activity(Mutex<Weak<Moving>>);
+pub struct Activity(Mutex<Weak<Moving>>, Mutex<Instant>);
+
+impl Default for Activity {
+    fn default() -> Activity {
+        Activity(Mutex::default(), Mutex::new(Instant::now()))
+    }
+}
 
 impl Activity {
+    /// Pictures of the screen are asked for one after the other.
+    pub fn go_on(&self) {
+        *self.1.lock().unwrap() = Instant::now();
+    }
+
+    /// Since when the time for pages counts.
+    pub fn since(&self) -> Instant {
+        *self.1.lock().unwrap()
+    }
+
     pub fn current(&self) -> Option<Arc<Moving>> {
         self.0.lock().unwrap().upgrade()
     }
