@@ -4,7 +4,8 @@ The agent serves the client itself. A phone needs an address or the QR code,
 nothing from a store. This page is the contract between the client
 (`apps/web`) and the agent; messages are in [PROTOCOL.md](PROTOCOL.md).
 
-Status: agreed, not implemented yet.
+The certificate from Tailscale, `/t/…` and `/run/…` are agreed, but not written
+yet. Everything else here works.
 
 ## Build and embedding
 
@@ -12,7 +13,7 @@ Status: agreed, not implemented yet.
 |---|---|
 | Source | `apps/web` |
 | Output | `apps/web/dist`, **committed**, so that `cargo build` and `install.sh` need no Node |
-| Embedding | `build.rs` puts every file of `dist` into the binary; without `dist` the agent serves a page saying so |
+| Embedding | `build.rs` puts every file of `dist` into the binary |
 | Entry | `index.html`, also for `/`; every other path is a file or 404, routes of the client live in the fragment |
 | File names | fixed, without hashes; the agent sends an `ETag` and `Cache-Control: no-cache` |
 | Limits | at most 16 files, 1 MiB together. The page needs few connections, see below |
@@ -50,7 +51,7 @@ a lost connection. `/run/…` is described under links in the protocol.
 Cookies are never used.
 
 An address may have 16 connections that are not authenticated; idle ones are
-closed after 5 seconds. Requests with a valid ticket do not count.
+closed after 5 seconds, others that only load the client after a minute. Requests with a valid ticket do not count.
 
 Headers of every page:
 
@@ -87,7 +88,7 @@ The client
 
 There is one host in the code, because everything a browser stores belongs to
 one origin. `ractl pair` picks the Tailscale name if its certificate is in use,
-else the address in the home network; `ractl pair --address HOST` picks another
+else the first address in the local network; `ractl pair --address HOST` picks another
 one, and the possible ones are listed below the code.
 
 ## Pairing by code
@@ -176,15 +177,20 @@ else gets its own certificate, whose fingerprint remains the identity of the
 computer in `hello`, pairing and `auth`, whichever certificate was used. Renewal
 therefore does not unpair anything.
 
-## To be verified
+## Tried in browsers
 
-Assumptions about browsers that were not measured yet. The result replaces this
-table in the pull request that implements the server.
+With the own certificate, after accepting the warning, on a computer:
 
-| Question | If not |
-|---|---|
-| Does `wss:` to the same host work after the warning was accepted? Android Chrome, Firefox: expected. **iOS Safari: doubtful** | iPhones need the certificate from Tailscale |
-| Is `isSecureContext` true and `crypto.subtle` present then? | bundled library |
-| Is a service worker refused then? | no installation, a home screen shortcut still works |
-| Do phones resolve `desk.local`? | the QR code carries an address, never this name |
-| Does `connect-src 'self'` cover `wss:` in Safari? | the header names the host explicitly |
+| | Chromium 158 | Firefox 162 |
+|---|---|---|
+| `wss:` to the same host | works | works |
+| `isSecureContext`, `crypto.subtle` | yes | yes |
+| Ed25519 key, not extractable, kept in IndexedDB | works | works |
+| Service worker | **refused** | works |
+| Clipboard, wake lock, motion and microphone interfaces | present | present |
+| Request to another server | blocked by the policy | blocked by the policy |
+
+Not tried yet: any phone. Chrome for Android has the same engine as above.
+**Safari on iPhones is doubtful:** it is said to refuse `wss:` with such a
+certificate. If so, iPhones need the certificate from Tailscale. Whether phones
+resolve `desk.local` is open too, so the QR code carries an address.

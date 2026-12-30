@@ -21,3 +21,4 @@ pub mod remotes;
 pub mod runlog;
 pub mod server;
 pub mod text;
+pub mod web;

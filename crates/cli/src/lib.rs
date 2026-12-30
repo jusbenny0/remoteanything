@@ -77,6 +77,29 @@ impl ServerCertVerifier for Pin {
     }
 }
 
+/// Connects to `host:port` over TLS and returns the fingerprint it showed.
+pub async fn secure(address: &str, pin: Option<Hash>) -> Result<(TlsStream<TcpStream>, Hash)> {
+    let tcp = timeout(CONNECT, TcpStream::connect(address))
+        .await
+        .map_err(|_| anyhow!("{address} does not answer"))?
+        .with_context(|| format!("cannot connect to {address}"))?;
+    tcp.set_nodelay(true)?;
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let algorithms = provider.signature_verification_algorithms;
+    let verifier = Arc::new(Pin { expected: pin, seen: Mutex::new(None), algorithms });
+    let config = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()?
+        .dangerous()
+        .with_custom_certificate_verifier(verifier.clone())
+        .with_no_client_auth();
+    let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
+    // Never the real name, which could select another certificate.
+    let name = ServerName::try_from("remoteanything.local")?;
+    let tls = timeout(CONNECT, connector.connect(name, tcp)).await??;
+    let fingerprint = verifier.seen.lock().unwrap().context("no certificate received")?;
+    Ok((tls, fingerprint))
+}
+
 /// An error reported by the server.
 #[derive(Debug)]
 pub struct Refused {
@@ -109,25 +132,9 @@ impl Client {
     /// Connects to `host:port`. Without a pin, the caller must verify the
     /// fingerprint by comparing the pairing code.
     pub async fn connect(address: &str, pin: Option<Hash>) -> Result<Client> {
-        let tcp = timeout(CONNECT, TcpStream::connect(address))
-            .await
-            .map_err(|_| anyhow!("{address} does not answer"))?
-            .with_context(|| format!("cannot connect to {address}"))?;
-        tcp.set_nodelay(true)?;
-        let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
-        let algorithms = provider.signature_verification_algorithms;
-        let verifier = Arc::new(Pin { expected: pin, seen: Mutex::new(None), algorithms });
-        let config = rustls::ClientConfig::builder_with_provider(provider)
-            .with_safe_default_protocol_versions()?
-            .dangerous()
-            .with_custom_certificate_verifier(verifier.clone())
-            .with_no_client_auth();
-        let connector = tokio_rustls::TlsConnector::from(Arc::new(config));
-        let name = ServerName::try_from("remoteanything.local")?;
-        let tls = timeout(CONNECT, connector.connect(name, tcp)).await??;
+        let (tls, fingerprint) = secure(address, pin).await?;
         let url = format!("wss://{address}/");
         let (socket, _) = timeout(CONNECT, tokio_tungstenite::client_async(url, tls)).await??;
-        let fingerprint = verifier.seen.lock().unwrap().context("no certificate received")?;
         let mut client = Client {
             socket,
             fingerprint,

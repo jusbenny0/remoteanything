@@ -1,6 +1,6 @@
 //! `config.toml`. Every setting has a default; the file is optional.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 use serde::Deserialize;
@@ -33,6 +33,10 @@ pub struct Config {
     /// Keyboard layouts such as `cz` or `cz:qwerty`, for desktops whose
     /// layouts cannot be read. KDE Plasma does not need this.
     pub layouts: Vec<String>,
+    /// Serve the web client from here instead of the embedded one. Only from
+    /// the command line, for work on the client.
+    #[serde(skip)]
+    pub web: Option<PathBuf>,
 }
 
 impl Default for Config {
@@ -46,6 +50,7 @@ impl Default for Config {
             discovery: Announce::Home,
             power_dry_run: false,
             layouts: Vec::new(),
+            web: None,
         }
     }
 }

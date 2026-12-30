@@ -26,7 +26,7 @@ use crate::media::Media;
 use crate::pairing::Pairing;
 use crate::remotes::Remotes;
 use crate::runlog::RunLog;
-use crate::{audio, power, process};
+use crate::{audio, power, process, web};
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
@@ -45,6 +45,7 @@ pub struct App {
     pub remotes: Remotes,
     pub log: RunLog,
     pub admission: Admission,
+    pub web: web::Client,
     /// Authenticated connections by owner: the device and how to end them.
     connections: Mutex<HashMap<u64, (String, CancellationToken)>>,
     pub listening: Mutex<Vec<IpAddr>>,
@@ -158,6 +159,7 @@ impl App {
             devices: Devices::load(&dirs.state)?,
             remotes: Remotes::load(dirs.remotes(), &dirs.state)?,
             log: RunLog::new(&dirs.state),
+            web: config.web.clone().map_or(web::Client::Embedded, web::Client::Directory),
             config,
             pairing: Arc::default(),
             limiter: Limiter::default(),
@@ -221,6 +223,27 @@ impl App {
             .filter(|ip| !ip.is_loopback())
             .map(|ip| std::net::SocketAddr::new(*ip, port).to_string())
             .collect()
+    }
+
+    /// The address in the QR code: the first one, or one the person chose.
+    pub fn pairing_address(&self, chosen: Option<&str>) -> Result<String, Failure> {
+        let addresses = self.addresses();
+        let Some(chosen) = chosen else {
+            return addresses.into_iter().next().ok_or_else(|| {
+                Failure::unavailable("there is no network, or only one that the agent does not listen on")
+            });
+        };
+        let port = self.config.port;
+        let full = match chosen.parse::<IpAddr>() {
+            Ok(ip) => std::net::SocketAddr::new(ip, port).to_string(),
+            Err(_) if chosen.contains(':') => chosen.to_lowercase(),
+            Err(_) => format!("{}:{port}", chosen.to_lowercase()),
+        };
+        let named = std::net::SocketAddr::new(IpAddr::from([0, 0, 0, 0]), port);
+        if addresses.contains(&full) || web::is_own_name(&full, named) {
+            return Ok(full);
+        }
+        Err(Failure::bad_request(format!("the agent does not listen on {chosen:?}")))
     }
 
     pub fn status(&self) -> Status {
