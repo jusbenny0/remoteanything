@@ -1,16 +1,16 @@
-//! The folders a device may see. Every path is opened by the kernel below one
-//! of them, without following symbolic links, and used through that handle.
+//! The folders a device may see. Every path is opened below one of them, without
+//! following links, and used through that handle.
 
-use std::io::Read;
-use std::os::fd::OwnedFd;
+use std::fs::File;
+use std::io::{ErrorKind, Read};
 use std::path::{Path, PathBuf};
 
 use remoteanything_protocol::computer::{Entry, EntryKind, Folder};
-use rustix::fs::{AtFlags, Dir, FileType, Mode, OFlags, ResolveFlags, Stat};
-use rustix::io::Errno;
 use sha2::{Digest, Sha256};
 
 use crate::error::Failure;
+use crate::sys::disk::{self, About};
+use crate::sys::programs;
 
 const PAGE: usize = 500;
 /// Read for one listing; a folder with more is cut there.
@@ -62,17 +62,17 @@ pub struct Folders(Vec<(String, PathBuf)>);
 
 /// Something below an allowed folder, opened.
 pub struct Opened {
-    pub handle: OwnedFd,
-    pub stat: Stat,
+    pub handle: File,
+    pub about: About,
 }
 
 impl Folders {
     /// Those from the settings, else the usual ones such as Downloads.
     pub fn new(chosen: Option<&[String]>) -> Folders {
-        let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+        let home = programs::home();
         let paths = match chosen {
             Some(list) => list.iter().map(|p| expand(p, &home)).collect(),
-            None => usual(&home),
+            None => disk::usual(&home),
         };
         let mut found: Vec<(String, PathBuf)> = Vec::new();
         for path in paths.into_iter().filter(|p: &PathBuf| p.is_absolute()) {
@@ -85,43 +85,33 @@ impl Folders {
     }
 
     /// Opens a path such as `Downloads/a/b.pdf`.
-    pub fn open(&self, path: &str, flags: OFlags) -> Result<Opened, Failure> {
+    pub fn open(&self, path: &str) -> Result<Opened, Failure> {
+        self.open_as(path, false)
+    }
+
+    fn open_as(&self, path: &str, folder: bool) -> Result<Opened, Failure> {
         let missing = || Failure::not_found(format!("there is no {path:?}"));
         let (root, rest) = path.split_once('/').unwrap_or((path, ""));
         let root = &self.0.iter().find(|(name, _)| name == root).ok_or_else(missing)?.1;
         if !rest.is_empty() && !rest.split('/').all(is_name) {
             return Err(missing());
         }
-        let explain = |e| match e {
-            Errno::ACCESS | Errno::PERM => Failure::failed(format!("{path:?} may not be opened")),
-            Errno::NOSYS => Failure::unavailable("files need Linux 5.6 or newer"),
+        let opened = disk::open(root, rest, folder).map_err(|e| match e.kind() {
+            ErrorKind::PermissionDenied => Failure::failed(format!("{path:?} may not be opened")),
+            ErrorKind::Unsupported => Failure::unavailable(e),
             _ => missing(),
-        };
-        // Never waits for the other end of a pipe.
-        let flags = flags | OFlags::CLOEXEC | OFlags::NONBLOCK;
-        let root_flags = OFlags::DIRECTORY | OFlags::CLOEXEC | OFlags::RDONLY;
-        let root = rustix::fs::open(root, root_flags, Mode::empty()).map_err(explain)?;
-        let handle = if rest.is_empty() {
-            root
-        } else {
-            let resolve = ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS | ResolveFlags::NO_MAGICLINKS;
-            rustix::fs::openat2(&root, rest, flags, Mode::empty(), resolve).map_err(explain)?
-        };
-        let stat = rustix::fs::fstat(&handle).map_err(explain)?;
-        match FileType::from_raw_mode(stat.st_mode) {
-            FileType::RegularFile | FileType::Directory => Ok(Opened { handle, stat }),
-            _ => Err(missing()),
-        }
+        })?;
+        Ok(Opened { handle: opened.0, about: opened.1 })
     }
 
     /// Opens a folder.
     pub fn folder(&self, path: &str) -> Result<Opened, Failure> {
-        self.open(path, OFlags::RDONLY | OFlags::DIRECTORY)
+        self.open_as(path, true)
     }
 
     /// Opens a file for reading.
     pub fn file(&self, path: &str) -> Result<Opened, Failure> {
-        let opened = self.open(path, OFlags::RDONLY)?;
+        let opened = self.open(path)?;
         if !opened.is_file() {
             return Err(Failure::bad_request(format!("{path:?} is a folder")));
         }
@@ -133,23 +123,17 @@ impl Folders {
         if path.is_empty() {
             for (name, _) in &self.0 {
                 if let Ok(root) = self.folder(name) {
-                    entries.push(entry(name.clone(), &root.stat).expect("a folder"));
+                    entries.push(entry(name.clone(), &root.about));
                 }
             }
             return Ok(Folder { path: String::new(), entries, next: None });
         }
         let folder = self.folder(path)?;
-        for found in Dir::read_from(&folder.handle).map_err(Failure::failed)?.take(MAX_ENTRIES) {
-            let found = found.map_err(Failure::failed)?;
-            // A name that is not UTF-8 could not be asked for.
-            let Ok(name) = found.file_name().to_str() else { continue };
-            if !is_name(name) || !hidden && name.starts_with('.') {
-                continue;
+        let wanted = |name: &str| is_name(name) && (hidden || !name.starts_with('.'));
+        for (name, about) in disk::entries(&folder.handle, MAX_ENTRIES, wanted).map_err(Failure::failed)? {
+            if hidden || !about.hidden {
+                entries.push(entry(name, &about));
             }
-            let Ok(stat) = rustix::fs::statat(&folder.handle, name, AtFlags::SYMLINK_NOFOLLOW) else {
-                continue;
-            };
-            entries.extend(entry(name.to_string(), &stat));
         }
         entries.sort_by_cached_key(place);
         if let Some(after) = after {
@@ -177,52 +161,47 @@ fn place(e: &Entry) -> (bool, String, String) {
     (e.kind == EntryKind::File, e.name.to_lowercase(), e.name.clone())
 }
 
-fn entry(name: String, stat: &Stat) -> Option<Entry> {
-    let (kind, size) = match FileType::from_raw_mode(stat.st_mode) {
-        FileType::Directory => (EntryKind::Folder, 0),
-        FileType::RegularFile => (EntryKind::File, stat.st_size as u64),
-        _ => return None,
-    };
-    #[allow(clippy::unnecessary_cast)] // Differs between processors.
-    Some(Entry { name, kind, size, modified: stat.st_mtime as i64 })
+fn entry(name: String, about: &About) -> Entry {
+    let (kind, size) = if about.is_file { (EntryKind::File, about.size) } else { (EntryKind::Folder, 0) };
+    Entry { name, kind, size, modified: about.modified }
 }
 
 /// A single name, which cannot lead anywhere else.
 pub fn is_name(name: &str) -> bool {
-    !matches!(name, "" | "." | "..") && name.len() <= 255 && !name.contains(['/', '\0'])
+    !matches!(name, "" | "." | "..")
+        && name.len() <= 255
+        && !name.contains(['/', '\0'])
+        && disk::is_name(name)
 }
 
 impl Opened {
     pub fn is_file(&self) -> bool {
-        FileType::from_raw_mode(self.stat.st_mode) == FileType::RegularFile
+        self.about.is_file
     }
 
     pub fn size(&self) -> u64 {
-        self.stat.st_size as u64
+        self.about.size
     }
 
     /// Changes with the content.
     pub fn version(&self) -> String {
-        let s = &self.stat;
-        let all = format!("{} {} {} {}.{}", s.st_dev, s.st_ino, s.st_size, s.st_mtime, s.st_mtime_nsec);
-        Sha256::digest(all)[..12].iter().map(|b| format!("{b:02x}")).collect()
+        Sha256::digest(&self.about.stamp)[..12].iter().map(|b| format!("{b:02x}")).collect()
     }
 
     /// Where it is now, for a program that only takes a path.
     pub fn path(&self) -> Result<PathBuf, Failure> {
-        use std::os::fd::AsRawFd;
-        std::fs::read_link(format!("/proc/self/fd/{}", self.handle.as_raw_fd())).map_err(Failure::failed)
+        disk::path(&self.handle).map_err(Failure::failed)
     }
 }
 
 /// Whether opening it could run something, judged by name and first bytes.
-pub fn is_program(name: &str, handle: OwnedFd) -> bool {
+pub fn is_program(name: &str, handle: File) -> bool {
     let ending = Path::new(name).extension().map(|e| e.to_string_lossy().to_lowercase());
-    if ending.is_some_and(|e| PROGRAMS.contains(&e.as_str())) {
+    if ending.is_some_and(|e| PROGRAMS.contains(&e.as_str()) || disk::runs(&e)) {
         return true;
     }
     let mut start = Vec::new();
-    let read = std::fs::File::from(handle).take(64).read_to_end(&mut start);
+    let read = handle.take(64).read_to_end(&mut start);
     read.is_err()
         || [&b"#!"[..], b"\x7fELF", b"MZ"].iter().any(|magic| start.starts_with(magic))
         || start.windows(15).any(|w| w == b"[Desktop Entry]")
@@ -236,34 +215,9 @@ fn expand(path: &str, home: &Path) -> PathBuf {
     }
 }
 
-/// What the desktop calls Downloads, Documents and so on.
-fn usual(home: &Path) -> Vec<PathBuf> {
-    let config = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from).unwrap_or(home.join(".config"));
-    let text = std::fs::read_to_string(config.join("user-dirs.dirs")).unwrap_or_default();
-    let named = |key: &str, english: &str| {
-        let line = text.lines().find_map(|l| l.trim().strip_prefix(&format!("XDG_{key}_DIR="))?.into());
-        let path: Option<&str> = line.map(|v: &str| v.trim_matches('"'));
-        match path {
-            Some(p) => p.strip_prefix("$HOME/").map_or_else(|| PathBuf::from(p), |rest| home.join(rest)),
-            None => home.join(english),
-        }
-    };
-    [
-        named("DOWNLOAD", "Downloads"),
-        named("DOCUMENTS", "Documents"),
-        named("PICTURES", "Pictures"),
-        named("MUSIC", "Music"),
-        named("VIDEOS", "Videos"),
-        named("DESKTOP", "Desktop"),
-    ]
-    .into_iter()
-    // A folder that is turned off points to the home directory.
-    .filter(|p| p != home && *p != home.join("") && p != Path::new("$HOME"))
-    .collect()
-}
-
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
     use std::os::unix::fs::symlink;
 
     use super::*;
@@ -283,7 +237,18 @@ mod tests {
         (dir, folders)
     }
 
+    /// `mklink` makes both kinds, and only administrators may.
+    #[cfg(windows)]
+    fn symlink(to: &str, link: PathBuf) -> std::io::Result<()> {
+        if to == "../secret" {
+            std::os::windows::fs::symlink_file(r"..\secret", link)
+        } else {
+            std::os::windows::fs::symlink_dir(to, link)
+        }
+    }
+
     #[test]
+    #[cfg_attr(windows, ignore = "there are no files on Windows yet")]
     fn nothing_leads_outside() {
         let (dir, f) = folders();
         assert!(f.file("Shared/sub/c.txt").is_ok() && f.folder("Shared/sub").is_ok());
@@ -307,18 +272,20 @@ mod tests {
         }
         assert!(f.file("Shared/sub").is_err() && f.folder("Shared/b.txt").is_err());
         // A pipe would block, and is no file.
+        #[cfg(unix)]
         rustix::fs::mknodat(
             rustix::fs::CWD,
             dir.path().join("Shared/pipe"),
-            FileType::Fifo,
-            Mode::RUSR | Mode::WUSR,
+            rustix::fs::FileType::Fifo,
+            rustix::fs::Mode::RUSR | rustix::fs::Mode::WUSR,
             0,
         )
         .unwrap();
-        assert!(f.file("Shared/pipe").is_err());
+        assert!(f.file("Shared/pipe").is_err(), "also where there is none");
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "there are no files on Windows yet")]
     fn lists_in_order_and_in_pages() {
         let (dir, f) = folders();
         let names = |f: &Folder| f.entries.iter().map(|e| e.name.clone()).collect::<Vec<_>>();
@@ -340,12 +307,14 @@ mod tests {
 
     #[test]
     fn same_names_get_a_number() {
-        let list = ["/a/Films".to_string(), "/b/Films".into(), "relative".into()];
+        let root = if cfg!(windows) { "C:" } else { "" };
+        let list = [format!("{root}/a/Films"), format!("{root}/b/Films"), "relative".into()];
         let names: Vec<_> = Folders::new(Some(&list)).0.into_iter().map(|(n, _)| n).collect();
         assert_eq!(names, ["Films", "Films 2"]);
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "there are no files on Windows yet")]
     fn programs_are_recognised() {
         let (dir, f) = folders();
         let is = |name: &str, content: &[u8]| {

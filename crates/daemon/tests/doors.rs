@@ -1,6 +1,8 @@
 //! Runs `doors.sh`, which builds networks out of namespaces. That needs `unshare`,
 //! `ip`, `nsenter`, `curl` and `ping`, and a system that allows it without root.
 
+#![cfg(target_os = "linux")]
+
 use std::io::Write;
 use std::process::Command;
 
