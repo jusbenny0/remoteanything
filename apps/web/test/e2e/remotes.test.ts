@@ -205,12 +205,12 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await page.locator("details").getByRole("switch", { name: "Kodi" }).and(page.locator(":focus")).waitFor();
     });
 
-    test("a remote that another phone turned off says so and leads to the list", async () => {
+    for (const [did, code] of [["turned off", "not_approved"], ["removed", "not_found"]] as const) test(`a remote that another phone ${did} says so and leads to the list`, async () => {
       const { page, agent } = phone;
       await phone.pair("#remote/slides");
       await button("Next").waitFor();
       agent.world.perform({ type: "catalogue.disable", remote: "slides" });
-      agent.refuses.set("remotes.run", "not_approved");
+      agent.refuses.set("remotes.run", code);
       await button("Next").click();
       await page.getByText("This remote was turned off.").waitFor();
       await page.getByRole("status").getByRole("button", { name: "Remotes" }).click();

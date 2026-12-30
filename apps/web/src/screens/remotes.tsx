@@ -46,7 +46,7 @@ export function Remotes() {
     description: inLanguage(remote, language(), remote.description ?? ""),
     original: `${remote.name} ${remote.description ?? ""}`,
     ready: remote.approved && !remote.missing_programs?.length,
-    waits: !remote.approved && isFromHere(remote.id),
+    waits: !remote.approved && (remote.own || isFromHere(remote.id)),
     note: remote.approved ? !!remote.missing_programs?.length && text.programMissing : text.notAllowed,
     to: `remote/${remote.id}` as const,
   }));

@@ -173,6 +173,17 @@ for (const engine of ["chromium", "firefox"] as const) {
       await button("Done").click();
       await button("Save").click();
       await button("Play").waitFor();
+      await page.getByRole("heading", { name: "Couch" }).waitFor();
+
+      // A link would let others use it, so that needs an approval.
+      await page.goto(`${phone.address}/#actions`);
+      await button("Add").click();
+      await button("Couch").click();
+      await button("Play").click();
+      await button("Change Play").click();
+      await button("Remove from quick actions").waitFor();
+      assert.equal(await button("Link and QR code").count(), 0);
+      await page.goto(`${phone.address}/#remote/couch`);
 
       // With a command it has to wait, and says for what.
       await button("Edit").click();

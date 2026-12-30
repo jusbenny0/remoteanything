@@ -17,7 +17,7 @@ import type { IconName } from "../ui/icon.tsx";
 import { Icon } from "../ui/icon.tsx";
 import { Pick } from "../ui/pick.tsx";
 import { Sure } from "../ui/sure.tsx";
-import { useContext, useEffect, useRef, useState } from "preact/hooks";
+import { useContext, useLayoutEffect, useRef, useState } from "preact/hooks";
 
 export const canEdit = (): boolean => session.has("edit") && session.allows("edit");
 
@@ -31,7 +31,8 @@ const Marked = createContext(false);
 function useMarks(here: string) {
   const [isMarked] = useState(incomplete === here);
   const page = useRef<HTMLDivElement>(null);
-  useEffect(() => {
+  // Still within the touch that led here, otherwise no keyboard would come up.
+  useLayoutEffect(() => {
     if (isMarked) page.current!.querySelector<HTMLElement>(".missing")?.focus();
     return () => {
       incomplete = "";

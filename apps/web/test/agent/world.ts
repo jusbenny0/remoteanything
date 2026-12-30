@@ -142,6 +142,7 @@ export class World {
             ...(apps && { apps }),
             permissions: permissions ?? [],
             approved: !this.unapproved.includes(id),
+            ...(this.trusts && this.saved.has(id) && { own: true, ...(!this.unapproved.includes(id) && { unreviewed: true }) }),
             ...(this.missing[id] && { missing_programs: this.missing[id] }),
             ...(translations && { translations }),
           })),

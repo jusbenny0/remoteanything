@@ -4,8 +4,14 @@ import { sayWhy } from "../state/notice.ts";
 import { read, write } from "../state/storage.ts";
 import { Value } from "../state/value.ts";
 
+/**
+ * `own`: this device saved it and may change it. `unreviewed`: nobody approved it, but it
+ * does no more than the device may do itself. Older agents know neither.
+ */
+type Entry = RemoteSummary & { own?: boolean; unreviewed?: boolean };
+
 /** Kept from the last time, so that the list is there before the connection. */
-export const remotes = new Value<RemoteSummary[]>(read<RemoteSummary[]>("remotes") ?? []);
+export const remotes = new Value<Entry[]>(read<Entry[]>("remotes") ?? []);
 export const favourites = new Value<readonly string[]>(read<string[]>("favourites") ?? []);
 
 export async function refresh(): Promise<void> {
