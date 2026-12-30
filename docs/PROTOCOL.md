@@ -53,12 +53,15 @@ without an `id`.
 ```
 
 `data` is absent when there is nothing to return, otherwise an object with one
-key naming the payload. Pointer, key and text messages are performed in the
-order they were sent; other requests run side by side, so answers may overtake
-each other. At most 32 requests are in progress; 256 more may wait, beyond
-that they are answered with `rate_limited`. Letting go of a key or button that
-is down is always accepted. Movements and scrolling without an `id` that have
-to wait are added together.
+key naming the payload.
+
+Pointer, key and text messages of one connection are performed in the order they
+were sent. Connections take turns, one request or one character of a text at a
+time. A connection has 256 places for them, all together 1024; a key or button
+that is down occupies one for its release, so letting go is always accepted.
+Movements and scrolling that have to wait are added together. Other requests run
+side by side, 32 at a time, and 256 more may wait. Beyond these limits the answer
+is `rate_limited`. Answers may overtake each other.
 Receivers ignore unknown fields. Unknown message types are `bad_request`.
 
 ## Versioning
@@ -165,15 +168,20 @@ changes; the fingerprint proves that it is still the same computer.
 | `remotes.run` | `remote`, `control` | `run` | everything the remote declares |
 
 Keys and buttons that a client holds down are released when it disconnects.
-A key held by several devices goes up with the last of them. Letting go does not
-wait for a text that another device is typing. Within one connection the order
-always stays: `up` sent after a text follows the text.
+A key held by several devices goes up with the last of them. `up` always lets go
+of the physical key that `down` pressed, even if the layout has changed.
 A client that reconnects while a finger is still down has to send `down` again.
 Without `player`, media commands go to the player that is playing, else to a
 paused one. Key names are listed in `crates/protocol/src/keys.rs`; the layout of
 remotes is described in [REMOTES.md](REMOTES.md).
 
-`text.type` either types everything or, with `unsupported_text`, nothing.
+`text.type` types nothing if some character is not available
+(`unsupported_text`). It stops with `failed`, and says after how many
+characters, if a key it needs is held down, or if another device holds Shift,
+Ctrl, Alt or Meta, which would change the meaning. A key or shortcut whose last
+key is already held down is `failed` too. A text waits until another device has
+finished its own, except while its connection holds something down; then the two
+take turns.
 
 ## Errors
 

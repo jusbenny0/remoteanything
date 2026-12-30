@@ -41,9 +41,9 @@ pub struct Keyboard {
     strokes: HashMap<char, Vec<Stroke>>,
 }
 
-/// Text to type while one layout is active.
-#[derive(Debug, PartialEq, Eq)]
-pub struct Segment {
+/// One character: what to press while a layout is active.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Letter {
     pub layout: usize,
     pub strokes: Vec<Stroke>,
 }
@@ -134,36 +134,30 @@ impl Keyboard {
             _ => None,
         }
     }
-
-    fn type_all(&self, text: &str) -> Option<Vec<Stroke>> {
-        text.chars().map(|c| self.strokes(c)).collect::<Option<Vec<_>>>().map(|v| v.concat())
-    }
 }
 
 /// Plans typing with as few layout changes as possible. Characters that no
 /// layout has are returned as the error, and then nothing should be typed.
-pub fn plan(text: &str, keyboards: &[Keyboard], current: usize) -> Result<Vec<Segment>, String> {
+pub fn plan(text: &str, keyboards: &[Keyboard], current: usize) -> Result<Vec<Letter>, String> {
     let text = text.replace("\r\n", "\n").replace('\r', "\n");
+    let letter =
+        |layout: usize, c| Some(Letter { layout, strokes: keyboards.get(layout)?.strokes(c)?.to_vec() });
     let order = || std::iter::once(current).chain((0..keyboards.len()).filter(move |i| *i != current));
-    for layout in order() {
-        if let Some(strokes) = keyboards.get(layout).and_then(|k| k.type_all(&text)) {
-            return Ok(vec![Segment { layout, strokes }]);
-        }
+    // Best is one layout for everything.
+    if let Some(all) = order().find_map(|layout| text.chars().map(|c| letter(layout, c)).collect()) {
+        return Ok(all);
     }
-    let mut segments: Vec<Segment> = Vec::new();
+    let mut letters: Vec<Letter> = Vec::new();
     let mut missing = String::new();
     for c in text.chars() {
-        let last = segments.last().map_or(current, |s| s.layout);
-        let found =
-            std::iter::once(last).chain(order()).find_map(|l| Some((l, keyboards.get(l)?.strokes(c)?)));
-        match (found, segments.last_mut()) {
-            (Some((layout, strokes)), Some(s)) if s.layout == layout => s.strokes.extend(strokes),
-            (Some((layout, strokes)), _) => segments.push(Segment { layout, strokes: strokes.to_vec() }),
-            (None, _) if !missing.contains(c) => missing.push(c),
-            _ => {}
+        let last = letters.last().map_or(current, |l| l.layout);
+        match std::iter::once(last).chain(order()).find_map(|layout| letter(layout, c)) {
+            Some(found) => letters.push(found),
+            None if !missing.contains(c) => missing.push(c),
+            None => {}
         }
     }
-    if missing.is_empty() { Ok(segments) } else { Err(missing) }
+    if missing.is_empty() { Ok(letters) } else { Err(missing) }
 }
 
 #[cfg(test)]
@@ -174,6 +168,17 @@ mod tests {
 
     fn keyboards(names: &[&str]) -> Vec<Keyboard> {
         names.iter().map(|n| Keyboard::compile(&LayoutName::parse(n)).unwrap()).collect()
+    }
+
+    fn strokes(letters: &[Letter]) -> Vec<Stroke> {
+        letters.iter().flat_map(|l| l.strokes.clone()).collect()
+    }
+
+    /// Which layouts a text uses, one after another.
+    fn layouts(text: &str, keyboards: &[Keyboard]) -> Vec<usize> {
+        let mut used: Vec<usize> = plan(text, keyboards, 0).unwrap().iter().map(|l| l.layout).collect();
+        used.dedup();
+        used
     }
 
     /// Reads strokes back the way an application would.
@@ -217,8 +222,7 @@ mod tests {
             let k = keyboards(&[name]);
             let text = format!("Příliš žluťoučký kůň úpěl ďábelské ódy {CZECH} 123 @#$&{{}}[]<>\\|");
             let plan = plan(&text, &k, 0).unwrap();
-            assert_eq!(plan.len(), 1);
-            assert_eq!(read_back(name, &plan[0].strokes), text, "{name}");
+            assert_eq!(read_back(name, &strokes(&plan)), text, "{name}");
         }
     }
 
@@ -226,19 +230,17 @@ mod tests {
     fn us_layout_types_ascii() {
         let k = keyboards(&["us"]);
         let ascii: String = (' '..='~').collect();
-        assert_eq!(read_back("us", &plan(&ascii, &k, 0).unwrap()[0].strokes), ascii);
+        assert_eq!(read_back("us", &strokes(&plan(&ascii, &k, 0).unwrap())), ascii);
         assert_eq!(plan("až😀ž", &k, 0), Err("ž😀".into()));
     }
 
     #[test]
     fn switches_layout_only_when_needed() {
         let k = keyboards(&["us", "cz:qwerty"]);
-        let layouts = |text| plan(text, &k, 0).unwrap().iter().map(|s| s.layout).collect::<Vec<_>>();
-        assert_eq!(layouts("hello"), [0]);
-        assert_eq!(layouts("Příliš žluťoučký"), [1]);
+        assert_eq!(layouts("hello", &k), [0]);
+        assert_eq!(layouts("Příliš žluťoučký", &k), [1]);
         let k = keyboards(&["us", "cz", "ru"]);
-        let layouts = |text| plan(text, &k, 0).unwrap().iter().map(|s| s.layout).collect::<Vec<_>>();
-        assert_eq!(layouts("ř ж ř"), [1, 2, 1]);
+        assert_eq!(layouts("ř ж ř", &k), [1, 2, 1]);
     }
 
     #[test]

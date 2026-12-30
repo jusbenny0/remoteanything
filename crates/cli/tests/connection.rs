@@ -574,22 +574,22 @@ async fn silence_releases_what_is_held() {
     let mut quiet = pc.pair(&key()).await;
     let mut live = pc.pair(&key()).await;
     quiet.request(Request::PointerButton { button: Button::Left, action: Press::Down }).await.unwrap();
-    live.request(Request::KeyEvent { key: "shift".into(), action: Press::Down }).await.unwrap();
+    live.request(Request::KeyEvent { key: "f1".into(), action: Press::Down }).await.unwrap();
     // Keeps the input thread busy for longer than this test takes.
     for _ in 0..3 {
         typist.send(Request::TextType { text: "ř".repeat(4000) }).await.unwrap();
     }
-    // Sent, but the button goes up only after a text, so it still counts as held.
-    quiet.send(Request::TextType { text: "ř".into() }).await.unwrap();
+    // Sent, but the button goes up only after its own text, so it still counts as held.
+    quiet.send(Request::TextType { text: "ř".repeat(4000) }).await.unwrap();
     quiet.send(Request::PointerButton { button: Button::Left, action: Press::Up }).await.unwrap();
     // Receiving answers pings. The quiet one stays connected, but does nothing.
     assert!(tokio::time::timeout(Duration::from_secs(9), live.receive()).await.is_err());
     let events = pc.input.0.lock().unwrap().clone();
     assert!(events.contains(&Event::Key(0x110, false)), "the button is still down");
-    assert!(!events.contains(&Event::Key(42, false)), "the living connection lost its key");
-    live.request(Request::KeyEvent { key: "shift".into(), action: Press::Up }).await.unwrap();
+    assert!(!events.contains(&Event::Key(59, false)), "the living connection lost its key");
+    live.request(Request::KeyEvent { key: "f1".into(), action: Press::Up }).await.unwrap();
     let events = pc.input.0.lock().unwrap().clone();
-    assert!(events.contains(&Event::Key(42, false)) && events.len() < 24_000, "the text still goes on");
+    assert!(events.contains(&Event::Key(59, false)) && events.len() < 24_000, "the text still goes on");
 }
 
 /// The removal may come between the check of the signature and the session.

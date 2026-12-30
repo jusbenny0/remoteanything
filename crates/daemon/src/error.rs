@@ -22,6 +22,10 @@ impl Failure {
         Failure::failed("the connection ended")
     }
 
+    pub fn device() -> Failure {
+        Failure::failed("the input device failed")
+    }
+
     pub fn not_found(message: impl Into<String>) -> Failure {
         Failure::new(ErrorCode::NotFound, message)
     }

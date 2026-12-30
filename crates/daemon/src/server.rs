@@ -1,16 +1,16 @@
 //! WebSocket connections: TLS, pairing, authentication, then requests.
 
-use std::collections::{BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
 use std::time::Duration;
 
 use ed25519_dalek::{Signature, VerifyingKey};
-use futures_util::{SinkExt, StreamExt};
+use futures_util::{FutureExt, SinkExt, StreamExt};
 use remoteanything_protocol::handshake::{self, Nonce, Transcript, decode, encode};
 use remoteanything_protocol::local::{Device, PairingAsk};
 use remoteanything_protocol::message::{
-    Envelope, ErrorCode, PairMethod, Permission, Press, Request, ServerMessage,
+    Envelope, ErrorCode, PairMethod, Permission, Reply, Request, ServerMessage,
 };
 use remoteanything_protocol::{MAX_MESSAGE_BYTES, PROTOCOL_VERSION};
 use tokio::net::{TcpListener, TcpStream};
@@ -24,13 +24,13 @@ use tokio_tungstenite::tungstenite::handshake::server::{ErrorResponse, Request a
 use tokio_tungstenite::tungstenite::http::StatusCode;
 use tokio_tungstenite::tungstenite::protocol::{Message, WebSocketConfig};
 
-use crate::app::{App, Caller};
+use crate::app::{self, App, Caller};
 use crate::config::Announce;
 use crate::discovery::{self, Discovery, HomeNetworks};
 use crate::error::Failure;
 use crate::pairing::Refusal;
 use crate::text::brief;
-use crate::{files, input, net};
+use crate::{files, net};
 
 type Socket = WebSocketStream<TlsStream<TcpStream>>;
 
@@ -436,8 +436,6 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
     // Read ahead, because only reading shows that the device has gone.
     let mut waiting: VecDeque<(Envelope, usize)> = VecDeque::new();
     let mut waiting_bytes = 0;
-    // Keys and buttons that are down once everything accepted is performed.
-    let mut holding: HashSet<u16> = HashSet::new();
     let mut tick = tokio::time::interval(TICK);
     // A late tick must not count the time this loop was busy as silence.
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
@@ -451,18 +449,31 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
             let work = app.handle(caller, request);
             let answers = answers.clone();
             tokio::spawn(async move {
-                let message = match (work.await, id) {
-                    (Ok(data), Some(id)) => Some(ServerMessage::Result { id, data }),
-                    (Ok(_), None) => None,
-                    (Err(e), id) => Some(error(id, e)),
-                };
-                if let Some(m) = message {
+                if let Some(m) = answer(id, work.await) {
                     let _ = answers.send(m).await;
                 }
                 drop(slot);
             });
         }
         tokio::select! {
+            // Answers go before new requests, so they cannot pile up.
+            biased;
+            _ = tick.tick() => {
+                let (every, limit) = if app.input.holds(caller.owner) {
+                    (PING_EVERY_HOLDING, SILENCE_HOLDING)
+                } else {
+                    (PING_EVERY, SILENCE)
+                };
+                silent += 1;
+                if silent > limit {
+                    // Ending the connection releases what it holds.
+                    anyhow::bail!("the device went silent");
+                }
+                if silent % every == 0 {
+                    timeout(HANDSHAKE, socket.send(Message::Ping(Vec::new().into()))).await??;
+                }
+            }
+            Some(message) = outgoing.recv() => send(socket, &message).await?,
             message = socket.next() => {
                 silent = 0;
                 let text = match message {
@@ -476,28 +487,27 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
                     Some(Err(e)) => return Err(e.into()),
                 };
                 match serde_json::from_str::<Envelope>(&text) {
+                    // Input has a queue of its own, which also keeps the order.
+                    Ok(e) if app::is_input(&e.request) => {
+                        let mut work = app.handle(caller, e.request);
+                        if let Some(outcome) = (&mut work).now_or_never() {
+                            if let Some(m) = answer(e.id, outcome) {
+                                send(socket, &m).await?;
+                            }
+                            continue;
+                        }
+                        let answers = answers.clone();
+                        tokio::spawn(async move {
+                            if let Some(m) = answer(e.id, work.await) {
+                                let _ = answers.send(m).await;
+                            }
+                        });
+                    }
+                    Ok(e) if waiting.len() >= MAX_WAITING || waiting_bytes + text.len() > MAX_WAITING_BYTES => {
+                        let full = Failure::new(ErrorCode::RateLimited, "too many requests are waiting");
+                        send(socket, &error(e.id, full)).await?;
+                    }
                     Ok(e) => {
-                        if e.id.is_none()
-                            && let Some((Envelope { id: None, request: last }, _)) = waiting.back_mut()
-                            && input::merge(last, &e.request)
-                        {
-                            continue;
-                        }
-                        let held = input::holds(&e.request);
-                        // Letting go of something is never refused. Each time
-                        // needs an accepted press, which limits it too.
-                        let release = held.is_some_and(|(code, p)| p == Press::Up && holding.contains(&code));
-                        let full = waiting.len() >= MAX_WAITING || waiting_bytes + text.len() > MAX_WAITING_BYTES;
-                        if full && !release {
-                            let full = Failure::new(ErrorCode::RateLimited, "too many requests are waiting");
-                            send(socket, &error(e.id, full)).await?;
-                            continue;
-                        }
-                        match held {
-                            Some((code, Press::Down)) => drop(holding.insert(code)),
-                            Some((code, Press::Up)) => drop(holding.remove(&code)),
-                            _ => {}
-                        }
                         waiting_bytes += text.len();
                         waiting.push_back((e, text.len()));
                     }
@@ -510,25 +520,15 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
             }
             // Only wakes the loop, which then starts what is waiting.
             _ = running.acquire(), if !waiting.is_empty() => {}
-            Some(message) = outgoing.recv() => send(socket, &message).await?,
-            _ = tick.tick() => {
-                // Until it is really up, not only until the release arrived.
-                let holds = !holding.is_empty() || app.input.may_hold(caller.owner);
-                let (every, limit) = if !holds {
-                    (PING_EVERY, SILENCE)
-                } else {
-                    (PING_EVERY_HOLDING, SILENCE_HOLDING)
-                };
-                silent += 1;
-                if silent > limit {
-                    // Ending the connection releases what it holds.
-                    anyhow::bail!("the device went silent");
-                }
-                if silent % every == 0 {
-                    timeout(HANDSHAKE, socket.send(Message::Ping(Vec::new().into()))).await??;
-                }
-            }
         }
+    }
+}
+
+/// Success is only reported to who asked for it.
+fn answer(id: Option<u64>, outcome: Result<Reply, Failure>) -> Option<ServerMessage> {
+    match outcome {
+        Ok(data) => id.map(|id| ServerMessage::Result { id, data }),
+        Err(e) => Some(error(id, e)),
     }
 }
 

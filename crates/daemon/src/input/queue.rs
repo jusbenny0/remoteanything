@@ -1,130 +1,160 @@
-//! What waits for the input thread. It has a fixed ceiling, still accepts every
-//! release, and lets releases overtake text that somebody else is typing.
+//! What every connection waits for and holds down: the only place that knows.
+//!
+//! The rest is derived from it. A request that presses something needs a place
+//! for its release too, so a release always fits, and nothing has to be given
+//! back when a connection leaves or a device fails.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 
-use remoteanything_protocol::keys;
 use remoteanything_protocol::message::{ErrorCode, Press};
 use tokio::sync::oneshot;
 use tokio_util::sync::CancellationToken;
 
-use super::{Engine, Input, button_code};
+use super::worker::{MakeEngine, Worker};
+use super::{Input, merge};
 use crate::error::Failure;
 
-/// Everything that waits, from everybody, including places kept for releases.
-pub const MAX_WAITING: usize = 1024;
-/// Requests of others performed between two keys of a text.
-const MAX_BETWEEN: usize = 64;
-
-struct Job {
-    owner: u64,
-    input: Input,
-    /// Key or button that this holds down or lets go.
-    hold: Option<(u16, Press)>,
-    gone: CancellationToken,
-    done: oneshot::Sender<Result<(), Failure>>,
+/// Places for requests and releases.
+#[derive(Clone, Copy)]
+pub struct Limits {
+    /// Of everybody together.
+    pub total: usize,
+    pub connection: usize,
 }
 
-impl Job {
-    fn is_release(&self) -> bool {
-        matches!(self.hold, Some((_, Press::Up)))
+pub const LIMITS: Limits = Limits { total: 1024, connection: 256 };
+
+type Outcome = Result<(), Failure>;
+
+pub struct Job {
+    pub input: Input,
+    pub gone: CancellationToken,
+    done: oneshot::Sender<Outcome>,
+}
+
+#[derive(Default)]
+pub struct Connection {
+    /// In the order they came. The first one stays here while it is performed.
+    pub jobs: VecDeque<Job>,
+    /// What it holds: the key it asked for, and the physical key that was
+    /// pressed for it, whatever the layout is by now.
+    pub held: BTreeMap<u16, u16>,
+    /// It is gone; what it holds has to go up.
+    pub leaving: bool,
+}
+
+impl Connection {
+    /// Its requests, and the releases that are still to come after them.
+    fn size(&self) -> usize {
+        let mut down: BTreeSet<u16> = self.held.keys().copied().collect();
+        for job in &self.jobs {
+            match job.input.hold() {
+                Some((key, Press::Down)) => drop(down.insert(key)),
+                Some((key, Press::Up)) => drop(down.remove(&key)),
+                _ => {}
+            }
+        }
+        self.jobs.len() + down.len()
     }
 
-    /// Whether this may happen in the middle of a text of somebody else.
-    fn is_harmless(&self) -> bool {
-        self.is_release() || matches!(self.input, Input::Move { .. } | Input::Scroll { .. })
+    fn is_idle(&self) -> bool {
+        self.jobs.is_empty() && self.held.is_empty()
     }
 }
 
 #[derive(Default)]
-struct State {
-    waiting: VecDeque<Job>,
-    /// A place for the release of everything that was pressed, by connection.
-    kept: BTreeMap<u64, BTreeSet<u16>>,
-    /// Connections that ended while they held something.
-    leaving: BTreeSet<u64>,
-    /// Requests being performed: a text, and one of somebody else in between.
-    running: Vec<(u64, Option<(u16, Press)>)>,
-    closed: bool,
+pub struct State {
+    /// Without idle ones.
+    pub connections: BTreeMap<u64, Connection>,
+    pub closed: bool,
 }
 
 impl State {
-    /// Never above [`MAX_WAITING`].
     fn size(&self) -> usize {
-        let kept: usize = self.kept.values().map(BTreeSet::len).sum();
-        self.waiting.len() + kept + self.leaving.len() + self.running.len()
+        self.connections.values().map(Connection::size).sum()
     }
 
-    fn give_up_place(&mut self, owner: u64, code: u16) -> bool {
-        let Some(codes) = self.kept.get_mut(&owner) else { return false };
-        let found = codes.remove(&code);
-        if codes.is_empty() {
-            self.kept.remove(&owner);
+    fn accept(&mut self, owner: u64, job: Job, limits: Limits) -> Outcome {
+        let before = self.size();
+        let connection = self.connections.entry(owner).or_default();
+        // The first request may be in progress already.
+        if connection.jobs.len() > 1 && merge(&mut connection.jobs.back_mut().unwrap().input, &job.input) {
+            let _ = job.done.send(Ok(()));
+            return Ok(());
         }
-        found
+        let own = connection.size();
+        connection.jobs.push_back(job);
+        let new = connection.size();
+        // Always fits for a release: it takes the place of what it lets go.
+        if new > limits.connection || before - own + new > limits.total {
+            connection.jobs.pop_back();
+            self.forget_if_idle(owner);
+            return Err(Failure::new(ErrorCode::RateLimited, "too much input is waiting"));
+        }
+        Ok(())
     }
 
-    /// Finds a place for a request. A press also needs one for its release.
-    fn admit(&mut self, owner: u64, hold: Option<(u16, Press)>) -> bool {
-        let free = MAX_WAITING.saturating_sub(self.size());
-        match hold {
-            Some((code, Press::Up)) => self.give_up_place(owner, code) || free >= 1,
-            Some((code, Press::Down)) if !self.kept.get(&owner).is_some_and(|k| k.contains(&code)) => {
-                let fits = free >= 2;
-                if fits {
-                    self.kept.entry(owner).or_default().insert(code);
-                }
-                fits
-            }
-            _ => free >= 1,
+    pub fn forget_if_idle(&mut self, owner: u64) {
+        if self.connections.get(&owner).is_some_and(Connection::is_idle) {
+            self.connections.remove(&owner);
         }
     }
 
-    fn start(&mut self, index: usize) -> Option<Job> {
-        let job = self.waiting.remove(index)?;
-        self.running.push((job.owner, job.hold));
-        Some(job)
+    /// Whether anybody but this holder keeps a physical key down.
+    pub fn is_shared(&self, owner: u64, key: u16, code: u16) -> bool {
+        self.connections
+            .iter()
+            .any(|(o, c)| c.held.iter().any(|(k, held)| *held == code && (*o, *k) != (owner, key)))
     }
 
-    /// The first request that may interrupt a text of `typing`. It overtakes
-    /// others, but never an earlier request of its own connection.
-    fn start_between(&mut self, typing: u64) -> Option<Job> {
-        let mut passed = BTreeSet::from([typing]);
-        let index = self.waiting.iter().position(|job| {
-            let next = !passed.contains(&job.owner) && job.is_harmless();
-            if !next {
-                passed.insert(job.owner);
-            }
-            next
-        })?;
-        self.start(index)
+    /// Physical keys held by the connections that `whose` selects.
+    pub fn codes(&self, whose: impl Fn(u64) -> bool) -> BTreeSet<u16> {
+        let selected = self.connections.iter().filter(|(owner, _)| whose(**owner));
+        selected.flat_map(|(_, c)| c.held.values().copied()).collect()
     }
 }
 
 #[derive(Default)]
-struct Queue {
+pub struct Queue {
     state: Mutex<State>,
     changed: Condvar,
 }
 
 impl Queue {
-    fn lock(&self) -> MutexGuard<'_, State> {
+    pub fn lock(&self) -> MutexGuard<'_, State> {
         self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    pub fn wait<'a>(&self, state: MutexGuard<'a, State>) -> MutexGuard<'a, State> {
+        self.changed.wait(state).unwrap_or_else(|e| e.into_inner())
+    }
+
+    /// Removes the first request of a connection and answers it.
+    pub fn finish(&self, owner: u64, outcome: Outcome) {
+        let mut state = self.lock();
+        let connection = state.connections.get_mut(&owner).filter(|c| !c.leaving);
+        let job = connection.and_then(|c| c.jobs.pop_front());
+        state.forget_if_idle(owner);
+        drop(state);
+        if let Some(job) = job {
+            let _ = job.done.send(outcome);
+        }
     }
 
     /// Dropping the requests tells everybody who waits for them.
     fn close(&self) {
         let mut state = self.lock();
         state.closed = true;
-        state.waiting.clear();
+        let dropped = std::mem::take(&mut state.connections);
         drop(state);
+        drop(dropped);
         self.changed.notify_all();
     }
 }
 
 /// Closes the queue when the last handle or the thread is gone.
-struct End(Arc<Queue>);
+pub struct End(pub Arc<Queue>);
 
 impl Drop for End {
     fn drop(&mut self) {
@@ -132,25 +162,28 @@ impl Drop for End {
     }
 }
 
-type MakeEngine = Box<dyn FnMut() -> Result<Engine, String> + Send>;
-
 /// Handle to the input thread.
 #[derive(Clone)]
 pub struct InputHandle {
     queue: Arc<End>,
+    limits: Limits,
 }
 
 impl InputHandle {
     /// Starts the thread. The engine is made at the first use and again after
     /// a failure, so granting the permission does not need a restart.
     pub fn start(make: MakeEngine) -> InputHandle {
+        InputHandle::with_limits(make, LIMITS)
+    }
+
+    pub fn with_limits(make: MakeEngine, limits: Limits) -> InputHandle {
         let queue = Arc::new(Queue::default());
-        let worker = Worker { queue: queue.clone(), make, engine: None };
+        let worker = Worker::new(queue.clone(), make);
         std::thread::Builder::new()
             .name("input".into())
             .spawn(move || worker.work())
             .expect("the system can start a thread");
-        InputHandle { queue: Arc::new(End(queue)) }
+        InputHandle { queue: Arc::new(End(queue)), limits }
     }
 
     /// Queues input right away, in call order. The future reports the outcome.
@@ -160,7 +193,7 @@ impl InputHandle {
         owner: u64,
         input: Input,
         gone: &CancellationToken,
-    ) -> impl Future<Output = Result<(), Failure>> + Send + use<> {
+    ) -> impl Future<Output = Outcome> + Send + use<> {
         let queued = self.queue(owner, input, gone);
         async move {
             let stopped = |_| Err(Failure::new(ErrorCode::Failed, "input stopped"));
@@ -173,157 +206,51 @@ impl InputHandle {
         owner: u64,
         input: Input,
         gone: &CancellationToken,
-    ) -> Result<oneshot::Receiver<Result<(), Failure>>, Failure> {
+    ) -> Result<oneshot::Receiver<Outcome>, Failure> {
+        input.check()?;
         let (done, outcome) = oneshot::channel();
-        let hold = match &input {
-            Input::Button(button, press) => Some((button_code(*button), *press)),
-            Input::Key(name, press) => keys::code(&name.to_lowercase()).map(|code| (code, *press)),
-            _ => None,
-        };
         let mut state = self.queue.0.lock();
         // Looked at under the lock: nothing may follow `release`.
         if gone.is_cancelled() {
             return Err(Failure::disconnected());
         }
         if !state.closed {
-            if !state.admit(owner, hold) {
-                return Err(Failure::new(ErrorCode::RateLimited, "too much input is waiting"));
-            }
-            state.waiting.push_back(Job { owner, input, hold, gone: gone.clone(), done });
+            state.accept(owner, Job { input, gone: gone.clone(), done }, self.limits)?;
         }
         drop(state);
         self.queue.0.changed.notify_all();
         Ok(outcome)
     }
 
-    /// Lets go of everything the connection holds, as soon as the key in
-    /// progress is finished. Cancel its input first, otherwise a later request
-    /// could press something again.
+    /// Voids what the connection waits for and lets go of everything it holds,
+    /// as soon as the key in progress is finished. Cancel its input first.
     pub fn release(&self, owner: u64) {
         let mut state = self.queue.0.lock();
-        let holds = state.may_hold(owner);
-        state.kept.remove(&owner);
-        // Dropped outside of the lock, because that wakes who waits for them.
-        let (void, rest) = std::mem::take(&mut state.waiting).into_iter().partition(|j| j.owner == owner);
-        state.waiting = rest;
-        if holds {
-            state.leaving.insert(owner);
-        }
+        let Some(connection) = state.connections.get_mut(&owner) else { return };
+        let void = std::mem::take(&mut connection.jobs);
+        connection.leaving = true;
+        state.forget_if_idle(owner);
         drop(state);
-        for job in Vec::from_iter::<VecDeque<Job>>(void) {
+        for job in void {
             let _ = job.done.send(Err(Failure::disconnected()));
         }
         self.queue.0.changed.notify_all();
     }
 
-    /// Whether a key or button of the connection may still be down.
-    pub fn may_hold(&self, owner: u64) -> bool {
-        self.queue.0.lock().may_hold(owner)
-    }
-}
-
-impl State {
-    fn may_hold(&self, owner: u64) -> bool {
-        let release = |hold: &Option<(u16, Press)>| matches!(hold, Some((_, Press::Up)));
-        self.kept.contains_key(&owner)
-            || self.leaving.contains(&owner)
-            || self.waiting.iter().any(|j| j.owner == owner && release(&j.hold))
-            || self.running.iter().any(|(o, hold)| *o == owner && release(hold))
-    }
-}
-
-struct Worker {
-    queue: Arc<Queue>,
-    make: MakeEngine,
-    engine: Option<Engine>,
-}
-
-impl Worker {
-    fn work(mut self) {
-        let _end = End(self.queue.clone());
-        loop {
-            let mut state = self.queue.lock();
-            while state.waiting.is_empty() && state.leaving.is_empty() && !state.closed {
-                state = self.queue.changed.wait(state).unwrap_or_else(|e| e.into_inner());
-            }
-            if let Some(owner) = state.leaving.pop_first() {
-                drop(state);
-                if let Some(e) = &mut self.engine {
-                    e.release(owner);
-                }
-            } else if let Some(job) = state.start(0) {
-                drop(state);
-                self.perform(job);
-            } else {
-                return;
-            }
-            // A device that failed is removed, and the system lets go of
-            // everything it held.
-            self.engine.take_if(|e| e.is_broken());
-        }
+    /// Whether the connection holds something down or is about to.
+    pub fn holds(&self, owner: u64) -> bool {
+        let press = |job: &Job| matches!(job.input.hold(), Some((_, Press::Down)));
+        let state = self.queue.0.lock();
+        state.connections.get(&owner).is_some_and(|c| !c.held.is_empty() || c.jobs.iter().any(press))
     }
 
-    fn perform(&mut self, job: Job) {
-        if self.engine.is_none() && !job.gone.is_cancelled() {
-            match (self.make)() {
-                Ok(e) => self.engine = Some(e),
-                Err(e) => return finish(&self.queue, job, Err(Failure::new(ErrorCode::Unavailable, e))),
-            }
-        }
-        let Some(engine) = &mut self.engine else {
-            return finish(&self.queue, job, Err(Failure::disconnected()));
-        };
-        let result = engine.perform_with(job.owner, job.input.clone(), &job.gone, &mut |engine| {
-            between(&self.queue, engine, job.owner);
-        });
-        finish(&self.queue, job, result);
+    #[cfg(test)]
+    pub fn size(&self) -> usize {
+        self.queue.0.lock().size()
     }
-}
 
-/// Called between two keys of a text.
-fn between(queue: &Queue, engine: &mut Engine, typing: u64) {
-    for _ in 0..MAX_BETWEEN {
-        let mut state = queue.lock();
-        if let Some(owner) = state.leaving.pop_first() {
-            drop(state);
-            engine.release(owner);
-        } else if let Some(job) = state.start_between(typing) {
-            drop(state);
-            let result = engine.perform(job.owner, job.input.clone(), &job.gone);
-            finish(queue, job, result);
-        } else {
-            return;
-        }
-    }
-}
-
-fn finish(queue: &Queue, job: Job, result: Result<(), Failure>) {
-    let mut state = queue.lock();
-    state.running.pop();
-    if let Some((code, Press::Up)) = job.hold
-        && result.is_err()
-        && !state.leaving.contains(&job.owner)
-    {
-        // Still down, so the release that follows needs its place.
-        state.kept.entry(job.owner).or_default().insert(code);
-    }
-    drop(state);
-    let _ = job.done.send(result);
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_press_needs_a_place_for_its_release() {
-        let mut state = State::default();
-        for code in 0..MAX_WAITING as u16 - 1 {
-            state.kept.entry(1).or_default().insert(code);
-        }
-        assert!(!state.admit(2, Some((42, Press::Down))), "only one place is left");
-        assert!(state.admit(1, Some((7, Press::Up))), "its place was kept");
-        assert_eq!(state.size(), MAX_WAITING - 2);
-        assert!(state.admit(2, Some((42, Press::Down))));
+    #[cfg(test)]
+    pub fn records(&self) -> usize {
+        self.queue.0.lock().connections.len()
     }
 }

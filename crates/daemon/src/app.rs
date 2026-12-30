@@ -111,6 +111,11 @@ fn need(request: &Request) -> Need {
     }
 }
 
+/// Mouse and keyboard requests, which are performed in the order they came.
+pub fn is_input(request: &Request) -> bool {
+    need(request) == Need::Permission(Permission::Input)
+}
+
 impl App {
     pub fn new(dirs: &Dirs, config: Config, input: InputHandle) -> Result<App> {
         dirs.create()?;
