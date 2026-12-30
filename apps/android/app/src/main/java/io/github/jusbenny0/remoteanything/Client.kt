@@ -3,6 +3,7 @@ package io.github.jusbenny0.remoteanything
 import android.annotation.SuppressLint
 import android.content.Context
 import android.net.Uri
+import android.graphics.Bitmap
 import android.net.http.SslError
 import android.webkit.RenderProcessGoneDetail
 import android.webkit.SslErrorHandler
@@ -13,6 +14,7 @@ import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import org.json.JSONObject
@@ -34,6 +36,8 @@ class Client(context: Context, private val computer: Computer, private val on: E
     }
 
     private var hasFailed = false
+    /** The page while it wants the volume buttons. Otherwise they belong to the phone. */
+    private var keys: JavaScriptReplyProxy? = null
 
     init {
         settings.javaScriptEnabled = true
@@ -54,22 +58,34 @@ class Client(context: Context, private val computer: Computer, private val on: E
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
         ) {
             val origin = setOf(computer.origin)
-            WebViewCompat.addWebMessageListener(this, "remoteAnythingApp", origin) { _, message, _, isMain, _ ->
-                if (isMain) hear(JSONObject(message.data ?: "{}"))
+            WebViewCompat.addWebMessageListener(this, "remoteAnythingApp", origin) { _, message, _, isMain, reply ->
+                if (isMain) hear(JSONObject(message.data ?: "{}"), reply)
             }
             WebViewCompat.addDocumentStartJavaScript(this, SCRIPT, origin)
         }
     }
 
-    private fun hear(message: JSONObject) {
+    @SuppressLint("RequiresFeature")
+    private fun hear(message: JSONObject, reply: JavaScriptReplyProxy) {
         when (message.optString("type")) {
             "download" -> message.getString("url").let { if (computer.owns(it)) on.download(it, message.optString("name")) }
             "awake" -> on.stayAwake(message.getBoolean("wanted"))
+            "volume-keys" -> keys = reply.takeIf { message.getBoolean("wanted") }
             "colour" -> on.colour(message.getString("css"))
         }
     }
 
     fun start(fragment: String) = loadUrl("${computer.origin}/$fragment")
+
+    /** Whether the page takes a volume button, [way] is 1 for louder and -1 for quieter. */
+    @SuppressLint("RequiresFeature")
+    fun turn(way: Int, isHeld: Boolean): Boolean {
+        val page = keys ?: return false
+        page.postMessage(JSONObject().put("type", "volume-key").put("way", way).put("held", isHeld).toString())
+        return true
+    }
+
+    fun takesKeys() = keys != null
 
     fun again() {
         hasFailed = false
@@ -106,6 +122,10 @@ class Client(context: Context, private val computer: Computer, private val on: E
             on.unreachable()
         }
 
+        override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+            keys = null
+        }
+
         override fun onPageCommitVisible(view: WebView, url: String) {
             if (!hasFailed) on.appeared()
         }
@@ -126,6 +146,7 @@ class Client(context: Context, private val computer: Computer, private val on: E
          */
         val SCRIPT = """
             (() => {
+              Object.defineProperty(window, "remoteAnythingAppHas", { value: ["volume-keys"] });
               const tell = (message) => remoteAnythingApp.postMessage(JSON.stringify(message));
               const click = HTMLAnchorElement.prototype.click;
               HTMLAnchorElement.prototype.click = function () {

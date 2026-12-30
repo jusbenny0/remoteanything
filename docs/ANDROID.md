@@ -15,6 +15,12 @@ it is talking to **this** computer, and the code scanner. Android 10 or newer.
 To change or forget the computer, hold the icon of the app and choose **Change
 computer**. The same button is there while the computer does not answer.
 
+## Volume buttons
+
+While the page is in front and connected, the buttons on the side of the phone
+change the volume of the computer. The page asks for them, so with an older agent,
+without the permission or with the setting off they change the phone as usual.
+
 ## What is checked
 
 - `res/xml/network.xml` trusts no authority and allows nothing unencrypted. So
@@ -57,5 +63,8 @@ updates install only over an app signed with the same key.
 
 - More computers. The client opens each from its own origin, so the app needs a
   fingerprint for each and a way to delete the storage of one.
+- Volume buttons while the screen is off. A media session with a remote volume
+  could do it. It needs a service with a notification that keeps a connection of
+  the app itself, because the page sleeps then.
 - Finding computers in the network, and going over from the local address to
   Tailscale.

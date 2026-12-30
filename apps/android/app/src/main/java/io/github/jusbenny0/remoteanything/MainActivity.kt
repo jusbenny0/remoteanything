@@ -10,6 +10,7 @@ import android.os.Handler
 import android.os.Looper
 import android.text.InputType
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -99,6 +100,18 @@ class MainActivity : ComponentActivity(), Client.Events {
     override fun onResume() {
         super.onResume()
         if (isLost) client?.again()
+    }
+
+    /** The buttons on the side change the volume of the computer while its page wants them. */
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val way = when (event.keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> 1
+            KeyEvent.KEYCODE_VOLUME_DOWN -> -1
+            else -> 0
+        }
+        val page = client?.takeIf { way != 0 && panel.visibility != View.VISIBLE && it.takesKeys() }
+            ?: return super.dispatchKeyEvent(event)
+        return event.action != KeyEvent.ACTION_DOWN || page.turn(way, event.repeatCount > 0)
     }
 
     override fun onDestroy() {
