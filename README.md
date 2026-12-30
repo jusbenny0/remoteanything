@@ -37,7 +37,8 @@ building it yourself, what the password is for, removing it.
 
 Tried on KDE Plasma 6.8 on Wayland: pairing, mouse, keyboard including Czech,
 media, volume, remotes, MCP. Power actions were only tried as dry runs.
-Missing: Windows, macOS.
+Windows is in the works and was only tried by automatic tests, see
+[docs/WINDOWS.md](docs/WINDOWS.md). Missing: macOS.
 
 ## Parts
 
