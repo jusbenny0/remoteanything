@@ -12,6 +12,7 @@ import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -20,7 +21,8 @@ import android.os.Looper
 import android.util.SizeF
 import android.util.TypedValue
 import android.widget.RemoteViews
-import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 
 enum class Kind(val provider: Class<out Family>) {
     MEDIA(Widget::class.java),
@@ -63,6 +65,7 @@ object Widgets {
     private const val READING = 8_000L
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private val again = Any()
+    private val isReading = AtomicBoolean()
 
     fun ids(context: Context, kind: Kind): IntArray =
         AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context, kind.provider))
@@ -95,7 +98,7 @@ object Widgets {
         if (ids(context, Kind.MEDIA).isNotEmpty() && "media" in link.permissions) {
             val playing = link.ask("media.players").optJSONArray("players")?.let(Playing::of)
             plays(context, playing)
-            if (playing?.art != null && seen.art() == null) seen.keep(link.fetch(playing.art)?.let(Art::read))
+            if (playing?.art != null && !seen.hasArt) seen.keep(link.fetch(playing.art)?.let(Art::read))
         }
         if (ids(context, Kind.LIGHT).isNotEmpty()) lamps(context, link)
     }
@@ -109,6 +112,20 @@ object Widgets {
         }
         Seen(context).lamps = all
         return all
+    }
+
+    /** The cover, or `null` until it is read from the file. Then the widgets are drawn again. */
+    fun art(context: Context): Bitmap? {
+        val seen = Seen(context)
+        seen.art()?.let { return it }
+        if (seen.hasArt && isReading.compareAndSet(false, true)) thread {
+            seen.read()
+            main.post {
+                isReading.set(false)
+                tell(context)
+            }
+        }
+        return null
     }
 
     /** Remembers it, and takes it away again when it is surely over. The phone is not woken for that. */
@@ -192,21 +209,26 @@ class Touches : BroadcastReceiver() {
     private fun shine(context: Context, what: String, widget: Int, value: Int) {
         val seen = Seen(context)
         val lamp = seen.lamp(widget) ?: return
-        val (field, wanted) = when (what) {
-            TURN -> "on" to (value == 1)
-            LEVEL -> "level" to lamp.step(value / 100.0)
-            SHADE -> lamp.ready.getOrNull(value)?.fields() ?: return
-            else -> return
-        }
         val end = goOn()
-        // It follows the finger at once, and goes back if the computer does not do it.
-        seen.put(lamp.with(field, wanted))
-        Widgets.tell(context)
+        // Only what the computer confirmed is kept and shown.
         Outside.work(context, { link ->
-            val now = link.ask("lights.set", "light" to lamp.id, field to wanted).optJSONObject("light")?.let(Lamp::of)
-            seen.put(now ?: throw IOException("no light"))
+            // Somebody may have changed it elsewhere, and a step goes from what it is now.
+            val now = if (what == LEVEL) Widgets.lamps(context, link)?.find { it.id == lamp.id } else lamp
+            val change = when (what) {
+                TURN -> "on" to (value == 1)
+                LEVEL -> now?.let { "level" to it.step(value / 100.0) }
+                SHADE -> lamp.ready.getOrNull(value)?.fields()
+                else -> null
+            } ?: return@work
+            val told = try {
+                link.ask("lights.set", "light" to lamp.id, change).optJSONObject("light")?.let(Lamp::of)
+            } catch (error: Refused) {
+                if (error.code != "not_found") throw error
+                null
+            }
+            // Without an answer about it, it may be gone.
+            if (told != null) seen.put(told) else Widgets.lamps(context, link)
         }) { problem ->
-            if (problem != null) seen.put(lamp)
             Widgets.tell(context, Kind.LIGHT, problem)
             end()
         }

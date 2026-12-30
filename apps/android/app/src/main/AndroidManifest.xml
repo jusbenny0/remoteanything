@@ -72,8 +72,8 @@
             android:taskAffinity=""
             android:theme="@style/Question" />
 
-        <!-- The home screen asks which light it is for. -->
-        <activity android:name=".LightActivity" android:excludeFromRecents="true" android:exported="true" android:taskAffinity="" android:theme="@style/Question" />
+        <!-- Which light it is for. The system starts it for the home screen, so no other app has to. -->
+        <activity android:name=".LightActivity" android:excludeFromRecents="true" android:exported="false" android:taskAffinity="" android:theme="@style/Question" />
         <receiver android:name=".Widget" android:exported="false" android:label="@string/media">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />

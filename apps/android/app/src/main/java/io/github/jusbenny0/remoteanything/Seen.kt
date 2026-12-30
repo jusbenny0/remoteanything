@@ -48,16 +48,29 @@ class Seen(context: Context) {
         return until
     }
 
-    /** The picture that belongs to this, and not to what played before. */
-    fun art(): Bitmap? = if (saved.getString("art", null) == key()) BitmapFactory.decodeFile(picture.path) else null
+    /** Whether there is a picture that belongs to this, and not to what played before. */
+    val hasArt get() = key().let { it != null && it == saved.getString("art", null) }
 
+    /** That picture, once it was read. */
+    fun art(): Bitmap? = ready?.takeIf { (of, _) -> hasArt && of == key() }?.second
+
+    /** Not for the main thread. */
+    fun read() {
+        val key = key()?.takeIf { hasArt } ?: return
+        val art = BitmapFactory.decodeFile(picture.path)
+        if (art != null) ready = key to art else saved.edit { remove("art") }
+    }
+
+    /** Not for the main thread. */
     fun keep(art: Bitmap?) {
         val isKept = art != null && try {
             picture.outputStream().use { art.compress(Bitmap.CompressFormat.PNG, 100, it) }
         } catch (_: IOException) {
             false
         }
-        saved.edit { putString("art", if (isKept) key() else null) }
+        val key = key().takeIf { isKept }
+        ready = if (key != null && art != null) key to art else null
+        saved.edit { putString("art", key) }
     }
 
     private fun key() = saved.getString("title", null)?.let { "$it\n${saved.getString("artist", null)}" }
@@ -83,10 +96,13 @@ class Seen(context: Context) {
     /** Another computer has other lights. */
     fun forget() {
         saved.edit { clear() }
+        ready = null
         picture.delete()
     }
 
     companion object {
+        /** What the picture belongs to, and the picture. */
+        @Volatile private var ready: Pair<String, Bitmap>? = null
         private const val MINUTE = 60_000L
         private val LASTING = mapOf("pair" to R.string.pair_first, "again" to R.string.pair_again, "webview" to R.string.old_webview)
 
