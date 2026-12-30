@@ -10,6 +10,8 @@ name = "Lights"
 description = "Lamp in the study"
 permissions = ["http"]
 http_hosts = ["lamp.local"]    # the only hosts it may contact
+icon = "light"                 # optional
+apps = ["org.kde.kate"]        # optional: offered first while one of these is in use
 
 [[rows]]
 controls = [
@@ -23,9 +25,65 @@ controls = [
 Rows go from top to bottom, controls from left to right. `width` (1 to 12) is
 relative to the other controls in the row.
 
+A row can have `more = true`. Show the other rows in order on first open,
+then reveal the extra rows together on expansion. A client can also show
+all rows. At least one non-empty row must be visible initially. Collapsing
+rows never changes permissions, button IDs, approval or what a client can
+invoke. Include every row in the approval preview.
+
+`apps` contains desktop IDs without the `.desktop` suffix or window classes.
+Use it to suggest a matching remote when active-app reporting is available.
+A match does not focus a window or route key presses. A browser ID cannot
+identify a particular tab.
+
+```toml
+format = 1
+id = "video"
+name = "Video"
+apps = ["vlc", "org.videolan.VLC"]
+permissions = ["media"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "play", label = "Play / pause", actions = [
+    { do = "media", command = "play_pause", player = "vlc" },
+  ] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "back", label = "Back 10 s", actions = [
+    { do = "media_seek", offset_ms = -10000, player = "vlc" },
+  ] },
+]
+```
+
+For these two actions, `player` matches a whole MPRIS ID or a family of
+instances separated by a dot. For example, `vlc` matches `vlc.instance42`
+and excludes `vlcx`. Prefer a playing match, then a paused match. If no
+match exists, return `not_found`. Omit `player` to choose among all players.
+The direct `media.control` and `media.seek` requests still use exact IDs.
+Offsets are signed, nonzero milliseconds that must fit in microseconds on
+D-Bus. Players decide whether a track can seek.
+
+For approved files, `remotes.list` and `ractl remotes` report missing
+bare command names in `missing_programs` when the agent cannot find an
+executable on its PATH. This hint covers action and source commands. It
+does not inspect scripts, explicit paths, arguments or running services.
+Launching the command can still fail after the check.
+
 | Control | Fields |
 |---|---|
-| `button` | `id`, `label`, `actions`, optional `icon`, `width` |
+| `button` | `id`, `label`, `actions`, optional `icon`, `width`; `repeat = true` presses again while held |
+| `button` with `hold` | `id`, `label`, `hold`: a key that is down as long as the button, instead of `actions`; needs `input` |
+| `toggle`¹ | `id`, `label`, `on` and `off` (actions), optional `icon`, `state`, `on_when` |
+| `slider`¹ | `id`, `label`, `min`, `max`, `step` (1), `actions`, optional `state` |
+| `list`¹ | `id`, `label`, `actions`, and `items = [{ value, label }]` or `source`; optional `state` |
+| `field`¹ | `id`, `label`, `actions`: a line of text to write |
+| `value`¹ | `id`, `state`, optional `label`: text from the computer |
+| `now_playing` | picture, title and position; optional `player`; needs `media` |
+| `keyboard` | opens the keyboard, needs `input` |
 | `label` | `text` |
 | `touchpad` | needs `input` |
 | `volume` | slider, needs `audio` |
@@ -34,7 +92,9 @@ relative to the other controls in the row.
 |---|---|---|
 | `keys` | `keys`, for example `ctrl+l` | `input` |
 | `text` | `text` | `input` |
-| `media` | `command`, as in the protocol | `media` |
+| `media` | `command`, as in the protocol; optional `player` | `media` |
+| `media_seek` | signed `offset_ms`, optional `player` | `media` |
+| `focus`¹ | `app`: brings its window to the front or starts it | `windows` |
 | `volume` | `set = { level, delta, mute }` | `audio` |
 | `power` | `action` | `power` |
 | `launch` | `app`: desktop file ID such as `org.kde.dolphin` | `launch` |
@@ -43,9 +103,52 @@ relative to the other controls in the row.
 | `http` | `method`, `url`, optional `headers`, `body` | `http` |
 | `wait` | `ms`, up to 10000 | |
 
+¹ Agreed and accepted in files, but not performed yet; the answer is
+`unavailable`.
+
 Actions run in order and stop at the first failure. Unknown fields, undeclared
 permissions and undeclared hosts make the file invalid. HTTP redirects are not
 followed.
+
+## Values
+
+A toggle, slider, list or field gives its actions a value: `true` or `false`, a
+number, the `value` of the item, or the text. `{value}` stands for it in
+
+- `text`,
+- the arguments of `command`, always as part of one argument,
+- `url` (escaped) and `body` of `http`.
+
+A `script` finds it in the environment variable `VALUE`, never in its source.
+Other places and other controls do not replace anything. A value cannot choose
+the program: `{value}` in the first argument is not replaced.
+
+`state` and `source` say where a shown value comes from:
+
+| `from` | Fields | Permission |
+|---|---|---|
+| `command` | `argv`, `every_s` (5) | `command` |
+| `script` | `interpreter`, `source`, `every_s` | `command` |
+| `http` | `url`, optional `headers`, `pointer` such as `/state/on`, `every_s` | `http` |
+| `player` | `field`: `status` `title` `artist` `album` `shuffle` `repeat` `volume`; optional `player` | `media` |
+| `volume`, `muted` | | `audio` |
+| `brightness` | | `power` |
+
+```toml
+{ type = "toggle", id = "lamp", label = "Lamp",
+  state = { from = "command", argv = ["lamp", "state"], every_s = 10 },
+  on = [{ do = "command", argv = ["lamp", "on"] }],
+  off = [{ do = "command", argv = ["lamp", "off"] }] }
+```
+
+(In a file, TOML wants an inline table on one line.)
+
+Sources run **without anybody pressing a button**, but only in an approved
+remote and only while a phone shows it, at least 2 seconds apart, one at a time
+and at most 5 seconds long. After an action they are read again at once. The
+approval lists them like actions, and the log has one entry when watching
+starts. A source for a `list` prints one item per line, `value` or
+`value<Tab>label`, at most 200.
 
 ## Approval
 

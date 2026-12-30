@@ -153,6 +153,7 @@ pub async fn serve(app: Arc<App>, stream: TcpStream, peer: IpAddr) -> anyhow::Re
         protocol: PROTOCOL_VERSION,
         server_id: app.identity.server_id(),
         server_name: app.config.name.clone(),
+        fingerprint: Some(encode(&app.identity.fingerprint)),
         nonce: encode(&nonce),
     };
     send(&mut socket, &hello).await?;
@@ -371,7 +372,7 @@ async fn pair(app: &App, socket: &mut Socket, request: Request, peer: IpAddr) ->
     if !accepted {
         return Err(guess(ErrorCode::PairingRejected, "pairing was not accepted on the computer"));
     }
-    let permissions = Permission::ALL.to_vec();
+    let permissions = Permission::usual();
     let device = Device {
         id: id.clone(),
         name: device_name,
@@ -428,6 +429,7 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
         device_id: caller.device.clone(),
         permissions: caller.permissions.iter().copied().collect(),
         addresses: app.addresses(),
+        features: app::FEATURES.iter().map(|f| f.to_string()).collect(),
     };
     send(socket, &ok).await?;
 

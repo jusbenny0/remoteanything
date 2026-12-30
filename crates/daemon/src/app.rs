@@ -22,7 +22,7 @@ use crate::files::{self, Dirs};
 use crate::identity::Identity;
 use crate::input::{self, Input, InputHandle};
 use crate::limiter::Limiter;
-use crate::media::Media;
+use crate::media::{Media, Target};
 use crate::pairing::Pairing;
 use crate::remotes::Remotes;
 use crate::runlog::RunLog;
@@ -30,6 +30,8 @@ use crate::{audio, power, process};
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
+/// Groups of requests that already work, as named in `docs/PROTOCOL.md`.
+pub const FEATURES: &[&str] = &[];
 const MAX_OUTPUT: usize = 16 * 1024;
 
 pub struct App {
@@ -97,17 +99,49 @@ fn need(request: &Request) -> Need {
         Request::Ping | Request::RemotesList | Request::RemotesGet { .. } | Request::RemotesRun { .. } => {
             Need::Paired
         }
-        Request::PointerMove { .. }
+        // Every topic has its own permission, checked when it is handled.
+        Request::Watch { .. } => Need::Paired,
+        Request::RemotesSave { .. } | Request::RemotesRemove { .. } => Need::Permission(Permission::Edit),
+        Request::AppsList | Request::AppsStart { .. } => Need::Permission(Permission::Launch),
+        Request::WindowsList
+        | Request::WindowsActive
+        | Request::WindowsControl { .. }
+        | Request::DesktopsSwitch { .. } => Need::Permission(Permission::Windows),
+        Request::FilesList { .. }
+        | Request::FilesOpen { .. }
+        | Request::FilesDownload { .. }
+        | Request::FilesUpload { .. } => Need::Permission(Permission::Files),
+        Request::ProcessesList | Request::ProcessesEnd { .. } => Need::Permission(Permission::Processes),
+        Request::ClipboardGet | Request::ClipboardSet { .. } => Need::Permission(Permission::Clipboard),
+        Request::ScreenMonitors | Request::ScreenStart { .. } | Request::ScreenStop => {
+            Need::Permission(Permission::Screen)
+        }
+        Request::WakeList
+        | Request::WakeAdd { .. }
+        | Request::WakeRemove { .. }
+        | Request::WakeSend { .. } => Need::Permission(Permission::Wake),
+        Request::LinksList | Request::LinksCreate { .. } | Request::LinksRemove { .. } => {
+            Need::Permission(Permission::Links)
+        }
+        Request::PointerMoveTo { .. }
+        | Request::PointerMove { .. }
         | Request::PointerButton { .. }
         | Request::PointerScroll { .. }
         | Request::KeyCombo { .. }
         | Request::KeyEvent { .. }
         | Request::TextType { .. } => Need::Permission(Permission::Input),
-        Request::MediaPlayers | Request::MediaControl { .. } | Request::MediaSeek { .. } => {
-            Need::Permission(Permission::Media)
+        Request::MediaPlayers
+        | Request::MediaControl { .. }
+        | Request::MediaSeek { .. }
+        | Request::MediaSet { .. } => Need::Permission(Permission::Media),
+        Request::VolumeGet
+        | Request::VolumeSet(_)
+        | Request::AudioList
+        | Request::AudioSet { .. }
+        | Request::AudioOutput { .. } => Need::Permission(Permission::Audio),
+        Request::Power { .. } | Request::PowerGet | Request::PowerCancel | Request::BrightnessSet { .. } => {
+            Need::Permission(Permission::Power)
         }
-        Request::VolumeGet | Request::VolumeSet(_) => Need::Permission(Permission::Audio),
-        Request::Power { .. } => Need::Permission(Permission::Power),
     }
 }
 
@@ -234,6 +268,7 @@ impl App {
                 }
                 Input::Text(text)
             }
+            Request::PointerMoveTo { .. } => return failed(missing_feature("pointer.move_to")),
             other => {
                 let (gone, work) = (caller.gone.clone(), self.clone().slow(caller.clone(), other));
                 return async move {
@@ -256,16 +291,17 @@ impl App {
             Request::Ping => Reply::Empty,
             Request::MediaPlayers => Reply::Players(self.media.players().await?),
             Request::MediaControl { command, player } => {
-                self.media.control(player.as_deref(), command).await?;
+                self.media.control(player.as_deref().map(Target::Exact), command).await?;
                 Reply::Empty
             }
             Request::MediaSeek { offset_ms, player } => {
-                self.media.seek(player.as_deref(), offset_ms).await?;
+                self.media.seek(player.as_deref().map(Target::Exact), offset_ms).await?;
                 Reply::Empty
             }
             Request::VolumeGet => Reply::Volume(audio::get().await?),
             Request::VolumeSet(change) => Reply::Volume(audio::change(&change).await?),
-            Request::Power { action, dry_run } => {
+            Request::Power { after_s: Some(_), .. } => return Err(missing_feature("after_s")),
+            Request::Power { action, dry_run, after_s: None } => {
                 let started = Instant::now();
                 let result = power::run(action, dry_run || self.config.power_dry_run).await;
                 let outcome = match &result {
@@ -280,7 +316,8 @@ impl App {
             }
             Request::RemotesList => Reply::Remotes(self.remotes.list()),
             Request::RemotesGet { remote } => Reply::Remote(Box::new(self.remotes.get(&remote)?.remote)),
-            Request::RemotesRun { remote, control } => {
+            Request::RemotesRun { value: Some(_), .. } => return Err(missing_feature("value")),
+            Request::RemotesRun { remote, control, value: None } => {
                 Reply::Run(self.run(&caller, &remote, &control).await?)
             }
             Request::PairRequest { .. }
@@ -291,7 +328,42 @@ impl App {
             | Request::PointerScroll { .. }
             | Request::KeyCombo { .. }
             | Request::KeyEvent { .. }
+            | Request::PointerMoveTo { .. }
             | Request::TextType { .. } => unreachable!("handled before"),
+            Request::RemotesSave { .. }
+            | Request::RemotesRemove { .. }
+            | Request::Watch { .. }
+            | Request::AppsList
+            | Request::AppsStart { .. }
+            | Request::WindowsList
+            | Request::WindowsActive
+            | Request::WindowsControl { .. }
+            | Request::DesktopsSwitch { .. }
+            | Request::FilesList { .. }
+            | Request::FilesOpen { .. }
+            | Request::FilesDownload { .. }
+            | Request::FilesUpload { .. }
+            | Request::ProcessesList
+            | Request::ProcessesEnd { .. }
+            | Request::ClipboardGet
+            | Request::ClipboardSet { .. }
+            | Request::MediaSet { .. }
+            | Request::AudioList
+            | Request::AudioSet { .. }
+            | Request::AudioOutput { .. }
+            | Request::PowerGet
+            | Request::PowerCancel
+            | Request::BrightnessSet { .. }
+            | Request::ScreenMonitors
+            | Request::ScreenStart { .. }
+            | Request::ScreenStop
+            | Request::WakeList
+            | Request::WakeAdd { .. }
+            | Request::WakeRemove { .. }
+            | Request::WakeSend { .. }
+            | Request::LinksList
+            | Request::LinksCreate { .. }
+            | Request::LinksRemove { .. } => return Err(missing_feature("this request")),
         })
     }
 
@@ -343,7 +415,13 @@ impl App {
             Action::Text { text } => {
                 self.input.perform(caller.owner, Input::Text(text.clone()), &caller.gone).await.map(nothing)
             }
-            Action::Media { command } => self.media.control(None, *command).await.map(nothing),
+            Action::Focus { .. } => Err(missing_feature("focus")),
+            Action::Media { command, player } => {
+                self.media.control(player.as_deref().map(Target::App), *command).await.map(nothing)
+            }
+            Action::MediaSeek { offset_ms, player } => {
+                self.media.seek(player.as_deref().map(Target::App), *offset_ms).await.map(nothing)
+            }
             Action::Volume { set } => audio::change(set).await.map(|_| String::new()),
             Action::Power { action } => {
                 power::run(*action, self.config.power_dry_run).await.map(|_| String::new())
@@ -422,6 +500,11 @@ impl Drop for Unfinished<'_> {
 
 fn failed(e: Failure) -> BoxFuture<'static, Result<Reply, Failure>> {
     std::future::ready(Err(e)).boxed()
+}
+
+/// Agreed in the protocol, but not written yet.
+fn missing_feature(what: &str) -> Failure {
+    Failure::unavailable(format!("{what} is not implemented yet"))
 }
 
 fn missing(p: Permission) -> Failure {

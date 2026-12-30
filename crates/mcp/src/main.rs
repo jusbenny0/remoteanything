@@ -117,15 +117,19 @@ fn script(args: ScriptArgs) -> Remote {
         icon: None,
         width: 1,
         actions: vec![Action::Script { interpreter, source, timeout_s }],
+        repeat: false,
+        hold: None,
     };
     Remote {
         format: FORMAT_VERSION,
         id,
         name,
         description,
+        icon: None,
+        apps: Default::default(),
         permissions: BTreeSet::from([Permission::Command]),
         http_hosts: BTreeSet::new(),
-        rows: vec![Row { controls: vec![run] }],
+        rows: vec![Row { more: false, controls: vec![run] }],
     }
 }
 

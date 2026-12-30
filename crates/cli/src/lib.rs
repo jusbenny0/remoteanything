@@ -138,7 +138,7 @@ impl Client {
             next_id: 1,
         };
         match client.receive().await? {
-            ServerMessage::Hello { protocol: PROTOCOL_VERSION, server_id, server_name, nonce } => {
+            ServerMessage::Hello { protocol: PROTOCOL_VERSION, server_id, server_name, nonce, .. } => {
                 client.nonce = decode(&nonce).map_err(anyhow::Error::msg)?;
                 client.server_id = server_id;
                 client.server_name = server_name;
