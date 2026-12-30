@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.jusbenny0.remoteanything"
         minSdk = 29
         targetSdk = 36
-        versionCode = 8
-        versionName = "0.2.2"
+        versionCode = 9
+        versionName = "0.2.3"
     }
     androidResources { localeFilters += listOf("en", "cs") }
     signingConfigs {

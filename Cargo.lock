@@ -2021,7 +2021,7 @@ checksum = "d902046e6a28a1e4c3cab97258a0ce11e994903f01c2d97a9447a0b3df85f4f6"
 
 [[package]]
 name = "remoteanything-cli"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "clap",
@@ -2047,7 +2047,7 @@ dependencies = [
 
 [[package]]
 name = "remoteanything-daemon"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "aws-lc-rs",
@@ -2091,7 +2091,7 @@ dependencies = [
 
 [[package]]
 name = "remoteanything-local"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "getrandom 0.3.4",
@@ -2106,7 +2106,7 @@ dependencies = [
 
 [[package]]
 name = "remoteanything-mcp"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "remoteanything-cli",
@@ -2120,7 +2120,7 @@ dependencies = [
 
 [[package]]
 name = "remoteanything-protocol"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base64 0.22.1",
  "hmac",
@@ -2134,7 +2134,7 @@ dependencies = [
 
 [[package]]
 name = "remoteanything-window"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "anyhow",
  "clap",
