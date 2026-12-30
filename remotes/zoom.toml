@@ -1,0 +1,18 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050
+format = 1
+id = "zoom"
+name = "Zoom meeting"
+description = "Control your microphone, hand and camera in a Linux meeting."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "camera", label = "Camera", actions = [{ do = "keys", keys = "alt+v" }] },
+  { type = "button", id = "hand", label = "Hand", actions = [{ do = "keys", keys = "alt+y" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "mute-unmute", label = "Mute/unmute", actions = [{ do = "keys", keys = "alt+a" }] },
+]

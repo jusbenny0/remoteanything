@@ -1,0 +1,20 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://docs.kde.org/stable_kf6/en/dolphin/dolphin/command-reference.html
+# https://github.com/GNOME/nautilus/blob/f2185349f97beee15ef6803c9b85503cadec222a/src/resources/ui/shortcuts-dialog.blp
+format = 1
+id = "files"
+name = "Files"
+description = "Browse folders in Dolphin or GNOME Files (Nautilus, left-to-right)."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "home", label = "Home", actions = [{ do = "keys", keys = "alt+home" }] },
+  { type = "button", id = "up", label = "Up", actions = [{ do = "keys", keys = "alt+up" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back", label = "Back", width = 2, actions = [{ do = "keys", keys = "alt+left" }] },
+  { type = "button", id = "forward", label = "Forward", actions = [{ do = "keys", keys = "alt+right" }] },
+]

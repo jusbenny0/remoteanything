@@ -1,0 +1,20 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://github.com/blender/blender/blob/ae6115cbca7fd281f4afde8886911429ca8a5030/scripts/presets/keyconfig/keymap_data/blender_default.py
+format = 1
+id = "blender"
+name = "Blender timeline"
+description = "Review animation with the Blender keymap and Space set to Play."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "first", label = "First", actions = [{ do = "keys", keys = "shift+left" }] },
+  { type = "button", id = "last", label = "Last", actions = [{ do = "keys", keys = "shift+right" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
+  { type = "button", id = "forward", label = "Forward", actions = [{ do = "keys", keys = "right" }] },
+]

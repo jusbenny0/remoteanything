@@ -1,0 +1,20 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://help.libreoffice.org/latest/en-US/text/simpress/04/01020000.html
+format = 1
+id = "impress"
+name = "LibreOffice Impress"
+description = "Present slides and advance through effects."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "start", label = "Start", actions = [{ do = "keys", keys = "f5" }] },
+  { type = "button", id = "black", label = "Black", actions = [{ do = "keys", keys = "b" }] },
+  { type = "button", id = "end", label = "End", actions = [{ do = "keys", keys = "esc" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "pageup" }] },
+  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "pagedown" }] },
+]

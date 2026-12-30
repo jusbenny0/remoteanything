@@ -1,0 +1,14 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://github.com/KDE/konsole/blob/1271a4918c5e43ebb9ab17cb760e45f9d95c1688/desktop/org.kde.konsole.desktop
+# https://github.com/KDE/dolphin/blob/693c9245286b69b19092150e8e869ca0a92ad3fb/src/org.kde.dolphin.desktop
+format = 1
+id = "kde-launcher"
+name = "KDE launcher"
+description = "Open a terminal or file manager using the installed desktop entries."
+permissions = ["launch"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "konsole", label = "Konsole", actions = [{ do = "launch", app = "org.kde.konsole" }] },
+  { type = "button", id = "dolphin", label = "Dolphin", width = 2, actions = [{ do = "launch", app = "org.kde.dolphin" }] },
+]

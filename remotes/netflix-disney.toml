@@ -1,0 +1,22 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://help.netflix.com/en/node/24855
+# https://help.disneyplus.com/en-GB/article/disneyplus-en-bh-accessibility
+format = 1
+id = "netflix-disney"
+name = "Netflix and Disney+"
+description = "Control playback in either web player."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+  { type = "button", id = "exit-full", label = "Exit full", actions = [{ do = "keys", keys = "esc" }] },
+  { type = "button", id = "skip-intro", label = "Skip intro", actions = [{ do = "keys", keys = "s" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back-10s", label = "Back 10s", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
+  { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [{ do = "keys", keys = "right" }] },
+]

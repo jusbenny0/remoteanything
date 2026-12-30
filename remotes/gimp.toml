@@ -1,0 +1,19 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://docs.gimp.org/3.0/en/key-reference-view.html
+format = 1
+id = "gimp"
+name = "GIMP"
+description = "Inspect an image without editing it."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "docks", label = "Docks", actions = [{ do = "keys", keys = "tab" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "actual-size", label = "Actual size", actions = [{ do = "keys", keys = "1" }] },
+  { type = "button", id = "fit", label = "Fit", width = 2, actions = [{ do = "keys", keys = "ctrl+shift+j" }] },
+]

@@ -1,0 +1,20 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://mpv.io/manual/stable/
+format = 1
+id = "mpv"
+name = "mpv"
+description = "Watch a video with the default input bindings."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "subtitles", label = "Subtitles", actions = [{ do = "keys", keys = "v" }] },
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back-5s", label = "Back 5s", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
+  { type = "button", id = "ahead-5s", label = "Ahead 5s", actions = [{ do = "keys", keys = "right" }] },
+]

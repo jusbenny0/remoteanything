@@ -1,0 +1,19 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://docs.kde.org/stable_kf6/en/okular/okular/navigating.html
+format = 1
+id = "okular-read"
+name = "Okular reading"
+description = "Turn pages or scroll a line at a time in normal view."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "line-up", label = "Line up", actions = [{ do = "keys", keys = "k" }] },
+  { type = "button", id = "line-down", label = "Line down", actions = [{ do = "keys", keys = "j" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "h" }] },
+  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "l" }] },
+]

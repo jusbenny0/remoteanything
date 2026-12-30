@@ -1,0 +1,20 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://docs.ankiweb.net/studying.html
+# Requires digit keys that type 1, 2 and 4 without Shift.
+format = 1
+id = "anki"
+name = "Anki review"
+description = "Reveal a card, then rate your answer. Space defaults to Good."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "again", label = "Again", actions = [{ do = "keys", keys = "1" }] },
+  { type = "button", id = "hard", label = "Hard", actions = [{ do = "keys", keys = "2" }] },
+  { type = "button", id = "easy", label = "Easy", actions = [{ do = "keys", keys = "4" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "reveal-good", label = "Reveal / Good", actions = [{ do = "keys", keys = "space" }] },
+]

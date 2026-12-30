@@ -1,0 +1,25 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://github.com/grigio/obs-cmd
+# Enable authenticated WebSocket control. Configure OBS_WEBSOCKET_URL in the agent environment, never here.
+format = 1
+id = "obs"
+name = "OBS recording"
+description = "Control recording via obs-cmd and OBS WebSocket v5."
+permissions = ["command"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "stop", label = "Stop", actions = [
+    { do = "command", argv = ["obs-cmd", "recording", "stop"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "start", label = "Start", actions = [
+    { do = "command", argv = ["obs-cmd", "recording", "start"], timeout_s = 5 },
+  ] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "pause-resume", label = "Pause/resume", actions = [
+    { do = "command", argv = ["obs-cmd", "recording", "toggle-pause"], timeout_s = 5 },
+  ] },
+]

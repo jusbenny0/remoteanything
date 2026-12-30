@@ -1,0 +1,19 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://support.mozilla.org/en-US/kb/keyboard-shortcuts-perform-firefox-tasks-quickly
+format = 1
+id = "reading"
+name = "Web reading"
+description = "Read a long page in Firefox."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "top", label = "Top", actions = [{ do = "keys", keys = "home" }] },
+  { type = "button", id = "bottom", label = "Bottom", actions = [{ do = "keys", keys = "end" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "page-up", label = "Page up", actions = [{ do = "keys", keys = "pageup" }] },
+  { type = "button", id = "page-down", label = "Page down", width = 2, actions = [{ do = "keys", keys = "pagedown" }] },
+]

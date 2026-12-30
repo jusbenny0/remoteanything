@@ -1,0 +1,20 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://help.vimeo.com/hc/en-us/articles/12425998125073-What-are-player-keyboard-shortcuts
+format = 1
+id = "vimeo"
+name = "Vimeo review"
+description = "Review a video frame by frame in the focused player."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "captions", label = "Captions", actions = [{ do = "keys", keys = "c" }] },
+  { type = "button", id = "transcript", label = "Transcript", actions = [{ do = "keys", keys = "shift+t" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "frame-back", label = "Frame back", actions = [{ do = "keys", keys = "shift+left" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "k" }] },
+  { type = "button", id = "frame-next", label = "Frame next", actions = [{ do = "keys", keys = "shift+right" }] },
+]

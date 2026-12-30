@@ -1,0 +1,20 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://developers.home-assistant.io/docs/api/rest/
+# https://www.home-assistant.io/integrations/light/
+# Template. Configure a loopback relay for these exact service calls and replace the example entity. Keep authentication in the relay.
+format = 1
+id = "home-assistant"
+name = "Home Assistant light"
+description = "Switch one light via a configured local HTTP relay."
+permissions = ["http"]
+http_hosts = ["127.0.0.1"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "off", label = "Off", actions = [
+    { do = "http", method = "POST", url = "http://127.0.0.1:8124/api/services/light/turn_off", headers = { "Content-Type" = "application/json" }, body = "{\"entity_id\":\"light.reading\"}" },
+  ] },
+  { type = "button", id = "on", label = "On", width = 2, actions = [
+    { do = "http", method = "POST", url = "http://127.0.0.1:8124/api/services/light/turn_on", headers = { "Content-Type" = "application/json" }, body = "{\"entity_id\":\"light.reading\"}" },
+  ] },
+]

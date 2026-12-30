@@ -1,0 +1,20 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://docs.krita.org/en/user_manual/getting_started/navigation.html
+# Use a layout with unshifted number keys.
+format = 1
+id = "krita"
+name = "Krita"
+description = "Check the canvas orientation without changing the artwork."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "rotate-left", label = "Rotate left", actions = [{ do = "keys", keys = "4" }] },
+  { type = "button", id = "reset", label = "Reset", actions = [{ do = "keys", keys = "5" }] },
+  { type = "button", id = "rotate-right", label = "Rotate right", actions = [{ do = "keys", keys = "6" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "mirror", label = "Mirror", actions = [{ do = "keys", keys = "m" }] },
+]

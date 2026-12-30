@@ -1,0 +1,21 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://kodi.wiki/view/Keyboard_controls
+format = 1
+id = "kodi"
+name = "Kodi video"
+description = "Control full-screen video playback in Kodi."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "subtitles", label = "Subtitles", actions = [{ do = "keys", keys = "t" }] },
+  { type = "button", id = "controls", label = "Controls", actions = [{ do = "keys", keys = "enter" }] },
+  { type = "button", id = "stop", label = "Stop", actions = [{ do = "keys", keys = "x" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
+  { type = "button", id = "ahead", label = "Ahead", actions = [{ do = "keys", keys = "right" }] },
+]

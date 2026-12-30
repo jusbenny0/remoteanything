@@ -1,0 +1,22 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://github.com/altdesktop/playerctl
+# https://specifications.freedesktop.org/mpris-spec/latest/Player_Interface.html
+# With several open players, playerctl selects the first available one. Requires seek support.
+format = 1
+id = "video"
+name = "Video"
+description = "Seek in a single MPRIS player using playerctl."
+permissions = ["command"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back-10s", label = "Back 10s", actions = [
+    { do = "command", argv = ["playerctl", "position", "10-"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [
+    { do = "command", argv = ["playerctl", "play-pause"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [
+    { do = "command", argv = ["playerctl", "position", "10+"], timeout_s = 5 },
+  ] },
+]

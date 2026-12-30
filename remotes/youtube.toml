@@ -1,0 +1,21 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://support.google.com/youtube/answer/7631406?hl=en
+format = 1
+id = "youtube"
+name = "YouTube"
+description = "Watch video in the focused YouTube player."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "captions", label = "Captions", actions = [{ do = "keys", keys = "c" }] },
+  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back-10s", label = "Back 10s", actions = [{ do = "keys", keys = "j" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "k" }] },
+  { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [{ do = "keys", keys = "l" }] },
+]

@@ -12,6 +12,7 @@ command line client.
 | [docs/SETUP.md](docs/SETUP.md) | installing, pairing, what needs the administrator |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | messages, pairing, TypeScript types |
 | [docs/REMOTES.md](docs/REMOTES.md) | writing remotes and scripts, approval |
+| [docs/CATALOGUE.md](docs/CATALOGUE.md) | choose and import application remotes |
 | [docs/INPUT.md](docs/INPUT.md) | why uinput, how typing works |
 | [docs/PLAN.md](docs/PLAN.md) | milestones |
 

@@ -1,0 +1,21 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://docs.kdenlive.org/en/user_interface/shortcuts.html
+format = 1
+id = "kdenlive"
+name = "Kdenlive"
+description = "Review a cut in the active monitor."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "rewind", label = "Rewind", actions = [{ do = "keys", keys = "j" }] },
+  { type = "button", id = "pause", label = "Pause", actions = [{ do = "keys", keys = "k" }] },
+  { type = "button", id = "forward", label = "Forward", actions = [{ do = "keys", keys = "l" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "frame-back", label = "Frame back", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "play-stop", label = "Play/stop", width = 3, actions = [{ do = "keys", keys = "space" }] },
+  { type = "button", id = "frame-next", label = "Frame next", actions = [{ do = "keys", keys = "right" }] },
+]

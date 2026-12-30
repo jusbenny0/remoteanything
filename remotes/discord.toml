@@ -1,0 +1,15 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://support.discord.com/hc/en-us/articles/217083547-How-do-I-add-different-Keybinds
+# https://support.discord.com/hc/en-us/articles/31232432266647-Discord-Commands-Shortcuts-and-Navigation-Guide
+# In Keybinds assign Toggle Deafen to Ctrl+Shift+D and Toggle Mute to Ctrl+Shift+M. These are documented Windows bindings, not assumed Linux defaults.
+format = 1
+id = "discord"
+name = "Discord voice"
+description = "For Discord Desktop with the two keybinds configured first."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "deafen", label = "Deafen", actions = [{ do = "keys", keys = "ctrl+shift+d" }] },
+  { type = "button", id = "mute-unmute", label = "Mute/unmute", width = 3, actions = [{ do = "keys", keys = "ctrl+shift+m" }] },
+]

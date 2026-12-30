@@ -1,0 +1,20 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://manual.calibre-ebook.com/viewer.html
+format = 1
+id = "calibre"
+name = "Calibre reader"
+description = "Read by screen or section in the e-book viewer."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "contents", label = "Contents", actions = [{ do = "keys", keys = "ctrl+t" }] },
+  { type = "button", id = "previous-section", label = "Previous section", actions = [{ do = "keys", keys = "ctrl+pageup" }] },
+  { type = "button", id = "next-section", label = "Next section", actions = [{ do = "keys", keys = "ctrl+pagedown" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "pageup" }] },
+  { type = "button", id = "forward", label = "Forward", width = 3, actions = [{ do = "keys", keys = "pagedown" }] },
+]

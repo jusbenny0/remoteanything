@@ -1,0 +1,20 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://www.musicpd.org/doc/mpc/html/
+format = 1
+id = "mpd"
+name = "MPD"
+description = "Control the Music Player Daemon queue with mpc."
+permissions = ["command"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [
+    { do = "command", argv = ["mpc", "prev"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [
+    { do = "command", argv = ["mpc", "toggle"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "next", label = "Next", actions = [
+    { do = "command", argv = ["mpc", "next"], timeout_s = 5 },
+  ] },
+]

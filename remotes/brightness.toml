@@ -1,0 +1,24 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://github.com/Hummer12007/brightnessctl
+format = 1
+id = "brightness"
+name = "Backlight"
+description = "Set laptop display brightness with brightnessctl."
+permissions = ["command"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "dim", label = "Dim", actions = [
+    { do = "command", argv = ["brightnessctl", "-c", "backlight", "set", "20%"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "bright", label = "Bright", actions = [
+    { do = "command", argv = ["brightnessctl", "-c", "backlight", "set", "90%"], timeout_s = 5 },
+  ] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "medium", label = "Medium", actions = [
+    { do = "command", argv = ["brightnessctl", "-c", "backlight", "set", "50%"], timeout_s = 5 },
+  ] },
+]
