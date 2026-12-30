@@ -111,22 +111,27 @@ pub struct Folder {
     pub path: String,
     /// Folders first, then by name.
     pub entries: Vec<Entry>,
-    /// There are more entries than the server lists.
-    #[serde(default, skip_serializing_if = "is_false")]
-    pub truncated: bool,
+    /// There are more: ask again with this as `after`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub next: Option<String>,
 }
 
 fn is_false(v: &bool) -> bool {
     !v
 }
 
-/// Where a file is downloaded from with GET or uploaded to with PUT.
+/// Where a file is downloaded from with GET or uploaded to with PUT. Good for
+/// this one file, and only if the transfer starts within a minute.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Transfer {
     pub url: String,
     pub name: String,
     pub size: u64,
+    /// For downloads: names this content of the file. To go on with a broken
+    /// download, `files.download` takes it and refuses if the file has changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub version: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -152,8 +157,10 @@ pub struct Processes {
     /// Bytes.
     pub memory_used: u64,
     pub memory_total: u64,
-    /// The most demanding ones, sorted by load.
+    /// The most demanding ones that fit the search, sorted by load.
     pub processes: Vec<Process>,
+    /// How many fit it, listed or not.
+    pub found: u32,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
@@ -162,6 +169,9 @@ pub struct Clipboard {
     /// Absent if there is no text, or a password manager marked it as secret.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
+    /// There is a text, but it is too long to be sent.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub too_long: bool,
 }
 
 /// An output device or a program that plays sound.
@@ -231,6 +241,8 @@ pub struct Monitor {
 pub struct Screen {
     /// Answers with the newest picture, see `docs/PROTOCOL.md`.
     pub url: String,
+    /// Has to be sent as the header `X-Key` with every request for a picture.
+    pub key: String,
     /// Size of the pictures.
     pub width: u32,
     pub height: u32,
@@ -254,7 +266,8 @@ pub struct Wake {
     pub own: Vec<String>,
 }
 
-/// A link that presses one button of a remote.
+/// A link that uses one control of a remote as it was approved when the link was
+/// made, with the same value.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 pub struct Link {
@@ -264,9 +277,15 @@ pub struct Link {
     pub control: String,
     /// Seconds since the Unix epoch.
     pub created: u64,
+    /// When it stops working, in the same units.
+    pub valid_until: u64,
+    /// The remote has changed or the device may not use it any more, so the
+    /// link does nothing.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub broken: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub last_used: Option<u64>,
-    /// Path with the secret. Only in the answer to `links.create`, once.
+    /// `/#run?s=<secret>`. Only in the answer to `links.create`, once.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
 }

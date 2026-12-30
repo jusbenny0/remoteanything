@@ -4,8 +4,8 @@ The agent serves the client itself. A phone needs an address or the QR code,
 nothing from a store. This page is the contract between the client
 (`apps/web`) and the agent; messages are in [PROTOCOL.md](PROTOCOL.md).
 
-The certificate from Tailscale, `/t/…` and `/run/…` are agreed, but not written
-yet. Everything else here works.
+The certificate from Tailscale and links are agreed, but not written yet.
+Everything else here works.
 
 ## Build and embedding
 
@@ -35,7 +35,7 @@ Port 9797 answers three things:
 |---|---|
 | plain HTTP | redirect to the same address with `https://`, nothing else |
 | HTTPS `GET /` with `Upgrade: websocket` | the protocol |
-| other HTTPS | files of the client, `/t/…` and `/run/…` |
+| other HTTPS | files of the client, `/t/…` and `POST /run` |
 
 `Host` has to be the address the connection arrived at or a name of this
 computer, for all three. `Origin`, if sent, has to be `https://` plus that same
@@ -44,11 +44,9 @@ points here, gets 403.
 
 `/t/<ticket>` carries what does not fit into messages: files, pictures, icons
 and the screen. The client never builds such an address, it receives it in an
-answer and uses it as it is. A ticket is a random name for one thing, valid for
-the connection that got it and dead when that ends, the device is removed or the
-permission is taken away. Only a download or upload already in progress survives
-a lost connection. `/run/…` is described under links in the protocol.
-Cookies are never used.
+answer and uses it as it is; the rules are under *Large data* in the protocol.
+`/#run?s=…` opens the client for a link, see *Links* there. No `GET` has any
+effect besides its answer. Cookies are never used.
 
 An address may have 16 connections that are not authenticated; idle ones are
 closed after 5 seconds, others that only load the client after a minute. Requests with a valid ticket do not count.

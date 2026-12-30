@@ -349,6 +349,10 @@
             "string",
             "null"
           ]
+        },
+        "too_long": {
+          "description": "There is a text, but it is too long to be sent.",
+          "type": "boolean"
         }
       }
     },
@@ -1151,15 +1155,6 @@
             "action": {
               "$ref": "#/$defs/PowerAction"
             },
-            "after_s": {
-              "description": "Do it later, at most a day. Replaces what was scheduled before.",
-              "type": [
-                "integer",
-                "null"
-              ],
-              "format": "uint32",
-              "minimum": 0
-            },
             "dry_run": {
               "type": "boolean",
               "default": false
@@ -1175,6 +1170,30 @@
           ]
         },
         {
+          "description": "Does it later, at most a day. Replaces what was scheduled before.",
+          "type": "object",
+          "properties": {
+            "action": {
+              "$ref": "#/$defs/PowerAction"
+            },
+            "after_s": {
+              "type": "integer",
+              "format": "uint32",
+              "maximum": 86400,
+              "minimum": 1
+            },
+            "type": {
+              "type": "string",
+              "const": "power.schedule"
+            }
+          },
+          "required": [
+            "type",
+            "action",
+            "after_s"
+          ]
+        },
+        {
           "type": "object",
           "properties": {
             "type": {
@@ -1187,6 +1206,7 @@
           ]
         },
         {
+          "description": "What an approved remote looks like. What its controls do stays on the\ncomputer.",
           "type": "object",
           "properties": {
             "remote": {
@@ -1195,6 +1215,23 @@
             "type": {
               "type": "string",
               "const": "remotes.get"
+            }
+          },
+          "required": [
+            "type",
+            "remote"
+          ]
+        },
+        {
+          "description": "The complete definition, only of a remote that this device saved and\nnobody approved or changed.",
+          "type": "object",
+          "properties": {
+            "remote": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "remotes.draft"
             }
           },
           "required": [
@@ -1386,6 +1423,13 @@
           "description": "An empty path lists the allowed folders. Otherwise it starts with the\nname of one, parts are separated by `/`.",
           "type": "object",
           "properties": {
+            "after": {
+              "description": "Go on behind this entry, from `next`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
             "hidden": {
               "description": "Include names that start with a dot.",
               "type": "boolean",
@@ -1430,6 +1474,13 @@
             "type": {
               "type": "string",
               "const": "files.download"
+            },
+            "version": {
+              "description": "Only if this is still the content, see `Transfer`.",
+              "type": [
+                "string",
+                "null"
+              ]
             }
           },
           "required": [
@@ -1438,7 +1489,7 @@
           ]
         },
         {
-          "description": "Prepares an upload into an existing folder. Nothing is overwritten.",
+          "description": "Prepares an upload into an existing folder. `name` is a single name, not\na path. Nothing is overwritten.",
           "type": "object",
           "properties": {
             "folder": {
@@ -1467,6 +1518,10 @@
         {
           "type": "object",
           "properties": {
+            "search": {
+              "description": "Part of the name, else all.",
+              "type": "string"
+            },
             "type": {
               "type": "string",
               "const": "processes.list"
@@ -1540,7 +1595,8 @@
                 "integer",
                 "null"
               ],
-              "format": "int64"
+              "format": "int64",
+              "minimum": 0
             },
             "repeat": {
               "anyOf": [
@@ -1568,9 +1624,33 @@
                 "number",
                 "null"
               ],
-              "format": "double"
+              "format": "double",
+              "maximum": 1,
+              "minimum": 0
             }
           },
+          "anyOf": [
+            {
+              "required": [
+                "position_ms"
+              ]
+            },
+            {
+              "required": [
+                "shuffle"
+              ]
+            },
+            {
+              "required": [
+                "repeat"
+              ]
+            },
+            {
+              "required": [
+                "volume"
+              ]
+            }
+          ],
           "required": [
             "type"
           ]
@@ -1597,7 +1677,9 @@
                 "number",
                 "null"
               ],
-              "format": "double"
+              "format": "double",
+              "maximum": 1,
+              "minimum": -1
             },
             "level": {
               "description": "Absolute volume, 0.0 to 1.0.",
@@ -1605,7 +1687,9 @@
                 "number",
                 "null"
               ],
-              "format": "double"
+              "format": "double",
+              "maximum": 1,
+              "minimum": 0
             },
             "mute": {
               "anyOf": [
@@ -1624,6 +1708,29 @@
               "type": "string",
               "const": "audio.set"
             }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "level"
+              ]
+            },
+            {
+              "required": [
+                "delta"
+              ]
+            },
+            {
+              "required": [
+                "mute"
+              ]
+            }
+          ],
+          "not": {
+            "required": [
+              "level",
+              "delta"
+            ]
           },
           "required": [
             "type",
@@ -1660,7 +1767,7 @@
           ]
         },
         {
-          "description": "Cancels what was scheduled with `after_s`.",
+          "description": "Cancels what was scheduled.",
           "type": "object",
           "properties": {
             "type": {
@@ -1681,20 +1788,36 @@
                 "number",
                 "null"
               ],
-              "format": "double"
+              "format": "double",
+              "maximum": 1,
+              "minimum": -1
             },
             "level": {
               "type": [
                 "number",
                 "null"
               ],
-              "format": "double"
+              "format": "double",
+              "maximum": 1,
+              "minimum": 0
             },
             "type": {
               "type": "string",
               "const": "brightness.set"
             }
           },
+          "oneOf": [
+            {
+              "required": [
+                "level"
+              ]
+            },
+            {
+              "required": [
+                "delta"
+              ]
+            }
+          ],
           "required": [
             "type"
           ]
@@ -1719,17 +1842,17 @@
               "description": "The picture is made smaller to fit, never larger.",
               "type": "integer",
               "format": "uint32",
-              "minimum": 0
+              "maximum": 7680,
+              "minimum": 16
             },
             "monitor": {
               "type": "string"
             },
             "quality": {
-              "description": "1 to 100.",
               "type": "integer",
               "format": "uint8",
-              "maximum": 255,
-              "minimum": 0
+              "maximum": 100,
+              "minimum": 1
             },
             "type": {
               "type": "string",
@@ -1768,11 +1891,15 @@
             },
             "x": {
               "type": "number",
-              "format": "double"
+              "format": "double",
+              "maximum": 1,
+              "minimum": 0
             },
             "y": {
               "type": "number",
-              "format": "double"
+              "format": "double",
+              "maximum": 1,
+              "minimum": 0
             }
           },
           "required": [
@@ -1874,6 +2001,13 @@
               "type": "string",
               "const": "links.create"
             },
+            "valid_s": {
+              "description": "At most a year.",
+              "type": "integer",
+              "format": "uint32",
+              "maximum": 31536000,
+              "minimum": 60
+            },
             "value": {
               "anyOf": [
                 {
@@ -1889,7 +2023,8 @@
             "type",
             "name",
             "remote",
-            "control"
+            "control",
+            "valid_s"
           ]
         },
         {
@@ -1959,6 +2094,331 @@
         }
       ]
     },
+    "Face": {
+      "description": "A control as it is shown. The fields mean the same as in the file.",
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "hold": {
+              "description": "Use `key.event` with this key, not `remotes.run`.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "icon": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "repeat": {
+              "type": "boolean"
+            },
+            "type": {
+              "type": "string",
+              "const": "button"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "label",
+            "width"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "has_state": {
+              "description": "The topic `state` tells whether it is on, as true or false.\nOtherwise nobody knows.",
+              "type": "boolean"
+            },
+            "icon": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "toggle"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "label",
+            "width"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "has_state": {
+              "type": "boolean"
+            },
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "max": {
+              "type": "number",
+              "format": "double"
+            },
+            "min": {
+              "type": "number",
+              "format": "double"
+            },
+            "step": {
+              "type": "number",
+              "format": "double"
+            },
+            "type": {
+              "type": "string",
+              "const": "slider"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "label",
+            "width",
+            "min",
+            "max",
+            "step"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "has_state": {
+              "type": "boolean"
+            },
+            "id": {
+              "type": "string"
+            },
+            "items": {
+              "description": "Empty if they come with the topic `state`.",
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Item"
+              }
+            },
+            "label": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "list"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "label",
+            "width"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "field"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "label",
+            "width"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string"
+            },
+            "label": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "value"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "id",
+            "width"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "player": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "type": {
+              "type": "string",
+              "const": "now_playing"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "width"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "keyboard"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "width"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "text": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "label"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "text",
+            "width"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "touchpad"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "width"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "volume"
+            },
+            "width": {
+              "type": "integer",
+              "format": "uint8",
+              "maximum": 255,
+              "minimum": 0
+            }
+          },
+          "required": [
+            "type",
+            "width"
+          ]
+        }
+      ]
+    },
     "Folder": {
       "type": "object",
       "properties": {
@@ -1969,13 +2429,16 @@
             "$ref": "#/$defs/Entry"
           }
         },
+        "next": {
+          "description": "There are more: ask again with this as `after`.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
         "path": {
           "description": "As in the request.",
           "type": "string"
-        },
-        "truncated": {
-          "description": "There are more entries than the server lists.",
-          "type": "boolean"
         }
       },
       "required": [
@@ -2019,9 +2482,13 @@
       ]
     },
     "Link": {
-      "description": "A link that presses one button of a remote.",
+      "description": "A link that uses one control of a remote as it was approved when the link was\nmade, with the same value.",
       "type": "object",
       "properties": {
+        "broken": {
+          "description": "The remote has changed or the device may not use it any more, so the\nlink does nothing.",
+          "type": "boolean"
+        },
         "control": {
           "type": "string"
         },
@@ -2049,11 +2516,17 @@
           "type": "string"
         },
         "url": {
-          "description": "Path with the secret. Only in the answer to `links.create`, once.",
+          "description": "`/#run?s=<secret>`. Only in the answer to `links.create`, once.",
           "type": [
             "string",
             "null"
           ]
+        },
+        "valid_until": {
+          "description": "When it stops working, in the same units.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
         }
       },
       "required": [
@@ -2061,7 +2534,8 @@
         "name",
         "remote",
         "control",
-        "created"
+        "created",
+        "valid_until"
       ]
     },
     "Machine": {
@@ -2481,6 +2955,12 @@
           "type": "number",
           "format": "double"
         },
+        "found": {
+          "description": "How many fit it, listed or not.",
+          "type": "integer",
+          "format": "uint32",
+          "minimum": 0
+        },
         "memory_total": {
           "type": "integer",
           "format": "uint64",
@@ -2493,7 +2973,7 @@
           "minimum": 0
         },
         "processes": {
-          "description": "The most demanding ones, sorted by load.",
+          "description": "The most demanding ones that fit the search, sorted by load.",
           "type": "array",
           "items": {
             "$ref": "#/$defs/Process"
@@ -2504,7 +2984,8 @@
         "cpu",
         "memory_used",
         "memory_total",
-        "processes"
+        "processes",
+        "found"
       ]
     },
     "Remote": {
@@ -2731,12 +3212,24 @@
           "type": "object",
           "properties": {
             "remote": {
-              "$ref": "#/$defs/Remote"
+              "$ref": "#/$defs/View"
             }
           },
           "additionalProperties": false,
           "required": [
             "remote"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "draft": {
+              "$ref": "#/$defs/Remote"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "draft"
           ]
         },
         {
@@ -3002,6 +3495,10 @@
           "format": "uint32",
           "minimum": 0
         },
+        "key": {
+          "description": "Has to be sent as the header `X-Key` with every request for a picture.",
+          "type": "string"
+        },
         "url": {
           "description": "Answers with the newest picture, see `docs/PROTOCOL.md`.",
           "type": "string"
@@ -3015,6 +3512,7 @@
       },
       "required": [
         "url",
+        "key",
         "width",
         "height"
       ]
@@ -3449,7 +3947,7 @@
       ]
     },
     "Transfer": {
-      "description": "Where a file is downloaded from with GET or uploaded to with PUT.",
+      "description": "Where a file is downloaded from with GET or uploaded to with PUT. Good for\nthis one file, and only if the transfer starts within a minute.",
       "type": "object",
       "properties": {
         "name": {
@@ -3462,6 +3960,13 @@
         },
         "url": {
           "type": "string"
+        },
+        "version": {
+          "description": "For downloads: names this content of the file. To go on with a broken\ndownload, `files.download` takes it and refuses if the file has changed.",
+          "type": [
+            "string",
+            "null"
+          ]
         }
       },
       "required": [
@@ -3483,6 +3988,67 @@
         {
           "type": "string"
         }
+      ]
+    },
+    "View": {
+      "description": "What a client needs to show a remote. What the controls do, and where their\nvalues come from, stays on the computer: it may contain scripts and passwords.",
+      "type": "object",
+      "properties": {
+        "apps": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "description": {
+          "type": "string"
+        },
+        "icon": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "id": {
+          "type": "string"
+        },
+        "name": {
+          "type": "string"
+        },
+        "permissions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Permission"
+          },
+          "uniqueItems": true
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ViewRow"
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "permissions",
+        "rows"
+      ]
+    },
+    "ViewRow": {
+      "type": "object",
+      "properties": {
+        "controls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Face"
+          }
+        }
+      },
+      "required": [
+        "controls"
       ]
     },
     "Volume": {
@@ -3511,7 +4077,9 @@
             "number",
             "null"
           ],
-          "format": "double"
+          "format": "double",
+          "maximum": 1,
+          "minimum": -1
         },
         "level": {
           "description": "Absolute volume, 0.0 to 1.0.",
@@ -3519,7 +4087,9 @@
             "number",
             "null"
           ],
-          "format": "double"
+          "format": "double",
+          "maximum": 1,
+          "minimum": 0
         },
         "mute": {
           "anyOf": [
@@ -3531,6 +4101,29 @@
             }
           ]
         }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "level"
+          ]
+        },
+        {
+          "required": [
+            "delta"
+          ]
+        },
+        {
+          "required": [
+            "mute"
+          ]
+        }
+      ],
+      "not": {
+        "required": [
+          "level",
+          "delta"
+        ]
       }
     },
     "Wake": {

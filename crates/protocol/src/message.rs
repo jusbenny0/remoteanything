@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::computer::*;
-use crate::remote::{Remote, RemoteState, RemoteSummary, Value};
+use crate::remote::{Remote, RemoteState, RemoteSummary, Value, View};
 
 /// What a paired device, or a remote, is allowed to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -176,14 +176,24 @@ pub enum Request {
         action: PowerAction,
         #[serde(default)]
         dry_run: bool,
-        /// Do it later, at most a day. Replaces what was scheduled before.
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        after_s: Option<u32>,
+    },
+    /// Does it later, at most a day. Replaces what was scheduled before.
+    #[serde(rename = "power.schedule")]
+    PowerSchedule {
+        action: PowerAction,
+        #[cfg_attr(feature = "schema", schemars(range(min = 1, max = 86400)))]
+        after_s: u32,
     },
     #[serde(rename = "remotes.list")]
     RemotesList,
+    /// What an approved remote looks like. What its controls do stays on the
+    /// computer.
     #[serde(rename = "remotes.get")]
     RemotesGet { remote: String },
+    /// The complete definition, only of a remote that this device saved and
+    /// nobody approved or changed.
+    #[serde(rename = "remotes.draft")]
+    RemotesDraft { remote: String },
     #[serde(rename = "remotes.run")]
     RemotesRun {
         remote: String,
@@ -231,18 +241,31 @@ pub enum Request {
         /// Include names that start with a dot.
         #[serde(default)]
         hidden: bool,
+        /// Go on behind this entry, from `next`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        after: Option<String>,
     },
     /// Opens a file or folder on the computer.
     #[serde(rename = "files.open")]
     FilesOpen { path: String },
     #[serde(rename = "files.download")]
-    FilesDownload { path: String },
-    /// Prepares an upload into an existing folder. Nothing is overwritten.
+    FilesDownload {
+        path: String,
+        /// Only if this is still the content, see `Transfer`.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        version: Option<String>,
+    },
+    /// Prepares an upload into an existing folder. `name` is a single name, not
+    /// a path. Nothing is overwritten.
     #[serde(rename = "files.upload")]
     FilesUpload { folder: String, name: String, size: u64 },
 
     #[serde(rename = "processes.list")]
-    ProcessesList,
+    ProcessesList {
+        /// Part of the name, else all.
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        search: String,
+    },
     #[serde(rename = "processes.end")]
     ProcessesEnd {
         process: String,
@@ -278,15 +301,18 @@ pub enum Request {
 
     #[serde(rename = "power.get")]
     PowerGet,
-    /// Cancels what was scheduled with `after_s`.
+    /// Cancels what was scheduled.
     #[serde(rename = "power.cancel")]
     PowerCancel,
     /// Exactly one of `level` and `delta`.
     #[serde(rename = "brightness.set")]
+    #[cfg_attr(feature = "schema", schemars(extend("oneOf" = [{"required": ["level"]}, {"required": ["delta"]}])))]
     BrightnessSet {
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "schema", schemars(range(min = 0, max = 1)))]
         level: Option<f64>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[cfg_attr(feature = "schema", schemars(range(min = -1, max = 1)))]
         delta: Option<f64>,
     },
 
@@ -297,15 +323,22 @@ pub enum Request {
     ScreenStart {
         monitor: String,
         /// The picture is made smaller to fit, never larger.
+        #[cfg_attr(feature = "schema", schemars(range(min = 16, max = 7680)))]
         max_width: u32,
-        /// 1 to 100.
+        #[cfg_attr(feature = "schema", schemars(range(min = 1, max = 100)))]
         quality: u8,
     },
     #[serde(rename = "screen.stop")]
     ScreenStop,
     /// Moves the pointer to a place on a monitor, both 0 to 1.
     #[serde(rename = "pointer.move_to")]
-    PointerMoveTo { monitor: String, x: f64, y: f64 },
+    PointerMoveTo {
+        monitor: String,
+        #[cfg_attr(feature = "schema", schemars(range(min = 0, max = 1)))]
+        x: f64,
+        #[cfg_attr(feature = "schema", schemars(range(min = 0, max = 1)))]
+        y: f64,
+    },
 
     #[serde(rename = "wake.list")]
     WakeList,
@@ -325,9 +358,43 @@ pub enum Request {
         control: String,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<Value>,
+        /// At most a year.
+        #[cfg_attr(feature = "schema", schemars(range(min = 60, max = 31536000)))]
+        valid_s: u32,
     },
     #[serde(rename = "links.remove")]
     LinksRemove { link: String },
+}
+
+impl Request {
+    /// Refuses values outside of their range. Whether something exists and is
+    /// allowed is checked later.
+    pub fn check(&self) -> Result<(), String> {
+        let within = |name: &str, value: f64, min: f64, max: f64| {
+            if (min..=max).contains(&value) {
+                return Ok(());
+            }
+            Err(format!("{name} must be between {min} and {max}"))
+        };
+        match self {
+            Request::TextType { text } if text.chars().count() > crate::MAX_TEXT_CHARS => {
+                Err("text is too long".into())
+            }
+            Request::VolumeSet(change) | Request::AudioSet { change, .. } => change.validate(),
+            Request::MediaSet { change, .. } => change.validate(),
+            Request::PowerSchedule { after_s, .. } => within("after_s", (*after_s).into(), 1.0, 86400.0),
+            Request::BrightnessSet { level, delta } => {
+                VolumeChange { level: *level, delta: *delta, mute: None }.validate()
+            }
+            Request::ScreenStart { max_width, quality, .. } => {
+                within("max_width", (*max_width).into(), 16.0, 7680.0)?;
+                within("quality", (*quality).into(), 1.0, 100.0)
+            }
+            Request::PointerMoveTo { x, y, .. } => within("x", *x, 0.0, 1.0).and(within("y", *y, 0.0, 1.0)),
+            Request::LinksCreate { valid_s, .. } => within("valid_s", (*valid_s).into(), 60.0, 31_536_000.0),
+            _ => Ok(()),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -353,8 +420,11 @@ pub enum Topic {
 /// Everything is optional, but something has to be given.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(extend("anyOf" = [
+    {"required": ["position_ms"]}, {"required": ["shuffle"]}, {"required": ["repeat"]}, {"required": ["volume"]}])))]
 pub struct PlayerChange {
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(range(min = 0)))]
     pub position_ms: Option<i64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shuffle: Option<bool>,
@@ -362,7 +432,23 @@ pub struct PlayerChange {
     pub repeat: Option<Repeat>,
     /// Of the player itself, 0 to 1.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(range(min = 0, max = 1)))]
     pub volume: Option<f64>,
+}
+
+impl PlayerChange {
+    pub fn validate(&self) -> Result<(), String> {
+        if *self == PlayerChange::default() {
+            return Err("nothing to change".into());
+        }
+        if self.position_ms.is_some_and(|p| p < 0) {
+            return Err("position_ms must not be negative".into());
+        }
+        if self.volume.is_some_and(|v| !(0.0..=1.0).contains(&v)) {
+            return Err("volume must be between 0 and 1".into());
+        }
+        Ok(())
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -410,12 +496,17 @@ pub enum MediaCommand {
 /// Exactly one of `level` and `delta` may be given; `mute` combines with both.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "schema", schemars(extend(
+    "anyOf" = [{"required": ["level"]}, {"required": ["delta"]}, {"required": ["mute"]}],
+    "not" = {"required": ["level", "delta"]})))]
 pub struct VolumeChange {
     /// Absolute volume, 0.0 to 1.0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(range(min = 0, max = 1)))]
     pub level: Option<f64>,
     /// Relative change, -1.0 to 1.0.
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[cfg_attr(feature = "schema", schemars(range(min = -1, max = 1)))]
     pub delta: Option<f64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mute: Option<Mute>,
@@ -485,10 +576,15 @@ pub enum ServerMessage {
     #[serde(rename = "pair.pending")]
     PairPending,
     #[serde(rename = "pair.done")]
-    PairDone { device_id: String, permissions: Vec<Permission> },
+    PairDone {
+        device_id: String,
+        #[serde(deserialize_with = "known")]
+        permissions: Vec<Permission>,
+    },
     #[serde(rename = "auth.ok")]
     AuthOk {
         device_id: String,
+        #[serde(deserialize_with = "known")]
         permissions: Vec<Permission>,
         /// Current `host:port` addresses of the computer, local network first.
         /// Clients remember them to switch between networks.
@@ -515,6 +611,11 @@ pub enum ServerMessage {
     },
 }
 
+/// Leaves out permissions that a newer computer has and this client does not know.
+fn known<'de, D: serde::Deserializer<'de>>(d: D) -> Result<Vec<Permission>, D::Error> {
+    Ok(Vec::<String>::deserialize(d)?.iter().filter_map(|name| name.parse().ok()).collect())
+}
+
 /// Data carried by a successful result, keyed by what it is.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
@@ -526,7 +627,8 @@ pub enum Reply {
     Volume(Volume),
     Power(PowerReport),
     Remotes(Vec<RemoteSummary>),
-    Remote(Box<Remote>),
+    Remote(Box<View>),
+    Draft(Box<Remote>),
     Run(RunReport),
     State(RemoteState),
     Apps(Vec<App>),
@@ -689,6 +791,42 @@ mod tests {
         let run = parse(json!({"type": "remotes.run", "remote": "a", "control": "b", "value": 0.5})).request;
         let value = Some(Value::Number(0.5));
         assert_eq!(run, Request::RemotesRun { remote: "a".into(), control: "b".into(), value });
+    }
+
+    #[test]
+    fn values_out_of_range_are_refused() {
+        for good in [
+            json!({"type": "power.schedule", "action": "suspend", "after_s": 86400}),
+            json!({"type": "screen.start", "monitor": "1", "max_width": 800, "quality": 100}),
+            json!({"type": "pointer.move_to", "monitor": "1", "x": 0, "y": 1}),
+            json!({"type": "media.set", "position_ms": 0}),
+            json!({"type": "brightness.set", "delta": -0.1}),
+        ] {
+            assert_eq!(parse(good.clone()).request.check(), Ok(()), "{good}");
+        }
+        for bad in [
+            json!({"type": "power.schedule", "action": "suspend", "after_s": 86401}),
+            json!({"type": "power.schedule", "action": "suspend", "after_s": 0}),
+            json!({"type": "screen.start", "monitor": "1", "max_width": 800, "quality": 101}),
+            json!({"type": "screen.start", "monitor": "1", "max_width": 0, "quality": 50}),
+            json!({"type": "pointer.move_to", "monitor": "1", "x": -1, "y": 0}),
+            json!({"type": "pointer.move_to", "monitor": "1", "x": 0, "y": 2}),
+            json!({"type": "media.set"}),
+            json!({"type": "media.set", "volume": 1.1}),
+            json!({"type": "brightness.set", "level": 0.5, "delta": 0.1}),
+            json!({"type": "brightness.set"}),
+            json!({"type": "audio.set", "sound": "1", "level": 2}),
+            json!({"type": "links.create", "name": "a", "remote": "a", "control": "a", "valid_s": 1}),
+        ] {
+            assert!(parse(bad.clone()).request.check().is_err(), "{bad}");
+        }
+    }
+
+    #[test]
+    fn a_newer_computer_may_know_more_permissions() {
+        let ok = json!({"type": "auth.ok", "device_id": "d", "permissions": ["input", "teleport"], "addresses": []});
+        let ServerMessage::AuthOk { permissions, .. } = serde_json::from_value(ok).unwrap() else { panic!() };
+        assert_eq!(permissions, [Permission::Input]);
     }
 
     #[test]

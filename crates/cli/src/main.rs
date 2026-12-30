@@ -444,9 +444,7 @@ async fn client(args: ClientArgs) -> Result<()> {
                 VolumeChange { level: Some(number), ..Default::default() }
             })
         }
-        ClientCommands::Power { action, really } => {
-            Request::Power { action, dry_run: really == Really::No, after_s: None }
-        }
+        ClientCommands::Power { action, really } => Request::Power { action, dry_run: really == Really::No },
         ClientCommands::Remotes => Request::RemotesList,
         ClientCommands::Run { remote, control } => Request::RemotesRun { remote, control, value: None },
     };

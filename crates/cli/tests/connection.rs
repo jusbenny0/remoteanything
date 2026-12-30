@@ -13,6 +13,7 @@ use remoteanything_daemon::input::typing::LayoutName;
 use remoteanything_daemon::input::{Engine, Event, InputHandle, Pace, Sink};
 use remoteanything_daemon::pairing::Decision;
 use remoteanything_daemon::{admission, local, server};
+use remoteanything_protocol::PROTOCOL_VERSION;
 use remoteanything_protocol::handshake::{self, Nonce, Transcript, encode};
 use remoteanything_protocol::message::{
     Button, ErrorCode, MediaCommand, PairMethod, Permission, PowerAction, Press, Reply, Request,
@@ -103,12 +104,12 @@ async fn an_unpaired_device_can_do_nothing() {
         Request::MediaControl { command: MediaCommand::Pause, player: None },
         Request::VolumeGet,
         Request::VolumeSet(VolumeChange { level: Some(0.0), ..Default::default() }),
-        Request::Power { action: PowerAction::PowerOff, dry_run: true, after_s: None },
+        Request::Power { action: PowerAction::PowerOff, dry_run: true },
         Request::RemotesList,
         Request::RemotesGet { remote: text() },
         Request::RemotesRun { remote: text(), control: text(), value: None },
         Request::Watch { topics: vec![Topic::Active], remote: None },
-        Request::FilesList { path: String::new(), hidden: false },
+        Request::FilesList { path: String::new(), hidden: false, after: None },
         Request::ClipboardGet,
         Request::ScreenMonitors,
     ];
@@ -126,7 +127,7 @@ async fn a_new_device_cannot_see_anything_private() {
     let pc = computer().await;
     let mut c = pc.pair(&key()).await;
     for private in [
-        Request::FilesList { path: String::new(), hidden: false },
+        Request::FilesList { path: String::new(), hidden: false, after: None },
         Request::ClipboardGet,
         Request::ClipboardSet { text: "x".into() },
         Request::ScreenMonitors,
@@ -137,8 +138,8 @@ async fn a_new_device_cannot_see_anything_private() {
     let value = Some(remoteanything_protocol::remote::Value::Bool(true));
     for unknown in [
         Request::PointerMoveTo { monitor: "x".into(), x: 0.0, y: 0.0 },
-        Request::Power { action: PowerAction::PowerOff, dry_run: false, after_s: Some(1) },
-        Request::Power { action: PowerAction::LogOut, dry_run: false, after_s: None },
+        Request::PowerSchedule { action: PowerAction::PowerOff, after_s: 1 },
+        Request::Power { action: PowerAction::LogOut, dry_run: false },
         Request::RemotesRun { remote: "x".into(), control: "x".into(), value },
     ] {
         assert_eq!(
@@ -208,7 +209,7 @@ async fn strangers_cannot_get_ahead_of_the_phone_with_the_qr_code() {
 
 fn raw_request(key: &SigningKey, method: PairMethod, committed: &Nonce) -> Request {
     Request::PairRequest {
-        protocol: 1,
+        protocol: PROTOCOL_VERSION,
         method,
         device_name: "Phone".into(),
         device_key: encode(&key.verifying_key().to_bytes()),
@@ -267,7 +268,9 @@ async fn authentication_checks_the_signature_of_this_connection() {
         let nonce = if fresh { c.nonce } else { [0; 32] };
         let message = handshake::auth_message(&fingerprint, &nonce, &device_id);
         let signature = encode(&signer.sign(&message).to_bytes());
-        c.send(Request::Auth { protocol: 1, device_id: device_id.clone(), signature }).await.unwrap();
+        c.send(Request::Auth { protocol: PROTOCOL_VERSION, device_id: device_id.clone(), signature })
+            .await
+            .unwrap();
         c.receive().await
     };
     assert!(attempt(&device, true).await.is_ok());
@@ -653,7 +656,7 @@ async fn permissions_change_at_once() {
         c.authenticate(&device).await.unwrap();
         c
     };
-    let list = || Request::FilesList { path: String::new(), hidden: false };
+    let list = || Request::FilesList { path: String::new(), hidden: false, after: None };
     assert_eq!(code(connect().await.request(list()).await.unwrap_err()), ErrorCode::Unavailable);
     assert!(pc.app.permit(&id, &private, false).unwrap());
     let mut c = connect().await;
@@ -665,4 +668,81 @@ async fn permissions_change_at_once() {
     let old = pc.app.devices.list()[0].clone();
     pc.app.permit(&id, &private, true).unwrap();
     assert_eq!(pc.app.connect_device(&old).err().unwrap().code, ErrorCode::Failed);
+}
+
+/// Sends what a program with other types would send.
+async fn raw(client: &mut Client, text: &str) {
+    use futures_util::SinkExt;
+    client.socket.send(tokio_tungstenite::tungstenite::Message::text(text)).await.unwrap();
+}
+
+#[tokio::test]
+async fn other_versions_are_told_so_in_both_directions() {
+    let pc = computer().await;
+    let secret = pc.app.pairing.open(PairMethod::Qr);
+    let mut old = pc.connect().await;
+    let Request::PairRequest { method, device_name, device_key, commitment, .. } =
+        raw_request(&key(), PairMethod::Qr, &[1; 32])
+    else {
+        unreachable!()
+    };
+    old.send(Request::PairRequest { protocol: 1, method, device_name, device_key, commitment })
+        .await
+        .unwrap();
+    assert_eq!(code(old.receive().await.unwrap_err()), ErrorCode::UnsupportedProtocol);
+    let mut old = pc.connect().await;
+    old.send(Request::Auth { protocol: 1, device_id: "x".into(), signature: "x".into() }).await.unwrap();
+    assert_eq!(code(old.receive().await.unwrap_err()), ErrorCode::UnsupportedProtocol);
+    // It was no attempt to guess, and the code still works for a new client.
+    assert_eq!(pc.app.pairing.secret(PairMethod::Qr), Ok(secret));
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    let tls = tokio_rustls::TlsAcceptor::from(pc.app.identity.tls.clone());
+    tokio::spawn(async move {
+        use futures_util::SinkExt;
+        let stream = tls.accept(listener.accept().await.unwrap().0).await.unwrap();
+        let mut socket = tokio_tungstenite::accept_async(stream).await.unwrap();
+        let hello = format!(
+            r#"{{"type":"hello","protocol":1,"server_id":"a","server_name":"old","nonce":"{}"}}"#,
+            encode(&[0; 32])
+        );
+        socket.send(tokio_tungstenite::tungstenite::Message::text(hello)).await.unwrap();
+        tokio::time::sleep(Duration::from_secs(5)).await;
+    });
+    let refused = Client::connect(&address, None).await.err().unwrap().to_string();
+    assert!(refused.contains("protocol 1"), "{refused}");
+}
+
+#[tokio::test]
+async fn a_device_sees_remotes_without_their_actions() {
+    let pc = computer().await;
+    let mut c = pc.pair(&key()).await;
+    let toml = r#"
+        format = 1
+        id = "demo"
+        name = "Demo"
+        permissions = ["command", "input"]
+        [[rows]]
+        controls = [
+          { type = "button", id = "a", label = "A", actions = [{ do = "command", argv = ["true", "SECRET"] }] },
+          { type = "button", id = "b", label = "B", hold = "w" },
+        ]
+    "#;
+    let loaded = pc.app.remotes.import(toml).unwrap();
+    let get = Request::RemotesGet { remote: "demo".into() };
+    assert_eq!(code(c.request(get.clone()).await.unwrap_err()), ErrorCode::NotApproved);
+    pc.app.remotes.approve("demo", &loaded.hash).unwrap();
+    let Reply::Remote(view) = c.request(get).await.unwrap() else { panic!() };
+    assert_eq!(view.rows[0].controls.len(), 2);
+    assert!(!serde_json::to_string(&view).unwrap().contains("SECRET"));
+
+    let run =
+        |control: &str| Request::RemotesRun { remote: "demo".into(), control: control.into(), value: None };
+    assert!(matches!(c.request(run("a")).await.unwrap(), Reply::Run(r) if r.steps == 1));
+    assert_eq!(code(c.request(run("b")).await.unwrap_err()), ErrorCode::BadRequest, "holds a key");
+
+    // Out of range, and refused before anybody asks whether it is written yet.
+    raw(&mut c, r#"{"id": 900, "type": "power.schedule", "action": "power_off", "after_s": 86401}"#).await;
+    assert_eq!(code(c.receive().await.unwrap_err()), ErrorCode::BadRequest);
 }

@@ -111,7 +111,9 @@ fn need(request: &Request) -> Need {
         }
         // Every topic has its own permission, checked when it is handled.
         Request::Watch { .. } => Need::Paired,
-        Request::RemotesSave { .. } | Request::RemotesRemove { .. } => Need::Permission(Permission::Edit),
+        Request::RemotesDraft { .. } | Request::RemotesSave { .. } | Request::RemotesRemove { .. } => {
+            Need::Permission(Permission::Edit)
+        }
         Request::AppsList | Request::AppsStart { .. } => Need::Permission(Permission::Launch),
         Request::WindowsList
         | Request::WindowsActive
@@ -121,7 +123,9 @@ fn need(request: &Request) -> Need {
         | Request::FilesOpen { .. }
         | Request::FilesDownload { .. }
         | Request::FilesUpload { .. } => Need::Permission(Permission::Files),
-        Request::ProcessesList | Request::ProcessesEnd { .. } => Need::Permission(Permission::Processes),
+        Request::ProcessesList { .. } | Request::ProcessesEnd { .. } => {
+            Need::Permission(Permission::Processes)
+        }
         Request::ClipboardGet | Request::ClipboardSet { .. } => Need::Permission(Permission::Clipboard),
         Request::ScreenMonitors | Request::ScreenStart { .. } | Request::ScreenStop => {
             Need::Permission(Permission::Screen)
@@ -149,9 +153,11 @@ fn need(request: &Request) -> Need {
         | Request::AudioList
         | Request::AudioSet { .. }
         | Request::AudioOutput { .. } => Need::Permission(Permission::Audio),
-        Request::Power { .. } | Request::PowerGet | Request::PowerCancel | Request::BrightnessSet { .. } => {
-            Need::Permission(Permission::Power)
-        }
+        Request::Power { .. }
+        | Request::PowerSchedule { .. }
+        | Request::PowerGet
+        | Request::PowerCancel
+        | Request::BrightnessSet { .. } => Need::Permission(Permission::Power),
     }
 }
 
@@ -298,18 +304,16 @@ impl App {
             Need::Permission(p) if !caller.permissions.contains(&p) => return failed(missing(p)),
             Need::Permission(_) | Need::Paired => {}
         }
+        if let Err(e) = request.check() {
+            return failed(Failure::bad_request(e));
+        }
         let input = match request {
             Request::PointerMove { dx, dy } => Input::Move { dx, dy },
             Request::PointerButton { button, action } => Input::Button(button, action),
             Request::PointerScroll { dx, dy } => Input::Scroll { dx, dy },
             Request::KeyCombo { keys } => Input::Combo(keys),
             Request::KeyEvent { key, action } => Input::Key(key, action),
-            Request::TextType { text } => {
-                if text.chars().count() > remoteanything_protocol::MAX_TEXT_CHARS {
-                    return failed(Failure::bad_request("text is too long"));
-                }
-                Input::Text(text)
-            }
+            Request::TextType { text } => Input::Text(text),
             Request::PointerMoveTo { .. } => return failed(missing_feature("pointer.move_to")),
             other => {
                 let (gone, work) = (caller.gone.clone(), self.clone().slow(caller.clone(), other));
@@ -386,8 +390,7 @@ impl App {
             }
             Request::VolumeGet => Reply::Volume(audio::get().await?),
             Request::VolumeSet(change) => Reply::Volume(audio::change(&change).await?),
-            Request::Power { after_s: Some(_), .. } => return Err(missing_feature("after_s")),
-            Request::Power { action, dry_run, after_s: None } => {
+            Request::Power { action, dry_run } => {
                 let started = Instant::now();
                 let result = power::run(action, dry_run || self.config.power_dry_run).await;
                 let outcome = match &result {
@@ -401,7 +404,13 @@ impl App {
                 Reply::Power(result?)
             }
             Request::RemotesList => Reply::Remotes(self.remotes.list()),
-            Request::RemotesGet { remote } => Reply::Remote(Box::new(self.remotes.get(&remote)?.remote)),
+            Request::RemotesGet { remote } => {
+                let loaded = self.remotes.get(&remote)?;
+                if !loaded.approved {
+                    return Err(not_approved(&remote));
+                }
+                Reply::Remote(Box::new(loaded.remote.view()))
+            }
             Request::RemotesRun { value: Some(_), .. } => return Err(missing_feature("value")),
             Request::RemotesRun { remote, control, value: None } => {
                 Reply::Run(self.run(&caller, &remote, &control).await?)
@@ -415,15 +424,18 @@ impl App {
             | Request::KeyCombo { .. }
             | Request::KeyEvent { .. }
             | Request::PointerMoveTo { .. }
-            | Request::Watch { .. }
             | Request::TextType { .. } => unreachable!("handled before"),
-            Request::RemotesSave { .. }
+            // Belongs to a connection that can receive events.
+            Request::Watch { .. } => return Err(Failure::unavailable("nothing can be watched here")),
+            Request::PowerSchedule { .. }
+            | Request::RemotesDraft { .. }
+            | Request::RemotesSave { .. }
             | Request::RemotesRemove { .. }
             | Request::FilesList { .. }
             | Request::FilesOpen { .. }
             | Request::FilesDownload { .. }
             | Request::FilesUpload { .. }
-            | Request::ProcessesList
+            | Request::ProcessesList { .. }
             | Request::ProcessesEnd { .. }
             | Request::ClipboardGet
             | Request::ClipboardSet { .. }
@@ -461,18 +473,17 @@ impl App {
     async fn run_actions(&self, caller: &Caller, remote: &str, control: &str) -> Result<RunReport, Failure> {
         let loaded = self.remotes.get(remote)?;
         if !loaded.approved {
-            return Err(Failure::new(
-                ErrorCode::NotApproved,
-                format!("remote {remote:?} is waiting for approval on the computer"),
-            ));
+            return Err(not_approved(remote));
         }
         if let Some(p) = loaded.remote.permissions.difference(&caller.permissions).next() {
             return Err(missing(*p));
         }
-        let actions = loaded
-            .remote
-            .actions_of(control)
-            .ok_or_else(|| Failure::not_found(format!("remote {remote:?} has no button {control:?}")))?;
+        let found = loaded.remote.controls().find(|c| c.id() == Some(control));
+        let actions = loaded.remote.actions_of(control);
+        let (Some(found), Some(actions)) = (found, actions) else {
+            return Err(Failure::not_found(format!("remote {remote:?} has no button {control:?}")));
+        };
+        found.accepts(None, &[]).map_err(Failure::bad_request)?;
         let mut report = RunReport::default();
         for action in actions {
             let output = self
@@ -612,6 +623,11 @@ impl Drop for Unfinished<'_> {
 
 fn failed(e: Failure) -> BoxFuture<'static, Result<Reply, Failure>> {
     std::future::ready(Err(e)).boxed()
+}
+
+fn not_approved(remote: &str) -> Failure {
+    let message = format!("remote {remote:?} is waiting for approval on the computer");
+    Failure::new(ErrorCode::NotApproved, message)
 }
 
 /// Agreed in the protocol, but not written yet.
