@@ -4,6 +4,7 @@ import { Refused } from "../protocol/messages.ts";
 import type { Touch } from "../state/letgo.ts";
 import { whileHeld } from "../state/letgo.ts";
 import { computer } from "../state/link.ts";
+import { enqueue, inTurn, isWaiting } from "../state/turn.ts";
 import { say } from "../state/notice.ts";
 import { Value } from "../state/value.ts";
 import { tick } from "../ui/feel.ts";
@@ -31,25 +32,6 @@ const BATCH = 60;
 const unlatch = () => latched.set(new Set());
 // A modifier must not wait for a key that is pressed after a break.
 whileHeld(unlatch);
-
-/** Text and keys that are not sent yet, one after another. */
-let queue: Promise<unknown> = Promise.resolve();
-let waiting = 0;
-
-function enqueue(job: () => unknown): void {
-  waiting++;
-  queue = queue.then(job).catch(() => {}).then(() => void waiting--);
-}
-
-/**
- * Keys go out at once, unless there is text before them that has to be written
- * first. They belong to the connection of this moment: if it ends, so do they.
- */
-function inTurn(connection: Connection | null, send: (connection: Connection) => void): void {
-  if (!connection) return;
-  if (waiting === 0) send(connection);
-  else enqueue(() => connection.isOpen && send(connection));
-}
 
 /** Sends a key if the computer is there, else says that it is not. */
 function tell(request: Request): void {
@@ -120,7 +102,7 @@ function repeat(key: string): Touch {
   press(key);
   let timer = setTimeout(function again() {
     // What piles up would go on after the finger has left.
-    if (waiting === 0) press(key);
+    if (!isWaiting()) press(key);
     timer = setTimeout(again, REPEAT);
   }, FIRST_REPEAT);
   return { end: () => clearTimeout(timer) };

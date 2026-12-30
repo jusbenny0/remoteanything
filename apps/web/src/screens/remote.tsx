@@ -73,8 +73,11 @@ export function Remote({ id }: { id: string }) {
           setOutput(report?.output ?? "");
         } catch (error) {
           // The remote is there, so it is the player that it is for which is not.
-          if (error instanceof Refused && error.code === "not_found") await sayNotRunning(id);
-          else sayWhy(error);
+          if (error instanceof Refused && error.code === "not_found") return sayNotRunning(id);
+          if (error instanceof Refused && error.code === "not_approved") await refresh();
+          // Only one that waits for the computer is still in the list.
+          if (remotes.get().some((remote) => remote.id === id)) return sayWhy(error);
+          say((text) => text.remoteOff, { label: (text) => text.remotes, go: () => go("remotes") });
         }
       },
     }),

@@ -125,6 +125,25 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       assert.deepEqual(agent.world.heldAtEnd, []);
     });
 
+    test("a tap waits for the text before it, the pointer does not", async () => {
+      const { agent, page } = phone;
+      agent.delay = 80;
+      await page.keyboard.type("hi");
+      const pad = (await page.getByRole("application").boundingBox())!;
+      const [x, y] = [pad.x + pad.width / 2, pad.y + pad.height / 2];
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.up();
+      await page.mouse.down();
+      await page.mouse.move(x + 30, y, { steps: 5 });
+      await page.mouse.up();
+      await phone.asked((log) => log.some((r) => r.type === "pointer.button"), "the tap");
+      const types = agent.log.map((r) => (r.type === "text.type" ? r.text : r.type));
+      assert.ok(types.indexOf("i") < types.indexOf("pointer.button"), String(types));
+      assert.ok(types.indexOf("pointer.move") < types.indexOf("pointer.button"), String(types));
+      assert.ok(types.indexOf("pointer.move") >= 0);
+    });
+
     test("a key that waits is not left down when the connection ends", async () => {
       const { agent, page } = phone;
       agent.delay = 60;

@@ -127,6 +127,7 @@ const en = {
   hideHidden: "Hide hidden files",
   moreButtons: "More buttons",
   approveFirst: "Allow this remote on the computer:",
+  remoteOff: "This remote was turned off.",
   remoteGone: "This remote is no longer on the computer",
   send: "Send",
 
@@ -446,6 +447,7 @@ const cs: Text = {
   hideHidden: "Schovat skryté soubory",
   moreButtons: "Další tlačítka",
   approveFirst: "Povol tenhle ovladač v počítači:",
+  remoteOff: "Tenhle ovladač je vypnutý.",
   remoteGone: "Tenhle ovladač už v počítači není",
   send: "Odeslat",
 

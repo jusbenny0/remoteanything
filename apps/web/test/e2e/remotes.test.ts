@@ -166,6 +166,51 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await page.getByLabel("Name", { exact: true }).waitFor();
     });
 
+    test("ready-made remotes that the computer allowed meanwhile are offered", async () => {
+      const { page, agent } = phone;
+      agent.features = agent.features.filter((name) => name !== "catalogue");
+      await phone.pair("#remotes");
+      await button("New remote").click();
+      await button("Ready-made remotes").click();
+      await page.getByRole("switch", { name: "Music" }).waitFor();
+    });
+
+    test("without ready-made remotes their address leads to the list", async () => {
+      const { page, agent } = phone;
+      agent.features = agent.features.filter((name) => name !== "catalogue");
+      agent.refuses.set("catalogue.list", "bad_request");
+      await phone.pair("#remotes/ready");
+      await page.getByRole("heading", { name: "Remotes", exact: true }).waitFor();
+      await button("Slides").waitFor();
+      assert.equal(new URL(page.url()).hash, "#remotes");
+      assert.equal(await page.locator(".bar-status").innerText(), "");
+    });
+
+    test("a switch keeps the focus when its remote moves to the others", async () => {
+      const { page } = phone;
+      await phone.pair("#remotes/ready");
+      await page.getByText("Program not installed").click();
+      const kodi = page.getByRole("switch", { name: "Kodi" });
+      await kodi.focus();
+      await page.keyboard.press("Space");
+      await page.locator(".list-page > .list").getByRole("switch", { name: "Kodi" }).and(page.locator(":focus")).waitFor();
+      await page.keyboard.press("Space");
+      await page.locator("details").getByRole("switch", { name: "Kodi" }).and(page.locator(":focus")).waitFor();
+    });
+
+    test("a remote that another phone turned off says so and leads to the list", async () => {
+      const { page, agent } = phone;
+      await phone.pair("#remote/slides");
+      await button("Next").waitFor();
+      agent.world.perform({ type: "catalogue.disable", remote: "slides" });
+      agent.refuses.set("remotes.run", "not_approved");
+      await button("Next").click();
+      await page.getByText("This remote was turned off.").waitFor();
+      await page.getByRole("status").getByRole("button", { name: "Remotes" }).click();
+      await page.getByRole("searchbox").waitFor();
+      assert.equal(await button("Slides").count(), 0);
+    });
+
     test("a remote without its program offers to start it", async () => {
       const { page, agent } = phone;
       const app = agent.world.computer.apps[0]!;
@@ -189,6 +234,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
     test("an agent without ready-made remotes leads straight to an own one", async () => {
       const { agent } = phone;
       agent.features = agent.features.filter((name) => name !== "catalogue");
+      agent.refuses.set("catalogue.list", "bad_request");
       await phone.pair("#remotes");
       await button("New remote").click();
       await phone.page.getByLabel("Name", { exact: true }).waitFor();

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "preact/hooks";
+import { useEffect, useRef, useState } from "preact/hooks";
 import { matches, sort } from "../remotes/catalogue.ts";
 import type { CatalogueEntry as Entry } from "../protocol/messages.ts";
 import { ready, refreshReady, setReady } from "../remotes/ready.ts";
@@ -14,6 +14,7 @@ export function Ready() {
   const { is } = useValue(link);
   const known = useValue(ready);
   const [query, setQuery] = useState("");
+  const pressed = useRef<Pressed | null>(null);
   useEffect(() => void (is === "ready" && refreshReady()), [is]);
 
   const say = (entry: Entry, words = "") => inLanguage(entry, language(), words);
@@ -32,7 +33,7 @@ export function Ready() {
   return (
     <div class="list-page">
       <Search value={query} onChange={setQuery} />
-      <List entries={found.filter(isUseful)} />
+      <List entries={found.filter(isUseful)} pressed={pressed} />
       {others.length > 0 && (
         <details
           class="more"
@@ -42,7 +43,7 @@ export function Ready() {
           onToggle={({ currentTarget }) => !query && currentTarget.open && currentTarget.scrollIntoView()}
         >
           <summary>{text.programMissing}</summary>
-          <List entries={others} />
+          <List entries={others} pressed={pressed} />
         </details>
       )}
       {found.length === 0 && is === "ready" && query && <p class="nothing">{text.nothingFound}</p>}
@@ -50,28 +51,50 @@ export function Ready() {
   );
 }
 
-function List({ entries }: { entries: Entry[] }) {
+/** The switch that has the focus, which may move to the other list. */
+interface Pressed {
+  id: string;
+  /** Reached with a keyboard, so it has to be in sight. */
+  visible: boolean;
+}
+
+interface ListProps {
+  entries: Entry[];
+  pressed: { current: Pressed | null };
+}
+
+function List({ entries, pressed }: ListProps) {
   return (
     <ul class="list">
       {entries.map((entry) => (
-        <Switch key={entry.id} of={entry} />
+        <Switch key={entry.id} of={entry} pressed={pressed} />
       ))}
     </ul>
   );
 }
 
-function Switch({ of: { id, name, on } }: { of: Entry }) {
+function Switch({ of: { id, name, on }, pressed }: { of: Entry; pressed: { current: Pressed | null } }) {
   /** What was asked for, until the computer has answered. */
   const [asked, setAsked] = useState<boolean | null>(null);
+  const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (pressed.current?.id !== id || document.activeElement !== document.body) return;
+    const how = { preventScroll: !pressed.current.visible };
+    input.current!.focus(how);
+    // It went where nothing is seen until it is opened.
+    if (document.activeElement !== input.current) input.current!.closest("details")?.querySelector("summary")?.focus(how);
+  }, []);
   return (
     <li>
       <label class="row">
         <span>{name}</span>
         <input
+          ref={input}
           type="checkbox"
           role="switch"
           checked={asked ?? on}
           onChange={async (event) => {
+            pressed.current = { id, visible: event.currentTarget.matches(":focus-visible") };
             const wanted = event.currentTarget.checked;
             setAsked(wanted);
             await setReady(id, wanted);
