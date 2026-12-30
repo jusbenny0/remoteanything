@@ -6,6 +6,7 @@ import type { Settings } from "../state/settings.ts";
 import { change, settings } from "../state/settings.ts";
 import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
+import { useAnswer } from "../tools/answer.ts";
 import { Sheet } from "../ui/dialog.tsx";
 
 export function Sheets() {
@@ -35,11 +36,19 @@ function ComputerSheet() {
   return (
     <>
       <Fact label={text.address}>{location.host}</Fact>
+      {session.has("wake") && session.allows("wake") && <OwnMac />}
       <button type="button" class="button danger" onClick={() => (sure ? forget() : setSure(true))}>
         {sure ? text.forgetSure : text.forget}
       </button>
     </>
   );
+}
+
+/** For another computer that should be able to wake this one. */
+function OwnMac() {
+  const text = useText();
+  const [wake] = useAnswer({ type: "wake.list" }, "wake");
+  return wake?.own.length ? <Fact label={text.mac}>{wake.own.join(", ")}</Fact> : null;
 }
 
 function StatusSheet() {

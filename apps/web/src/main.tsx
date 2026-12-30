@@ -2,6 +2,8 @@ import { render } from "preact";
 import { parseInvitation } from "./link/login.ts";
 import { isUndecided } from "./link/store.ts";
 import { refresh } from "./remotes/catalogue.ts";
+import { Actions } from "./screens/actions.tsx";
+import { Computers } from "./screens/computers.tsx";
 import { Keep } from "./screens/keep.tsx";
 import { Keyboard } from "./screens/keyboard.tsx";
 import { Media } from "./screens/media.tsx";
@@ -9,10 +11,10 @@ import { Mouse } from "./screens/mouse.tsx";
 import { Pair } from "./screens/pair.tsx";
 import { Remote } from "./screens/remote.tsx";
 import { Remotes } from "./screens/remotes.tsx";
+import { parseRun, Run } from "./screens/run.tsx";
 import { Sheets } from "./screens/sheets.tsx";
 import { feed } from "./state/feed.ts";
 import { link, session, startSession } from "./state/link.ts";
-import type { Tab } from "./state/route.ts";
 import { partsOf, place, startRouting } from "./state/route.ts";
 import { settings } from "./state/settings.ts";
 import { language } from "./state/text.ts";
@@ -24,7 +26,7 @@ import { Dock } from "./ui/dock.tsx";
 import { Menu } from "./ui/menu.tsx";
 import { followKeyboard } from "./ui/viewport.ts";
 
-const SCREENS = { mouse: Mouse, keyboard: Keyboard, media: Media, remotes: Remotes };
+const SCREENS = { mouse: Mouse, keyboard: Keyboard, media: Media, remotes: Remotes, computers: Computers };
 
 function Screen() {
   const here = useValue(place);
@@ -34,7 +36,8 @@ function Screen() {
   }
   const own = partsOf(here);
   if (own) return isTool(own.tool) ? <ToolView key={here} tool={own.tool} path={own.path} /> : <Remotes />;
-  const Chosen = SCREENS[here as Tab];
+  if (here === "actions" || here.startsWith("actions/")) return <Actions key={here} path={here.slice("actions/".length)} />;
+  const Chosen = SCREENS[here as keyof typeof SCREENS];
   return <Chosen />;
 }
 
@@ -68,17 +71,22 @@ function dress(): void {
   document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = colour;
 }
 
-// The secret in the address leaves the history before anything else happens.
-const invitation = parseInvitation(location.hash);
-startRouting();
-followKeyboard();
 dress();
 settings.subscribe(dress);
 dark.addEventListener("change", dress);
+const secret = parseRun(location.hash);
+if (secret) render(<Run secret={secret} />, document.body);
+else await begin();
 
-await startSession();
-feed.start();
-session.subscribe(() => void (session.state.is === "ready" && refresh()));
-render(<App />, document.body);
-if (invitation) void session.pair(invitation);
-else session.start();
+async function begin(): Promise<void> {
+  // The secret in the address leaves the history before anything else happens.
+  const invitation = parseInvitation(location.hash);
+  startRouting();
+  followKeyboard();
+  await startSession();
+  feed.start();
+  session.subscribe(() => void (session.state.is === "ready" && refresh()));
+  render(<App />, document.body);
+  if (invitation) void session.pair(invitation);
+  else session.start();
+}

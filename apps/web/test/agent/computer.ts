@@ -91,6 +91,14 @@ export class Computer {
     actions: ["lock", "suspend", "hibernate", "reboot", "power_off", "log_out", "screen_off"],
     brightness: 0.7,
   };
+  wake: ReplyOf<"wake"> = {
+    own: ["02:00:00:00:00:01"],
+    machines: [{ id: "w1", name: "Workshop", mac: "02:00:00:00:00:02" }],
+  };
+  woken: string[] = [];
+  links: ReplyOf<"links"> = [];
+  /** Names of the links that were pressed. */
+  pressed: string[] = [];
   done: PowerAction[] = [];
   /** The picture that is being sent. */
   screen: { monitor: string; width: number; quality: number; key: string } | null = null;
@@ -188,6 +196,31 @@ export class Computer {
       case "brightness.set":
         this.power = { ...this.power, brightness: request.level ?? 0 };
         return { power_state: this.power };
+      case "wake.list":
+        return { wake: this.wake };
+      case "wake.add":
+        this.wake.machines.push({ id: request.mac, name: request.name, mac: request.mac });
+        return { wake: this.wake };
+      case "wake.remove":
+        this.wake.machines = this.wake.machines.filter(({ id }) => id !== request.machine);
+        return { wake: this.wake };
+      case "wake.send":
+        this.woken.push(request.machine);
+        return null;
+      case "links.list":
+        return { links: this.links.map(({ url: _, ...link }) => link) };
+      case "links.create": {
+        const { name, remote, control, valid_s } = request;
+        const created = Math.round(Date.now() / 1000);
+        const id = `l${this.links.length + 1}`;
+        const secret = `${id}-QWxsIHlvdXIgYmFzZSBhcmU`;
+        const given = { id, name, remote, control, created, valid_until: created + valid_s, url: `/#run?s=${secret}` };
+        this.links.push(given);
+        return { link: given };
+      }
+      case "links.remove":
+        this.links = this.links.filter(({ id }) => id !== request.link);
+        return null;
       case "screen.monitors":
         return {
           monitors: [

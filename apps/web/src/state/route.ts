@@ -1,9 +1,9 @@
 import { read, write } from "./storage.ts";
 import { Value } from "./value.ts";
 
-const TABS = ["mouse", "keyboard", "media", "remotes"] as const;
+const TABS = ["mouse", "keyboard", "media", "remotes", "computers", "actions"] as const;
 export type Tab = (typeof TABS)[number];
-export type Place = Tab | `remote/${string}` | `own/${string}`;
+export type Place = Tab | `actions/${string}` | `remote/${string}` | `own/${string}`;
 export type Overlay = "menu" | "computer" | "settings" | "status";
 
 /** Where the person is. It lives in the fragment, so that a bookmark can open it. */
@@ -18,6 +18,7 @@ let beforeMouse: Place = "keyboard";
 function parse(fragment: string): Place | null {
   const name = fragment.replace(/^#/, "");
   if (/^remote\/[a-z0-9-]+$/.test(name)) return name as Place;
+  if (/^actions\/(add(\/[a-z0-9-]+)?|\d+)$/.test(name)) return name as Place;
   if (/^own\/[a-z]+(\/.+)?$/.test(name)) return name as Place;
   return TABS.find((tab) => tab === name) ?? null;
 }
@@ -45,6 +46,9 @@ export function visit(to: Place): void {
   follow();
 }
 
+/** Returns from what `visit` opened. */
+export const back = (steps = 1): void => history.go(-steps);
+
 export function goToMouse(): void {
   if (place.get() === "mouse") return go(beforeMouse);
   beforeMouse = place.get();
@@ -62,6 +66,8 @@ export function close(): void {
 }
 
 function follow(): void {
+  // Somebody opened a link for one action in a page that is already here.
+  if (location.hash.startsWith("#run?")) return location.reload();
   const to = parse(location.hash);
   if (to) {
     place.set(to);

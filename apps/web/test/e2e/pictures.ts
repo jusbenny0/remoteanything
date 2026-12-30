@@ -70,6 +70,36 @@ const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unknown>> = 
     await open(page, "own/tasks");
     await page.locator(".list-main").first().click();
   },
+  actions: async (page) => {
+    await open(page, "actions/add/lamp");
+    await page.getByRole("button", { name: /Night/ }).click();
+    await open(page, "actions/add/slides");
+    await page.getByRole("button", { name: "Next" }).click();
+    await open(page, "actions/0");
+    await page.getByRole("button", { name: /QR/ }).click();
+    await page.locator(".qr").waitFor();
+    await open(page, "actions");
+  },
+  "action-link": async (page) => {
+    await open(page, "actions/add/lamp");
+    await page.getByRole("button", { name: /Night/ }).click();
+    await open(page, "actions/0");
+    await page.getByRole("button", { name: /QR/ }).click();
+    await page.locator(".qr").waitFor();
+  },
+  "action-run": async (page, phone) => {
+    phone.agent.world.perform({ type: "links.create", name: "Lights off", remote: "lamp", control: "scene", valid_s: 60 });
+    await page.goto(page.url().replace(/#.*/, "") + phone.agent.world.computer.links.at(-1)!.url!.slice(1));
+    await page.locator(".run").waitFor();
+  },
+  computers: async (page) => {
+    await open(page, "computers");
+    await page.getByRole("button", { name: "Workshop" }).click();
+  },
+  "computers-add": async (page) => {
+    await open(page, "computers");
+    await page.getByRole("button", { name: /^(Add|Přidat)$/ }).click();
+  },
   menu: async (page) => {
     const button = page.locator(".menu-button");
     if (await button.isVisible()) await button.click();

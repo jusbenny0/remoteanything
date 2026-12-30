@@ -1,4 +1,5 @@
 import { useState } from "preact/hooks";
+import { copy } from "../actions/share.ts";
 import { say } from "../state/notice.ts";
 import { useText } from "../state/text.ts";
 import { act } from "../state/act.ts";
@@ -44,16 +45,4 @@ export function ClipboardTool() {
       </div>
     </div>
   );
-}
-
-async function copy(text: string): Promise<boolean> {
-  try {
-    await navigator.clipboard.writeText(text);
-    return true;
-  } catch {
-    // Without a trusted certificate some browsers offer only the old way.
-    const area = document.querySelector<HTMLTextAreaElement>("textarea.clipboard");
-    area?.select();
-    return document.execCommand("copy");
-  }
 }

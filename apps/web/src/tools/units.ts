@@ -22,3 +22,7 @@ export function span(seconds: number): string {
   const rest = minutes % 60;
   return [hours && `${hours} h`, rest && `${rest} min`].filter(Boolean).join(" ");
 }
+
+/** A day from seconds since the Unix epoch. */
+export const dayOf = (seconds: number): string =>
+  new Date(seconds * 1000).toLocaleDateString(language(), { day: "numeric", month: "numeric", year: "numeric" });

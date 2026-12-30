@@ -34,6 +34,7 @@ import power from "@phosphor-icons/core/regular/power.svg";
 import previous from "@phosphor-icons/core/fill/skip-back-fill.svg";
 import record from "@phosphor-icons/core/fill/record-fill.svg";
 import reload from "@phosphor-icons/core/regular/arrow-clockwise.svg";
+import remotes from "@phosphor-icons/core/regular/squares-four.svg";
 import remotesFill from "@phosphor-icons/core/fill/squares-four-fill.svg";
 import repeat from "@phosphor-icons/core/regular/repeat.svg";
 import repeatOne from "@phosphor-icons/core/regular/repeat-once.svg";
@@ -90,6 +91,7 @@ export const icons = {
   previous,
   record,
   reload,
+  remotes,
   remotesFill,
   repeat,
   repeatOne,

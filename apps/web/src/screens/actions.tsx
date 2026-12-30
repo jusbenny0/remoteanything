@@ -1,0 +1,249 @@
+import { useEffect, useState } from "preact/hooks";
+import type { Action } from "../actions/actions.ts";
+import { actions, add, perform, pressesOf, remove } from "../actions/actions.ts";
+import { canWriteTag, copy, writeTag } from "../actions/share.ts";
+import type { Link, View } from "../protocol/messages.ts";
+import { lastKnown, load, matches, remotes, sort } from "../remotes/catalogue.ts";
+import { act } from "../state/act.ts";
+import { computer, link, session } from "../state/link.ts";
+import { say, sayWhy } from "../state/notice.ts";
+import { back, visit } from "../state/route.ts";
+import { useText } from "../state/text.ts";
+import { useValue } from "../state/value.ts";
+import { useAnswer } from "../tools/answer.ts";
+import { dayOf } from "../tools/units.ts";
+import { tick } from "../ui/feel.ts";
+import { Icon } from "../ui/icon.tsx";
+import { Row, Search } from "../ui/list.tsx";
+import { Qr } from "../ui/qr.tsx";
+
+const DAY = 86_400;
+
+const canLink = (): boolean => session.has("links") && session.allows("links");
+
+/** `path` is what follows `actions/` in the address. */
+export function Actions({ path }: { path: string }) {
+  const known = useValue(actions);
+  if (path === "add") return <AddFrom />;
+  if (path.startsWith("add/")) return <AddOne remote={path.slice("add/".length)} />;
+  const one = path ? known[Number(path)] : undefined;
+  return one ? <One action={one} /> : <All />;
+}
+
+function All() {
+  const text = useText();
+  const known = useValue(actions);
+  useValue(link);
+  return (
+    <div class="tool">
+      <div class="list-page">
+        <ul class="list">
+          {known.map((action, index) => (
+            <Row
+              key={index}
+              name={action.name}
+              note={action.of}
+              onPress={() => {
+                tick();
+                void perform(action);
+              }}
+            >
+              <button
+                type="button"
+                class="round"
+                aria-label={text.change(action.name)}
+                onClick={() => visit(`actions/${index}`)}
+              >
+                <Icon name="edit" />
+              </button>
+            </Row>
+          ))}
+        </ul>
+        {known.length === 0 && <p class="nothing">{text.noActions}</p>}
+        {canLink() && <Links />}
+      </div>
+      <div class="tool-foot">
+        <button type="button" class="control" onClick={() => visit("actions/add")}>
+          {text.add}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Addresses that were given out. Each can be made useless. */
+function Links() {
+  const text = useText();
+  const [links, refresh] = useAnswer({ type: "links.list" }, "links");
+  const [isOpen, setOpen] = useState<string | null>(null);
+  if (!links?.length) return null;
+  const drop = async ({ id }: Link) => {
+    setOpen(null);
+    await act({ type: "links.remove", link: id });
+    await refresh();
+  };
+  return (
+    <section aria-label={text.links}>
+      <h2 class="list-head">{text.links}</h2>
+      <ul class="list">
+        {links.map((given) => (
+          <Row
+            key={given.id}
+            name={given.name}
+            note={given.broken ? text.linkBroken : text.until(dayOf(given.valid_until))}
+            open={isOpen === given.id}
+            onPress={() => setOpen(isOpen === given.id ? null : given.id)}
+          >
+            {isOpen === given.id && (
+              <span class="list-actions">
+                <button type="button" class="button danger" onClick={() => void drop(given)}>
+                  {text.remove}
+                </button>
+              </span>
+            )}
+          </Row>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
+function AddFrom() {
+  const known = useValue(remotes);
+  const [query, setQuery] = useState("");
+  const ready = known.filter(({ approved, name, description }) => approved && matches(query, name, description));
+  return (
+    <div class="list-page">
+      <Search value={query} onChange={setQuery} />
+      <ul class="list">
+        {sort(ready, []).map(({ id, name }) => (
+          <Row key={id} name={name} onPress={() => visit(`actions/add/${id}`)} />
+        ))}
+      </ul>
+      {ready.length === 0 && <Nothing />}
+    </div>
+  );
+}
+
+function AddOne({ remote: id }: { remote: string }) {
+  const text = useText();
+  const { is } = useValue(link);
+  const [remote, setRemote] = useState<View | null>(lastKnown(id));
+  useEffect(() => {
+    if (is === "ready") load(id).then(setRemote, sayWhy);
+  }, [id, is]);
+  if (!remote) return null;
+  const presses = pressesOf(remote, text);
+  return (
+    <div class="list-page">
+      <ul class="list">
+        {presses.map((action) => (
+          <Row
+            key={`${action.control} ${action.value}`}
+            name={action.name}
+            onPress={() => {
+              add(action);
+              back(2);
+            }}
+          />
+        ))}
+      </ul>
+      {presses.length === 0 && <Nothing />}
+    </div>
+  );
+}
+
+function Nothing() {
+  const text = useText();
+  return <p class="nothing">{text.nothingFound}</p>;
+}
+
+function One({ action }: { action: Action }) {
+  const text = useText();
+  useValue(link);
+  const [days, setDays] = useState(30);
+  const [url, setUrl] = useState<string | null>(null);
+  const [isWriting, setWriting] = useState(false);
+  const create = async () => {
+    const { name, remote, control, value } = action;
+    try {
+      const given = await computer()?.ask(
+        { type: "links.create", name, remote, control, valid_s: days * DAY, ...(value !== undefined && { value }) },
+        "link",
+      );
+      if (given?.url?.startsWith("/#run?")) setUrl(location.origin + given.url);
+    } catch (error) {
+      sayWhy(error);
+    }
+  };
+  const tag = async () => {
+    setWriting(true);
+    try {
+      await writeTag(url!);
+      say((text) => text.tagWritten);
+    } catch {
+      say((text) => text.failed);
+    }
+    setWriting(false);
+  };
+  return (
+    <div class="tool">
+      <div class="tool-room">{url && <Qr text={url} label={text.qrOf(action.name)} />}</div>
+      <div class="tool-foot">
+        {url ? (
+          <div class="tool-keys">
+            <button
+              type="button"
+              class="control"
+              onClick={async () => say((await copy(url)) ? (text) => text.copied : (text) => text.failed)}
+            >
+              {text.copyLink}
+            </button>
+            {"share" in navigator && (
+              <button
+                type="button"
+                class="control"
+                onClick={() => void navigator.share({ title: action.name, url }).catch(() => {})}
+              >
+                {text.share}
+              </button>
+            )}
+            {canWriteTag && (
+              <button type="button" class="control" aria-busy={isWriting} onClick={() => void tag()}>
+                {isWriting ? text.holdTag : text.writeTag}
+              </button>
+            )}
+          </div>
+        ) : (
+          canLink() && (
+            <>
+              <label class="row">
+                <span>{text.validFor}</span>
+                <select value={days} onChange={(event) => setDays(Number(event.currentTarget.value))}>
+                  {([1, 7, 30, 365] as const).map((count) => (
+                    <option key={count} value={count}>
+                      {text.validDays[count]}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <button type="button" class="control" onClick={() => void create()}>
+                {text.createLink}
+              </button>
+            </>
+          )
+        )}
+        <button
+          type="button"
+          class="control danger"
+          onClick={() => {
+            remove(action);
+            back();
+          }}
+        >
+          {text.removeAction}
+        </button>
+      </div>
+    </div>
+  );
+}

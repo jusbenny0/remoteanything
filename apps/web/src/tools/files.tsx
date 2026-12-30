@@ -3,14 +3,14 @@ import type { ReplyOf } from "../protocol/messages.ts";
 import { computer } from "../state/link.ts";
 import { say, sayWhy } from "../state/notice.ts";
 import { visit } from "../state/route.ts";
-import { language, useText } from "../state/text.ts";
+import { useText } from "../state/text.ts";
 import { Icon } from "../ui/icon.tsx";
 import { Row } from "../ui/list.tsx";
 import { act } from "../state/act.ts";
 import { useAnswer } from "./answer.ts";
 import type { Transfer } from "./transfer.ts";
 import { download, upload } from "./transfer.ts";
-import { sizeOf } from "./units.ts";
+import { dayOf, sizeOf } from "./units.ts";
 
 type Folder = ReplyOf<"folder">;
 type Entry = Folder["entries"][number];
@@ -156,6 +156,3 @@ function Upload({ folder, done }: { folder: string; done(): void }) {
     </div>
   );
 }
-
-const dayOf = (seconds: number): string =>
-  new Date(seconds * 1000).toLocaleDateString(language(), { day: "numeric", month: "numeric", year: "numeric" });
