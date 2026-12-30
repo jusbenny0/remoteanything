@@ -4,6 +4,8 @@
 //! approving remotes. `agent.sock` is for assistants (the MCP server) and
 //! cannot approve anything.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::message::{PairMethod, Permission, RunReport};
@@ -50,6 +52,8 @@ pub enum HostRequest {
         allowed: bool,
     },
     Remotes,
+    /// Names of the devices that saved remotes, by the ID of the remote.
+    RemoteAuthors,
     RemoteShow {
         remote: String,
     },
@@ -121,11 +125,15 @@ pub enum LocalReply {
     PairingClosed,
     Devices(Vec<Device>),
     Remotes(Vec<RemoteSummary>),
+    RemoteAuthors(BTreeMap<String, String>),
     Remote {
         toml: String,
         /// Hash of the definition and the watched files.
         hash: String,
         approved: bool,
+        /// It works although nobody approved it.
+        #[serde(default)]
+        unreviewed: bool,
         /// Programs and scripts of the user that the remote runs. Changing
         /// one withdraws the approval.
         watched: Vec<String>,

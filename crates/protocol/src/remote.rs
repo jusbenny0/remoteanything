@@ -522,8 +522,17 @@ pub struct RemoteSummary {
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub apps: BTreeSet<String>,
     pub permissions: BTreeSet<Permission>,
-    /// False until a person approves this exact content on the computer.
+    /// Whether it works. False until a person approves this exact content on the
+    /// computer, or as long as `unreviewed` is not possible.
     pub approved: bool,
+    /// It works although nobody approved it, because the device that saved it may
+    /// do the same by itself. Cannot be used in links.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unreviewed: bool,
+    /// Saved by the device that asks, which can get it with `remotes.draft`,
+    /// replace it and remove it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub own: bool,
     /// Bare command names not found on the agent's PATH for an approved remote.
     #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
     pub missing_programs: BTreeSet<String>,
@@ -808,6 +817,8 @@ impl Remote {
             apps: self.apps.clone(),
             permissions: self.permissions.clone(),
             approved,
+            unreviewed: false,
+            own: false,
             missing_programs: BTreeSet::new(),
             translations: self.translated(&[self.name.as_str(), &self.description].into()),
         }

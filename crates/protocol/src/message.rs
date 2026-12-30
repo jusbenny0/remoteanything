@@ -1,5 +1,7 @@
 //! Messages exchanged over the WebSocket, one JSON object per text frame.
 
+use std::collections::BTreeSet;
+
 use serde::{Deserialize, Serialize};
 
 use crate::computer::*;
@@ -38,7 +40,8 @@ pub enum Permission {
     Wake,
     /// Make links that press a button of a remote.
     Links,
-    /// Save remotes, which still have to be approved on the computer, and turn
+    /// Save remotes, which have to be approved on the computer if they do more
+    /// than the device may do with its keyboard, players, volume and windows, and turn
     /// those that come with the agent on and off.
     Edit,
 }
@@ -192,7 +195,7 @@ pub enum Request {
     #[serde(rename = "remotes.get")]
     RemotesGet { remote: String },
     /// The complete definition, only of a remote that this device saved and
-    /// nobody approved or changed.
+    /// nobody changed or disabled on the computer.
     #[serde(rename = "remotes.draft")]
     RemotesDraft { remote: String },
     #[serde(rename = "remotes.run")]
@@ -203,7 +206,8 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<Value>,
     },
-    /// Saves a remote. It stays disabled until approved on the computer.
+    /// Saves a remote, new or in place of one that this device saved. The answer
+    /// tells whether it works at once or waits for approval on the computer.
     #[serde(rename = "remotes.save")]
     RemotesSave { remote: Box<Remote> },
     /// Removes a remote that was saved this way.
@@ -638,6 +642,7 @@ pub enum Reply {
     Remotes(Vec<RemoteSummary>),
     Remote(Box<View>),
     Draft(Box<Remote>),
+    Saved(Saved),
     Catalogue(Vec<CatalogueEntry>),
     Run(RunReport),
     State(RemoteState),
@@ -661,6 +666,17 @@ impl Reply {
     pub fn is_empty(&self) -> bool {
         matches!(self, Reply::Empty)
     }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Saved {
+    /// Whether the remote works now.
+    pub approved: bool,
+    /// Otherwise the permissions because of which a person has to approve it on
+    /// the computer.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub waits_for: BTreeSet<Permission>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]

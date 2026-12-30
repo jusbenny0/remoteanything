@@ -1221,7 +1221,7 @@
           ]
         },
         {
-          "description": "The complete definition, only of a remote that this device saved and\nnobody approved or changed.",
+          "description": "The complete definition, only of a remote that this device saved and\nnobody changed or disabled on the computer.",
           "type": "object",
           "properties": {
             "remote": {
@@ -1262,7 +1262,7 @@
           ]
         },
         {
-          "description": "Saves a remote. It stays disabled until approved on the computer.",
+          "description": "Saves a remote, new or in place of one that this device saved. The answer\ntells whether it works at once or waits for approval on the computer.",
           "type": "object",
           "properties": {
             "remote": {
@@ -2665,7 +2665,7 @@
           "const": "links"
         },
         {
-          "description": "Save remotes, which still have to be approved on the computer, and turn\nthose that come with the agent on and off.",
+          "description": "Save remotes, which have to be approved on the computer if they do more\nthan the device may do with its keyboard, players, volume and windows, and turn\nthose that come with the agent on and off.",
           "type": "string",
           "const": "edit"
         }
@@ -3031,7 +3031,7 @@
       "type": "object",
       "properties": {
         "approved": {
-          "description": "False until a person approves this exact content on the computer.",
+          "description": "Whether it works. False until a person approves this exact content on the\ncomputer, or as long as `unreviewed` is not possible.",
           "type": "boolean"
         },
         "apps": {
@@ -3061,6 +3061,10 @@
         "name": {
           "type": "string"
         },
+        "own": {
+          "description": "Saved by the device that asks, which can get it with `remotes.draft`,\nreplace it and remove it.",
+          "type": "boolean"
+        },
         "permissions": {
           "type": "array",
           "items": {
@@ -3077,6 +3081,10 @@
               "type": "string"
             }
           }
+        },
+        "unreviewed": {
+          "description": "It works although nobody approved it, because the device that saved it may\ndo the same by itself. Cannot be used in links.",
+          "type": "boolean"
         }
       },
       "required": [
@@ -3179,6 +3187,18 @@
           "additionalProperties": false,
           "required": [
             "draft"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "saved": {
+              "$ref": "#/$defs/Saved"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "saved"
           ]
         },
         {
@@ -3434,6 +3454,26 @@
       },
       "required": [
         "steps"
+      ]
+    },
+    "Saved": {
+      "type": "object",
+      "properties": {
+        "approved": {
+          "description": "Whether the remote works now.",
+          "type": "boolean"
+        },
+        "waits_for": {
+          "description": "Otherwise the permissions because of which a person has to approve it on\nthe computer.",
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Permission"
+          },
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "approved"
       ]
     },
     "Scheduled": {

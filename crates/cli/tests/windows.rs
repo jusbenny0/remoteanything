@@ -166,6 +166,22 @@ async fn windows() {
     let e = phone.request(run).await.unwrap_err();
     assert_eq!(e.downcast::<Refused>().unwrap().code, ErrorCode::NotFound);
 
+    // What a phone made only brings windows to the front, it starts nothing.
+    let made = |app: &str| {
+        let toml = format!(
+            "format = 1\nid = \"front\"\nname = \"Front\"\npermissions = [\"windows\"]\n[[rows]]\ncontrols = [\
+             {{ type = \"button\", id = \"f\", label = \"F\", actions = [{{ do = \"focus\", app = \"{app}\" }}] }}]"
+        );
+        let remote = Box::new(remoteanything_protocol::remote::Remote::from_toml(&toml).unwrap());
+        Request::RemotesSave { remote }
+    };
+    let front = || Request::RemotesRun { remote: "front".into(), control: "f".into(), value: None };
+    phone.request(made(&own)).await.unwrap();
+    phone.request(front()).await.unwrap();
+    phone.request(made("some.editor")).await.unwrap();
+    let e = phone.request(front()).await.unwrap_err();
+    assert_eq!(e.downcast::<Refused>().unwrap().code, ErrorCode::NotApproved);
+
     let desktop = now.desktops.iter().find(|d| d.active).unwrap().id.clone();
     phone.request(Request::DesktopsSwitch { desktop }).await.unwrap();
     for gone in ["{00000000-0000-0000-0000-000000000000}", "x"] {

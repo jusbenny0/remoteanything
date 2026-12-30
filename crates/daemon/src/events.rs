@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use futures_util::{FutureExt, Stream, StreamExt};
 use remoteanything_protocol::computer::{self, Active};
 use remoteanything_protocol::handshake::encode;
-use remoteanything_protocol::message::{Permission, Player, Reply, ServerMessage, Topic};
+use remoteanything_protocol::message::{ErrorCode, Permission, Player, Reply, ServerMessage, Topic};
 use sha2::{Digest, Sha256};
 use tokio::sync::{Mutex, Notify, watch};
 use tokio::task::JoinSet;
@@ -163,17 +163,23 @@ impl App {
         let app = owner(window, &known);
         let fits = |wanted: &String| window.belongs_to(wanted) || app == Some(wanted);
         let remotes =
-            self.remotes.list().into_iter().filter(|r| r.approved && r.apps.iter().any(fits)).map(|r| r.id);
+            self.remotes.list("").into_iter().filter(|r| r.approved && r.apps.iter().any(fits)).map(|r| r.id);
         Active { remotes: remotes.collect(), window: Some(describe(window, &known, &encode(&caller.secret))) }
     }
 
     /// Brings the last used window of an application to the front, or starts it
     /// if the caller may do that too.
-    pub async fn focus(&self, caller: &Caller, app: &str) -> Result<(), Failure> {
+    pub async fn focus(&self, caller: &Caller, app: &str, may_start: bool) -> Result<(), Failure> {
         let (now, known) = (self.desk.now().await?, self.known.get().await);
         let mine = |w: &&Window| w.belongs_to(app) || owner(w, &known) == Some(app);
         match now.windows.iter().find(mine) {
             Some(w) => self.desk.control(&w.id, computer::WindowAction::Focus).await,
+            None if !may_start => {
+                let text = format!(
+                    "no window of {app} is open, and only a remote approved on the computer starts it"
+                );
+                Err(Failure::new(ErrorCode::NotApproved, text))
+            }
             None if caller.permissions.contains(&Permission::Launch) => apps::launch(app).await,
             None => Err(missing(Permission::Launch)),
         }

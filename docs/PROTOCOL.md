@@ -224,7 +224,7 @@ fields are in the schema.
 | | `brightness.set` | `level` or `delta` | `power_state` | `power` |
 | `controls` | `remotes.run` | also `value` | `run` | everything the remote declares |
 | `edit` | `remotes.draft` | `remote` | `draft` | `edit` |
-| | `remotes.save` | `remote`, complete | | `edit` |
+| | `remotes.save` | `remote`, complete | `saved` | `edit` |
 | | `remotes.remove` | `remote` | | `edit` |
 | `catalogue` | `catalogue.list` | | `catalogue` | `edit` |
 | | `catalogue.enable` | `remote` | | `edit` |
@@ -264,10 +264,32 @@ with `remotes.save`, otherwise it is lost.
 
 **Remotes.** A device sees remotes, not their insides: commands, scripts,
 addresses, headers and passwords in them never leave the computer. `remotes.get`
-answers `not_approved` until a person has approved the remote. `remotes.save`
-only makes a new remote or replaces a draft of the same device that nobody has
-approved or changed, and only such a draft is returned by `remotes.draft`.
-`remotes.save` never takes the ID of a remote that comes with the agent.
+answers `not_approved` until the remote works.
+
+**Remotes of a device.** `remotes.save` makes a new remote or replaces one that
+the same device saved. It never takes the ID of a remote that comes with the
+agent, that somebody else made, or that a person changed or disabled on the
+computer (`forbidden`). The answer is
+
+```json
+{"saved": {"approved": true}}
+{"saved": {"approved": false, "waits_for": ["command"]}}
+```
+
+`approved` means that it works now. That needs no approval if the remote declares
+nothing but `input`, `media`, `audio` and `windows`, and the device has all of
+these itself (`windows` also for `focus = true`). Otherwise it waits for
+`ractl approve`, and `waits_for` names the permissions that are the reason.
+Replacing an approved remote ends its approval, unless nothing has changed.
+Agents before this answer without `saved`; there every remote waits.
+
+In `remotes.list`, `own` marks the remotes that this device saved and can get with
+`remotes.draft`, replace and remove, whether they work or not. `unreviewed` marks
+those that work without an approval, for every device that has the permissions.
+They stop as soon as the device that saved them loses `edit` or one of these
+permissions, or is removed; `remotes.run` then answers `not_approved`. They do not
+start programs: the action `focus` only finds an open window. Links and assistants
+need a remote that a person has approved.
 
 **Ready-made remotes.** The group `catalogue` is in `features` only while the
 person at the computer allows the remotes that come with the agent; otherwise

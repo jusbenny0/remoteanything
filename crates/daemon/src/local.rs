@@ -158,7 +158,8 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
             }
             LocalReply::Devices(app.devices.list())
         }
-        HostRequest::Remotes => LocalReply::Remotes(app.remotes.list()),
+        HostRequest::Remotes => LocalReply::Remotes(app.remotes.list("")),
+        HostRequest::RemoteAuthors => LocalReply::RemoteAuthors(app.remotes.authors()),
         HostRequest::RemoteShow { remote } => show(app.remotes.get(&remote)?),
         HostRequest::RemoteImport { toml } => {
             let loaded = app.remotes.import(&toml);
@@ -204,7 +205,12 @@ fn decided(decision: Decision) -> Result<LocalReply, Failure> {
 
 async fn agent(app: &Arc<App>, caller: &Caller, request: AgentRequest) -> Result<LocalReply, Failure> {
     Ok(match request {
-        AgentRequest::Remotes => LocalReply::Remotes(app.remotes.list()),
+        AgentRequest::Remotes => {
+            let mut all = app.remotes.list("");
+            // Only the approval of a person counts for assistants.
+            all.iter_mut().for_each(|r| r.approved &= !std::mem::take(&mut r.unreviewed));
+            LocalReply::Remotes(all)
+        }
         AgentRequest::RemoteShow { remote } => show(app.remotes.get(&remote)?),
         AgentRequest::RemoteRun { remote, control, value } => {
             LocalReply::Run(app.run(caller, &remote, &control, value.as_ref()).await?)
@@ -223,7 +229,9 @@ fn show(loaded: crate::remotes::Loaded) -> LocalReply {
     LocalReply::Remote {
         toml: loaded.toml,
         hash: loaded.hash,
-        approved: loaded.approved,
+        // A person can still approve it, for assistants and links.
+        approved: loaded.approved && !loaded.unreviewed,
+        unreviewed: loaded.unreviewed,
         watched: loaded.watched,
     }
 }

@@ -257,7 +257,9 @@ fd00:1::/64 9797"'
         echo ENABLED=yes >"$REMOTEANYTHING_ETC/ufw/ufw.conf"
         printf '#!/bin/sh\n' | stub ufw
         check "also with ufw instead of it" '! run --remove >/dev/null; [ "$(grep -c "^  sudo firewall-offline-cmd" "$work/out")" = 3 ]'
-        rm "$REMOTEANYTHING_ETC/no-firewalld" "$REMOTEANYTHING_ETC/ufw/ufw.conf"
+        rm "$REMOTEANYTHING_ETC/ufw/ufw.conf"; cp "$work/out" "$work/listed"
+        check "--print works with something else to do" 'REMOTEANYTHING_UINPUT="$work/missing" run --print --no-tailscale; grep -q uinput "$work/out" && grep -q "^Note: rules" "$work/out" && ! grep "parameter" "$work/out"'
+        mv "$work/listed" "$work/out"; rm "$REMOTEANYTHING_ETC/no-firewalld"
         sed -n "s|^  sudo firewall-offline-cmd|unshare -r firewall-offline-cmd --system-config $REMOTEANYTHING_ETC/firewalld|p; s/^  sudo rm/rm/p" "$work/out" >"$work/by-hand"
         check "those commands remove it" 'sh -eu "$work/by-hand" >/dev/null && [ -z "$(rules $zones/public.xml)" ] && [ ! -e "$ledger" ]'
         for where in both saved; do

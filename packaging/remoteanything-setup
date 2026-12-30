@@ -438,7 +438,7 @@ if [ -z "$commands" ]; then
 fi
 if [ "$print" = yes ]; then
     printf '\nAs root:\n\n%s\n' "$commands"
-    [ -z "$left" ] || finish
+    [ -z "$left" ] || [ "$remove" = no ] || finish
     exit 0
 fi
 if [ "$(id -u)" = 0 ]; then

@@ -16,9 +16,10 @@ use remoteanything_daemon::{admission, local, server};
 use remoteanything_protocol::PROTOCOL_VERSION;
 use remoteanything_protocol::handshake::{self, Nonce, Transcript, encode};
 use remoteanything_protocol::message::{
-    Button, ErrorCode, MediaCommand, PairMethod, Permission, PowerAction, Press, Reply, Request,
+    Button, ErrorCode, MediaCommand, PairMethod, Permission, PowerAction, Press, Reply, Request, Saved,
     ServerMessage, Topic, VolumeChange,
 };
+use remoteanything_protocol::remote::Remote;
 
 #[derive(Clone, Default)]
 struct Recorder(Arc<Mutex<Vec<Event>>>);
@@ -994,30 +995,164 @@ async fn links_press_one_button_until_something_changes() {
     assert_eq!(std::fs::read_to_string(pc.dir.path().join("state/links.json")).unwrap(), "[]");
 }
 
+/// A remote called `mine` with the button `a`.
+fn mine(head: &str, actions: &str) -> Box<Remote> {
+    let toml = format!(
+        "format = 1\nid = \"mine\"\nname = \"Mine\"\n{head}\n[[rows]]\ncontrols = [\
+         {{ type = \"button\", id = \"a\", label = \"A\", actions = [{actions}] }}]"
+    );
+    Box::new(Remote::from_toml(&toml).unwrap())
+}
+
+const PRESS_A: &str = r#"{ do = "keys", keys = "a" }"#;
+
+fn save(remote: &Remote) -> Request {
+    Request::RemotesSave { remote: Box::new(remote.clone()) }
+}
+
+fn run_mine() -> Request {
+    Request::RemotesRun { remote: "mine".into(), control: "a".into(), value: None }
+}
+
 #[tokio::test]
 async fn a_phone_makes_a_remote_that_waits_for_approval() {
     let pc = computer().await;
-    let device = key();
-    let mut phone = pc.pair(&device).await;
-    let toml = "format = 1\nid = \"mine\"\nname = \"Mine\"\npermissions = [\"input\"]\n[[rows]]\ncontrols = [\
-                { type = \"button\", id = \"a\", label = \"A\", actions = [{ do = \"keys\", keys = \"a\" }] }]";
-    let remote = Box::new(remoteanything_protocol::remote::Remote::from_toml(toml).unwrap());
-    let run = || Request::RemotesRun { remote: "mine".into(), control: "a".into(), value: None };
-    phone.request(Request::RemotesSave { remote: remote.clone() }).await.unwrap();
-    assert_eq!(code(phone.request(run()).await.unwrap_err()), ErrorCode::NotApproved);
-    let draft = phone.request(Request::RemotesDraft { remote: "mine".into() }).await.unwrap();
-    assert_eq!(draft, Reply::Draft(remote.clone()));
-
+    let mut phone = pc.pair(&key()).await;
     let mut other = pc.pair(&key()).await;
-    let e = other.request(Request::RemotesSave { remote: remote.clone() }).await.unwrap_err();
-    assert_eq!(code(e), ErrorCode::Forbidden);
+    let command = r#"{ do = "command", argv = ["true"] }"#;
+    let remote = mine("permissions = [\"input\", \"command\"]", &format!("{PRESS_A}, {command}"));
+    let waiting = Reply::Saved(Saved { approved: false, waits_for: [Permission::Command].into() });
+    assert_eq!(phone.request(save(&remote)).await.unwrap(), waiting);
+    assert_eq!(code(phone.request(run_mine()).await.unwrap_err()), ErrorCode::NotApproved);
+    let draft = || Request::RemotesDraft { remote: "mine".into() };
+    assert_eq!(phone.request(draft()).await.unwrap(), Reply::Draft(remote.clone()));
+    assert_eq!(code(other.request(save(&remote)).await.unwrap_err()), ErrorCode::Forbidden);
 
-    let hash = pc.app.remotes.get("mine").unwrap().hash;
-    pc.app.remotes.approve("mine", &hash).unwrap();
-    phone.request(run()).await.unwrap();
-    assert_eq!(code(phone.request(Request::RemotesSave { remote }).await.unwrap_err()), ErrorCode::Forbidden);
-    let e = phone.request(Request::RemotesRemove { remote: "mine".into() }).await.unwrap_err();
-    assert_eq!(code(e), ErrorCode::NotFound);
+    let approve = || pc.app.remotes.approve("mine", &pc.app.remotes.get("mine").unwrap().hash).unwrap();
+    approve();
+    phone.request(run_mine()).await.unwrap();
+    // It still belongs to the phone, but the approval does not follow a change.
+    let mut renamed = remote.clone();
+    renamed.name = "Better".into();
+    assert_eq!(phone.request(save(&renamed)).await.unwrap(), waiting);
+    assert_eq!(code(phone.request(run_mine()).await.unwrap_err()), ErrorCode::NotApproved);
+    approve();
+    assert_eq!(code(other.request(save(&remote)).await.unwrap_err()), ErrorCode::Forbidden);
+    assert_eq!(code(other.request(draft()).await.unwrap_err()), ErrorCode::NotFound);
+    let remove = || Request::RemotesRemove { remote: "mine".into() };
+    assert_eq!(code(other.request(remove()).await.unwrap_err()), ErrorCode::NotFound);
+    phone.request(remove()).await.unwrap();
+    assert_eq!(code(phone.request(run_mine()).await.unwrap_err()), ErrorCode::NotFound);
+}
+
+#[tokio::test]
+async fn a_simple_remote_of_a_phone_works_at_once() {
+    let pc = computer().await;
+    let (first, second) = (key(), key());
+    let mut phone = pc.pair(&first).await;
+    let author = pc.app.devices.list()[0].id.clone();
+    let mut other = pc.pair(&second).await;
+    let reader = pc.app.devices.list().into_iter().find(|d| d.id != author).unwrap().id;
+    let simple = mine("permissions = [\"input\"]", PRESS_A);
+    let works = Reply::Saved(Saved { approved: true, ..Default::default() });
+    assert_eq!(phone.request(save(&simple)).await.unwrap(), works);
+    phone.request(run_mine()).await.unwrap();
+    other.request(run_mine()).await.unwrap();
+    for (client, own) in [(&mut phone, true), (&mut other, false)] {
+        let Reply::Remotes(all) = client.request(Request::RemotesList).await.unwrap() else { panic!() };
+        assert!(all[0].approved && all[0].unreviewed && all[0].own == own);
+    }
+
+    // Nobody gets more through it: not another phone, an assistant or a link.
+    pc.app.permit(&reader, &[Permission::Input], false).unwrap();
+    let mut other = pc.connect().await;
+    other.authenticate(&second).await.unwrap();
+    assert_eq!(code(other.request(run_mine()).await.unwrap_err()), ErrorCode::Forbidden);
+    let assistant = pc.app.connect_assistant();
+    let run = pc.app.run(&assistant.caller, "mine", "a", None).await;
+    assert_eq!(run.unwrap_err().code, ErrorCode::NotApproved);
+    let link = Request::LinksCreate {
+        name: "Door".into(),
+        remote: "mine".into(),
+        control: "a".into(),
+        value: None,
+        valid_s: 3600,
+    };
+    assert_eq!(code(phone.request(link).await.unwrap_err()), ErrorCode::NotApproved);
+
+    // A command that is added later waits.
+    let mut more = simple.clone();
+    more.permissions.insert(Permission::Command);
+    assert_ne!(phone.request(save(&more)).await.unwrap(), works);
+    assert_eq!(code(phone.request(run_mine()).await.unwrap_err()), ErrorCode::NotApproved);
+    assert_eq!(phone.request(save(&simple)).await.unwrap(), works);
+
+    // What is switched off at the computer stays off.
+    pc.app.remotes.disable("mine").unwrap();
+    assert_eq!(code(phone.request(run_mine()).await.unwrap_err()), ErrorCode::NotApproved);
+    assert_eq!(code(phone.request(save(&simple)).await.unwrap_err()), ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn keys_for_a_window_need_the_permission_for_windows() {
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let author = pc.app.devices.list()[0].id.clone();
+    let second = key();
+    pc.pair(&second).await;
+    let reader = pc.app.devices.list().into_iter().find(|d| d.id != author).unwrap().id;
+    pc.app.permit(&reader, &[Permission::Windows], false).unwrap();
+    let mut other = pc.connect().await;
+    other.authenticate(&second).await.unwrap();
+    let head = "permissions = [\"input\"]\napps = [\"some.editor\"]";
+    phone.request(save(&mine(head, PRESS_A))).await.unwrap();
+    other.request(run_mine()).await.unwrap();
+    phone.request(save(&mine(&format!("{head}\nfocus = true"), PRESS_A))).await.unwrap();
+    assert_eq!(code(other.request(run_mine()).await.unwrap_err()), ErrorCode::Forbidden);
+}
+
+#[tokio::test]
+async fn a_run_ends_when_the_remote_changes() {
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let mut other = pc.pair(&key()).await;
+    let slow =
+        mine("permissions = [\"input\"]", &format!("{PRESS_A}, {{ do = \"wait\", ms = 600 }}, {PRESS_A}"));
+    phone.request(save(&slow)).await.unwrap();
+    let mut renamed = slow.clone();
+    renamed.name = "Better".into();
+    let (run, saved) = tokio::join!(other.request(run_mine()), async {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        phone.request(save(&renamed)).await
+    });
+    assert_eq!(saved.unwrap(), Reply::Saved(Saved { approved: true, ..Default::default() }));
+    assert_eq!(code(run.unwrap_err()), ErrorCode::NotApproved);
+    other.request(run_mine()).await.unwrap();
+}
+
+#[tokio::test]
+async fn a_remote_stops_when_its_author_loses_the_permission() {
+    let pc = computer().await;
+    let mut phone = pc.pair(&key()).await;
+    let author = pc.app.devices.list()[0].id.clone();
+    let mut other = pc.pair(&key()).await;
+    let slow =
+        mine("permissions = [\"input\"]", &format!("{PRESS_A}, {{ do = \"wait\", ms = 600 }}, {PRESS_A}"));
+    phone.request(save(&slow)).await.unwrap();
+    let pressed = || pc.input.0.lock().unwrap().len();
+    other.request(run_mine()).await.unwrap();
+    let whole = pressed();
+    // While another phone is in the middle of it.
+    let (run, ()) = tokio::join!(other.request(run_mine()), async {
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        pc.app.permit(&author, &[Permission::Input], false).unwrap();
+    });
+    assert_eq!(code(run.unwrap_err()), ErrorCode::NotApproved);
+    assert_eq!(pressed(), whole + whole / 2, "the second key was not pressed");
+    pc.app.permit(&author, &[Permission::Input], true).unwrap();
+    other.request(run_mine()).await.unwrap();
+    pc.app.revoke(&author).unwrap();
+    assert_eq!(code(other.request(run_mine()).await.unwrap_err()), ErrorCode::NotApproved);
 }
 
 fn enable(remote: &str) -> Request {
