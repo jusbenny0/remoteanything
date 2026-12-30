@@ -213,9 +213,12 @@ async fn run(cli: Cli) -> Result<()> {
             {
                 println!(
                     "\nThese files are used instead of the remotes that come with the program, so its newer\n\
-                     versions do not show. Unless you changed them, delete them:"
+                     versions do not show. Unless you made or changed them, put them aside:"
                 );
-                replaced.iter().for_each(|path| println!("  rm '{}'", visible(path, false)));
+                for path in &replaced {
+                    let path = visible(path, false).replace('\'', r"'\''");
+                    println!("  mv -i '{path}' '{path}.bak'");
+                }
             }
         }
         Commands::Show { remote } => {

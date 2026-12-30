@@ -108,7 +108,7 @@ fn target<'a>(
 ) -> Result<Option<&'a Window>, Failure> {
     let theirs = |names: [&str; 2]| {
         let owner = owner_of(names, known);
-        apps.iter().any(|app| belongs(names, app) || owner == Some(app))
+        apps.iter().any(|app| belongs(names, app) || owner.is_some_and(|id| belongs([id, ""], app)))
     };
     if now.front.as_ref().is_some_and(|front| theirs(front.names())) {
         return Ok(None);
@@ -371,6 +371,84 @@ mod tests {
         // Also a window that no list has, by the class its application declares.
         now.front = front("strange");
         assert!(target(&now, &vlc, &known).unwrap().is_none());
+        // Snap, whether the window or only its application says so.
+        now.windows.push(window("vlc_vlc"));
+        now.windows.remove(1);
+        now.front = None;
+        assert_eq!(target(&now, &vlc, &known).unwrap().unwrap().id, "vlc_vlc");
+        let known = [("mpv_mpv".to_string(), known["vlc"].clone())].into();
+        now.front = front("strange");
+        assert!(target(&now, &other, &known).unwrap().is_none());
+    }
+
+    /// Remembers which keys went down.
+    struct Keys(Arc<std::sync::Mutex<Vec<u16>>>);
+
+    impl crate::input::Sink for Keys {
+        fn emit(&mut self, frame: &[crate::input::Event]) -> std::io::Result<()> {
+            let down = frame.iter().filter_map(|event| match event {
+                crate::input::Event::Key(code, true) => Some(*code),
+                _ => None,
+            });
+            self.0.lock().unwrap().extend(down);
+            Ok(())
+        }
+    }
+
+    #[tokio::test]
+    async fn a_button_looks_for_its_program_before_it_presses() {
+        use crate::input::{Engine, InputHandle, Pace, layouts::Fixed, typing::LayoutName};
+        let dir = tempfile::tempdir().unwrap();
+        let pressed = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let keys = pressed.clone();
+        let input = InputHandle::start(Box::new(move || {
+            let pace = Pace { key: Duration::ZERO, layout: Duration::ZERO };
+            let us = Fixed(vec![LayoutName::parse("us")]);
+            Ok(Engine::new(Box::new(Keys(keys.clone())), Box::new(us), pace))
+        }));
+        let dirs = crate::files::Dirs::new(Some(dir.path())).unwrap();
+        let mut app = App::new(&dirs, crate::config::Config::default(), input).unwrap();
+        let caller = Caller {
+            owner: 1,
+            name: "Phone".into(),
+            device: "phone".into(),
+            permissions: [Permission::Input].into(),
+            gone: Default::default(),
+            secret: [0; 32],
+        };
+        for (id, focus) in [("aimed", true), ("anywhere", false)] {
+            let toml = format!(
+                r#"
+                format = 1
+                id = "{id}"
+                name = "Editor"
+                apps = ["some.editor"]
+                focus = {focus}
+                permissions = ["input"]
+                [[rows]]
+                controls = [
+                  {{ type = "button", id = "key", label = "K", actions = [{{ do = "keys", keys = "f5" }}] }},
+                  {{ type = "button", id = "text", label = "T", actions = [{{ do = "text", text = "a" }}] }},
+                ]"#
+            );
+            let loaded = app.remotes.import(&toml).unwrap();
+            app.remotes.approve(id, &loaded.hash).unwrap();
+        }
+        let front = |app: &str| Windows {
+            front: Some(crate::windows::Front { app: app.into(), window_class: String::new() }),
+            ..Windows::default()
+        };
+        app.desk.pretend(front("other"));
+        for control in ["key", "text"] {
+            let e = app.run(&caller, "aimed", control, None).await.unwrap_err();
+            assert_eq!(e.code, remoteanything_protocol::message::ErrorCode::NotFound);
+            assert!(pressed.lock().unwrap().is_empty(), "{control}");
+        }
+        app.run(&caller, "anywhere", "key", None).await.unwrap();
+        app.desk.pretend(front("some.editor"));
+        app.run(&caller, "aimed", "key", None).await.unwrap();
+        app.run(&caller, "aimed", "text", None).await.unwrap();
+        assert_eq!(*pressed.lock().unwrap(), [63, 63, 30]);
     }
 
     #[tokio::test]

@@ -77,6 +77,9 @@ pub struct Desk {
     attached: Mutex<Option<Attached>>,
     report: watch::Sender<Report>,
     done: watch::Sender<(u64, bool)>,
+    /// Without KWin, the report is what a test says.
+    #[cfg(test)]
+    pretends: bool,
 }
 
 /// Receives what the scripts send. Only KWin may.
@@ -116,11 +119,23 @@ impl Desk {
             attached: Mutex::default(),
             report: watch::Sender::new(Err("KWin has not answered yet".into())),
             done: watch::Sender::default(),
+            #[cfg(test)]
+            pretends: false,
         }
+    }
+
+    #[cfg(test)]
+    pub fn pretend(&mut self, windows: Windows) {
+        self.pretends = true;
+        let _ = self.report.send_replace(Ok(Arc::new(windows)));
     }
 
     /// The windows now, and every change after that.
     pub async fn watch(&self) -> Result<watch::Receiver<Report>, Failure> {
+        #[cfg(test)]
+        if self.pretends {
+            return Ok(self.report.subscribe());
+        }
         drop(self.attach().await?);
         Ok(self.report.subscribe())
     }
@@ -138,6 +153,10 @@ impl Desk {
 
     /// Whether this desktop can tell about its windows at all.
     pub async fn is_offered(&self) -> bool {
+        #[cfg(test)]
+        if self.pretends {
+            return true;
+        }
         if self.attached.lock().await.as_ref().is_some_and(|a| !a.alive.is_finished()) {
             return true;
         }
@@ -283,7 +302,12 @@ async fn proxy<'a>(bus: &zbus::Connection, path: &str, interface: &str) -> Resul
 /// Whether an application, named by its desktop file ID or window class, owns
 /// a window that says this about itself.
 pub fn belongs(own: [&str; 2], app: &str) -> bool {
-    !app.is_empty() && own.iter().any(|own| own.eq_ignore_ascii_case(app))
+    !app.is_empty() && own.iter().any(|own| own.eq_ignore_ascii_case(app) || is_snap_of(own, app))
+}
+
+/// Snap calls Firefox `firefox_firefox`.
+pub fn is_snap_of(id: &str, app: &str) -> bool {
+    id.split_once('_').is_some_and(|(snap, name)| snap == name && name.eq_ignore_ascii_case(app))
 }
 
 impl Window {

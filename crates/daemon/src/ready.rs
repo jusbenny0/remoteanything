@@ -15,6 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::error::Failure;
 use crate::remotes::{missing_programs, on_path};
+use crate::windows::is_snap_of;
 use crate::{apps, files};
 
 /// How long to believe which applications are installed.
@@ -24,11 +25,17 @@ const FRESH: Duration = Duration::from_secs(30);
 const TEMPLATES: [&str; 4] = ["home-assistant", "home-switch", "hue", "ir-volume"];
 
 /// Programs that a remote is for but neither starts nor names.
-const PROGRAMS: [(&str, &str); 3] = [("cmus", "cmus"), ("feh", "feh"), ("mpd", "mpd-mpris")];
+/// Any one of them is enough.
+const PROGRAMS: [(&str, &[&str]); 3] =
+    [("cmus", &["cmus"]), ("feh", &["feh"]), ("mpd", &["mpd-mpris", "mpDris2"])];
 
 /// Web pages. Keys reach them only in a browser.
 const PAGES: [&str; 7] =
     ["google-slides", "netflix-disney", "prime-video", "stremio", "teams", "vimeo", "youtube"];
+
+/// Browsers that show those pages, but do not take all keys of the remote
+/// `browser`.
+const OTHER_BROWSERS: [&str; 1] = ["org.kde.falkon"];
 
 /// Programs that start Minecraft; the game itself has no desktop file.
 const MINECRAFT: [&str; 6] = [
@@ -93,10 +100,14 @@ impl Found {
         }
     }
 
-    /// Whether an application that the remote is for is installed. Snap calls
-    /// Firefox `firefox_firefox`.
+    /// Whether an application that the remote is for is installed.
     fn has_app(&self, remote: &Remote) -> bool {
-        remote.apps.iter().any(|app| self.apps.contains(app) || self.apps.contains(&format!("{app}_{app}")))
+        self.apps.iter().any(|id| remote.apps.iter().any(|app| id == app || is_snap_of(id, app)))
+    }
+
+    fn has_browser(&self) -> bool {
+        find("browser").is_some_and(|r| self.has_app(&r.remote))
+            || OTHER_BROWSERS.iter().any(|app| self.apps.contains(*app))
     }
 
     fn is_desktop(&self, name: &str) -> bool {
@@ -108,7 +119,6 @@ impl Found {
     fn lacks(&self, id: &str) -> Option<&'static str> {
         let elsewhere =
             |names: &[&str]| !self.desktop.is_empty() && !names.iter().any(|n| self.is_desktop(n));
-        let browser = || find("browser").is_some_and(|r| self.has_app(&r.remote));
         match id {
             "plasma-desktops" | "plasma-windows" => elsewhere(&["KDE"]).then_some("KDE Plasma"),
             "magnifier" | "windows" | "workspaces" => elsewhere(&["GNOME"]).then_some("GNOME"),
@@ -121,7 +131,7 @@ impl Found {
             "jriver" => (!starts_on_path("mediacenter")).then_some("mediacenter"),
             "brightness" => (!has_device("/sys/class/backlight", "")).then_some("backlight"),
             "disc" => (!has_device("/sys/class/block", "sr")).then_some("optical drive"),
-            id if PAGES.contains(&id) => (!browser()).then_some("browser"),
+            id if PAGES.contains(&id) => (!self.has_browser()).then_some("browser"),
             _ => None,
         }
     }
@@ -130,9 +140,10 @@ impl Found {
         let mut names = missing_programs(remote);
         names.extend(self.lacks(&remote.id).map(str::to_string));
         names.extend(launched(remote).filter(|app| !self.apps.contains(*app)).map(str::to_string));
-        let program = PROGRAMS.iter().find(|(id, _)| *id == remote.id).map(|(_, name)| *name);
-        names.extend(program.filter(|name| !on_path(name)).map(str::to_string));
-        if program.is_none() && !remote.apps.is_empty() && !self.has_app(remote) {
+        let programs = PROGRAMS.iter().find(|(id, _)| *id == remote.id).map(|(_, names)| *names);
+        let absent = programs.filter(|names| !names.iter().any(|name| on_path(name)));
+        names.extend(absent.map(|names| names.join(" / ")));
+        if programs.is_none() && !remote.apps.is_empty() && !self.has_app(remote) {
             names.extend(remote.apps.iter().min_by_key(|app| app.len()).cloned());
         }
         names
@@ -145,7 +156,7 @@ impl Found {
         let fits = match remote.id.as_str() {
             "cmus" => true,
             "slides" => !has("impress"),
-            "youtube" => has("browser"),
+            "youtube" => self.has_browser(),
             "plasma-desktops" | "plasma-windows" => self.is_desktop("KDE"),
             "windows" | "workspaces" => self.is_desktop("GNOME"),
             "sway" => self.is_desktop("sway"),
@@ -248,6 +259,14 @@ impl Ready {
             if on {
                 s.locked.remove(id);
             }
+        })
+    }
+
+    /// For a file in its place that a person approved.
+    pub fn unlock(&self, id: &str) -> Result<(), Failure> {
+        self.change(|s| {
+            s.off.remove(id);
+            s.locked.remove(id);
         })
     }
 
@@ -361,7 +380,11 @@ mod tests {
             left("KDE", &["org.kde.dolphin", "org.kde.konsole"])[..3],
             ["files", "kde-launcher", "konsole"]
         );
-        assert!(left("XFCE", &["firefox"]).contains(&"youtube"));
+        for browser in
+            ["firefox", "librewolf", "com.vivaldi.Vivaldi", "zen", "org.kde.falkon", "chromium_chromium"]
+        {
+            assert!(left("XFCE", &[browser]).contains(&"youtube"), "{browser}");
+        }
     }
 
     #[test]
@@ -371,5 +394,8 @@ mod tests {
         };
         assert!(missing("vlc", "org.videolan.VLC").is_empty() && missing("slides", "").is_empty());
         assert_eq!(missing("vlc", "mpv"), ["vlc".to_string()].into());
+        for id in ["calibre-ebook-viewer", "com.calibre_ebook.calibre"] {
+            assert!(missing("calibre", id).is_empty(), "{id}");
+        }
     }
 }

@@ -435,11 +435,20 @@ impl Remotes {
             a.authors.remove(id);
             a.approved.insert(id.to_string(), loaded.hash);
         })?;
-        if self.ready.is_off(id) { self.ready.turn(id, true) } else { Ok(()) }
+        match self.ready.is_off(id) {
+            true if loaded.ready => self.ready.turn(id, true),
+            true => self.ready.unlock(id),
+            false => Ok(()),
+        }
     }
 
     pub fn disable(&self, id: &str) -> Result<(), Failure> {
-        let ready = self.get(id)?.ready;
+        // Also behind a file of the same name, which may be deleted later, and
+        // however damaged that file is.
+        let ready = ready::find(id).is_some();
+        if !ready {
+            self.get(id)?;
+        }
         let mut approvals = self.approvals.lock().unwrap();
         if ready {
             self.ready.lock(id)?;
@@ -641,6 +650,28 @@ mod tests {
         r.approve("projector", &mine.hash).unwrap();
         r.allow_ready(false).unwrap();
         assert!(get(&r).approved && get(&r).remote.name == "Mine");
+    }
+
+    #[test]
+    fn disabled_stays_disabled_without_the_file_in_its_place() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        r.allow_ready(true).unwrap();
+        r.ready.pretend(&["vlc"]);
+        let own = r.get("vlc").unwrap().toml.replace("VLC", "Mine");
+        let path = dir.path().join("vlc.toml");
+        for text in [own.as_str(), "damaged"] {
+            assert!(r.get("vlc").unwrap().approved);
+            std::fs::write(&path, text).unwrap();
+            r.disable("vlc").unwrap();
+            std::fs::remove_file(&path).unwrap();
+            assert!(!r.get("vlc").unwrap().approved);
+            assert_eq!(r.turn("vlc", true).unwrap_err().code, ErrorCode::NotApproved);
+            let mine = r.import(&own).unwrap();
+            r.approve("vlc", &mine.hash).unwrap();
+            assert!(r.get("vlc").unwrap().approved);
+            std::fs::remove_file(&path).unwrap();
+        }
     }
 
     #[test]

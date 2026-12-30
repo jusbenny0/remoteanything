@@ -98,8 +98,9 @@ by the surrounding terminal or browser window.
 Music and Video prefer a playing session, then a paused one. App-specific
 remotes select only matching players. Check `media.players` if a player is
 missing. Enable its MPRIS integration where needed. MPD needs a running
-[mpd-mpris bridge](https://github.com/natsukagami/mpd-mpris). A volume slider
-always adjusts system output. In VLC, Louder and Quieter change its own volume
+[mpd-mpris](https://github.com/natsukagami/mpd-mpris) or
+[mpDris2](https://github.com/eonpatapon/mpDris2). A volume slider always adjusts
+system output. In VLC, Louder and Quieter change its own volume
 over MPRIS, in others with their keys. Seeking, stop and track navigation depend on the stream.
 
 **Browser sessions.** Both [Firefox on Linux](https://support.mozilla.org/en-US/kb/control-audio-or-video-playback-your-keyboard)
