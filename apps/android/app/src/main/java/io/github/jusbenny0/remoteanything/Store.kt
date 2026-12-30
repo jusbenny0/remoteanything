@@ -7,18 +7,24 @@ import androidx.core.content.edit
 class Store(context: Context) {
     private val saved = context.getSharedPreferences("computer", Context.MODE_PRIVATE)
 
-    var computer: Computer?
-        get() {
-            val fingerprint = Fingerprint.parse(saved.getString("fingerprint", null) ?: return null) ?: return null
-            val ip = saved.getString("ip", null) ?: return null
-            return Computer(ip, saved.getInt("port", 0), saved.getString("name", null) ?: ip, fingerprint)
+    var computer: Computer? = read()
+        set(value) {
+            field = value
+            saved.edit {
+                clear()
+                if (value == null) return@edit
+                putString("fingerprint", value.fingerprint.encoded())
+                putString("authority", value.authority)
+                putString("places", value.written().joinToString("\n"))
+            }
         }
-        set(value) = saved.edit(commit = true) {
-            clear()
-            if (value == null) return@edit
-            putString("ip", value.ip)
-            putInt("port", value.port)
-            putString("name", value.name)
-            putString("fingerprint", value.fingerprint.encoded())
-        }
+
+    private fun read(): Computer? {
+        val fingerprint = Fingerprint.parse(saved.getString("fingerprint", null) ?: return null) ?: return null
+        val authority = saved.getString("authority", null)
+        if (authority != null) return Computer.read(fingerprint, authority, saved.getString("places", "")!!.lines())
+        // Paired before 0.2, when there was one address.
+        val address = Address(saved.getString("ip", null) ?: return null, saved.getInt("port", 0))
+        return Computer(fingerprint, address.toString(), listOf(Place(address)))
+    }
 }
