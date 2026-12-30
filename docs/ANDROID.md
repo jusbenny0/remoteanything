@@ -74,6 +74,24 @@ addresses where the computer was reachable. Elsewhere the app says so and sends
 nothing. It cannot tell apart two networks that use the same numbers: Android
 shows the name of a Wi-Fi only to apps that may know the location.
 
+## Outside the app
+
+Hold the icon and choose **Outside the app**, or open **Connection**.
+
+- **Widget:** play or pause, next, volume, and a button that asks whether to lock
+  the computer or put it to sleep. It connects when it is pressed, so it shows no
+  state. When something goes wrong, it says so in its first line.
+- **Media in the notifications:** what plays, with buttons for the player and the
+  volume, also while the phone is locked. Off at first. It is connected only while
+  the screen is on. After the phone restarts it comes back when the app is opened,
+  because Android does not let it start by itself.
+- **Quick Settings tile:** play or pause, also while the phone is locked. Off at
+  first.
+
+Whoever holds the locked phone can use the last two once they are on. They reach
+the players and the volume, nothing else: locking and sleep need the unlocked phone
+and a second touch, and restarting or turning off is not offered at all.
+
 ## What is checked
 
 - `res/xml/network.xml` trusts no authority and allows nothing unencrypted. So
@@ -101,7 +119,8 @@ shows the name of a Wi-Fi only to apps that may know the location.
   page still works, but nothing outside of it does until the WebView is updated
   and the phone paired again.
 
-Permissions: network, vibration, and the camera when a code is scanned.
+Permissions: network, vibration, the camera when a code is scanned, and a service
+in the foreground for the notification.
 
 ## Parts
 
@@ -128,6 +147,6 @@ updates install only over an app signed with the same key.
 
 - More computers. The client opens each from its own origin, so the app needs a
   fingerprint for each and a way to delete the storage of one.
-- Volume buttons while the screen is off. A media session with a remote volume
-  could do it. It needs a service with a notification that keeps a connection of
-  the app itself, because the page sleeps then.
+- Volume buttons while the screen is off. The session of the notification could
+  have a remote volume, but the buttons would then never change the phone while the
+  computer plays, and the connection would have to last while the screen is off.

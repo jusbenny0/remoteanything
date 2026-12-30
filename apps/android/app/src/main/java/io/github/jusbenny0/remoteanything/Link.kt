@@ -43,12 +43,15 @@ class Link private constructor(private val computer: Computer, private val on: E
         override fun lost(isForged: Boolean) = Unit
     })
     private lateinit var socket: WebSocket
-    @Volatile private var isOver = false
+    @Volatile var isOver = false
+        private set
 
     lateinit var permissions: Set<String>
         private set
     lateinit var features: Set<String>
         private set
+    /** What the computer calls itself. */
+    val name get() = hello.await().optString("server_name")
 
     /** The `data` of the answer, or an empty object if there is nothing to tell. */
     fun ask(type: String, vararg fields: Pair<String, Any>): JSONObject {

@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@android:id/background"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="@drawable/widget"
+    android:gravity="center_vertical"
+    android:orientation="vertical"
+    android:paddingHorizontal="9dp"
+    android:paddingVertical="6dp">
+
+    <TextView
+        android:id="@+id/title"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:ellipsize="end"
+        android:maxLines="1"
+        android:paddingHorizontal="6dp"
+        android:paddingBottom="6dp"
+        android:textColor="@color/ink_2"
+        android:textSize="13sp" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content">
+
+        <ImageButton
+            android:id="@+id/play"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="3dp"
+            android:background="@drawable/button"
+            android:contentDescription="@string/play_pause"
+            android:src="@drawable/play_pause"
+            android:tint="@color/on_accent" />
+
+        <ImageButton
+            android:id="@+id/next"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="3dp"
+            android:background="@drawable/button_plain"
+            android:contentDescription="@string/next"
+            android:src="@drawable/next"
+            android:tint="@color/ink" />
+
+        <ImageButton
+            android:id="@+id/quieter"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="3dp"
+            android:background="@drawable/button_plain"
+            android:contentDescription="@string/quieter"
+            android:src="@drawable/quieter"
+            android:tint="@color/ink" />
+
+        <ImageButton
+            android:id="@+id/louder"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="3dp"
+            android:background="@drawable/button_plain"
+            android:contentDescription="@string/louder"
+            android:src="@drawable/louder"
+            android:tint="@color/ink" />
+
+        <ImageButton
+            android:id="@+id/rest"
+            android:layout_width="0dp"
+            android:layout_height="48dp"
+            android:layout_weight="1"
+            android:layout_marginHorizontal="3dp"
+            android:background="@drawable/button_plain"
+            android:contentDescription="@string/rest"
+            android:src="@drawable/rest"
+            android:tint="@color/ink" />
+    </LinearLayout>
+</LinearLayout>

@@ -32,6 +32,11 @@ class Wake(private val context: Context) {
         return Sleeper(macs, computer.places.map { it.address.host })
     }
 
+    /** What the computer calls itself, or else where it is. */
+    fun name(computer: Computer): String =
+        saved.getString("name", null)?.takeIf { it.isNotBlank() && saved.getString("fingerprint", null) == computer.fingerprint.encoded() }
+            ?: computer.places.firstOrNull()?.address?.host ?: computer.name
+
     fun forget() = saved.edit { clear() }
 
     /** Asks the computer, at most once a day. Waits for the network. */
@@ -45,6 +50,7 @@ class Wake(private val context: Context) {
             saved.edit {
                 putString("fingerprint", computer.fingerprint.encoded())
                 putString("macs", own?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty().joinToString(" "))
+                putString("name", link.name)
                 putLong("at", now)
             }
         }

@@ -10,4 +10,14 @@
             android:targetClass="io.github.jusbenny0.remoteanything.MainActivity"
             android:targetPackage="io.github.jusbenny0.remoteanything" />
     </shortcut>
+    <shortcut
+        android:icon="@mipmap/icon"
+        android:shortcutId="outside"
+        android:shortcutLongLabel="@string/outside"
+        android:shortcutShortLabel="@string/outside">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="io.github.jusbenny0.remoteanything.OutsideActivity"
+            android:targetPackage="io.github.jusbenny0.remoteanything" />
+    </shortcut>
 </shortcuts>

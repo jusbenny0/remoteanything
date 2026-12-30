@@ -73,6 +73,10 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
     private var note: Int? = null
     /** The text of that screen while it is there. */
     private var shown: String? = null
+    /** What the app was opened for has been answered before. */
+    private var isOld = false
+    /** The page can go through the tunnel. Nothing is answered before that. */
+    private var isReady = false
     private var pageColour: Int? = null
     /** Counts what the person started, so that late answers of the network are dropped. */
     private var turn = 0
@@ -118,17 +122,20 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
                 else -> moveTaskToBack(true)
             }
         }
-        val isOld = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
+        isOld = savedInstanceState != null || intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         // Everything of the page goes through the tunnel, and nothing around it.
         val way = ProxyConfig.Builder().addProxyRule("http://127.0.0.1:${tunnel.port}").removeImplicitRules().build()
         ProxyController.getInstance().setProxyOverride(way, mainExecutor) {
+            isReady = true
             if (!isDestroyed && (isOld || !answer(intent))) begin()
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        answer(intent)
+        setIntent(intent)
+        isOld = false
+        if (isReady) answer(intent)
     }
 
     override fun onStart() {
@@ -307,6 +314,8 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
         WebStorage.getInstance().deleteAllData()
         store.computer = null
         wake.forget()
+        MediaService.stop(this)
+        Widget.tell(this, null)
         tunnel.computer = null
         settle()
     }
@@ -448,12 +457,20 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
         worker.execute {
             try {
                 wake.learn(computer)
+                runOnUiThread(::allowOutside)
             } catch (_: Unpaired) {
                 clock.postDelayed(::learn, asking, 10_000)
             } catch (_: IOException) {
                 // The next start asks again.
             }
         }
+    }
+
+    /** The page is paired, so the widget and the notification can work as well. */
+    private fun allowOutside() {
+        if (isDestroyed || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return
+        Widget.tell(this, null)
+        MediaService.start(this)
     }
 
     /** The same screen stays while the app keeps trying, so that its buttons can be pressed. */
@@ -592,6 +609,7 @@ class MainActivity : ComponentActivity(), Client.Events, Tunnel.Events {
             )
             if (!computer.isFixed) button(R.string.add) { add("") }
             button(R.string.scan, onPress = ::scan)
+            button(R.string.outside) { startActivity(Intent(this@MainActivity, OutsideActivity::class.java)) }
             button(R.string.forget) {
                 AlertDialog.Builder(this@MainActivity).setMessage(getString(R.string.forget_sure, computer.name))
                     .setPositiveButton(R.string.forget) { _, _ -> forget(); setup() }
