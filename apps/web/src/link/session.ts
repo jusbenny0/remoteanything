@@ -23,7 +23,7 @@ export type State =
   | { is: "pairing-failed"; reason: PairingProblem }
   /** `attempts` that failed since the last success. */
   | { is: "connecting"; attempts: number }
-  | { is: "ready"; connection: Connection; permissions: ReadonlySet<Permission>; features: ReadonlySet<string> }
+  | { is: "ready"; connection: Connection; permissions: ReadonlySet<Permission>; features: ReadonlySet<string>; addresses: readonly string[] }
   /** The computer does not know this device any more. */
   | { is: "revoked" }
   /** Another computer answers at this address now. */
@@ -171,14 +171,14 @@ export class Session {
           connection.close();
           return this.#set({ is: "replaced", name: server_name });
         }
-        const { permissions, features = [] } = await authenticate(connection, this.computer.key, this.computer.fingerprint);
+        const { permissions, features = [], addresses } = await authenticate(connection, this.computer.key, this.computer.fingerprint);
         if (run !== this.#run || !this.#visible) {
           connection.close();
           continue;
         }
         attempts = 0;
         this.#rename(server_name);
-        this.#set({ is: "ready", connection, permissions: new Set(permissions), features: new Set(features) });
+        this.#set({ is: "ready", connection, permissions: new Set(permissions), features: new Set(features), addresses });
         await this.#watch(connection);
         // At once, so that nothing goes on as if it were still there.
         if (run === this.#run) this.#set({ is: "connecting", attempts });
