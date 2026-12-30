@@ -2027,6 +2027,7 @@ dependencies = [
  "remoteanything-daemon",
  "remoteanything-local",
  "remoteanything-protocol",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",
@@ -2043,6 +2044,7 @@ name = "remoteanything-daemon"
 version = "0.2.0"
 dependencies = [
  "anyhow",
+ "aws-lc-rs",
  "base64 0.22.1",
  "clap",
  "ed25519-dalek",
@@ -2050,6 +2052,7 @@ dependencies = [
  "freedesktop-icons",
  "futures-util",
  "getrandom 0.3.4",
+ "hmac",
  "http-body-util",
  "hyper",
  "hyper-util",
@@ -2063,6 +2066,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sha2",
+ "socket2",
  "tempfile",
  "tokio",
  "tokio-rustls",
