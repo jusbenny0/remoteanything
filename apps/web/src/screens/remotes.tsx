@@ -9,6 +9,7 @@ import { visit } from "../state/route.ts";
 import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { nameOf, offered } from "../tools/tools.ts";
+import { useCalm } from "../ui/calm.ts";
 import { Disc } from "../ui/disc.tsx";
 import { Icon } from "../ui/icon.tsx";
 import { Row, Search } from "../ui/list.tsx";
@@ -73,10 +74,12 @@ export function Remotes() {
   );
   const starred = query ? [] : found.filter(({ id, ready }) => ready && favourite.includes(id));
   const rest = found.filter((entry) => !starred.includes(entry));
-  // What belongs to the application in use on the computer comes first.
-  const fits = ({ id, ready }: Entry) => !query && ready && !!active?.remotes?.includes(id);
+  // What belongs to the application in use on the computer. It keeps its line below as well.
+  const fitting = sort(written, favourite).find(({ id, ready }) => ready && active?.remotes?.includes(id));
+  const [inUse, isSudden] = useCalm(fitting?.id);
+  const first = query ? [] : written.filter(({ id }) => id === inUse);
   return (
-    <div class="list-page home">
+    <div class="list-page home" onClickCapture={(event) => event.detail > 0 && isSudden() && event.stopPropagation()}>
       <div class="home-search">
         <Icon name="search" />
         <Search value={query} label={text.searchRemotes} onChange={setQuery} />
@@ -93,23 +96,31 @@ export function Remotes() {
           <Icon name="caretUpDown" />
         </button>
       )}
+      <List label={text.inUse} entries={first} />
       <List head={text.favourites} entries={starred} />
-      <List head={query ? undefined : text.allRemotes} entries={[...rest.filter(fits), ...rest.filter((entry) => !fits(entry))]} />
+      <List head={query ? undefined : text.allRemotes} entries={rest} />
       {found.length === 0 && <p class="nothing">{text.nothingFound}</p>}
     </div>
   );
 }
 
-function List({ head, entries }: { head?: string | undefined; entries: Entry[] }) {
+interface ListProps {
+  head?: string | undefined;
+  /** Instead of a head, for those who do not see where it stands. */
+  label?: string;
+  entries: Entry[];
+}
+
+function List({ head, label, entries }: ListProps) {
   const favourite = useValue(favourites);
   if (!entries.length) return null;
   return (
-    <section aria-label={head}>
+    <section aria-label={head ?? label}>
       {head && <h2 class="list-head">{head}</h2>}
       <ul class="list">
         {entries.map(({ id, icon, name, note, ready, to }) => (
           <Row key={id} name={name} note={note} picture={<Disc id={id} icon={icon} />} onPress={() => visit(to)}>
-            {ready && favourite.includes(id) && <Star id={id} name={name} />}
+            {ready && !label && favourite.includes(id) && <Star id={id} name={name} />}
           </Row>
         ))}
       </ul>

@@ -58,6 +58,19 @@ function complaints(): string[] {
   for (const node of top.querySelectorAll(".group, .button, .control")) {
     if (seen(node) && node.scrollHeight > node.clientHeight + 2) say(node, "cut off below");
   }
+  for (const field of top.querySelectorAll<HTMLInputElement>("input[placeholder]")) {
+    if (!seen(field) || field.value) continue;
+    const { font } = getComputedStyle(field, "::placeholder");
+    const { paddingLeft, paddingRight } = getComputedStyle(field);
+    const pen = document.createElement("canvas").getContext("2d")!;
+    pen.font = font;
+    const room = field.getBoundingClientRect().width - Number.parseFloat(paddingLeft) - Number.parseFloat(paddingRight);
+    if (pen.measureText(field.placeholder).width > room + 1) say(field, `cut off ${field.placeholder}`);
+  }
+  for (const round of top.querySelectorAll("li > .round")) {
+    const line = round.parentElement!.querySelector(".list-main")!;
+    if (seen(round) && round.getBoundingClientRect().top >= line.getBoundingClientRect().bottom - 1) say(round, "below its line");
+  }
   if (document.querySelector("select")) found.push("a list of the system");
   // All of it can be brought into sight.
   for (const node of top.querySelectorAll("button, input, textarea, li, p, h2")) {

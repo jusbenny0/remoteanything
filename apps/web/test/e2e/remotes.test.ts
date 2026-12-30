@@ -57,22 +57,23 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await phone.page.getByRole("heading", { name: "Something Else" }).waitFor();
     });
 
-    test("remotes: favourites first, then the fitting one; search and approval", async () => {
+    test("remotes: the fitting one first, then favourites; search and approval", async () => {
       phone.agent.world.active = { remotes: ["slides"] };
       await phone.pair();
       const { page } = phone;
       const names = () => page.locator(".list .list-text > span").allInnerTexts();
-      const first = page.getByRole("region", { name: "All" }).locator(".list-main").first();
-      await first.getByText("Slides").waitFor();
-      assert.deepEqual((await names()).slice(0, 3), ["Mouse", "Keyboard", "Media"]);
+      await page.getByRole("region", { name: "In use" }).getByText("Slides").waitFor();
+      assert.deepEqual((await names()).slice(0, 4), ["Slides", "Mouse", "Keyboard", "Media"]);
       assert.deepEqual((await names()).filter((name) => /Free space|Recording/.test(name)), []);
       // Only what is a favourite has a star, so that the others stay plain.
       assert.equal(await page.getByRole("button", { name: /favourite$/ }).count(), 3);
+      // The line for Slides has only just come, and a press in that moment does not count.
+      await page.waitForTimeout(500);
       await button("Study lamp").click();
       await button("Study lamp, favourite").click();
       await button("Back").click();
       await page.getByRole("region", { name: "Favourites" }).waitFor();
-      assert.deepEqual((await names()).slice(0, 6), ["Mouse", "Keyboard", "Media", "Study lamp", "Slides", "Applications"]);
+      assert.deepEqual((await names()).slice(0, 6), ["Slides", "Mouse", "Keyboard", "Media", "Study lamp", "Applications"]);
       await page.getByRole("region", { name: "Favourites" }).getByText("Study lamp").waitFor();
       await page.getByRole("searchbox").fill("ctec");
       assert.deepEqual(await names(), ["Čtečka"]);
@@ -247,6 +248,58 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await phone.pair("#remotes");
       await button("New remote").click();
       await phone.page.getByLabel("Name", { exact: true }).waitFor();
+    });
+
+    test("the remote for the application in use comes and goes, but never under a finger", async () => {
+      const { page, agent } = phone;
+      const use = (...remotes: string[]) => {
+        agent.world.active = { remotes };
+        agent.changed();
+      };
+      await phone.pair();
+      const inUse = page.getByRole("region", { name: "In use" });
+      const mouse = page.getByRole("region", { name: "Favourites" }).locator(".list-main").first();
+      const height = async () => (await mouse.boundingBox())!.y;
+      const before = await height();
+      assert.equal(await inUse.count(), 0);
+
+      await page.mouse.move(200, before + 20);
+      await page.mouse.down();
+      use("slides", "lamp");
+      await page.waitForTimeout(700);
+      assert.equal(await height(), before);
+      await page.mouse.move(5, before + 20);
+      await page.mouse.up();
+      await inUse.waitFor();
+      assert.deepEqual(await inUse.locator(".list-text > span").allInnerTexts(), ["Slides"]);
+      assert.equal(await inUse.locator("h2").count(), 0);
+      // Another one takes the same line, and nothing below it moves.
+      const now = await height();
+      assert.ok(now > before);
+      use("video");
+      await inUse.getByText("Video player").waitFor();
+      assert.equal(await height(), now);
+      // Neither one that is not allowed nor one without its program.
+      use("later", "disk");
+      await inUse.waitFor({ state: "detached" });
+      assert.equal(await height(), before);
+
+      // A press right after the lines have moved was meant for something else.
+      await page.waitForTimeout(500);
+      await page.evaluate(() => {
+        const press = () => document.querySelector(".home .list-main")!.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+        new MutationObserver((_, observer) => {
+          if (!document.querySelector("[aria-label='In use']")) return;
+          observer.disconnect();
+          press();
+        }).observe(document.querySelector(".home")!, { childList: true });
+      });
+      use("slides");
+      await inUse.waitFor();
+      await page.waitForTimeout(500);
+      assert.equal(new URL(page.url()).hash, "#remotes");
+      await inUse.getByText("Slides").click();
+      await page.getByRole("heading", { name: "Slides" }).waitFor();
     });
 
     test("a favourite is put away in the list, and put back where it is open", async () => {
