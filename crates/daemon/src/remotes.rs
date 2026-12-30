@@ -184,7 +184,7 @@ impl Remotes {
                     format!("remote {:?} exists and belongs to somebody else, choose another id", remote.id);
                 return Err(Failure::new(ErrorCode::Forbidden, text));
             }
-            None if approvals.authors.values().filter(|a| *a == author).count() >= MAX_DRAFTS => {
+            None if self.waiting(&approvals, author) >= MAX_DRAFTS => {
                 return Err(Failure::bad_request("too many remotes wait for approval"));
             }
             None => {}
@@ -192,6 +192,12 @@ impl Remotes {
         self.store(&mut approvals, &remote.id, &toml, Some(hash(toml.as_bytes())), author)?;
         drop(approvals);
         self.get(&remote.id)
+    }
+
+    /// Drafts of this author. A person may have deleted some of the files.
+    fn waiting(&self, approvals: &Approvals, author: &str) -> usize {
+        let its = approvals.authors.iter().filter(|(_, a)| *a == author);
+        its.filter(|(id, _)| self.dir.join(format!("{id}.toml")).exists()).count()
     }
 
     /// Whether the file is still the draft of this author. `None` without a file.
@@ -238,6 +244,8 @@ impl Remotes {
         if toml.len() as u64 > MAX_BYTES {
             return Err(Failure::bad_request("the remote is too large"));
         }
+        let before = approvals.clone();
+        // First, so that no new file is ever there with an old approval.
         self.change(approvals, |a| {
             a.approved.remove(id);
             a.drafts.remove(id);
@@ -247,7 +255,13 @@ impl Remotes {
                 a.authors.insert(id.to_string(), author.to_string());
             }
         })?;
-        files::write_private(&self.dir.join(format!("{id}.toml")), toml.as_bytes()).map_err(Failure::failed)
+        files::write_private(&self.dir.join(format!("{id}.toml")), toml.as_bytes()).map_err(|e| {
+            // The old file is still there, and so is what was known about it.
+            if let Err(e) = self.change(approvals, |a| *a = before) {
+                tracing::warn!("cannot restore the approvals: {e}");
+            }
+            Failure::failed(e)
+        })
     }
 
     /// Approves the content the person has seen, identified by its hash.
@@ -355,6 +369,26 @@ mod tests {
         remote.id = "more".into();
         assert!(r.create(&remote, "a").is_err());
         r.create(&remote, "b").unwrap();
+
+        // Deleted by hand, so it waits no longer.
+        std::fs::remove_file(dir.path().join("d0.toml")).unwrap();
+        remote.id = "instead".into();
+        r.create(&remote, "a").unwrap();
+    }
+
+    #[test]
+    fn a_failed_write_changes_nothing() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        let mut remote = Remote::from_toml(TOML).unwrap();
+        r.create(&remote, "a").unwrap();
+        // In the way of the temporary file.
+        std::fs::create_dir(dir.path().join("demo.tmp")).unwrap();
+        remote.name = "Better".into();
+        assert!(r.create(&remote, "a").is_err());
+        assert_eq!(store(dir.path()).draft("demo", "a").unwrap().name, "Demo");
+        std::fs::remove_dir(dir.path().join("demo.tmp")).unwrap();
+        r.create(&remote, "a").unwrap();
     }
 
     #[test]
