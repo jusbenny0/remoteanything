@@ -87,7 +87,12 @@ pub async fn listen(app: Arc<App>) {
             (BTreeSet::new(), None)
         };
         *app.local_problem.lock().unwrap() = problem.clone().filter(|_| only_home);
-        let places = Places { interfaces: &config.interfaces, everywhere: !only_home, home: at_home.clone() };
+        let places = Places {
+            interfaces: &config.interfaces,
+            everywhere: !only_home,
+            home: at_home.clone(),
+            no_tailscale: home.refuses_tailscale(),
+        };
         let interfaces = net::listen_interfaces(&places).unwrap_or_else(|e| {
             tracing::error!("cannot list network interfaces: {e}");
             Vec::new()

@@ -49,7 +49,7 @@ class Computer {
   constructor(language: string, plan?: string) {
     mkdirSync(this.bin);
     mkdirSync(join(this.root, "config"), { recursive: true });
-    copyFileSync(join(BIN, "remoteanything"), join(this.bin, "remoteanything"));
+    for (const name of ["remoteanything", "ractl"]) copyFileSync(join(BIN, name), join(this.bin, name));
     writeFileSync(join(this.root, "config/config.toml"), 'name = "studio"\nport = 29797\ninterfaces = ["home0"]\ndiscovery = "off"\npower_dry_run = true\n');
     this.#script("systemctl", `echo "$*" >>"${this.dir}/systemctl"\ncase "$*" in *remoteanything.service*) nohup "${BIN}/remoteanythingd" --root "${this.root}" >/dev/null 2>&1 & echo $! >"${this.dir}/agent" ;; esac`);
     if (plan !== undefined) {
@@ -63,6 +63,9 @@ class Computer {
   #script(name: string, text: string): void {
     writeFileSync(join(this.bin, name), `#!/bin/sh\n${text}\n`);
     chmodSync(join(this.bin, name), 0o755);
+  }
+  tailscale(status: object): void {
+    this.#script("tailscale", `echo '${JSON.stringify(status)}'`);
   }
   plan(text: string): void {
     writeFileSync(join(this.dir, "plan"), text);
@@ -317,5 +320,76 @@ test("an agent that was ended is shown and can be started", async () => {
   await title(p, "RemoteAnything neběží");
   await look(p, "6-nebezi");
   await press(p, "Spustit");
+  await title(p, "studio");
+});
+
+test("the page about the network", async () => {
+  computer = new Computer("cs_CZ.UTF-8", `input\tok\nfirewall\tfirewalld\nport\t29797\nallowed\tyes\nnetwork\t11-aa\twifi\tchosen\topened\t192.168.50.0/24\tDomácí Wi-Fi\nnetwork\t22-bb\tcable\t-\tunknown\t10.0.0.0/24\tKabel 1\naway\t33-cc\twifi\t-\tChata\naway\t44-dd\twifi\t-\tHotel\n`);
+  writeFileSync(join(computer.root, "config/home-networks"), "11-aa Domácí Wi-Fi\n");
+  await computer.agent();
+  computer.open();
+  const p = await page(await computer.address());
+  await title(p, "Připoj telefon");
+  await press(p, "Zrušit");
+  await press(p, "Síť");
+  await title(p, "Síť");
+  assert.ok(await p.getByRole("checkbox", { name: "Domácí Wi-Fi" }).isChecked());
+  // What is wrong comes by itself, with a button.
+  await p.getByText("Myš a klávesnice nejdou ovládat. Povol to.").waitFor({ timeout: 30_000 });
+  assert.ok(await p.getByRole("button", { name: "Opravit" }).isVisible());
+  assert.equal(await p.getByRole("checkbox", { name: "Tailscale" }).count(), 0, "what is not installed cannot be on");
+  assert.match((await p.getByRole("link", { name: "Nastavit: Tailscale" }).getAttribute("href")) ?? "", /^https:\/\/tailscale\.com\//);
+  assert.equal(await p.getByRole("button", { name: "Uložit" }).count(), 0, "nothing to save yet");
+  for (const hidden of ["Port", "Všechny soukromé sítě", "Kde počítač poslouchá", "config.toml", "WirePlumber"]) {
+    assert.equal(await p.getByText(hidden).first().isVisible(), false, hidden);
+  }
+  await look(p, "7-sit");
+
+  await p.getByText("Další možnosti").click();
+  assert.equal(await p.getByRole("checkbox", { name: "Všechny soukromé sítě" }).isChecked(), false);
+  assert.equal(await p.getByRole("checkbox", { name: "Telefony najdou počítač podle jména" }).isChecked(), false);
+  await p.getByText("192.168.50.1:29797").waitFor();
+  await look(p, "8-sit-dalsi");
+  await p.getByText("Další možnosti").click();
+  await p.getByRole("checkbox", { name: "Kabel 1" }).check();
+  await look(p, "9-sit-zmena");
+  await p.getByRole("checkbox", { name: "Kabel 1" }).uncheck();
+  assert.equal(await p.getByRole("button", { name: "Uložit" }).count(), 0, "nothing is changed again");
+
+  await p.getByText("Další možnosti").click();
+  await p.getByText("Další známé sítě (2)").click();
+  await p.getByRole("checkbox", { name: "Kabel 1" }).check();
+  await p.getByRole("checkbox", { name: "Chata" }).check();
+  await p.getByRole("checkbox", { name: "Domácí Wi-Fi" }).uncheck();
+  await p.getByRole("spinbutton", { name: "Port" }).fill("80");
+  assert.ok(await p.getByRole("button", { name: "Uložit" }).isDisabled(), "only for the administrator");
+  await p.getByRole("spinbutton", { name: "Port" }).fill("29798");
+  await p.getByText(
+    "Telefony se připojí i tady: Kabel 1, Chata. Už ne tady: Domácí Wi-Fi. Nový port je 29798, telefony bude potřeba spárovat znovu. " +
+      "Firewall pustí port 29798, jen z 10.0.0.0/24. V síti, kde teď nejsi, se firewall nastaví, až v ní budeš. " +
+      "Připojené telefony se na chvíli odpojí. Systém se zeptá na heslo správce.",
+  ).waitFor();
+
+  const before = readFileSync(join(computer.root, "config/config.toml"), "utf8");
+  writeFileSync(join(computer.dir, "refused"), "");
+  await press(p, "Uložit");
+  await p.getByRole("alert").getByText("no password").waitFor();
+  assert.equal(readFileSync(join(computer.root, "config/config.toml"), "utf8"), before, "without the password nothing is changed");
+  assert.ok(await p.getByRole("checkbox", { name: "Chata" }).isChecked(), "what was set stays");
+  rmSync(join(computer.dir, "refused"));
+  await press(p, "Uložit");
+  await p.getByText("192.168.50.1:29798").waitFor({ timeout: 30_000 });
+  assert.match(computer.read("setup"), /^--graphical --port 29798 --tailscale --home 22-bb --home 33-cc --forget 11-aa$/m);
+  assert.match(readFileSync(join(computer.root, "config/config.toml"), "utf8"), /^name = "studio"\nport = 29798$/m);
+
+  computer.tailscale({ BackendState: "Running", Self: { TailscaleIPs: ["100.64.0.7"] } });
+  await press(p, "Zkontrolovat");
+  await p.getByText("Běží, adresa 100.64.0.7").waitFor({ timeout: 30_000 });
+  assert.ok(await p.getByRole("checkbox", { name: "Tailscale" }).isChecked());
+  assert.ok(await p.getByText("Kde počítač poslouchá").isVisible(), "what was opened stays open");
+  assert.equal(await p.getByRole("link", { name: "Nastavit: Tailscale" }).count(), 0);
+  await p.getByRole("checkbox", { name: "Tailscale" }).uncheck();
+  await p.getByText("Přes Tailscale už ne.").waitFor();
+  await press(p, "Zpět");
   await title(p, "studio");
 });

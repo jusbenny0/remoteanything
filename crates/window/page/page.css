@@ -39,6 +39,7 @@
 
 body,
 h1,
+h2,
 p,
 ul {
   margin: 0;
@@ -60,6 +61,12 @@ h1 {
   font-size: 1.5rem;
   font-weight: 700;
   line-height: 1.25;
+}
+
+h2 {
+  margin: 8px 0 -8px;
+  font-size: 1rem;
+  font-weight: 500;
 }
 
 h1:focus {
@@ -99,7 +106,47 @@ h1:focus {
   font-size: 0.875rem;
 }
 
-.row input {
+.row input[type="number"] {
+  width: 7em;
+  height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--ink-2);
+  border-radius: 12px;
+  background: var(--panel);
+  color: inherit;
+  font: inherit;
+}
+
+.row a {
+  color: var(--accent);
+}
+
+.options[open] > summary {
+  margin-bottom: 16px;
+}
+
+.options > * + * {
+  margin-top: 16px;
+}
+
+/* In sight whatever was changed. */
+.save {
+  position: sticky;
+  bottom: 0;
+  padding: 12px 0;
+  background: var(--ground);
+}
+
+.more > summary {
+  padding: 16px 0;
+}
+
+.more > * + * {
+  margin-top: 0;
+  border-top: 1px solid var(--soft);
+}
+
+.row input[type="checkbox"] {
   flex: none;
   width: 24px;
   height: 24px;

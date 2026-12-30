@@ -2,6 +2,7 @@
 //! `ractl pair`, with the same answers when nothing is chosen.
 
 use std::future::Future;
+use std::path::PathBuf;
 use std::pin::pin;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -19,6 +20,7 @@ use tokio::task::JoinHandle;
 use crate::browser::Open;
 use crate::only::{Only, Wish};
 use crate::server::Server;
+use crate::settings::{self, Finding, Settings, Tailscale, Wanted};
 use crate::setup::{self, Plan};
 use crate::{agent, system, tray, words};
 
@@ -43,6 +45,7 @@ struct State {
     devices: Vec<Phone>,
     pairing: Option<Pairing>,
     setup: Option<Setup>,
+    network: Option<Network>,
     /// Counts what a person did, so that the page also shows the same error again.
     turn: u64,
 }
@@ -71,6 +74,17 @@ struct Setup {
     first: bool,
     #[serde(flatten)]
     plan: Plan,
+}
+
+/// The page about the network.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+struct Network {
+    settings: Settings,
+    plan: Option<Plan>,
+    tailscale: Tailscale,
+    /// Where the agent listens now, without this computer itself.
+    listening: Vec<String>,
+    findings: Option<Vec<Finding>>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -111,6 +125,9 @@ enum Action {
     Start,
     OpenSetup,
     Setup { networks: Vec<String> },
+    OpenNetwork,
+    SaveNetwork(Wanted),
+    Check,
 }
 
 /// `number` is the one that was on the screen, so that an answer never counts
@@ -134,6 +151,7 @@ struct Turn {
 
 struct Window {
     dirs: Dirs,
+    root: Option<PathBuf>,
     state: watch::Sender<State>,
     lines: watch::Sender<String>,
     pairing: Mutex<Option<Turn>>,
@@ -180,6 +198,7 @@ impl Window {
             Action::Cancel => {
                 self.stop_pairing();
                 self.change(|s| (s.pairing, s.setup) = (None, s.setup.take().filter(|setup| setup.first)));
+                self.change(|s| s.network = None);
             }
             Action::Decide(decision) => {
                 if let Some(turn) = &*self.pairing.lock().unwrap() {
@@ -191,10 +210,13 @@ impl Window {
                 window.look().await;
                 Ok(())
             }),
+            Action::OpenNetwork => self.run(async move { window.network().await }),
+            Action::SaveNetwork(wanted) => self.busy(async move { window.save(wanted).await }),
+            Action::Check => self.busy(async move { window.network().await }),
             Action::Start => self.busy(async move {
                 window.start().await?;
                 window.look().await;
-                Ok(())
+                window.refresh().await
             }),
             Action::OpenSetup => self.run(async move {
                 *window.planned.lock().await = None;
@@ -204,7 +226,8 @@ impl Window {
                 Ok(())
             }),
             Action::Setup { networks } => self.busy(async move {
-                setup::apply(&networks).await?;
+                let arguments: Vec<&str> = networks.iter().flat_map(|n| ["--home", n]).collect();
+                setup::apply(&arguments).await?;
                 if agent::status(&window.dirs).await.is_none() {
                     window.start().await?;
                 }
@@ -219,9 +242,59 @@ impl Window {
                 window.change(|s| s.setup = None);
                 window.look().await;
                 window.greet();
-                Ok(())
+                window.refresh().await
             }),
         }
+    }
+
+    /// The page about the network, if it is open.
+    async fn refresh(&self) -> Result<()> {
+        if self.state.borrow().network.is_some() { self.network().await } else { Ok(()) }
+    }
+
+    /// Shows the page at once and what the check finds as soon as it is known.
+    async fn network(&self) -> Result<()> {
+        let settings = settings::load(&self.dirs.config)?;
+        let (plan, tailscale) = tokio::join!(setup::plan(), settings::tailscale());
+        let listening = agent::status(&self.dirs).await.map(|s| reachable(&s)).unwrap_or_default();
+        self.change(|s| {
+            let findings = s.network.take().and_then(|n| n.findings);
+            s.network = Some(Network { settings, plan, tailscale, listening, findings });
+        });
+        let findings = settings::doctor(self.root.as_deref()).await?;
+        self.change(|s| {
+            if let Some(network) = &mut s.network {
+                network.findings = Some(findings);
+            }
+        });
+        Ok(())
+    }
+
+    /// The system first, because a person may refuse that; then nothing is changed.
+    async fn save(&self, wanted: Wanted) -> Result<()> {
+        settings::check(&wanted)?;
+        let now = settings::load(&self.dirs.config)?;
+        if let Some(plan) = setup::plan().await {
+            let port = wanted.port.to_string();
+            let mut arguments = vec!["--port", &port];
+            arguments.push(if wanted.tailscale { "--tailscale" } else { "--no-tailscale" });
+            arguments.extend(wanted.home.iter().flat_map(|n| ["--home", n]));
+            arguments.extend(wanted.forget.iter().flat_map(|n| ["--forget", n]));
+            let same = wanted.home.is_empty() && wanted.forget.is_empty();
+            if !same || wanted.port != now.port || wanted.tailscale != plan.allowed {
+                setup::apply(&arguments).await?;
+            }
+        }
+        if settings::save(&self.dirs.config, &wanted)? && agent::status(&self.dirs).await.is_some() {
+            // It reads the file only when it starts.
+            agent::quit(&self.dirs).await?;
+            self.start().await?;
+        }
+        // It sees new networks within five seconds.
+        tokio::time::sleep(Duration::from_secs(5)).await;
+        *self.planned.lock().await = None;
+        self.look().await;
+        self.network().await
     }
 
     /// Does something and shows what went wrong.
@@ -414,10 +487,15 @@ fn phone(device: &Device) -> Phone {
     }
 }
 
-/// From another device, not only from this computer.
+/// Addresses that lead here from other devices.
+fn reachable(status: &Status) -> Vec<String> {
+    let elsewhere =
+        |a: &&String| a.parse::<std::net::SocketAddr>().is_ok_and(|a| !a.ip().to_canonical().is_loopback());
+    status.listening.iter().filter(elsewhere).cloned().collect()
+}
+
 fn is_reachable(status: &Status) -> bool {
-    let addresses = status.listening.iter().filter_map(|a| a.parse::<std::net::SocketAddr>().ok());
-    addresses.into_iter().any(|a| !a.ip().to_canonical().is_loopback())
+    !reachable(status).is_empty()
 }
 
 fn need(status: &Status, plan: Option<&Plan>) -> Option<Need> {
@@ -433,11 +511,12 @@ fn need(status: &Status, plan: Option<&Plan>) -> Option<Need> {
 }
 
 /// Runs until the last page is closed and no code is valid any more.
-pub async fn run(dirs: Dirs, pair: bool, open: Open) -> Result<()> {
+pub async fn run(dirs: Dirs, root: Option<PathBuf>, pair: bool, open: Open) -> Result<()> {
     let wish = if pair { Wish::Pair } else { Wish::Show };
     let Some(only) = Only::claim(&dirs, "window", wish)? else { return Ok(()) };
     let window = Arc::new(Window {
         dirs,
+        root,
         state: watch::Sender::default(),
         lines: watch::Sender::default(),
         pairing: Mutex::default(),

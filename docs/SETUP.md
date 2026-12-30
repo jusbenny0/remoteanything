@@ -27,7 +27,8 @@ From the first release that has them: `remoteanything-x86_64.rpm` for Fedora and
 `remoteanything-amd64.deb` for Debian from 12 and Ubuntu from 22.04. Open the file
 with a double click, or run `sudo dnf install ./FILE` or `sudo apt install ./FILE`.
 Then open RemoteAnything from the menu of applications. They are not signed, so
-the system may say that it does not know where they come from.
+the system may say that it does not know where they come from; on Fedora plain
+`rpm -i` refuses them, `dnf` does not.
 
 A package starts nothing by itself: only a person who opens the window and
 continues there gets the agent. Removing the package ends it for those who are
@@ -198,6 +199,14 @@ clock.
   you tick it.
 - **Phones** lists those that are paired. Removing one disconnects it at once.
 
+- **Network** is a page of its own: the network at home, Tailscale, and what is wrong,
+  with a button if the window can fix it. *More options* has other networks, the port,
+  whether phones find the computer by its name, where it listens now, and *Check*,
+  which does what `ractl doctor` does. *All private networks* there also counts in a
+  café; the firewall still lets in only the chosen ones. After a change the page sums
+  up what it means and offers to save it into the same `config.toml` and
+  `home-networks` as described [below](#network).
+
 Closing the window does not end the agent. While a code is valid and the window is
 closed, a phone that asks brings up a notification that opens it again.
 
@@ -266,8 +275,8 @@ The agent listens on loopback, on Tailscale, and in the networks chosen as home.
 In a café, a hotel or a train nobody around can reach it, and Tailscale still
 works. The setup asks which network is home and keeps the answer in
 `~/.config/remoteanything/home-networks`, one NetworkManager UUID per line; to
-add another one run `remoteanything-setup --home NAME`, to forget one delete its
-line. Changes and new networks are picked up within five seconds.
+add another one run `remoteanything-setup --home NAME`, to forget one
+`remoteanything-setup --forget UUID`. Changes and new networks are picked up within five seconds.
 
 It never listens on public addresses and refuses peers with one. A
 foreign network cannot reach the address of the home network either while the

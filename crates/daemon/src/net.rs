@@ -40,6 +40,8 @@ pub struct Places<'a> {
     pub everywhere: bool,
     /// Interfaces that are in a home network now.
     pub home: BTreeSet<String>,
+    /// The person turned Tailscale off for the agent.
+    pub no_tailscale: bool,
 }
 
 /// Decides about one address of one interface.
@@ -49,7 +51,9 @@ fn listen_on(name: &str, ip: IpAddr, physical: bool, places: &Places) -> bool {
         return true;
     }
     if belongs_to_tailscale(name) {
-        return is_tailscale(ip) && (chosen.is_empty() || chosen.iter().any(|c| c == name));
+        return !places.no_tailscale
+            && is_tailscale(ip)
+            && (chosen.is_empty() || chosen.iter().any(|c| c == name));
     }
     // 100.64.0.0/10 outside Tailscale belongs to an internet provider.
     let wanted = if chosen.is_empty() {
