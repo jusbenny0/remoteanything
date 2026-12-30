@@ -1,15 +1,33 @@
 # Setup
 
 ```sh
-./install.sh
+curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/install.sh | sh
 ```
 
-Installs into `~/.local`, starts the agent now and at every login, checks the
-computer and shows the pairing code. The administrator password is needed at
-most once, for the steps below. `./uninstall.sh` removes it again.
+Downloads the latest release and checks its sum, installs it into `~/.local`,
+starts the agent now and at every login, checks the computer and shows the
+pairing code. The administrator password is needed at most once, for the steps
+below. The same command updates it. `remoteanything-uninstall` removes it
+again.
+
+The sum finds a damaged download. It lies next to the archive, so it does not
+protect from somebody who can change the release.
 
 Needed: a systemd desktop session, libxkbcommon, WirePlumber (`wpctl`) for the
-volume; for building also Rust 1.91 and a C compiler.
+volume. The ready made programs run on x86_64 with glibc 2.35 or newer.
+
+### Building it yourself
+
+```sh
+git clone https://github.com/jusbenny0/remoteanything
+remoteanything/install.sh --build
+```
+
+Needs Rust 1.91, a C compiler and the development files of libxkbcommon. The
+script looks for them first and, when something is missing, prints the command
+that installs it for dnf, apt or pacman; it never installs anything itself. The
+web client is in the source already built. If it is not, the script builds it
+with Node.js 22.18 or newer, or stops.
 
 ## What needs the administrator
 
@@ -83,7 +101,7 @@ goes first; the setup does not look for those.
 
 ### Removing
 
-`./uninstall.sh` removes what belongs to the user. The rest, as root:
+`remoteanything-uninstall` removes what belongs to the user. The rest, as root:
 
 ```sh
 remoteanything-setup --remove
@@ -239,3 +257,10 @@ computer is not in one.
 `"everywhere"` includes foreign Wi-Fi, so use it only on a computer that stays
 at home. The QR code contains the address and works without all this. After a
 change of network, the choice is made again within five seconds.
+
+## Making a release
+
+For maintainers. Set `version` in `Cargo.toml`, commit it, and push a tag with the same
+number, such as `v0.1.0`. GitHub builds the web client, checks that it is the
+one in the repository, builds the programs in Ubuntu 22.04 and attaches them to
+a draft of the release. Nobody can download it until you publish the draft.

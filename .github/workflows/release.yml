@@ -1,0 +1,56 @@
+# A tag such as v0.1.0 builds the programs and prepares a draft of the release.
+# A person looks at the draft and publishes it; only then install.sh finds it.
+# Started by hand, it only builds, also when that is done on a tag.
+name: release
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: The tag is the version of the programs
+        if: github.ref_type == 'tag'
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - name: Build the web client
+        working-directory: apps/web
+        run: npm ci && npm run build
+      - name: It is the one in the repository
+        run: test -z "$(git status --porcelain)" || { git status --short; exit 1; }
+      - name: Build the programs
+        run: docker run --rm -e OWNER="$(id -u):$(id -g)" -v "$PWD:/src" "$UBUNTU" sh /src/scripts/release.sh
+        env:
+          UBUNTU: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: target/release-files
+          if-no-files-found: error
+
+  draft:
+    if: github.event_name == 'push'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+          path: files
+      - run: gh release create "$GITHUB_REF_NAME" files/* --draft --verify-tag --title "RemoteAnything ${GITHUB_REF_NAME#v}" --generate-notes
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
