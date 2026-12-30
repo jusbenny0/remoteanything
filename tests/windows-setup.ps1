@@ -16,9 +16,14 @@ function Run($file, $arguments) {
     if (-not $p.WaitForExit(120000)) { $p.Kill(); return -1 }
     $p.ExitCode
 }
-function Rule { Get-NetFirewallRule -DisplayName RemoteAnything -ErrorAction SilentlyContinue }
+function Rules { Get-NetFirewallRule -DisplayName RemoteAnything -ErrorAction SilentlyContinue }
+$other = "C:\Users\Other\AppData\Local\Programs\RemoteAnything\remoteanythingd.exe"
+# One that is deleted right now has no program any more.
+function Rule { Rules | Where-Object { ($_ | Get-NetFirewallApplicationFilter -ErrorAction SilentlyContinue).Program -ne $other } }
 function Entry { (Get-ItemProperty $run).PSObject.Properties["RemoteAnything"] }
 
+# Another person of this computer has a rule of the same name.
+$null = New-NetFirewallRule -DisplayName RemoteAnything -Direction Inbound -Action Allow -Profile Private -Protocol TCP -LocalPort 9797 -Program $other
 foreach ($time in "installed", "updated") {
     $code = Run $Setup "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /LOG=setup.log"
     if ($code -ne 0) { Get-Content setup.log -Tail 40 }
@@ -39,6 +44,7 @@ Check "the programs are gone" (-not (Test-Path $app))
 Check "the entry in Start too" (-not (Test-Path $menu))
 Check "and the start at login" (-not (Entry))
 Check "and the rule" (-not (Rule))
+Check "but not that of another person" (@(Rules).Count -eq 1)
 Check "nothing runs any more" (-not (Get-Process remoteanything, remoteanythingd -ErrorAction SilentlyContinue))
 if (Test-Path $app) { Get-ChildItem $app }
 exit $script:failed

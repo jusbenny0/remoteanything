@@ -57,6 +57,8 @@ every login and opens the window at the end.
   Windows. It adds one rule to the firewall, `RemoteAnything`: TCP port 9797, only
   for the agent, only in networks marked as private. Without it the rest is
   installed, but the firewall keeps phones out. An update does not ask again.
+  If you set another `port` in `config.toml`, allow that one in the firewall
+  yourself; the window reminds you under Network.
 - **Removing** in the settings of Windows ends the programs and deletes them, the
   entry in Start, the start at login and, after the same question, the rule. It
   asks whether to delete paired phones and settings too.
@@ -195,7 +197,7 @@ clock.
   the question for the password comes only if something does.
 - **Connect a phone** shows the QR code, valid for two minutes. When a phone asks,
   the window shows its name and a number. Allow it only if the phone shows the
-  same one. Files, the clipboard and the screen are a separate choice, off unless
+  same one. Files, the clipboard, the screen and the lights are a separate choice, off unless
   you tick it.
 - **Phones** lists those that are paired. Removing one disconnects it at once.
 
@@ -246,8 +248,9 @@ digits and you type them on the computer. The two ways exclude each other: a
 window for the QR code never accepts pairing by code.
 
 A new device may control the computer. Files, the clipboard, the screen and the
-lights are asked about separately; later `ractl allow ID files clipboard screen lights`
-allows them and `ractl deny ID …` takes any permission away, both at once.
+lights are asked about separately. Later the window has a switch for each of
+them: click the phone in the list. `ractl allow ID files clipboard screen lights`
+and `ractl deny ID …` do the same. All of it takes effect at once.
 The clipboard also needs the package `wl-clipboard`.
 
 The picture of the screen needs GStreamer: `gst-launch-1.0`, the usual plugins
