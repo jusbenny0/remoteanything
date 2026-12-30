@@ -8,27 +8,27 @@
 format = 1
 id = "vlc"
 name = "VLC"
-description = "Play, seek and change the volume, tracks and picture."
+description = "Playing video and music"
 apps = ["org.videolan.VLC", "vlc"]
 focus = true
 permissions = ["input", "media"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "volume", set = { delta = -0.05 }, player = "vlc" }] },
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
-  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "volume", set = { delta = 0.05 }, player = "vlc" }] },
+  { type = "button", id = "quieter", label = "Quieter", icon = "volume-down", repeat = true, actions = [{ do = "volume", set = { delta = -0.05 }, player = "vlc" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f" }] },
+  { type = "button", id = "louder", label = "Louder", icon = "volume-up", repeat = true, actions = [{ do = "volume", set = { delta = 0.05 }, player = "vlc" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "back-10s", label = "Back 10s", actions = [
+  { type = "button", id = "back-10s", label = "Back 10s", icon = "rewind", actions = [
     { do = "media_seek", offset_ms = -10000, player = "vlc" },
   ] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 3, actions = [
     { do = "media", command = "play_pause", player = "vlc" },
   ] },
-  { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [
+  { type = "button", id = "ahead-10s", label = "Ahead 10s", icon = "forward", actions = [
     { do = "media_seek", offset_ms = 10000, player = "vlc" },
   ] },
 ]
@@ -36,16 +36,16 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "media", command = "previous", player = "vlc" }] },
-  { type = "button", id = "stop", label = "Stop", actions = [{ do = "media", command = "stop", player = "vlc" }] },
-  { type = "button", id = "next", label = "Next", actions = [{ do = "media", command = "next", player = "vlc" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "previous", actions = [{ do = "media", command = "previous", player = "vlc" }] },
+  { type = "button", id = "stop", label = "Stop", icon = "stop", actions = [{ do = "media", command = "stop", player = "vlc" }] },
+  { type = "button", id = "next", label = "Next", icon = "next", actions = [{ do = "media", command = "next", player = "vlc" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "subtitles", label = "Subtitles", actions = [{ do = "keys", keys = "shift+v" }] },
-  { type = "button", id = "subtitle-track", label = "Subtitle track", actions = [{ do = "keys", keys = "v" }] },
+  { type = "button", id = "subtitles", label = "Subtitles", icon = "subtitles", actions = [{ do = "keys", keys = "shift+v" }] },
+  { type = "button", id = "subtitle-track", label = "Subtitle track", icon = "subtitles", actions = [{ do = "keys", keys = "v" }] },
   { type = "button", id = "audio-track", label = "Audio track", actions = [{ do = "keys", keys = "b" }] },
 ]
 
@@ -60,7 +60,7 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [{ do = "keys", keys = "m" }] },
   { type = "button", id = "aspect", label = "Aspect", actions = [{ do = "keys", keys = "a" }] },
   { type = "button", id = "frame", label = "Frame", actions = [{ do = "keys", keys = "e" }] },
 ]
@@ -86,7 +86,7 @@ controls = [
 ]
 
 [translations.cs]
-"Play, seek and change the volume, tracks and picture." = "Přehrává, posouvá a mění hlasitost, stopy a obraz."
+"Playing video and music" = "Přehrávání videa a hudby"
 "Quieter" = "Tišeji"
 "Full screen" = "Celá obrazovka"
 "Louder" = "Hlasitěji"

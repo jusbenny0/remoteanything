@@ -1,9 +1,12 @@
 import { useEffect, useState } from "preact/hooks";
+import type { IconName } from "./icon.tsx";
+import { Icon } from "./icon.tsx";
 
 interface Props {
   label: string;
   /** What it says after the first press. Without it one press is enough. */
   ask?: string | undefined;
+  icon?: IconName;
   class: string;
   onSure(): void;
 }
@@ -11,7 +14,7 @@ interface Props {
 const THINKING = 5_000;
 
 /** A button for things that cannot be taken back: the second press does it. */
-export function Sure({ label, ask, class: className, onSure }: Props) {
+export function Sure({ label, ask, icon, class: className, onSure }: Props) {
   const [asked, setAsked] = useState(false);
   useEffect(() => {
     if (!asked) return;
@@ -29,6 +32,7 @@ export function Sure({ label, ask, class: className, onSure }: Props) {
         onSure();
       }}
     >
+      {icon && <Icon name={icon} />}
       {/* The new question is read out, though the focus stays. */}
       <span aria-live="polite">{asked ? ask : label}</span>
     </button>

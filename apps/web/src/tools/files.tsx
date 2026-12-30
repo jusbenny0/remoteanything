@@ -37,9 +37,7 @@ export function Files({ path }: { path: string }) {
     }
   };
   const inside = (name: string) => (path ? `${path}/${name}` : name);
-  const enter = (to: string) =>
-    visit(to ? `own/files/${to.split("/").map(encodeURIComponent).join("/")}` : "own/files");
-  const above = path.split("/").slice(0, -1);
+  const enter = (to: string) => visit(`own/files/${to.split("/").map(encodeURIComponent).join("/")}`);
   const press = ({ name, kind }: Entry) => {
     if (kind === "folder") enter(inside(name));
     else setOpen(open === name ? null : name);
@@ -48,13 +46,6 @@ export function Files({ path }: { path: string }) {
     <div class="tool">
       <div class="list-page">
         <ul class="list">
-          {path && (
-            <Row
-              name={above.at(-1) ?? text.tools.files}
-              picture={<span class="list-picture"><Icon name="up" /></span>}
-              onPress={() => enter(above.join("/"))}
-            />
-          )}
           {entries.map((entry) => {
             const isOpen = open === entry.name;
             const isFile = entry.kind === "file";

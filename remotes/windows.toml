@@ -5,7 +5,7 @@
 format = 1
 id = "windows"
 name = "GNOME windows"
-description = "Switch applications or find a window in Activities."
+description = "Switching applications"
 permissions = ["input"]
 
 [[rows]]
@@ -22,7 +22,7 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+super+tab" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "left", actions = [{ do = "keys", keys = "shift+super+tab" }] },
   { type = "button", id = "notifications", label = "Notifications", actions = [{ do = "keys", keys = "super+v" }] },
 ]
 
@@ -35,12 +35,12 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "close-window", label = "Close window", actions = [{ do = "keys", keys = "alt+f4" }] },
+  { type = "button", id = "close-window", label = "Close window", icon = "close", actions = [{ do = "keys", keys = "alt+f4" }] },
 ]
 
 [translations.cs]
 "GNOME windows" = "GNOME: okna"
-"Switch applications or find a window in Activities." = "Přepíná aplikace nebo najde okno v Činnostech."
+"Switching applications" = "Přepínání aplikací"
 "Apps" = "Aplikace"
 "Overview" = "Přehled"
 "Switch" = "Přepnout"

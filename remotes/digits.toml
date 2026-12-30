@@ -4,7 +4,7 @@
 format = 1
 id = "digits"
 name = "Digits"
-description = "Type numbers into the focused field."
+description = "Numbers into a field"
 permissions = ["input"]
 
 [[rows]]
@@ -30,12 +30,12 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "erase", label = "Erase", repeat = true, actions = [{ do = "keys", keys = "backspace" }] },
+  { type = "button", id = "erase", label = "Erase", icon = "backspace", repeat = true, actions = [{ do = "keys", keys = "backspace" }] },
   { type = "button", id = "0", label = "0", width = 2, actions = [{ do = "keys", keys = "0" }] },
-  { type = "button", id = "enter", label = "Enter", actions = [{ do = "keys", keys = "enter" }] },
+  { type = "button", id = "enter", label = "Enter", icon = "enter", actions = [{ do = "keys", keys = "enter" }] },
 ]
 
 [translations.cs]
 "Digits" = "Číslice"
-"Type numbers into the focused field." = "Píše čísla do aktivního pole."
+"Numbers into a field" = "Psaní čísel do pole"
 "Erase" = "Smazat"

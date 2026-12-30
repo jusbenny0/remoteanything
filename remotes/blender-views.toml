@@ -5,7 +5,7 @@
 format = 1
 id = "blender-views"
 name = "Blender views"
-description = "Enable Emulate Numpad and keep the pointer over the 3D viewport."
+description = "Needs Emulate Numpad"
 apps = ["org.blender.Blender", "blender"]
 focus = true
 permissions = ["input"]
@@ -13,7 +13,7 @@ permissions = ["input"]
 [[rows]]
 controls = [
   { type = "button", id = "front", label = "Front", actions = [{ do = "keys", keys = "1" }] },
-  { type = "button", id = "right", label = "Right", actions = [{ do = "keys", keys = "3" }] },
+  { type = "button", id = "right", label = "Right", icon = "right", actions = [{ do = "keys", keys = "3" }] },
   { type = "button", id = "top", label = "Top", actions = [{ do = "keys", keys = "7" }] },
 ]
 
@@ -26,28 +26,28 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "ctrl+1" }] },
-  { type = "button", id = "left", label = "Left", actions = [{ do = "keys", keys = "ctrl+3" }] },
+  { type = "button", id = "back", label = "Back", icon = "back", actions = [{ do = "keys", keys = "ctrl+1" }] },
+  { type = "button", id = "left", label = "Left", icon = "left", actions = [{ do = "keys", keys = "ctrl+3" }] },
   { type = "button", id = "bottom", label = "Bottom", actions = [{ do = "keys", keys = "ctrl+7" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "orbit-left", label = "Orbit left", repeat = true, actions = [{ do = "keys", keys = "4" }] },
-  { type = "button", id = "orbit-right", label = "Orbit right", repeat = true, actions = [{ do = "keys", keys = "6" }] },
+  { type = "button", id = "orbit-left", label = "Orbit left", icon = "left", repeat = true, actions = [{ do = "keys", keys = "4" }] },
+  { type = "button", id = "orbit-right", label = "Orbit right", icon = "right", repeat = true, actions = [{ do = "keys", keys = "6" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "orbit-up", label = "Orbit up", repeat = true, actions = [{ do = "keys", keys = "8" }] },
-  { type = "button", id = "orbit-down", label = "Orbit down", repeat = true, actions = [{ do = "keys", keys = "2" }] },
+  { type = "button", id = "orbit-up", label = "Orbit up", icon = "up", repeat = true, actions = [{ do = "keys", keys = "8" }] },
+  { type = "button", id = "orbit-down", label = "Orbit down", icon = "down", repeat = true, actions = [{ do = "keys", keys = "2" }] },
 ]
 
 [translations.cs]
 "Blender views" = "Blender: pohledy"
-"Enable Emulate Numpad and keep the pointer over the 3D viewport." = "Zapni Emulate Numpad a nech ukazatel nad 3D pohledem."
+"Needs Emulate Numpad" = "Potřebuje Emulate Numpad"
 "Front" = "Zepředu"
 "Right" = "Zprava"
 "Top" = "Shora"

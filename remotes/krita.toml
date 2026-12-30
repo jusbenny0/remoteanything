@@ -5,7 +5,7 @@
 format = 1
 id = "krita"
 name = "Krita"
-description = "Check the canvas orientation without changing the artwork."
+description = "Turning the canvas"
 apps = ["org.kde.krita"]
 focus = true
 permissions = ["input"]
@@ -25,8 +25,8 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "zoom-out", label = "Zoom out", actions = [{ do = "keys", keys = "-" }] },
-  { type = "button", id = "zoom-in", label = "Zoom in", actions = [{ do = "keys", keys = "shift+=" }] },
+  { type = "button", id = "zoom-out", label = "Zoom out", icon = "zoom-out", actions = [{ do = "keys", keys = "-" }] },
+  { type = "button", id = "zoom-in", label = "Zoom in", icon = "zoom-in", actions = [{ do = "keys", keys = "shift+=" }] },
 ]
 
 [[rows]]
@@ -37,7 +37,7 @@ controls = [
 ]
 
 [translations.cs]
-"Check the canvas orientation without changing the artwork." = "Kontrola natočení plátna beze změny obrazu."
+"Turning the canvas" = "Natáčení plátna"
 "Rotate left" = "Otočit vlevo"
 "Reset" = "Zrušit otočení"
 "Rotate right" = "Otočit vpravo"

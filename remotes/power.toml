@@ -4,13 +4,13 @@
 format = 1
 id = "power"
 name = "Lock and sleep"
-description = "Lock the desktop, suspend or hibernate."
+description = "Lock, suspend, hibernate"
 permissions = ["power"]
 
 [[rows]]
 controls = [
   { type = "button", id = "suspend", label = "Suspend", actions = [{ do = "power", action = "suspend" }] },
-  { type = "button", id = "lock", label = "Lock", width = 3, actions = [{ do = "power", action = "lock" }] },
+  { type = "button", id = "lock", label = "Lock", icon = "lock", width = 3, actions = [{ do = "power", action = "lock" }] },
 ]
 
 [[rows]]
@@ -21,7 +21,7 @@ controls = [
 
 [translations.cs]
 "Lock and sleep" = "Zámek a spánek"
-"Lock the desktop, suspend or hibernate." = "Zamkne plochu, uspí nebo hibernuje počítač."
+"Lock, suspend, hibernate" = "Zamknout, uspat, hibernovat"
 "Suspend" = "Uspat"
 "Lock" = "Zamknout"
 "Hibernate" = "Hibernovat"

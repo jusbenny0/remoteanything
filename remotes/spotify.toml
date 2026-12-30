@@ -9,7 +9,7 @@
 format = 1
 id = "spotify"
 name = "Spotify"
-description = "MPRIS transport for Spotify, with library shortcuts in More."
+description = "Playback and library"
 apps = ["com.spotify.Client", "spotify", "spotify-launcher"]
 focus = true
 permissions = ["media", "audio", "input"]
@@ -22,13 +22,13 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [
+  { type = "button", id = "previous", label = "Previous", icon = "previous", actions = [
     { do = "media", command = "previous", player = "spotify" },
   ] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 3, actions = [
     { do = "media", command = "play_pause", player = "spotify" },
   ] },
-  { type = "button", id = "next", label = "Next", actions = [{ do = "media", command = "next", player = "spotify" }] },
+  { type = "button", id = "next", label = "Next", icon = "next", actions = [{ do = "media", command = "next", player = "spotify" }] },
 ]
 
 [[rows]]
@@ -54,7 +54,7 @@ controls = [
 ]
 
 [translations.cs]
-"MPRIS transport for Spotify, with library shortcuts in More." = "Přehrávání ve Spotify přes MPRIS, zkratky pro knihovnu jsou v dalších tlačítkách."
+"Playback and library" = "Přehrávání a knihovna"
 "Previous" = "Předchozí"
 "Play/pause" = "Přehrát/pauza"
 "Next" = "Další"

@@ -1,10 +1,10 @@
 import { read, write } from "./storage.ts";
 import { Value } from "./value.ts";
 
-const TABS = ["mouse", "keyboard", "media", "remotes", "computers", "actions", "edit"] as const;
+const TABS = ["mouse", "keyboard", "media", "remotes", "computers", "actions", "edit", "settings"] as const;
 export type Tab = (typeof TABS)[number];
 export type Place = Tab | `actions/${string}` | `edit/${string}` | "remotes/ready" | `remote/${string}` | `own/${string}`;
-export type Overlay = "menu" | "computer" | "settings" | "pick" | "add";
+export type Overlay = "menu" | "computer" | "pick" | "add";
 
 /** Where the person is. It lives in the fragment, so that a bookmark can open it. */
 export const place = new Value<Place>(parse(location.hash) ?? parse(read<string>("place") ?? "") ?? "remotes");

@@ -6,7 +6,7 @@
 format = 1
 id = "mpv"
 name = "mpv"
-description = "Watch a video with the default input bindings."
+description = "Playing video"
 apps = ["io.mpv.Mpv", "mpv"]
 focus = true
 permissions = ["input", "audio"]
@@ -18,34 +18,34 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "back-5s", label = "Back 5s", actions = [{ do = "keys", keys = "left" }] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
-  { type = "button", id = "ahead-5s", label = "Ahead 5s", actions = [{ do = "keys", keys = "right" }] },
-]
-
-[[rows]]
-more = true
-controls = [
-  { type = "button", id = "subtitles", label = "Subtitles", actions = [{ do = "keys", keys = "v" }] },
-  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "back-5s", label = "Back 5s", icon = "rewind", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
+  { type = "button", id = "ahead-5s", label = "Ahead 5s", icon = "forward", actions = [{ do = "keys", keys = "right" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+," }] },
-  { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "enter" }] },
+  { type = "button", id = "subtitles", label = "Subtitles", icon = "subtitles", actions = [{ do = "keys", keys = "v" }] },
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [{ do = "keys", keys = "m" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "subtitle-track", label = "Subtitle track", actions = [{ do = "keys", keys = "j" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "previous", actions = [{ do = "keys", keys = "shift+," }] },
+  { type = "button", id = "next", label = "Next", icon = "next", actions = [{ do = "keys", keys = "enter" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "subtitle-track", label = "Subtitle track", icon = "subtitles", actions = [{ do = "keys", keys = "j" }] },
   { type = "button", id = "audio-track", label = "Audio track", actions = [{ do = "keys", keys = "shift+3" }] },
 ]
 
@@ -73,7 +73,7 @@ controls = [
 ]
 
 [translations.cs]
-"Watch a video with the default input bindings." = "Sledování videa s výchozími klávesami."
+"Playing video" = "Přehrávání videa"
 "Full screen" = "Celá obrazovka"
 "Back 5s" = "Zpět 5 s"
 "Play/pause" = "Přehrát/pauza"

@@ -4,6 +4,7 @@ import { feed, useTopic } from "../state/feed.ts";
 import { session } from "../state/link.ts";
 import { say } from "../state/notice.ts";
 import { useText } from "../state/text.ts";
+import type { IconName } from "../ui/icon.tsx";
 import { Pick } from "../ui/pick.tsx";
 import { Slider } from "../ui/slider.tsx";
 import { Sure } from "../ui/sure.tsx";
@@ -12,15 +13,18 @@ import { percent, span } from "./units.ts";
 
 type Action = Extract<Request, { type: "power" }>["action"];
 
-/** What is used every day, and apart from it what ends the work. */
-const GROUPS: Action[][] = [
-  ["lock", "screen_off", "suspend"],
-  ["hibernate", "log_out", "reboot", "power_off"],
-];
+/** What is used every day comes first, what ends the work last. */
+const SIGNS: Record<Action, IconName> = {
+  lock: "lock",
+  screen_off: "computer",
+  suspend: "sleep",
+  hibernate: "snow",
+  log_out: "logOut",
+  reboot: "reload",
+  power_off: "power",
+};
 /** What an agent without the newer requests can do. */
 const ALWAYS: Action[] = ["lock", "suspend", "reboot", "power_off"];
-/** These lose what is not saved. */
-const HARSH = new Set<Action>(["log_out", "reboot", "power_off"]);
 const MINUTES = [0, 15, 30, 60, 90, 120];
 
 export function Power() {
@@ -37,23 +41,22 @@ export function Power() {
     if (delay) setDelay(0);
   };
   return (
-    <div class="tool">
-      <div class="tool-room" />
-      <div class="tool-foot">
-        {state?.scheduled && <Scheduled {...state.scheduled} />}
-        {state?.brightness != null && (
-          <div class="control-labelled">
-            <span>{text.brightness}</span>
-            <Slider
-              label={text.brightness}
-              value={state.brightness}
-              min={0.01}
-              spoken={percent(state.brightness)}
-              onSlide={(level) => set({ type: "brightness.set", level }, "power_state", "power")}
-            />
-          </div>
-        )}
-        {newer && (
+    <div class="list-page">
+      {newer && (
+        <div class="group">
+          {state?.scheduled && <Scheduled {...state.scheduled} />}
+          {state?.brightness != null && (
+            <div class="row">
+              <span aria-hidden="true">{text.brightness}</span>
+              <Slider
+                label={text.brightness}
+                value={state.brightness}
+                min={0.01}
+                spoken={percent(state.brightness)}
+                onSlide={(level) => set({ type: "brightness.set", level }, "power_state", "power")}
+              />
+            </div>
+          )}
           <div class="row">
             <span aria-hidden="true">{text.when}</span>
             <Pick
@@ -66,19 +69,18 @@ export function Power() {
               onChange={(minutes) => setDelay(Number(minutes))}
             />
           </div>
-        )}
-        {GROUPS.map((group, index) => (
-          <div class="power-keys" key={index}>
-            {group.filter((action) => known.includes(action)).map((action) => (
-              <Sure
-                key={action}
-                class={HARSH.has(action) ? "control danger" : "control"}
-                label={text.powerActions[action]}
-                ask={text.powerSure[action]}
-                onSure={() => void run(action)}
-              />
-            ))}
-          </div>
+        </div>
+      )}
+      <div class="tiles">
+        {(Object.keys(SIGNS) as Action[]).filter((action) => known.includes(action)).map((action) => (
+          <Sure
+            key={action}
+            class={action === "power_off" ? "control wide" : "control"}
+            icon={SIGNS[action]}
+            label={text.powerActions[action]}
+            ask={text.powerSure[action]}
+            onSure={() => void run(action)}
+          />
         ))}
       </div>
     </div>

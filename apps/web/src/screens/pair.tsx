@@ -37,12 +37,14 @@ export function Pair() {
         </p>
       )}
       <h1>{text.pairTitle}</h1>
-      <p>
-        {text.pairRun} <code>ractl pair</code> {text.pairScan}
-      </p>
-      <p>
-        {text.pairOr} <code>ractl pair --pin</code>
-      </p>
+      <div class="group">
+        <p>
+          {text.pairRun} <code>ractl pair</code> {text.pairScan}
+        </p>
+        <p>
+          {text.pairOr} <code>ractl pair --pin</code>
+        </p>
+      </div>
       <button type="button" class="button" onClick={() => void session.pair(null)}>
         {text.pairByCode}
       </button>

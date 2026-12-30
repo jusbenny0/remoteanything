@@ -4,7 +4,7 @@
 format = 1
 id = "touchpad"
 name = "Touchpad"
-description = "Move the pointer and click using the phone touch surface."
+description = "Pointer and clicks"
 permissions = ["input"]
 
 [[rows]]
@@ -18,4 +18,4 @@ controls = [
 ]
 
 [translations.cs]
-"Move the pointer and click using the phone touch surface." = "Pohyb ukazatele a klikání dotykem na telefonu."
+"Pointer and clicks" = "Ukazatel a klikání"

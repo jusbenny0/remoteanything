@@ -13,6 +13,7 @@ import { back, go, visit } from "../state/route.ts";
 import { type Text, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { useAnswer } from "../tools/answer.ts";
+import { Sign } from "../ui/sign.tsx";
 import type { IconName } from "../ui/icon.tsx";
 import { Icon } from "../ui/icon.tsx";
 import { Pick } from "../ui/pick.tsx";
@@ -113,7 +114,7 @@ function Whole() {
                   aria-label={nameOf(control, text)}
                   onClick={() => visit(`edit/${row}/${column}`)}
                 >
-                  <Face of={control} />
+                  <Sign icon={"icon" in control ? iconFor(control.icon) : null} label={nameOf(control, text)} />
                 </button>
               </div>
             ))}
@@ -144,13 +145,6 @@ function Whole() {
       </div>
     </div>
   );
-}
-
-function Face({ of }: { of: Control }) {
-  const text = useText();
-  const icon = "icon" in of ? iconFor(of.icon) : null;
-  if (icon) return <Icon name={icon} />;
-  return <span>{nameOf(of, text)}</span>;
 }
 
 const nameOf = (of: Control, text: Text) =>
@@ -225,38 +219,40 @@ function One({ control, row, column }: { control: Control; row: number; column: 
     <Marked.Provider value={isMarked}>
       <div class="tool" ref={page}>
         <div class="list-page">
-          {isOwn && (
-            <Line label={text.kind}>
-              <Select label={text.kind} value={control.type as Type} options={pick(TYPES, text.controls)} onChange={(type) => type !== control.type && retype(type)} />
-            </Line>
-          )}
-          {("label" in control || control.type === "label") && (
-            <Input
-              label={text.label}
-              value={label}
-              lacks={!label.trim()}
-              onChange={(value) => put(control.type === "label" ? { text: value } : { label: value })}
-            />
-          )}
-          {(control.type === "button" || control.type === "toggle") && (
-            <Line label={text.icon}>
-              <Pick
-                label={text.icon}
-                value={control.icon ?? ""}
-                options={[
-                  { value: "", label: text.noIcon },
-                  ...iconNames.map((name) => ({ value: name, label: text.icons[name] ?? name, icon: iconFor(name)! })),
-                ]}
-                onChange={(icon) => put({ icon: icon || undefined })}
+          <div class="group">
+            {isOwn && (
+              <Line label={text.kind}>
+                <Select label={text.kind} value={control.type as Type} options={pick(TYPES, text.controls)} onChange={(type) => type !== control.type && retype(type)} />
+              </Line>
+            )}
+            {("label" in control || control.type === "label") && (
+              <Input
+                label={text.label}
+                value={label}
+                lacks={!label.trim()}
+                onChange={(value) => put(control.type === "label" ? { text: value } : { label: value })}
               />
-            </Line>
-          )}
-          {control.type === "slider" && (
-            <>
-              <NumberInput label={text.least} value={control.min} onChange={(min) => put({ min })} />
-              <NumberInput label={text.most} value={control.max} onChange={(max) => put({ max })} />
-            </>
-          )}
+            )}
+            {(control.type === "button" || control.type === "toggle") && (
+              <Line label={text.icon}>
+                <Pick
+                  label={text.icon}
+                  value={control.icon ?? ""}
+                  options={[
+                    { value: "", label: text.noIcon },
+                    ...iconNames.map((name) => ({ value: name, label: text.icons[name] ?? name, icon: iconFor(name)! })),
+                  ]}
+                  onChange={(icon) => put({ icon: icon || undefined })}
+                />
+              </Line>
+            )}
+            {control.type === "slider" && (
+              <>
+                <NumberInput label={text.least} value={control.min} onChange={(min) => put({ min })} />
+                <NumberInput label={text.most} value={control.max} onChange={(max) => put({ max })} />
+              </>
+            )}
+          </div>
           {control.type === "toggle" ? (
             <>
               <Steps head={text.whenOn} steps={control.on} onChange={(on) => put({ on })} />
@@ -276,28 +272,30 @@ function One({ control, row, column }: { control: Control; row: number; column: 
           )}
           <details class="more">
             <summary>{text.moreOptions}</summary>
-            <Line label={text.width}>
-              <Pick
-                label={text.width}
-                value={String(control.width ?? 1)}
-                options={["1", "2", "3", "4"].map((width) => ({ value: width, label: `${width}×` }))}
-                onChange={(width) => put({ width: Number(width) })}
-              />
-            </Line>
-            {control.type === "slider" && (
-              <NumberInput label={text.step} value={control.step ?? 1} onChange={(step) => put({ step })} />
-            )}
-            {control.type === "button" && !control.hold && (
-              <label class="row">
-                <span>{text.repeats}</span>
-                <input
-                  type="checkbox"
-                  role="switch"
-                  checked={control.repeat ?? false}
-                  onChange={() => put({ repeat: !control.repeat })}
+            <div class="group">
+              <Line label={text.width}>
+                <Pick
+                  label={text.width}
+                  value={String(control.width ?? 1)}
+                  options={["1", "2", "3", "4"].map((width) => ({ value: width, label: `${width}×` }))}
+                  onChange={(width) => put({ width: Number(width) })}
                 />
-              </label>
-            )}
+              </Line>
+              {control.type === "slider" && (
+                <NumberInput label={text.step} value={control.step ?? 1} onChange={(step) => put({ step })} />
+              )}
+              {control.type === "button" && !control.hold && (
+                <label class="row">
+                  <span>{text.repeats}</span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    checked={control.repeat ?? false}
+                    onChange={() => put({ repeat: !control.repeat })}
+                  />
+                </label>
+              )}
+            </div>
           </details>
         </div>
         <div class="tool-foot">
@@ -373,38 +371,41 @@ function Steps({ head, steps, onChange, hasValue = false }: StepsProps) {
   return (
     <section class="steps">
       <h2 class="list-head">{head}</h2>
-      {steps.map((step, index) => (
-        <div class="step" key={keys.current[index]}>
-          <div class="step-head">
-            <Select
-              label={head}
-              value={step.do}
-              options={pick(KINDS, text.steps)}
-              onChange={(kind) => {
-                if (kind === step.do) return;
-                const key = keys.current[index];
-                written.current.set(`${key} ${step.do}`, step);
-                put(index, written.current.get(`${key} ${kind}`) ?? EMPTY[kind]);
-              }}
-            />
-            <button
-              type="button"
-              class="round"
-              aria-label={`${text.remove}: ${text.steps[step.do]}`}
-              onClick={() => {
-                keys.current.splice(index, 1);
-                onChange(steps.filter((_, i) => i !== index));
-              }}
-            >
-              <Icon name="close" />
-            </button>
+      <div class="group">
+        {steps.map((step, index) => (
+          <div class="step" key={keys.current[index]}>
+            <div class="step-head">
+              <Select
+                label={head}
+                value={step.do}
+                options={pick(KINDS, text.steps)}
+                onChange={(kind) => {
+                  if (kind === step.do) return;
+                  const key = keys.current[index];
+                  written.current.set(`${key} ${step.do}`, step);
+                  put(index, written.current.get(`${key} ${kind}`) ?? EMPTY[kind]);
+                }}
+              />
+              <button
+                type="button"
+                class="round"
+                aria-label={`${text.remove}: ${text.steps[step.do]}`}
+                onClick={() => {
+                  keys.current.splice(index, 1);
+                  onChange(steps.filter((_, i) => i !== index));
+                }}
+              >
+                <Icon name="close" />
+              </button>
+            </div>
+            <Details of={step} put={(next) => put(index, next)} hasValue={hasValue} />
           </div>
-          <Details of={step} put={(next) => put(index, next)} hasValue={hasValue} />
-        </div>
-      ))}
-      <button type="button" class={useContext(Marked) && steps.length === 0 ? "link missing" : "link"} onClick={() => onChange([...steps, EMPTY.keys])}>
-        {text.addStep}
-      </button>
+        ))}
+        <button type="button" class={useContext(Marked) && steps.length === 0 ? "link missing" : "link"} onClick={() => onChange([...steps, EMPTY.keys])}>
+          <Icon name="plus" />
+          {text.addStep}
+        </button>
+      </div>
     </section>
   );
 }

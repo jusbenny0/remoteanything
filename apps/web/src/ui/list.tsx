@@ -41,6 +41,16 @@ export function Row({ name, note, picture, current, open, onPress, children }: R
   );
 }
 
+/** The last line of a list, which makes a new one. */
+export function AddRow({ name, onPress }: { name: string; onPress(): void }) {
+  const picture = (
+    <span class="list-picture">
+      <Icon name="plus" />
+    </span>
+  );
+  return <Row name={name} picture={picture} onPress={onPress} />;
+}
+
 /** Picture of an application, or a plain sign where it has none. */
 export function Picture({ url: given, instead }: { url?: string | null | undefined; instead: IconName }) {
   const url = ticket(given);

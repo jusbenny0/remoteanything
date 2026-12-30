@@ -7,7 +7,7 @@
 format = 1
 id = "gwenview"
 name = "Gwenview"
-description = "Show photos from the current folder. Previous and Next work while the picture fits the window."
+description = "Photos of a folder"
 apps = ["org.kde.gwenview"]
 focus = true
 permissions = ["input"]
@@ -15,20 +15,20 @@ permissions = ["input"]
 [[rows]]
 controls = [
   { type = "button", id = "thumbnails", label = "Thumbnails", actions = [{ do = "keys", keys = "ctrl+b" }] },
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "ctrl+shift+f" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "ctrl+shift+f" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "left" }] },
-  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "right" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "left", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "next", label = "Next", icon = "right", width = 3, actions = [{ do = "keys", keys = "right" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
   { type = "button", id = "browse", label = "Browse", actions = [{ do = "keys", keys = "esc" }] },
-  { type = "button", id = "parent", label = "Parent", actions = [{ do = "keys", keys = "alt+up" }] },
+  { type = "button", id = "parent", label = "Parent", icon = "up", actions = [{ do = "keys", keys = "alt+up" }] },
   { type = "button", id = "sidebar", label = "Sidebar", actions = [{ do = "keys", keys = "f4" }] },
 ]
 
@@ -40,7 +40,7 @@ controls = [
 ]
 
 [translations.cs]
-"Show photos from the current folder. Previous and Next work while the picture fits the window." = "Ukazuje fotky ze současné složky. Předchozí a Další fungují, když se obrázek vejde do okna."
+"Photos of a folder" = "Fotky ze složky"
 "Thumbnails" = "Miniatury"
 "Full screen" = "Celá obrazovka"
 "Previous" = "Předchozí"

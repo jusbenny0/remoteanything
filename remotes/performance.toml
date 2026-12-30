@@ -4,7 +4,7 @@
 format = 1
 id = "performance"
 name = "System load"
-description = "Read a snapshot of memory use or average load with procps-ng."
+description = "Memory and load"
 permissions = ["command"]
 
 [[rows]]
@@ -17,6 +17,6 @@ controls = [
 
 [translations.cs]
 "System load" = "Zatížení systému"
-"Read a snapshot of memory use or average load with procps-ng." = "Přečte aktuální využití paměti nebo průměrné zatížení přes procps-ng."
+"Memory and load" = "Paměť a zatížení"
 "Memory" = "Paměť"
 "Load" = "Zatížení"

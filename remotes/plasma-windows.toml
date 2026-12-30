@@ -7,7 +7,7 @@
 format = 1
 id = "plasma-windows"
 name = "Plasma windows"
-description = "Switch windows and reveal the desktop with KWin."
+description = "Switching windows"
 permissions = ["input"]
 
 [[rows]]
@@ -32,25 +32,25 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+alt+tab" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "left", actions = [{ do = "keys", keys = "shift+alt+tab" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "focus-left", label = "Focus left", actions = [{ do = "keys", keys = "meta+alt+left" }] },
-  { type = "button", id = "focus-right", label = "Focus right", actions = [{ do = "keys", keys = "meta+alt+right" }] },
+  { type = "button", id = "focus-left", label = "Focus left", icon = "left", actions = [{ do = "keys", keys = "meta+alt+left" }] },
+  { type = "button", id = "focus-right", label = "Focus right", icon = "right", actions = [{ do = "keys", keys = "meta+alt+right" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "close-window", label = "Close window", actions = [{ do = "keys", keys = "alt+f4" }] },
+  { type = "button", id = "close-window", label = "Close window", icon = "close", actions = [{ do = "keys", keys = "alt+f4" }] },
 ]
 
 [translations.cs]
 "Plasma windows" = "Plasma: okna"
-"Switch windows and reveal the desktop with KWin." = "Přepíná okna a ukáže plochu přes KWin."
+"Switching windows" = "Přepínání oken"
 "Desktop" = "Plocha"
 "Minimize" = "Minimalizovat"
 "Maximize/restore" = "Maximalizovat/obnovit"

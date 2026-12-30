@@ -3,13 +3,13 @@
 format = 1
 id = "magnifier"
 name = "GNOME magnifier"
-description = "Zoom the desktop using GNOME defaults."
+description = "Zooming the desktop"
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "zoom-out", label = "Zoom out", repeat = true, actions = [{ do = "keys", keys = "alt+super+-" }] },
-  { type = "button", id = "zoom-in", label = "Zoom in", repeat = true, actions = [{ do = "keys", keys = "alt+super+=" }] },
+  { type = "button", id = "zoom-out", label = "Zoom out", icon = "zoom-out", repeat = true, actions = [{ do = "keys", keys = "alt+super+-" }] },
+  { type = "button", id = "zoom-in", label = "Zoom in", icon = "zoom-in", repeat = true, actions = [{ do = "keys", keys = "alt+super+=" }] },
 ]
 
 [[rows]]
@@ -19,7 +19,7 @@ controls = [
 
 [translations.cs]
 "GNOME magnifier" = "GNOME: lupa"
-"Zoom the desktop using GNOME defaults." = "Zvětší plochu výchozími zkratkami GNOME."
+"Zooming the desktop" = "Zvětšení plochy"
 "Zoom out" = "Oddálit"
 "Zoom in" = "Přiblížit"
 "Magnifier" = "Lupa"

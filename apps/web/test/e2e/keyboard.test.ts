@@ -16,7 +16,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
     beforeEach(async () => {
       phone = await Phone.open(browser);
       await phone.pair();
-      await phone.page.getByRole("button", { name: "Keyboard" }).click();
+      await phone.row("Keyboard").click();
     });
     afterEach(async () => {
       await phone.close();

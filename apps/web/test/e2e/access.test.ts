@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
+import { readdir, readFile } from "node:fs/promises";
 import { after, before, describe, test } from "node:test";
 import type { Browser } from "playwright-core";
+import type { Remote } from "../../src/protocol/messages.ts";
 import { launch, Phone } from "./phone.ts";
 import { leave, SCREENS, show } from "./screens.ts";
 
@@ -19,8 +21,10 @@ function complaints(): string[] {
     if (!name?.trim()) say(node, "no name");
     const { width, height, left, right } = node.getBoundingClientRect();
     if ((left < -1 || right > innerWidth + 1) && !node.closest(".menu-drawer")) say(node, "beside the page");
+    // Ten letters beside each other leave no more on the smallest phone.
+    const least = innerWidth < 360 && node.matches(".key") ? 24 : 28;
     // The row around a slider and a switch belongs to them.
-    if (node.matches("button, a, select") && (height < 40 || width < 28)) say(node, `only ${Math.round(width)}×${Math.round(height)}`);
+    if (node.matches("button, a, select") && (height < 40 || width < least)) say(node, `only ${Math.round(width)}×${Math.round(height)}`);
   }
 
   const colour = (text: string) => (text.match(/[\d.]+/g) ?? []).map(Number);
@@ -51,14 +55,16 @@ function complaints(): string[] {
     }
     if (node.scrollWidth > node.clientWidth + 2 && getComputedStyle(node).display !== "inline") say(node, "cut off");
   }
+  for (const node of top.querySelectorAll(".group, .button, .control")) {
+    if (seen(node) && node.scrollHeight > node.clientHeight + 2) say(node, "cut off below");
+  }
   if (document.querySelector("select")) found.push("a list of the system");
-  // All of it can be brought into sight, and nothing lies below what stands at the bottom.
-  const floor = top === document.body ? Math.min(innerHeight, ...[...document.querySelectorAll(".dock")].map((dock) => dock.getBoundingClientRect()).filter((dock) => dock.top > 0 && dock.width > dock.height).map((dock) => dock.top)) : innerHeight;
+  // All of it can be brought into sight.
   for (const node of top.querySelectorAll("button, input, textarea, li, p, h2")) {
-    if (!seen(node) || node.closest(".dock, .menu-fixed, .bar")) continue;
+    if (!seen(node) || node.closest(".menu-fixed, .bar")) continue;
     node.scrollIntoView({ block: "nearest" });
     const { top: from, bottom: to, height } = node.getBoundingClientRect();
-    if (height < floor / 2 && (to > floor + 1 || from < -1)) say(node, "out of reach");
+    if (height < innerHeight / 2 && (to > innerHeight + 1 || from < -1)) say(node, "out of reach");
   }
   const ends = new Set([...top.querySelectorAll("[role=switch]")].filter(seen).map((box) => Math.round(box.getBoundingClientRect().right)));
   if (ends.size > 1) found.push("switches in more than one column");
@@ -71,6 +77,8 @@ const VIEWS = [
   { name: "dark and Czech", options: { colorScheme: "dark", locale: "cs-CZ" }, size: null },
   { name: "with text twice as large", options: { locale: "cs-CZ", viewport: { width: 360, height: 800 } }, size: "200%" },
   { name: "on a small phone", options: { locale: "cs-CZ", viewport: { width: 360, height: 800 } }, size: null },
+  { name: "on the smallest phone", options: { locale: "cs-CZ", viewport: { width: 320, height: 568 } }, size: null },
+  { name: "on the smallest phone with text twice as large", options: { locale: "cs-CZ", viewport: { width: 320, height: 568 } }, size: "200%" },
   { name: "on its side", options: { locale: "cs-CZ", viewport: { width: 800, height: 360 } }, size: null },
   { name: "on a tablet", options: { viewport: { width: 820, height: 1180 } }, size: null },
   { name: "on a computer", options: { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false }, size: null },
@@ -105,6 +113,61 @@ describe("everybody can use it", { concurrency: 3 }, () => {
     });
   }
 
+  for (const [name, options, size] of [
+    ["", { viewport: { width: 320, height: 568 } }, "100%"],
+    [" in the dark, with text twice as large", { viewport: { width: 360, height: 800 }, colorScheme: "dark" }, "200%"],
+  ] as const) {
+    test(`before there is anything to control, and where it is not allowed${name}`, async (context) => {
+      const all: string[] = [];
+      const open = async () => {
+        const phone = await Phone.open(browser, { locale: "cs-CZ", ...options });
+        context.after(() => phone.close());
+        await phone.page.addInitScript((size) => {
+          addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = size));
+        }, size);
+        return phone;
+      };
+      const look = async ({ page }: Phone, what: string, sign: string) => {
+        await page.locator(sign).first().waitFor();
+        all.push(...(await page.evaluate(complaints)).map((text) => `${what}: ${text}`));
+      };
+      const phone = await open();
+      const { page, agent } = phone;
+      await page.goto(phone.address);
+      await look(phone, "pairing", ".pair code");
+      await page.locator(".pair .button").click();
+      await look(phone, "refused", "[role=alert]");
+      let decide = (_: boolean) => {};
+      agent.accept = () => new Promise((resolve) => (decide = resolve));
+      await page.goto(`${phone.address}/?again${agent.invite()}`);
+      await look(phone, "comparing", ".pair-code");
+      decide(true);
+      await page.locator(".stage").waitFor();
+      await page.goto(`${phone.address}/#remote/later`);
+      await look(phone, "a remote that waits", ".nothing code");
+      const own = { format: 1, id: "couch", name: "Couch", rows: [{ controls: [{ type: "touchpad" }] }] } as Remote;
+      agent.world.perform({ type: "remotes.save", remote: own });
+      await page.goto(`${phone.address}/#remote/couch`);
+      await look(phone, "an own remote that waits", ".nothing-keys");
+      await page.goto(`${phone.address}/#own/screen`);
+      await page.locator(".screen-view canvas").waitFor();
+      agent.world.computer.screen = null;
+      await look(phone, "a picture that was stopped", ".screen-view .nothing button");
+      for (const device of agent.devices.values()) device.permissions = ["input"];
+      agent.disconnect();
+      await page.goto(`${phone.address}/#own/files`);
+      await look(phone, "a tool that is not allowed", ".nothing code");
+      await agent.stop();
+      await look(phone, "a computer that is away", ".bar-status .link");
+
+      const guarded = await open();
+      await guarded.page.addInitScript(() => Object.assign(crypto.subtle, { generateKey: () => Promise.reject(new Error("no")) }));
+      await guarded.page.goto(`${guarded.address}/${guarded.agent.invite()}`);
+      await look(guarded, "a key to keep", ".pair .main");
+      assert.deepEqual([...new Set(all)], []);
+    });
+  }
+
   test("the title stays whole beside its buttons, also on a narrow screen with large text", async () => {
     const phone = await Phone.open(browser, { locale: "cs-CZ", viewport: { width: 320, height: 800 } });
     await phone.page.addInitScript(() => addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = "200%")));
@@ -122,16 +185,49 @@ describe("everybody can use it", { concurrency: 3 }, () => {
     await phone.close();
   });
 
-  test("on a computer the menu does what the dock does", async () => {
+  test("what a remote is for fits on one line of a small phone", async () => {
+    const folder = new URL("../../../../remotes/", import.meta.url);
+    const told: string[] = [];
+    for (const file of (await readdir(folder)).filter((name) => name.endsWith(".toml"))) {
+      const text = await readFile(new URL(file, folder), "utf8");
+      const about = /^description = (".*")$/m.exec(text)?.[1];
+      if (!about) continue;
+      const czech = text.split("\n").find((line) => line.startsWith(`${about} = `));
+      assert.ok(czech, `${file} says it only in English`);
+      told.push(JSON.parse(about), JSON.parse(czech.slice(about.length + 3)));
+    }
+    assert.ok(told.length > 100);
+    for (const locale of ["cs-CZ", "en-GB"]) {
+      const phone = await Phone.open(browser, { locale, viewport: { width: 360, height: 800 } });
+      await phone.pair("#remotes");
+      await phone.page.locator(".list small").nth(9).waitFor();
+      const broken = await phone.page.evaluate((told) => {
+        const isBroken = (line: Element) => line.getBoundingClientRect().height > Number.parseFloat(getComputedStyle(line).lineHeight) * 1.5;
+        const own = [...document.querySelectorAll(".list small")];
+        const found = own.filter(isBroken).map((line) => line.textContent);
+        // The star of a favourite leaves the least room.
+        const line = document.querySelector("li:has(.star) small")!;
+        for (const text of told) {
+          line.textContent = text;
+          if (isBroken(line)) found.push(text);
+        }
+        return found;
+      }, told);
+      assert.deepEqual(broken, [], locale);
+      await phone.close();
+    }
+  });
+
+  test("on a computer the menu is always there", async () => {
     const phone = await Phone.open(browser, VIEWS.at(-1)!.options);
     await phone.pair("#remotes");
     const { page } = phone;
     const menu = page.locator(".menu-fixed");
-    for (const [name, to] of [["Keyboard", "keyboard"], ["Media", "media"], ["Mouse", "mouse"], ["Remotes", "remotes"]] as const) {
+    for (const [name, to] of [["Computers", "computers"], ["Quick actions", "actions"], ["Settings", "settings"], ["Remotes", "remotes"]] as const) {
       await menu.getByRole("button", { name, exact: true }).click();
       await page.waitForURL(`**/#${to}`);
       assert.equal(await menu.locator("[aria-current=page]").innerText(), name);
-      assert.equal(await page.locator(".dock").isVisible(), false);
+      assert.equal(await page.locator(".menu-button").isVisible(), false);
     }
     const { width } = (await page.locator(".list-page").boundingBox())!;
     assert.ok(width <= 640, `${width}`);

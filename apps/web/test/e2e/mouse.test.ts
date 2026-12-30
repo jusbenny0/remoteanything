@@ -30,6 +30,8 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
     test("pairs from the code, forgets the secret, and is connected after a reload", async () => {
       phone = await Phone.open(browser);
       await phone.pair();
+      assert.equal(new URL(phone.page.url()).hash, "#remotes");
+      await phone.row("Mouse").click();
       assert.equal(new URL(phone.page.url()).hash, "#mouse");
       await phone.page.reload();
       await phone.page.getByRole("application", { name: "Touchpad" }).tap();
@@ -44,8 +46,8 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await phone.page.evaluate((to) => void (location.hash = to), invitation);
       for (let i = 0; i < 100 && phone.agent.devices.size === before; i++) await phone.page.waitForTimeout(30);
       assert.equal(phone.agent.devices.size, before + 1);
-      await phone.page.locator(".dock").waitFor();
-      assert.equal(new URL(phone.page.url()).hash, "#mouse");
+      await phone.page.locator(".stage").waitFor();
+      assert.equal(new URL(phone.page.url()).hash, "#remotes");
     });
 
     test("says what went wrong and pairs by digits", async () => {
@@ -57,26 +59,66 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       phone.agent.inviteByCode(new Promise((resolve) => (type = resolve)));
       await phone.page.getByRole("button", { name: "Continue with digits" }).click();
       type((await phone.page.locator(".pair-code").innerText()).replace(" ", ""));
-      await phone.page.locator(".dock").waitFor();
+      await phone.page.locator(".stage").waitFor();
     });
 
-    test("the menu opens, leads to a sheet, and Back closes it", async () => {
+    test("the menu opens, leads to the settings, and Back returns", async () => {
       phone = await Phone.open(browser);
       await phone.pair();
       const { page } = phone;
       await page.getByRole("button", { name: "Menu" }).click();
       await page.getByRole("button", { name: "Settings" }).click();
-      const sheet = page.getByRole("dialog", { name: "Settings" });
-      await sheet.getByRole("radio", { name: "Čeština" }).check();
-      await page.getByRole("dialog", { name: "Nastavení" }).waitFor();
+      await page.locator("dialog[open]").waitFor({ state: "detached" });
+      await page.getByRole("heading", { name: "Settings" }).waitFor();
+      await page.getByRole("radio", { name: "Čeština" }).check();
+      await page.getByRole("heading", { name: "Nastavení" }).waitFor();
+      await page.goBack();
+      await page.getByRole("heading", { name: "Ovladače" }).waitFor();
+      await page.getByRole("button", { name: "Nabídka" }).click();
+      await page.locator(".menu-drawer[open]").waitFor();
       await page.goBack();
       await page.locator("dialog[open]").waitFor({ state: "detached" });
-      await page.getByRole("button", { name: "Levé" }).waitFor();
+      await page.getByRole("heading", { name: "Ovladače" }).waitFor();
+    });
+
+    test("buttons of a mouse and a row for media are there for those who want them", async () => {
+      phone = await Phone.open(browser);
+      await phone.pair("#mouse");
+      const { page, agent } = phone;
+      const button = (name: string) => page.getByRole("button", { name, exact: true });
+      await button("Next").click();
+      await phone.asked((log) => log.some((r) => r.type === "media.control" && r.command === "next"), "the next song");
+      await button("Volume up").click();
+      await phone.asked(() => agent.world.volume.level > 0.41, "the volume");
+      await button("Media").click();
+      await button("Next").waitFor({ state: "detached" });
+      assert.equal(await button("Left").count(), 0);
+      await page.goto(`${phone.address}/#settings`);
+      await page.getByRole("switch", { name: "Mouse buttons" }).check();
+      await page.goto(`${phone.address}/#mouse`);
+      await button("Right").click();
+      await phone.asked((log) => log.some((r) => r.type === "pointer.button" && r.button === "right"), "the click");
+      await page.reload();
+      await button("Left").waitFor();
+      assert.equal(await button("Next").count(), 0);
+    });
+
+    test("what the fingers can do is told until they have done something", async () => {
+      phone = await Phone.open(browser);
+      await phone.pair("#mouse");
+      const { page } = phone;
+      await page.locator(".mouse-hint").waitFor();
+      await page.getByRole("application", { name: "Touchpad" }).tap();
+      await phone.asked((log) => log.some((r) => r.type === "pointer.button"), "a click");
+      await page.locator(".mouse-hint").waitFor({ state: "detached" });
+      await page.reload();
+      await page.getByRole("application", { name: "Touchpad" }).waitFor();
+      assert.equal(await page.locator(".mouse-hint").count(), 0);
     });
 
     test("comes back when the computer does", async () => {
       phone = await Phone.open(browser);
-      await phone.pair();
+      await phone.pair("#mouse");
       const port = Number(new URL(phone.address).port);
       await phone.agent.stop();
       await phone.page.getByText("studio does not answer").waitFor();
@@ -89,7 +131,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
     if (engine === "chromium") {
       test("fingers move, click, scroll and drag", async () => {
         phone = await Phone.open(browser);
-        await phone.pair();
+        await phone.pair("#mouse");
         const { agent } = phone;
         await phone.touch("touchStart", [100, 300]);
         for (let i = 1; i <= 10; i++) await phone.touch("touchMove", [100 + i * 10, 300]);
@@ -113,7 +155,8 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
 
       test("the left button held by one finger drags with another", async () => {
         phone = await Phone.open(browser);
-        await phone.pair();
+        await phone.prefer({ clickButtons: true });
+        await phone.pair("#mouse");
         const button = (await phone.page.getByRole("button", { name: "Left" }).boundingBox())!;
         const left: [number, number] = [button.x + 40, button.y + 40];
         await phone.touch("touchStart", left);
@@ -130,7 +173,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       for (const [how, leave] of Object.entries(LEAVING)) {
         test(`everything held is let go when the page is ${how}`, async () => {
           phone = await Phone.open(browser);
-          await phone.pair();
+          await phone.pair("#mouse");
           await phone.touch("touchStart", [100, 300]);
           await phone.asked((log) => log.some((r) => "action" in r && r.action === "down"), "a hold");
           await phone.page.evaluate(leave);

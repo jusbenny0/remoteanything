@@ -6,6 +6,7 @@
   --key-down: #dcdde2;
   --soft: #ebecef;
   --search: #e2e3e8;
+  --chosen: #fff;
   --ink: #17181a;
   --ink-2: #595c62;
   --line: #d2d4d8;
@@ -36,6 +37,7 @@
   --key-down: #494c52;
   --soft: #2a2c30;
   --search: #232528;
+  --chosen: #3b3e44;
   --ink: #f2f3f4;
   --ink-2: #a3a6ac;
   --line: #36383d;
@@ -108,10 +110,9 @@ button {
 .button {
   min-height: var(--target);
   padding: 12px 20px;
-  border-radius: 12px;
+  border-radius: 24px;
   background: var(--key);
-  box-shadow: var(--shadow);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .button:active {
@@ -337,9 +338,8 @@ button {
 .mouse-button {
   flex: 1;
   border-radius: 12px;
-  background: var(--key);
-  box-shadow: var(--shadow);
-  font-weight: 600;
+  background: var(--soft);
+  font-weight: 500;
   touch-action: none;
 }
 
@@ -354,7 +354,6 @@ button {
 
 .mouse-button:active {
   background: var(--key-down);
-  box-shadow: none;
 }
 
 /* Keyboard */
@@ -447,7 +446,7 @@ button {
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
-  padding: 0 8px;
+  padding: 0 8px 12px;
 }
 
 .keys.full {
@@ -517,10 +516,9 @@ button {
   width: 100%;
   max-width: 480px;
   margin: 0 auto;
-  padding: 0 var(--edge);
+  padding: 0 var(--edge) var(--edge);
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   gap: 16px;
 }
 
@@ -547,6 +545,7 @@ button {
 
 .now-picture img {
   display: block;
+  border-radius: 20px;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -588,39 +587,12 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-.transport {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.transport .control {
+  min-height: 88px;
 }
 
-.transport-step,
-.transport-play {
-  flex: 1;
-  height: 72px;
-  display: grid;
-  place-items: center;
-  border-radius: 12px;
-}
-
-.transport-step .icon svg {
-  width: 32px;
-  height: 32px;
-}
-
-.transport-play .icon svg {
-  width: 52px;
-  height: 52px;
-}
-
-.transport-step:active,
-.transport-play:active {
-  background: var(--key-down);
-}
-
-.round[aria-pressed="true"] {
-  color: var(--accent);
+.transport .main {
+  flex-grow: 2;
 }
 
 .volume {
@@ -637,9 +609,12 @@ button {
   height: var(--target);
   display: grid;
   place-items: center;
-  border-radius: 12px;
+  border-radius: 50%;
   background: var(--key);
-  box-shadow: var(--shadow);
+}
+
+.list .mute {
+  background: var(--soft);
 }
 
 .mute:active {
@@ -667,19 +642,77 @@ button {
   width: 100%;
   max-width: 640px;
   margin: 0 auto;
-  padding: 0 var(--edge) var(--gap);
+  padding: 0 var(--edge) 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* What belongs together lies on one white sheet. */
+.list,
+.group {
+  margin: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--panel);
+}
+
+.list-page > * + .list,
+.list-page > * + .group,
+.list-page > * + .tiles,
+.list-page > * + .button,
+.list-page > * + .fields,
+.fields .tool-keys,
+.sheet-body > * + .button {
+  margin-top: 16px;
+}
+
+.list-page > .list-head + .list,
+.list-page > .list-head + .group,
+.steps > .list-head + .group {
+  margin-top: 0;
+}
+
+.group {
+  padding: 4px 16px;
+}
+
+.group > * + * {
+  border-top: 1px solid var(--soft);
+}
+
+/* Buttons that are as large as each other, and what matters most larger. */
+.tiles {
+  display: grid;
+  /* Never more than three beside each other, fewer where the words would not fit. */
+  grid-template-columns: repeat(auto-fit, minmax(min(max(6rem, (100% - 2 * var(--gap)) / 3), 100%), 1fr));
+  gap: var(--gap);
+}
+
+.tiles .control {
+  min-height: 92px;
+}
+
+.tiles .wide {
+  grid-column: 1 / -1;
 }
 
 .search {
   width: 100%;
   height: var(--target);
-  margin-bottom: 8px;
-  padding: 0 16px;
+  margin-bottom: 16px;
+  padding: 0 20px;
   border: 0;
-  border-radius: 12px;
-  background: var(--panel);
+  border-radius: 24px;
+  background: var(--search);
+}
+
+.search::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.search + .list {
+  margin-top: 0;
 }
 
 /* Nothing is above it where a ring around it could be seen. */
@@ -687,52 +720,55 @@ button {
   outline-offset: -2px;
 }
 
-.list.apart {
-  margin-top: 20px;
-}
-
-.list + .volume {
-  margin-top: 12px;
-}
-
 .list-head {
-  padding: 12px 0 4px;
+  padding: 20px 16px 8px;
   color: var(--ink-2);
   font-size: 0.9375rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .list {
-  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .list li {
   display: flex;
+  position: relative;
   flex-wrap: wrap;
   align-items: center;
-  border-bottom: 1px solid var(--line);
 }
 
-.list .row {
-  flex: 1;
-  min-width: 0;
-  min-height: 56px;
-  font-size: 1.125rem;
+/* The line begins where the names do. */
+.list li + li::before {
+  content: "";
+  position: absolute;
+  inset: 0 16px auto 16px;
+  border-top: 1px solid var(--soft);
+}
+
+.list li:has(> .list-main > :is(.disc, .list-picture, .list-check)) + li::before {
+  left: 64px;
+}
+
+.list li > .round {
+  margin-right: 8px;
+}
+
+.list li > :is(.list-number, .list-check) {
+  margin-right: 16px;
 }
 
 /* Buttons that do not fit next to it go below. */
 .list-main {
-  flex: 1 1 min(12rem, 70%);
+  flex: 1 1 min(12rem, 83%);
   min-width: 0;
   min-height: 56px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 4px 0;
+  gap: 16px;
+  padding: 8px 16px;
   text-align: left;
-  font-size: 1.125rem;
   overflow-wrap: anywhere;
 }
 
@@ -744,7 +780,33 @@ button {
 
 .list-main[aria-current] {
   color: var(--accent);
-  font-weight: 600;
+}
+
+.list-check {
+  width: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+
+/* A switch goes below a name that needs the whole line. */
+label.list-main {
+  flex-wrap: wrap;
+  overflow-wrap: break-word;
+}
+
+label.list-main > .list-text {
+  flex: 1;
+  min-width: min-content;
+}
+
+label.list-main > input {
+  margin-left: auto;
+}
+
+.list-main:focus-visible {
+  outline-offset: -3px;
+  border-radius: 20px;
 }
 
 .list-picture {
@@ -763,6 +825,29 @@ button {
   white-space: nowrap;
 }
 
+.list .button,
+.group .button {
+  background: var(--soft);
+}
+
+.list-page > .link {
+  padding: 0 16px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+/* The last line of a group, which adds another. */
+.steps .link {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  color: inherit;
+  font-weight: 400;
+  text-align: left;
+}
+
 .list-actions {
   max-width: 100%;
   margin-left: auto;
@@ -770,7 +855,7 @@ button {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--gap);
-  padding: 4px 0;
+  padding: 4px 16px 12px;
 }
 
 .list-actions.below {
@@ -779,7 +864,8 @@ button {
 
 .list-main small {
   color: var(--ink-2);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
 }
 
 .list li:has(.list-main:active) {
@@ -791,10 +877,6 @@ button {
 }
 
 /* The first page */
-
-.home {
-  padding-bottom: 24px;
-}
 
 .home-search {
   position: relative;
@@ -810,19 +892,16 @@ button {
 
 .home-search .search {
   margin: 0;
-  padding-left: 48px;
-  border-radius: 24px;
-  background: var(--search);
-}
-
-.home-search .search::placeholder {
-  color: var(--ink-2);
-  opacity: 1;
+  padding: 0 8px 0 46px;
 }
 
 .card {
   border-radius: 20px;
   background: var(--panel);
+}
+
+.home-search + section {
+  margin-top: 16px;
 }
 
 .home-computer {
@@ -865,43 +944,16 @@ button {
   color: var(--accent);
 }
 
-.home .list-head {
-  font-weight: 500;
-  padding: 16px 16px 8px;
-}
-
-.home .list {
-  overflow: hidden;
-}
-
 .home .list li {
-  position: relative;
   flex-wrap: nowrap;
-  border: 0;
 }
 
-/* The line begins where the names do. */
-.home .list li + li::before {
-  content: "";
-  position: absolute;
-  inset: 0 16px auto 64px;
-  border-top: 1px solid var(--soft);
-}
-
-.home .list-main {
-  flex: 1;
-  min-height: 60px;
-  gap: 16px;
-  padding: 8px 16px;
-  font-size: 1rem;
-}
-
-.home .list-main small {
-  white-space: nowrap;
+/* What people wrote may be as long as they like. */
+.list-main small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   overflow: hidden;
-  text-overflow: ellipsis;
-  font-size: 0.8125rem;
-  line-height: 1.35;
 }
 
 .home .star {
@@ -973,21 +1025,16 @@ button {
   position: relative;
 }
 
-.tool-room {
-  flex: 1;
-}
-
-.tool-room:has(.qr) {
-  min-height: 0;
-  padding: var(--gap) var(--edge);
+.screen-view .button {
+  background: var(--soft);
 }
 
 .qr {
   border-radius: 12px;
   display: block;
-  width: 100%;
-  height: 100%;
-  max-width: 420px;
+  width: min(100%, 420px, 56dvh);
+  height: auto;
+  aspect-ratio: 1;
   margin: 0 auto;
 }
 
@@ -995,7 +1042,7 @@ button {
   width: 100%;
   min-height: 160px;
   padding: 20px;
-  border-radius: 24px;
+  border-radius: 20px;
   background: var(--accent);
   color: var(--on-accent);
   font-size: 1.75rem;
@@ -1012,7 +1059,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
-  padding: var(--gap) var(--edge) 0;
+  padding: var(--gap) var(--edge) var(--edge);
 }
 
 .tool-foot > .control {
@@ -1027,11 +1074,6 @@ button {
 
 .control:disabled {
   color: var(--ink-2);
-  box-shadow: none;
-}
-
-.control.danger {
-  color: var(--danger);
 }
 
 .control.asked {
@@ -1039,25 +1081,14 @@ button {
   color: var(--ground);
 }
 
-.power-keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap);
-}
-
-.power-keys + .power-keys {
-  margin-top: 24px;
-}
-
-.power-keys .control {
-  flex: 1 1 6.5rem;
-  min-height: 64px;
-}
-
 .editor {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
+}
+
+.editor .search {
+  background: var(--panel);
 }
 
 .editor .remote-row {
@@ -1077,13 +1108,13 @@ button {
 .more summary {
   min-height: var(--target);
   align-content: center;
-  color: var(--accent);
-  font-weight: 600;
+  padding: 0 16px;
+  color: var(--ink-2);
+  font-weight: 500;
 }
 
 .step {
-  padding: 4px 0 12px;
-  border-bottom: 1px solid var(--line);
+  padding: 8px 0 12px;
 }
 
 .step-head {
@@ -1104,7 +1135,7 @@ button {
   padding: 0 12px;
   border: 0;
   border-radius: 10px;
-  background: var(--panel);
+  background: var(--soft);
 }
 
 .code {
@@ -1113,13 +1144,26 @@ button {
   padding: 12px;
   border: 0;
   border-radius: 10px;
-  background: var(--panel);
+  background: var(--soft);
   font: 0.9375rem ui-monospace, monospace;
   resize: vertical;
 }
 
+.nothing > * + * {
+  margin-top: 12px;
+}
+
+.nothing .button {
+  color: var(--ink);
+}
+
+.nothing .button.danger {
+  color: var(--danger);
+}
+
 .nothing-keys {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: var(--gap);
   padding-top: 16px;
@@ -1135,29 +1179,15 @@ button {
   margin: 0 var(--edge);
   padding: 16px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 20px;
   background: var(--panel);
   resize: none;
 }
 
-.sound {
-  padding-top: 8px;
-}
-
-.media-volume {
-  flex: none;
-  display: flex;
-  align-items: center;
-}
-
-.media-volume > .volume {
-  flex: 1;
-  min-width: 0;
-}
-
-.media-volume > .round {
-  flex: none;
-  margin-right: -12px;
+.list .sound {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 8px 16px;
 }
 
 .upload {
@@ -1181,7 +1211,7 @@ button {
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
-  padding: 0 var(--edge);
+  padding: 0 var(--edge) var(--edge);
   display: flex;
   flex-direction: column;
   overflow-y: auto;
@@ -1198,11 +1228,15 @@ button {
 }
 
 .remote-rows {
-  flex: 1;
+  flex: none;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   gap: var(--gap);
+}
+
+/* The touchpad takes what the buttons leave. */
+.remote-rows:has(.open) {
+  flex: 1;
 }
 
 .remote-handle {
@@ -1214,7 +1248,7 @@ button {
   touch-action: none;
 }
 
-.remote-handle[aria-expanded="false"] svg {
+.remote-handle[aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
 
@@ -1226,7 +1260,7 @@ button {
 }
 
 .remote-row.buttons {
-  --height: clamp(56px, calc((100dvh - 200px) / var(--rows, 6)), 104px);
+  --height: clamp(56px, calc((100dvh - 200px) / var(--rows, 6)), 120px);
   flex: none;
 }
 
@@ -1234,11 +1268,7 @@ button {
   min-height: var(--height);
 }
 
-/* Larger, and away from what must not be touched by mistake. */
-.remote-row.apart {
-  margin-top: 16px;
-}
-
+/* Larger, to be found without looking. */
 .remote-row.apart .control {
   min-height: calc(var(--height) * 1.3);
 }
@@ -1265,35 +1295,46 @@ button {
   flex: 1;
   min-width: min-content;
   max-width: 100%;
-  min-height: 52px;
-  padding: 4px 8px;
-  border-radius: 12px;
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 16px;
   background: var(--key);
-  box-shadow: var(--shadow);
-  font-size: 1.0625rem;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.2;
+  text-align: center;
   overflow-wrap: break-word;
+}
+
+.control > span {
+  max-width: 100%;
+}
+
+.control > .icon + span {
+  font-size: 0.8125rem;
 }
 
 /* The one that has to be found without looking. */
 .control.main {
-  background: var(--ink);
-  color: var(--ground);
-}
-
-.control.main:active {
-  background: var(--ink-2);
+  font-size: 1.25rem;
 }
 
 .control .icon svg {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
+}
+
+.control.main .icon svg {
+  width: 36px;
+  height: 36px;
 }
 
 .control:active {
   background: var(--key-down);
-  box-shadow: none;
 }
 
 .control[aria-pressed="true"] {
@@ -1321,9 +1362,14 @@ button {
 
 .control-labelled {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 0 16px;
   min-height: 56px;
+}
+
+.control-labelled > input {
+  flex-basis: 5rem;
 }
 
 .control-labelled > span {
@@ -1332,7 +1378,7 @@ button {
 }
 
 .control-labelled .pick {
-  flex: 1;
+  flex: 1 1 8rem;
 }
 
 .control-value {
@@ -1365,7 +1411,7 @@ button {
 
 .control-field {
   display: flex;
-  border-radius: 12px;
+  border-radius: 24px;
   background: var(--panel);
 }
 
@@ -1383,7 +1429,7 @@ button {
   flex: 1;
   min-height: 0;
   display: flex;
-  border-radius: 12px;
+  border-radius: 20px;
   overflow: hidden;
   background: var(--panel);
 }
@@ -1401,8 +1447,11 @@ button {
   padding: 8px 12px;
   border-radius: 10px;
   background: var(--key);
-  box-shadow: var(--shadow);
   text-align: left;
+}
+
+.group .pick {
+  background: var(--soft);
 }
 
 .pick:active {
@@ -1422,7 +1471,7 @@ button {
   gap: 4px;
   padding: 4px;
   border-radius: 12px;
-  background: var(--key);
+  background: var(--soft);
 }
 
 .segments label {
@@ -1450,8 +1499,8 @@ button {
 }
 
 .segments :checked + span {
-  background: var(--ink);
-  color: var(--ground);
+  background: var(--chosen);
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -1463,12 +1512,15 @@ button {
 .pick-list {
   display: flex;
   flex-direction: column;
+  padding: 4px;
+  border-radius: 20px;
+  background: var(--panel);
 }
 
 .pick-list button {
   min-height: 52px;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: 16px;
   text-align: left;
   overflow-wrap: anywhere;
 }
@@ -1478,8 +1530,8 @@ button {
 }
 
 .pick-list [aria-selected="true"] {
-  background: var(--ink);
-  color: var(--ground);
+  background: var(--soft);
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -1497,13 +1549,6 @@ button {
 
 .pick-list.drawn button:not(:has(.icon)) {
   grid-column: 1 / -1;
-}
-
-.sheet .search,
-.sheet .pick,
-.sheet .segments {
-  background: var(--ground);
-  box-shadow: none;
 }
 
 /* Menu */
@@ -1612,7 +1657,7 @@ dialog::backdrop {
   border: 0;
   border-radius: 20px 20px 0 0;
   padding: 0;
-  background: var(--panel);
+  background: var(--ground);
   color: var(--ink);
   overscroll-behavior: contain;
 }
@@ -1638,12 +1683,6 @@ dialog::backdrop {
   font-weight: 650;
 }
 
-.sheet .button {
-  margin-top: 16px;
-  background: var(--ground);
-  box-shadow: none;
-}
-
 /* What is chosen or written stands in one column; what does not fit goes below, as wide as it can. */
 .row > span:first-child {
   flex: 1 1 7rem;
@@ -1661,7 +1700,7 @@ dialog::backdrop {
   padding: 0 12px;
   border: 0;
   border-radius: 10px;
-  background: var(--panel);
+  background: var(--soft);
 }
 
 .missing,
@@ -1772,15 +1811,29 @@ input[role="switch"]:checked::after {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
+  justify-content: safe center;
   gap: 20px;
   overflow-y: auto;
 }
 
+.pair > * {
+  flex: none;
+}
+
 .pair h1 {
-  font-size: 1.75rem;
-  line-height: 1.2;
+  font-size: 1.5rem;
+  line-height: 1.25;
   font-weight: 700;
+}
+
+.pair .group,
+.pair .button {
+  width: 100%;
+}
+
+.pair .group p {
+  padding: 16px 0;
+  line-height: 1.6;
 }
 
 .pair-problem {
@@ -1799,7 +1852,14 @@ code {
   border-radius: 6px;
   background: var(--panel);
   font: 0.9375em ui-monospace, monospace;
-  white-space: nowrap;
+  /* Whole where a line can hold it. */
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.group code {
+  background: var(--soft);
 }
 
 /* Movement only where it tells where something came from */
@@ -1843,10 +1903,6 @@ code {
   .menu-button,
   .menu-edge {
     display: none;
-  }
-
-  .stage {
-    padding-bottom: var(--edge);
   }
 
   .bar {
@@ -1937,7 +1993,7 @@ code {
 
   .media {
     max-width: 720px;
-    padding: 8px 0 8px 56px;
+    padding: 8px var(--edge) 8px 56px;
     gap: 4px;
   }
 

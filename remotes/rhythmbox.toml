@@ -6,7 +6,7 @@
 format = 1
 id = "rhythmbox"
 name = "Rhythmbox"
-description = "Use the Rhythmbox MPRIS plugin to control the playing track."
+description = "Needs the MPRIS plugin"
 apps = ["org.gnome.Rhythmbox3"]
 permissions = ["media", "audio"]
 
@@ -18,13 +18,13 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [
+  { type = "button", id = "previous", label = "Previous", icon = "previous", actions = [
     { do = "media", command = "previous", player = "rhythmbox" },
   ] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 3, actions = [
     { do = "media", command = "play_pause", player = "rhythmbox" },
   ] },
-  { type = "button", id = "next", label = "Next", actions = [
+  { type = "button", id = "next", label = "Next", icon = "next", actions = [
     { do = "media", command = "next", player = "rhythmbox" },
   ] },
 ]
@@ -32,10 +32,10 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "back-10s", label = "Back 10s", actions = [
+  { type = "button", id = "back-10s", label = "Back 10s", icon = "rewind", actions = [
     { do = "media_seek", offset_ms = -10000, player = "rhythmbox" },
   ] },
-  { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [
+  { type = "button", id = "ahead-10s", label = "Ahead 10s", icon = "forward", actions = [
     { do = "media_seek", offset_ms = 10000, player = "rhythmbox" },
   ] },
 ]
@@ -43,14 +43,14 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "mute", label = "Mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
-  { type = "button", id = "stop", label = "Stop", actions = [
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
+  { type = "button", id = "stop", label = "Stop", icon = "stop", actions = [
     { do = "media", command = "stop", player = "rhythmbox" },
   ] },
 ]
 
 [translations.cs]
-"Use the Rhythmbox MPRIS plugin to control the playing track." = "Ovládá přehrávanou skladbu přes plugin MPRIS v Rhythmboxu."
+"Needs the MPRIS plugin" = "Potřebuje plugin MPRIS"
 "Previous" = "Předchozí"
 "Play/pause" = "Přehrát/pauza"
 "Next" = "Další"

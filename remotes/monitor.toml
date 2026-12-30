@@ -3,7 +3,7 @@
 format = 1
 id = "monitor"
 name = "X11 display"
-description = "Switch a DPMS-capable X11 display off or on with xset."
+description = "Display on and off"
 permissions = ["command"]
 
 [[rows]]
@@ -18,6 +18,6 @@ controls = [
 
 [translations.cs]
 "X11 display" = "Displej X11"
-"Switch a DPMS-capable X11 display off or on with xset." = "Vypne nebo zapne displej v X11 s podporou DPMS přes xset."
+"Display on and off" = "Zapnutí a vypnutí displeje"
 "Off" = "Vypnout"
 "On" = "Zapnout"

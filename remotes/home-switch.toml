@@ -7,7 +7,7 @@
 format = 1
 id = "home-switch"
 name = "Home Assistant switch"
-description = "Switch a configured outlet through a local HTTP relay."
+description = "One outlet, on and off"
 permissions = ["http"]
 http_hosts = ["127.0.0.1"]
 
@@ -23,6 +23,6 @@ controls = [
 
 [translations.cs]
 "Home Assistant switch" = "Home Assistant: zásuvka"
-"Switch a configured outlet through a local HTTP relay." = "Zapne nebo vypne nastavenou zásuvku přes místní prostředník HTTP."
+"One outlet, on and off" = "Zapnutí a vypnutí zásuvky"
 "Off" = "Vypnout"
 "On" = "Zapnout"

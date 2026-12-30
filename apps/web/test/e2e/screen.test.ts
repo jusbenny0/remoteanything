@@ -39,7 +39,7 @@ for (const engine of ["chromium", "firefox"] as const) {
       assert.equal(computer().screen?.monitor, "m1");
       await button("Laptop").click();
       await phone.asked(() => computer().screen?.monitor === "m2", "the other one");
-      await button("Media").click();
+      await button("Back").click();
       await phone.asked(() => computer().screen === null, "the end");
     });
 

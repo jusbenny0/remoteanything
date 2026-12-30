@@ -4,7 +4,7 @@
 format = 1
 id = "impress"
 name = "LibreOffice Impress"
-description = "Present slides and advance through effects."
+description = "Slides and effects"
 apps = ["org.libreoffice.LibreOffice", "libreoffice-impress"]
 focus = true
 permissions = ["input"]
@@ -12,14 +12,14 @@ permissions = ["input"]
 [[rows]]
 controls = [
   { type = "button", id = "end", label = "End", actions = [{ do = "keys", keys = "esc" }] },
-  { type = "button", id = "start", label = "Start", width = 2, actions = [{ do = "keys", keys = "f5" }] },
+  { type = "button", id = "start", label = "Start", icon = "play", width = 2, actions = [{ do = "keys", keys = "f5" }] },
   { type = "button", id = "black", label = "Black", width = 2, actions = [{ do = "keys", keys = "b" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "pageup" }] },
-  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "pagedown" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "left", actions = [{ do = "keys", keys = "pageup" }] },
+  { type = "button", id = "next", label = "Next", icon = "right", width = 3, actions = [{ do = "keys", keys = "pagedown" }] },
 ]
 
 [[rows]]
@@ -33,8 +33,8 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "skip-back", label = "Skip back", actions = [{ do = "keys", keys = "alt+pageup" }] },
-  { type = "button", id = "skip-ahead", label = "Skip ahead", actions = [{ do = "keys", keys = "alt+pagedown" }] },
+  { type = "button", id = "skip-back", label = "Skip back", icon = "rewind", actions = [{ do = "keys", keys = "alt+pageup" }] },
+  { type = "button", id = "skip-ahead", label = "Skip ahead", icon = "forward", actions = [{ do = "keys", keys = "alt+pagedown" }] },
 ]
 
 [[rows]]
@@ -45,7 +45,7 @@ controls = [
 ]
 
 [translations.cs]
-"Present slides and advance through effects." = "Promítá snímky a postupuje i po efektech."
+"Slides and effects" = "Snímky a efekty"
 "Start" = "Začít"
 "Black" = "Černá"
 "End" = "Ukončit"

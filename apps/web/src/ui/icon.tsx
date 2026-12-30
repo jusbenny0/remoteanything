@@ -1,3 +1,13 @@
+import copy from "@phosphor-icons/core/regular/copy.svg";
+import link from "@phosphor-icons/core/regular/link.svg";
+import logOut from "@phosphor-icons/core/regular/sign-out.svg";
+import maximize from "@phosphor-icons/core/regular/square.svg";
+import minimize from "@phosphor-icons/core/regular/minus.svg";
+import sleep from "@phosphor-icons/core/regular/moon.svg";
+import share from "@phosphor-icons/core/regular/share-network.svg";
+import snow from "@phosphor-icons/core/regular/snowflake.svg";
+import tag from "@phosphor-icons/core/regular/contactless-payment.svg";
+import trash from "@phosphor-icons/core/regular/trash.svg";
 import book from "@phosphor-icons/core/regular/book-open.svg";
 import browsers from "@phosphor-icons/core/regular/browsers.svg";
 import caretUpDown from "@phosphor-icons/core/regular/caret-up-down.svg";
@@ -74,6 +84,16 @@ import zoomIn from "@phosphor-icons/core/regular/magnifying-glass-plus.svg";
 import zoomOut from "@phosphor-icons/core/regular/magnifying-glass-minus.svg";
 
 export const icons = {
+  copy,
+  link,
+  logOut,
+  maximize,
+  minimize,
+  sleep,
+  share,
+  snow,
+  tag,
+  trash,
   book,
   browsers,
   caretUpDown,

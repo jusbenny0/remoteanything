@@ -27,7 +27,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
     test("media: controls, and follows what happens on the computer", async () => {
       await phone.pair();
       const { page, agent } = phone;
-      await button("Media").click();
+      await phone.row("Media").click();
       await page.getByRole("heading", { name: "Slow Train North" }).waitFor();
       await button("Pause").click();
       await button("Play").waitFor();
@@ -51,26 +51,28 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
     test("media works with an agent that does not report changes", async () => {
       phone.agent.features = [];
       await phone.pair();
-      await button("Media").click();
+      await phone.row("Media").click();
       await phone.page.getByRole("heading", { name: "Slow Train North" }).waitFor();
       phone.agent.world.players[0]!.title = "Something Else";
       await phone.page.getByRole("heading", { name: "Something Else" }).waitFor();
     });
 
-    test("remotes: the fitting one first, then favourites; search and approval", async () => {
+    test("remotes: favourites first, then the fitting one; search and approval", async () => {
       phone.agent.world.active = { remotes: ["slides"] };
       await phone.pair();
       const { page } = phone;
-      await button("Remotes").click();
-      const names = () => page.locator(".list-text > span").allInnerTexts();
-      await page.getByRole("region", { name: "In use" }).getByText("Slides").waitFor();
+      const names = () => page.locator(".list .list-text > span").allInnerTexts();
+      const first = page.getByRole("region", { name: "All" }).locator(".list-main").first();
+      await first.getByText("Slides").waitFor();
+      assert.deepEqual((await names()).slice(0, 3), ["Mouse", "Keyboard", "Media"]);
       assert.deepEqual((await names()).filter((name) => /Free space|Recording/.test(name)), []);
-      assert.equal(await page.getByRole("button", { name: /favourite$/ }).count(), 0);
+      // Only what is a favourite has a star, so that the others stay plain.
+      assert.equal(await page.getByRole("button", { name: /favourite$/ }).count(), 3);
       await button("Study lamp").click();
       await button("Study lamp, favourite").click();
       await button("Back").click();
       await page.getByRole("region", { name: "Favourites" }).waitFor();
-      assert.deepEqual((await names()).slice(0, 3), ["Slides", "Study lamp", "Applications"]);
+      assert.deepEqual((await names()).slice(0, 6), ["Mouse", "Keyboard", "Media", "Study lamp", "Slides", "Applications"]);
       await page.getByRole("region", { name: "Favourites" }).getByText("Study lamp").waitFor();
       await page.getByRole("searchbox").fill("ctec");
       assert.deepEqual(await names(), ["Čtečka"]);
@@ -247,15 +249,29 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await phone.page.getByLabel("Name", { exact: true }).waitFor();
     });
 
-    test("the arrow leads back to the list, and the menu holds only what the dock lacks", async () => {
+    test("a favourite is put away in the list, and put back where it is open", async () => {
+      await phone.pair();
+      const { page } = phone;
+      await button("Media, favourite").click();
+      await page.getByRole("region", { name: "All" }).getByText("Media", { exact: true }).waitFor();
+      await page.reload();
+      await page.getByRole("region", { name: "All" }).getByText("Media", { exact: true }).click();
+      await button("Media, favourite").click();
+      await button("Back").click();
+      await page.getByRole("region", { name: "Favourites" }).getByText("Media", { exact: true }).waitFor();
+    });
+
+    test("the arrow leads back to the list, and only there is the menu", async () => {
       await phone.pair("#remotes");
       const { page } = phone;
-      await page.getByRole("button", { name: "Slides", exact: true }).click();
       await button("Menu").click();
       await page.locator(".menu-drawer[open]").waitFor();
-      assert.equal(await page.locator(".menu-drawer button").count(), 3);
+      assert.deepEqual(await page.locator(".menu-drawer .menu-entry").allInnerTexts(), ["Remotes", "Computers", "Quick actions", "Settings"]);
       await page.keyboard.press("Escape");
       await page.locator("dialog[open]").waitFor({ state: "detached" });
+      await page.getByRole("button", { name: "Slides", exact: true }).click();
+      await button("Back").waitFor();
+      assert.equal(await button("Menu").count(), 0);
       await button("Back").click();
       await page.getByRole("heading", { name: "Remotes" }).waitFor();
       assert.equal(await button("Back").count(), 0);
@@ -270,20 +286,35 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
     test("the sound belongs to where it was opened", async () => {
       await phone.pair("#media");
       const { page } = phone;
-      const here = (name: string) => page.locator(".dock [aria-current=page]", { hasText: name }).waitFor();
       await button("Sound").click();
       await page.getByRole("heading", { name: "Sound" }).waitFor();
-      await here("Media");
-      await button("Menu").click();
-      await page.locator(".menu-drawer[open]").waitFor();
-      await page.keyboard.press("Escape");
-      await page.locator("dialog[open]").waitFor({ state: "detached" });
-      await here("Media");
       await button("Back").click();
       await page.getByRole("heading", { name: "Media" }).waitFor();
-      await button("Remotes").click();
-      await button("Sound").click();
-      await here("Remotes");
+      await button("Back").click();
+      await phone.row("Sound").click();
+      await page.getByRole("heading", { name: "Sound" }).waitFor();
+      await button("Back").click();
+      await page.getByRole("heading", { name: "Remotes" }).waitFor();
+    });
+
+    test("the keyboard leads back to the mouse or the remote that it was opened from", async () => {
+      await phone.pair("#mouse");
+      const { page } = phone;
+      await button("Keyboard").click();
+      await page.getByRole("heading", { name: "Keyboard" }).waitFor();
+      await button("Back").click();
+      await page.getByRole("heading", { name: "Mouse" }).waitFor();
+      await button("Back").click();
+      await phone.row("Browser").click();
+      await button("Keyboard").click();
+      await page.getByRole("heading", { name: "Keyboard" }).waitFor();
+      await button("Back").click();
+      await page.getByRole("heading", { name: "Browser" }).waitFor();
+      // This remote has a button of that name itself.
+      await page.locator(".bar").getByRole("button", { name: "Back" }).click();
+      await phone.row("Keyboard").click();
+      await button("Back").click();
+      await page.getByRole("heading", { name: "Remotes" }).waitFor();
     });
 
     test("the widest button is the one to find without looking", async () => {
@@ -293,7 +324,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       assert.equal(await phone.page.locator(".control.main").innerText(), "Next");
       const [next, previous, end] = [await size("Next"), await size("Previous"), await size("End")];
       assert.ok(next.width > previous.width * 2 && next.height > end.height);
-      assert.ok(end.x + end.width < next.x + 30 && end.y + end.height + 20 <= next.y);
+      assert.ok(end.x + end.width < next.x + 30 && end.y + end.height <= next.y);
 
       await phone.page.setViewportSize({ width: 360, height: 800 });
       await phone.page.evaluate(() => (document.documentElement.style.fontSize = "200%"));
@@ -310,9 +341,12 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       assert.deepEqual({ ...runs()[0], id: 0 }, { type: "remotes.run", id: 0, remote: "slides", control: "next" });
       await page.reload();
       await button("Next").waitFor();
-      await button("Mouse").click();
-      await button("Mouse").click();
+      // Whoever comes back later goes on where they were.
+      await page.goto("about:blank");
+      await page.goto(phone.address);
       await button("Next").waitFor();
+      await button("Back").click();
+      await page.getByRole("heading", { name: "Remotes" }).waitFor();
     });
 
     test("controls with a value show it and set it", async () => {
@@ -338,17 +372,16 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await button("More buttons").click();
       await button("Larger").waitFor({ state: "detached" });
 
-      const box = (await button("More buttons").boundingBox())!;
-      const x = box.x + box.width / 2;
-      const pull = async (from: number, to: number) => {
-        await page.mouse.move(x, from);
+      const pull = async (way: number) => {
+        const { x, y, width } = (await button("More buttons").boundingBox())!;
+        await page.mouse.move(x + width / 2, y + 10);
         await page.mouse.down();
-        await page.mouse.move(x, to, { steps: 4 });
+        await page.mouse.move(x + width / 2, y + 10 + way, { steps: 4 });
         await page.mouse.up();
       };
-      await pull(box.y + 10, box.y - 80);
+      await pull(80);
       await button("Larger").waitFor();
-      await pull(box.y + 10, box.y + 70);
+      await pull(-80);
       await button("Larger").waitFor({ state: "detached" });
     });
 

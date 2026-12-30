@@ -3,24 +3,24 @@
 format = 1
 id = "workspaces"
 name = "GNOME workspaces"
-description = "Move between workspaces or send a window to another one."
+description = "Workspaces and windows"
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "move-left", label = "Move left", actions = [{ do = "keys", keys = "shift+super+pageup" }] },
-  { type = "button", id = "move-right", label = "Move right", actions = [{ do = "keys", keys = "shift+super+pagedown" }] },
+  { type = "button", id = "move-left", label = "Move left", icon = "left", actions = [{ do = "keys", keys = "shift+super+pageup" }] },
+  { type = "button", id = "move-right", label = "Move right", icon = "right", actions = [{ do = "keys", keys = "shift+super+pagedown" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "super+pageup" }] },
-  { type = "button", id = "next", label = "Next", width = 2, actions = [{ do = "keys", keys = "super+pagedown" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "left", actions = [{ do = "keys", keys = "super+pageup" }] },
+  { type = "button", id = "next", label = "Next", icon = "right", width = 2, actions = [{ do = "keys", keys = "super+pagedown" }] },
 ]
 
 [translations.cs]
 "GNOME workspaces" = "GNOME: plochy"
-"Move between workspaces or send a window to another one." = "Přechází mezi plochami nebo na jinou pošle okno."
+"Workspaces and windows" = "Plochy a okna"
 "Move left" = "Přesunout vlevo"
 "Move right" = "Přesunout vpravo"
 "Previous" = "Předchozí"

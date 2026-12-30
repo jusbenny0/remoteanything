@@ -6,6 +6,7 @@ import { inLanguage } from "../remotes/words.ts";
 import { link } from "../state/link.ts";
 import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
+import { Disc } from "../ui/disc.tsx";
 import { Search } from "../ui/list.tsx";
 
 /** Remotes that come with the agent, each with a switch. What cannot work here waits below. */
@@ -73,7 +74,7 @@ function List({ entries, pressed }: ListProps) {
   );
 }
 
-function Switch({ of: { id, name, on }, pressed }: { of: Entry; pressed: { current: Pressed | null } }) {
+function Switch({ of: { id, name, description, translations, on }, pressed }: { of: Entry; pressed: { current: Pressed | null } }) {
   /** What was asked for, until the computer has answered. */
   const [asked, setAsked] = useState<boolean | null>(null);
   const input = useRef<HTMLInputElement>(null);
@@ -86,12 +87,17 @@ function Switch({ of: { id, name, on }, pressed }: { of: Entry; pressed: { curre
   }, []);
   return (
     <li>
-      <label class="row">
-        <span>{name}</span>
+      <label class="list-main">
+        <Disc id={id} />
+        <span class="list-text">
+          <span>{name}</span>
+          {description && <small>{inLanguage({ translations }, language(), description)}</small>}
+        </span>
         <input
           ref={input}
           type="checkbox"
           role="switch"
+          aria-label={name}
           checked={asked ?? on}
           onChange={async (event) => {
             pressed.current = { id, visible: event.currentTarget.matches(":focus-visible") };

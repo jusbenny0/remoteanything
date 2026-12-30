@@ -30,7 +30,7 @@ function titleOf(here: Place, text: Text): string | null {
   }
   if (section === "actions") return id === "add" ? text.add : ((id && actions.get()[Number(id)]?.name) || text.actions);
   if (section === "edit") return text.editRemote;
-  return text[section as "mouse" | "keyboard" | "media" | "remotes" | "computers"];
+  return text[section as "mouse" | "keyboard" | "media" | "remotes" | "computers" | "settings"];
 }
 
 async function add(): Promise<void> {

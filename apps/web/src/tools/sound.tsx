@@ -2,6 +2,7 @@ import { Level } from "../media/volume.tsx";
 import type { ReplyOf } from "../protocol/messages.ts";
 import { feed, useTopic } from "../state/feed.ts";
 import { useText } from "../state/text.ts";
+import { Icon } from "../ui/icon.tsx";
 import { Row } from "../ui/list.tsx";
 import { act, set } from "../state/act.ts";
 
@@ -36,19 +37,27 @@ export function Sound() {
       <h2 class="list-head">{text.output}</h2>
       <ul class="list">
         {audio.outputs.map(({ id, name, active }) => (
-          <Row key={id} name={name} current={active} onPress={() => choose(id)} />
+          <Row key={id} name={name} current={active} onPress={() => choose(id)}>
+            {active && (
+              <span class="list-check">
+                <Icon name="check" />
+              </span>
+            )}
+          </Row>
         ))}
+        {output && <li class="sound">{level("outputs", output)}</li>}
       </ul>
-      {output && level("outputs", output)}
       {audio.programs.length > 0 && (
         <>
           <h2 class="list-head">{text.programs}</h2>
-          {audio.programs.map((sound) => (
-            <div class="sound" key={sound.id}>
-              <span>{sound.name}</span>
-              {level("programs", sound)}
-            </div>
-          ))}
+          <ul class="list">
+            {audio.programs.map((sound) => (
+              <li class="sound" key={sound.id}>
+                <span>{sound.name}</span>
+                {level("programs", sound)}
+              </li>
+            ))}
+          </ul>
         </>
       )}
     </div>

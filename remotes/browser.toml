@@ -23,7 +23,7 @@
 format = 1
 id = "browser"
 name = "Browser"
-description = "Navigate Firefox, Chrome, Chromium, Edge, Opera, Brave, Vivaldi, LibreWolf or Zen."
+description = "Pages, tabs and search"
 apps = ["org.mozilla.firefox", "com.google.Chrome", "com.opera.Opera", "com.microsoft.Edge", "firefox", "google-chrome", "org.chromium.Chromium", "chromium", "chromium-browser", "microsoft-edge", "opera", "brave-browser", "com.brave.Browser", "librewolf", "io.gitlab.librewolf-community", "vivaldi-stable", "vivaldi", "com.vivaldi.Vivaldi", "zen", "app.zen_browser.zen"]
 focus = true
 permissions = ["input"]
@@ -35,16 +35,16 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "alt+left" }] },
-  { type = "button", id = "reload", label = "Reload", actions = [{ do = "keys", keys = "ctrl+r" }] },
+  { type = "button", id = "back", label = "Back", icon = "left", actions = [{ do = "keys", keys = "alt+left" }] },
+  { type = "button", id = "reload", label = "Reload", icon = "reload", actions = [{ do = "keys", keys = "ctrl+r" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "forward", label = "Forward", actions = [{ do = "keys", keys = "alt+right" }] },
+  { type = "button", id = "forward", label = "Forward", icon = "right", actions = [{ do = "keys", keys = "alt+right" }] },
   { type = "button", id = "address", label = "Address", actions = [{ do = "keys", keys = "ctrl+l" }] },
-  { type = "button", id = "find", label = "Find", actions = [{ do = "keys", keys = "ctrl+f" }] },
+  { type = "button", id = "find", label = "Find", icon = "search", actions = [{ do = "keys", keys = "ctrl+f" }] },
   { type = "keyboard" },
 ]
 
@@ -53,12 +53,12 @@ more = true
 controls = [
   { type = "button", id = "new-tab", label = "New tab", actions = [{ do = "keys", keys = "ctrl+t" }] },
   { type = "button", id = "reopen", label = "Reopen", actions = [{ do = "keys", keys = "ctrl+shift+t" }] },
-  { type = "button", id = "close-tab", label = "Close tab", actions = [{ do = "keys", keys = "ctrl+w" }] },
+  { type = "button", id = "close-tab", label = "Close tab", icon = "close", actions = [{ do = "keys", keys = "ctrl+w" }] },
 ]
 
 [translations.cs]
 "Browser" = "Prohlížeč"
-"Navigate Firefox, Chrome, Chromium, Edge, Opera, Brave, Vivaldi, LibreWolf or Zen." = "Ovládá Firefox, Chrome, Chromium, Edge, Operu, Brave, Vivaldi, LibreWolf nebo Zen."
+"Pages, tabs and search" = "Stránky, karty a hledání"
 "Back" = "Zpět"
 "Reload" = "Načíst znovu"
 "Forward" = "Vpřed"

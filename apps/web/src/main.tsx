@@ -14,6 +14,7 @@ import { Ready } from "./screens/ready.tsx";
 import { Remote } from "./screens/remote.tsx";
 import { Remotes } from "./screens/remotes.tsx";
 import { parseRun, Run } from "./screens/run.tsx";
+import { Settings } from "./screens/settings.tsx";
 import { Sheets } from "./screens/sheets.tsx";
 import { startDevice } from "./state/device.ts";
 import { feed } from "./state/feed.ts";
@@ -28,7 +29,7 @@ import { Bar } from "./ui/bar.tsx";
 import { Menu } from "./ui/menu.tsx";
 import { followKeyboard } from "./ui/viewport.ts";
 
-const SCREENS = { mouse: Mouse, keyboard: Keyboard, media: Media, remotes: Remotes, computers: Computers };
+const SCREENS = { mouse: Mouse, keyboard: Keyboard, media: Media, remotes: Remotes, computers: Computers, settings: Settings };
 
 function Screen() {
   const here = useValue(place);

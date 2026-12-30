@@ -28,23 +28,24 @@ async function write(page: Page): Promise<void> {
 /** Chooses something for the quick actions, the way a person does it. */
 async function choose(page: Page, remote: RegExp, control: RegExp): Promise<void> {
   await open(page, "actions");
-  await page.locator(".tool-foot .control").click();
+  await page.getByRole("button", { name: /^(Add|Přidat)$/ }).click();
   await page.getByRole("button", { name: remote }).click();
   await page.getByRole("button", { name: control }).click();
-  await page.locator(".tool-foot .control").waitFor();
+  await page.getByRole("button", { name: /^(Add|Přidat)$/ }).waitFor();
 }
 
 /** How to get to every screen from the first one. */
 export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unknown>> = {
-  mouse: async () => {},
+  mouse: (page) => open(page, "mouse"),
   keyboard: async (page) => {
     await open(page, "keyboard");
     await page.locator(".writing textarea").focus();
     await page.keyboard.type("Tak zítra v osm u nádraží, ten vlak jede jenom jednou");
   },
   "mouse-air": async (page) => {
-    await page.evaluate(() => localStorage.setItem("settings", '{"airMouse":true}'));
+    await page.evaluate(() => localStorage.setItem("settings", '{"airMouse":true,"clickButtons":true}'));
     await page.reload();
+    await open(page, "mouse");
     await page.locator(".air").waitFor();
   },
   "keyboard-stranded": async (page, phone) => {
@@ -179,9 +180,7 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
     if (await button.isVisible()) await button.click();
   },
   settings: async (page) => {
-    const button = page.locator(".menu-button");
-    if (await button.isVisible()) await button.click();
-    await page.getByRole("button", { name: /Settings|Nastavení/ }).click();
+    await open(page, "settings");
   },
 };
 

@@ -3,7 +3,7 @@
 format = 1
 id = "brightness"
 name = "Backlight"
-description = "Set laptop display brightness with brightnessctl."
+description = "Brightness of a laptop"
 permissions = ["command"]
 
 [[rows]]
@@ -11,7 +11,7 @@ controls = [
   { type = "button", id = "dim", label = "Dim", actions = [
     { do = "command", argv = ["brightnessctl", "-c", "backlight", "set", "20%"], timeout_s = 5 },
   ] },
-  { type = "button", id = "bright", label = "Bright", actions = [
+  { type = "button", id = "bright", label = "Bright", icon = "light", actions = [
     { do = "command", argv = ["brightnessctl", "-c", "backlight", "set", "90%"], timeout_s = 5 },
   ] },
 ]
@@ -29,14 +29,14 @@ controls = [
   { type = "button", id = "dimmer", label = "Dimmer", repeat = true, actions = [
     { do = "command", argv = ["brightnessctl", "-c", "backlight", "set", "5%-"], timeout_s = 5 },
   ] },
-  { type = "button", id = "brighter", label = "Brighter", repeat = true, actions = [
+  { type = "button", id = "brighter", label = "Brighter", icon = "light", repeat = true, actions = [
     { do = "command", argv = ["brightnessctl", "-c", "backlight", "set", "+5%"], timeout_s = 5 },
   ] },
 ]
 
 [translations.cs]
 "Backlight" = "Podsvícení"
-"Set laptop display brightness with brightnessctl." = "Nastaví jas displeje notebooku přes brightnessctl."
+"Brightness of a laptop" = "Jas displeje notebooku"
 "Dim" = "Nízký"
 "Bright" = "Vysoký"
 "Medium" = "Střední"

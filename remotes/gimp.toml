@@ -5,14 +5,14 @@
 format = 1
 id = "gimp"
 name = "GIMP"
-description = "Inspect an image without editing it."
+description = "Looking at a picture"
 apps = ["org.gimp.GIMP", "gimp"]
 focus = true
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f11" }] },
   { type = "button", id = "docks", label = "Docks", actions = [{ do = "keys", keys = "tab" }] },
 ]
 
@@ -25,27 +25,27 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "zoom-out", label = "Zoom out", actions = [{ do = "keys", keys = "-" }] },
+  { type = "button", id = "zoom-out", label = "Zoom out", icon = "zoom-out", actions = [{ do = "keys", keys = "-" }] },
   { type = "button", id = "center", label = "Center", actions = [{ do = "keys", keys = "shift+j" }] },
-  { type = "button", id = "zoom-in", label = "Zoom in", actions = [{ do = "keys", keys = "shift+=" }] },
+  { type = "button", id = "zoom-in", label = "Zoom in", icon = "zoom-in", actions = [{ do = "keys", keys = "shift+=" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "pan-left", label = "Pan left", repeat = true, actions = [{ do = "keys", keys = "left" }] },
-  { type = "button", id = "pan-right", label = "Pan right", repeat = true, actions = [{ do = "keys", keys = "right" }] },
+  { type = "button", id = "pan-left", label = "Pan left", icon = "left", repeat = true, actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "pan-right", label = "Pan right", icon = "right", repeat = true, actions = [{ do = "keys", keys = "right" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "pan-up", label = "Pan up", repeat = true, actions = [{ do = "keys", keys = "up" }] },
-  { type = "button", id = "pan-down", label = "Pan down", repeat = true, actions = [{ do = "keys", keys = "down" }] },
+  { type = "button", id = "pan-up", label = "Pan up", icon = "up", repeat = true, actions = [{ do = "keys", keys = "up" }] },
+  { type = "button", id = "pan-down", label = "Pan down", icon = "down", repeat = true, actions = [{ do = "keys", keys = "down" }] },
 ]
 
 [translations.cs]
-"Inspect an image without editing it." = "Prohlížení obrázku beze změn."
+"Looking at a picture" = "Prohlížení obrázku"
 "Full screen" = "Celá obrazovka"
 "Docks" = "Panely"
 "Actual size" = "Skutečná velikost"

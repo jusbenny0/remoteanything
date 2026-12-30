@@ -45,10 +45,7 @@ function Entries() {
         <Place icon="remotes" label={text.remotes} to="remotes" />
         <Place icon="computer" label={text.computers} to="computers" />
         <Place icon="bolt" label={text.actions} to="actions" />
-        <button type="button" class="menu-entry" onClick={() => open("settings")}>
-          <Icon name="settings" />
-          {text.settings}
-        </button>
+        <Place icon="settings" label={text.settings} to="settings" />
       </div>
     </>
   );

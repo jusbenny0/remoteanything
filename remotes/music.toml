@@ -9,7 +9,7 @@
 format = 1
 id = "music"
 name = "Music"
-description = "Control the active MPRIS session, including browser media."
+description = "Whatever is playing"
 permissions = ["media", "audio"]
 
 [[rows]]
@@ -20,28 +20,28 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "media", command = "previous" }] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "media", command = "play_pause" }] },
-  { type = "button", id = "next", label = "Next", actions = [{ do = "media", command = "next" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "previous", actions = [{ do = "media", command = "previous" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 3, actions = [{ do = "media", command = "play_pause" }] },
+  { type = "button", id = "next", label = "Next", icon = "next", actions = [{ do = "media", command = "next" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "back-10s", label = "Back 10s", actions = [{ do = "media_seek", offset_ms = -10000 }] },
-  { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [{ do = "media_seek", offset_ms = 10000 }] },
+  { type = "button", id = "back-10s", label = "Back 10s", icon = "rewind", actions = [{ do = "media_seek", offset_ms = -10000 }] },
+  { type = "button", id = "ahead-10s", label = "Ahead 10s", icon = "forward", actions = [{ do = "media_seek", offset_ms = 10000 }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "mute", label = "Mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
-  { type = "button", id = "stop", label = "Stop", actions = [{ do = "media", command = "stop" }] },
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
+  { type = "button", id = "stop", label = "Stop", icon = "stop", actions = [{ do = "media", command = "stop" }] },
 ]
 
 [translations.cs]
 "Music" = "Hudba"
-"Control the active MPRIS session, including browser media." = "Ovládá to, co právě hraje, i v prohlížeči."
+"Whatever is playing" = "Cokoli právě hraje"
 "Previous" = "Předchozí"
 "Play/pause" = "Přehrát/pauza"
 "Next" = "Další"

@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import type { Request } from "../protocol/messages.ts";
 import { useTopic } from "../state/feed.ts";
 import { useText } from "../state/text.ts";
+import { Sign } from "../ui/sign.tsx";
 import { Picture, Row } from "../ui/list.tsx";
 import { act } from "../state/act.ts";
 
@@ -72,7 +73,7 @@ export function Windows() {
         {active && (
           <div class="tool-keys" role="group" aria-label={active.title}>
             <button type="button" class="control" onClick={() => control(active.id, "minimize")}>
-              {text.minimize}
+              <Sign icon="minimize" label={text.minimize} />
             </button>
             <button
               type="button"
@@ -80,7 +81,7 @@ export function Windows() {
               aria-pressed={active.maximized}
               onClick={() => control(active.id, "maximize")}
             >
-              {text.maximize}
+              <Sign icon="maximize" label={text.maximize} />
             </button>
             <button
               type="button"
@@ -88,7 +89,7 @@ export function Windows() {
               aria-pressed={active.fullscreen}
               onClick={() => control(active.id, "fullscreen")}
             >
-              {text.fullscreen}
+              <Sign icon="fullscreen" label={text.fullscreen} />
             </button>
           </div>
         )}

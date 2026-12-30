@@ -45,7 +45,8 @@ for (const engine of ["chromium", "firefox"] as const) {
       await phone.asked(() => runs().length === 2, "the press after a reload");
       await button(/^Change/).click();
       await button("Remove from quick actions").click();
-      await page.locator(".list-main").waitFor({ state: "detached" });
+      await button("Add").waitFor();
+      assert.deepEqual(await page.locator(".list-main").allInnerTexts(), ["Add"]);
     });
 
     test("a remote that was allowed meanwhile can be chosen", async () => {

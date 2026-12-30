@@ -4,40 +4,40 @@
 format = 1
 id = "jriver"
 name = "JRiver Media Center"
-description = "Control playback in the focused Media Center window."
+description = "Playing music and video"
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "ctrl+l" }] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "ctrl+p" }] },
-  { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "ctrl+n" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "previous", actions = [{ do = "keys", keys = "ctrl+l" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 3, actions = [{ do = "keys", keys = "ctrl+p" }] },
+  { type = "button", id = "next", label = "Next", icon = "next", actions = [{ do = "keys", keys = "ctrl+n" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "keys", keys = "ctrl+-" }] },
-  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "ctrl+m" }] },
-  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "ctrl+=" }] },
+  { type = "button", id = "quieter", label = "Quieter", icon = "volume-down", repeat = true, actions = [{ do = "keys", keys = "ctrl+-" }] },
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [{ do = "keys", keys = "ctrl+m" }] },
+  { type = "button", id = "louder", label = "Louder", icon = "volume-up", repeat = true, actions = [{ do = "keys", keys = "ctrl+=" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "ctrl+shift+left" }] },
-  { type = "button", id = "ahead", label = "Ahead", actions = [{ do = "keys", keys = "ctrl+shift+right" }] },
+  { type = "button", id = "back", label = "Back", icon = "rewind", actions = [{ do = "keys", keys = "ctrl+shift+left" }] },
+  { type = "button", id = "ahead", label = "Ahead", icon = "forward", actions = [{ do = "keys", keys = "ctrl+shift+right" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "shuffle-rest", label = "Shuffle rest", actions = [{ do = "keys", keys = "ctrl+shift+r" }] },
-  { type = "button", id = "stop", label = "Stop", actions = [{ do = "keys", keys = "ctrl+s" }] },
+  { type = "button", id = "shuffle-rest", label = "Shuffle rest", icon = "shuffle", actions = [{ do = "keys", keys = "ctrl+shift+r" }] },
+  { type = "button", id = "stop", label = "Stop", icon = "stop", actions = [{ do = "keys", keys = "ctrl+s" }] },
 ]
 
 [translations.cs]
-"Control playback in the focused Media Center window." = "Ovládá přehrávání v aktivním okně Media Center."
+"Playing music and video" = "Přehrávání hudby a videa"
 "Previous" = "Předchozí"
 "Play/pause" = "Přehrát/pauza"
 "Next" = "Další"

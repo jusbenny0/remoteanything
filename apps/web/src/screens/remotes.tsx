@@ -1,15 +1,15 @@
 import { useEffect, useState } from "preact/hooks";
 import { favourites, matches, refresh, remotes, sort } from "../remotes/catalogue.ts";
-import { lookOf } from "../remotes/look.ts";
 import { isFromHere } from "../remotes/own.ts";
 import { inLanguage } from "../remotes/words.ts";
 import { useTopic } from "../state/feed.ts";
 import { link, session } from "../state/link.ts";
 import type { Place } from "../state/route.ts";
-import { go, visit } from "../state/route.ts";
+import { visit } from "../state/route.ts";
 import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { nameOf, offered } from "../tools/tools.ts";
+import { Disc } from "../ui/disc.tsx";
 import { Icon } from "../ui/icon.tsx";
 import { Row, Search } from "../ui/list.tsx";
 import { Star } from "../ui/star.tsx";
@@ -82,7 +82,7 @@ export function Remotes() {
         <Search value={query} label={text.searchRemotes} onChange={setQuery} />
       </div>
       {!query && (
-        <button type="button" class="card home-computer" onClick={() => go("computers")}>
+        <button type="button" class="card home-computer" onClick={() => visit("computers")}>
           <span class={is === "ready" ? "home-state on" : "home-state"}>
             <Icon name={is === "ready" ? "check" : "computer"} />
           </span>
@@ -106,7 +106,7 @@ function List({ head, entries }: { head?: string | undefined; entries: Entry[] }
   return (
     <section aria-label={head}>
       {head && <h2 class="list-head">{head}</h2>}
-      <ul class="list card">
+      <ul class="list">
         {entries.map(({ id, icon, name, note, ready, to }) => (
           <Row key={id} name={name} note={note} picture={<Disc id={id} icon={icon} />} onPress={() => visit(to)}>
             {ready && favourite.includes(id) && <Star id={id} name={name} />}
@@ -114,14 +114,5 @@ function List({ head, entries }: { head?: string | undefined; entries: Entry[] }
         ))}
       </ul>
     </section>
-  );
-}
-
-function Disc({ id, icon }: { id: string; icon: string | null | undefined }) {
-  const look = lookOf(id, icon);
-  return (
-    <span class="disc" style={{ background: look.colour }}>
-      <Icon name={look.icon} />
-    </span>
   );
 }

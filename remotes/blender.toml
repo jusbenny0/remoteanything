@@ -4,7 +4,7 @@
 format = 1
 id = "blender"
 name = "Blender timeline"
-description = "Review animation with the Blender keymap and Space set to Play."
+description = "Play and step an animation"
 apps = ["org.blender.Blender", "blender"]
 focus = true
 permissions = ["input"]
@@ -17,9 +17,9 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "back", label = "Back", repeat = true, actions = [{ do = "keys", keys = "left" }] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
-  { type = "button", id = "forward", label = "Forward", repeat = true, actions = [{ do = "keys", keys = "right" }] },
+  { type = "button", id = "back", label = "Back", icon = "left", repeat = true, actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
+  { type = "button", id = "forward", label = "Forward", icon = "forward", repeat = true, actions = [{ do = "keys", keys = "right" }] },
 ]
 
 [[rows]]
@@ -32,13 +32,13 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "jump-back", label = "Jump back", actions = [{ do = "keys", keys = "ctrl+left" }] },
-  { type = "button", id = "jump-ahead", label = "Jump ahead", actions = [{ do = "keys", keys = "ctrl+right" }] },
+  { type = "button", id = "jump-back", label = "Jump back", icon = "rewind", actions = [{ do = "keys", keys = "ctrl+left" }] },
+  { type = "button", id = "jump-ahead", label = "Jump ahead", icon = "forward", actions = [{ do = "keys", keys = "ctrl+right" }] },
 ]
 
 [translations.cs]
 "Blender timeline" = "Blender: časová osa"
-"Review animation with the Blender keymap and Space set to Play." = "Prohlížení animace s klávesami Blenderu, kde mezerník přehrává."
+"Play and step an animation" = "Přehrávání animace"
 "First" = "Na začátek"
 "Last" = "Na konec"
 "Back" = "Zpět"
