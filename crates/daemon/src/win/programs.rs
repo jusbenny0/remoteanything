@@ -18,6 +18,17 @@ pub fn is_path(word: &str) -> bool {
     word.contains(['/', '\\', ':'])
 }
 
+/// What a program is called, without its folder and ending. Other programs that
+/// run scripts are called by one of the usual names.
+pub fn command_name(word: &str) -> String {
+    let name = word.rsplit(['/', '\\', ':']).next().unwrap_or_default().to_lowercase();
+    match name.strip_suffix(".exe").unwrap_or(&name) {
+        "py" | "pyw" | "pythonw" => "python".into(),
+        "cscript" | "wscript" => "node".into(),
+        name => name.into(),
+    }
+}
+
 /// Whether the user, and so any program of the user, could put something else there.
 pub fn is_replaceable(_path: &Path) -> bool {
     true
@@ -30,4 +41,15 @@ pub fn is_executable(_path: &Path) -> bool {
 /// Changes with the content, without reading it. `None` if nothing can tell.
 pub fn stamp_of(_path: &Path) -> Option<String> {
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn interpreters_are_recognised() {
+        assert_eq!(command_name(r"C:\Python\Python3.14.EXE"), "python3.14");
+        assert_eq!((command_name("bash"), command_name("py.exe")), ("bash".into(), "python".into()));
+    }
 }

@@ -1,4 +1,5 @@
-//! Named pipes. Their names are the same for everybody on the computer, so both
+//! Named pipes. The address is a file in the directory of the user that has the
+//! name of the pipe. Everybody on the computer sees the pipes there are, so both
 //! sides look who the other one is: the pipe lets in only its user, and a
 //! program talks only to a pipe that belongs to its own user.
 
@@ -6,17 +7,18 @@
 #![allow(unsafe_code)]
 
 use std::ffi::OsStr;
-use std::io;
+use std::fs::File;
+use std::io::{self, Write};
 use std::os::windows::ffi::OsStrExt;
+use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::AsRawHandle;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use anyhow::{Context, Result};
-use sha2::{Digest, Sha256};
 use tokio::net::windows::named_pipe::{ClientOptions, NamedPipeClient, NamedPipeServer, ServerOptions};
 use windows::Win32::Foundation::{
-    CloseHandle, ERROR_ACCESS_DENIED, ERROR_PIPE_BUSY, HANDLE, HLOCAL, LocalFree,
+    CloseHandle, ERROR_PIPE_BUSY, ERROR_SHARING_VIOLATION, HANDLE, HLOCAL, LocalFree,
 };
 use windows::Win32::Security::Authorization::{
     ConvertSidToStringSidW, ConvertStringSecurityDescriptorToSecurityDescriptorW, GetSecurityInfo,
@@ -27,11 +29,14 @@ use windows::Win32::Security::{
     OWNER_SECURITY_INFORMATION, PROTECTED_DACL_SECURITY_INFORMATION, PSECURITY_DESCRIPTOR, PSID,
     SECURITY_ATTRIBUTES, TOKEN_QUERY, TOKEN_USER, TokenUser,
 };
+use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::core::{BOOL, PCWSTR, PWSTR};
 
 pub type Incoming = NamedPipeServer;
 pub type Outgoing = NamedPipeClient;
+
+const PREFIX: &str = r"\\.\pipe\remoteanything-";
 
 /// How long to wait for a free place at the pipe.
 const BUSY: Duration = Duration::from_secs(5);
@@ -67,14 +72,12 @@ unsafe fn text_of(sid: PSID) -> io::Result<String> {
     }
 }
 
-/// `\\.\pipe\remoteanything-<user>-host`, with a part for the root if there is one.
-pub fn pipe(root: Option<&Path>, role: &str) -> PathBuf {
-    let user = user().expect("a process has a user");
-    let root = root.map_or(String::new(), |root| {
-        let hash = Sha256::digest(root.to_string_lossy().to_lowercase());
-        format!("-{:02x}{:02x}{:02x}{:02x}", hash[0], hash[1], hash[2], hash[3])
-    });
-    format!(r"\\.\pipe\remoteanything-{user}{root}-{role}").into()
+/// A new name at every start. Anybody can make a pipe of any free name, so one
+/// that is known before could be taken before the agent starts.
+fn name() -> io::Result<String> {
+    let mut random = [0; 16];
+    getrandom::fill(&mut random).map_err(|e| io::Error::other(e.to_string()))?;
+    Ok(format!("{PREFIX}{:032x}", u128::from_ne_bytes(random)))
 }
 
 /// A description of who may do what, freed with it.
@@ -127,9 +130,14 @@ fn wide(text: &OsStr) -> Vec<u16> {
 }
 
 pub async fn connect(address: &Path) -> io::Result<Outgoing> {
+    let name = std::fs::read_to_string(address)?;
+    // Never another file, whatever is written there.
+    if !name.starts_with(PREFIX) {
+        return Err(io::ErrorKind::NotFound.into());
+    }
     let until = tokio::time::Instant::now() + BUSY;
     let pipe = loop {
-        match ClientOptions::new().open(address) {
+        match ClientOptions::new().open(&name) {
             Err(e) if is(&e, ERROR_PIPE_BUSY.0) && tokio::time::Instant::now() < until => {
                 tokio::time::sleep(Duration::from_millis(20)).await;
             }
@@ -167,8 +175,10 @@ fn is(e: &io::Error, code: u32) -> bool {
 }
 
 pub struct Listener {
-    address: PathBuf,
+    name: String,
     security: Security,
+    /// While it is open, no other agent can write there.
+    _address: File,
     /// Waits for the next program. There is always one, or the name would be free.
     next: NamedPipeServer,
 }
@@ -177,33 +187,38 @@ impl Listener {
     /// Fails if another agent is running.
     pub async fn bind(address: &Path) -> Result<Listener> {
         let security = private()?;
-        let next = match serve(address, &security, true) {
-            Err(e) if is(&e, ERROR_ACCESS_DENIED.0) => {
+        let mut options = File::options();
+        options.write(true).create(true).truncate(true).share_mode(FILE_SHARE_READ.0);
+        let mut file = match options.open(address) {
+            Err(e) if is(&e, ERROR_SHARING_VIOLATION.0) => {
                 anyhow::bail!("another remoteanythingd is already running ({})", address.display())
             }
             result => result.with_context(|| format!("cannot open {}", address.display()))?,
         };
-        Ok(Listener { address: address.into(), security, next })
+        let name = name()?;
+        let next = serve(&name, &security, true).context("cannot open a pipe")?;
+        file.write_all(name.as_bytes())?;
+        Ok(Listener { name, security, _address: file, next })
     }
 
     /// The next program of the same user.
     pub async fn accept(&mut self) -> io::Result<Incoming> {
         let connected = self.next.connect().await;
-        let new = serve(&self.address, &self.security, false)?;
+        let new = serve(&self.name, &self.security, false)?;
         let stream = std::mem::replace(&mut self.next, new);
         connected.map(|()| stream)
     }
 }
 
-fn serve(address: &Path, security: &Security, first: bool) -> io::Result<NamedPipeServer> {
+fn serve(name: &str, security: &Security, first: bool) -> io::Result<NamedPipeServer> {
     let mut attributes = security.attributes();
     let mut options = ServerOptions::new();
     options.first_pipe_instance(first).reject_remote_clients(true);
     // The attributes live until the call returns, and the system copies them.
-    unsafe { options.create_with_security_attributes_raw(address, (&raw mut attributes).cast()) }
+    unsafe { options.create_with_security_attributes_raw(name, (&raw mut attributes).cast()) }
 }
 
-/// The name disappears with the last instance.
+/// The pipe disappears with the last instance, and its name leads nowhere.
 pub fn forget(_: &Path) {}
 
 /// What is in it later inherits the same.

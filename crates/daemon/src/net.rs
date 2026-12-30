@@ -101,6 +101,8 @@ pub fn sorted(interfaces: &[(String, IpAddr)]) -> Vec<IpAddr> {
 mod tests {
     use super::*;
 
+    const TAILSCALE: &str = if cfg!(windows) { "Tailscale" } else { "tailscale0" };
+
     fn ip(s: &str) -> IpAddr {
         s.parse().unwrap()
     }
@@ -111,8 +113,8 @@ mod tests {
         let auto = |name, addr, physical| listen_on(name, ip(addr), physical, &everywhere);
         assert!(auto("lo", "127.0.0.1", false) && auto("lo", "::1", false));
         assert!(auto("wlan0", "192.168.1.2", true) && auto("eth0", "fd00::5", true));
-        assert!(auto("tailscale0", "100.64.0.7", false));
-        assert!(auto("tailscale0", "fd7a:115c:a1e0::1", false));
+        assert!(auto(TAILSCALE, "100.64.0.7", false));
+        assert!(auto(TAILSCALE, "fd7a:115c:a1e0::1", false));
         for (name, addr, physical) in [
             ("docker0", "172.17.0.1", false),
             ("eth0", "203.0.113.4", true),
@@ -136,7 +138,7 @@ mod tests {
         assert!(listen_on("virbr0", ip("10.1.1.1"), false, &chosen));
         assert!(!listen_on("virbr0", ip("203.0.113.5"), false, &chosen));
         assert!(!listen_on("wlan0", ip("192.168.1.2"), true, &chosen));
-        assert!(!listen_on("tailscale0", ip("100.64.0.8"), false, &chosen));
+        assert!(!listen_on(TAILSCALE, ip("100.64.0.8"), false, &chosen));
         assert!(listen_on("lo", ip("127.0.0.1"), false, &chosen));
     }
 
@@ -149,7 +151,7 @@ mod tests {
         // The same address, and even the same interface, somewhere else.
         let away = Places::default();
         assert!(!listen_on("wlan0", ip("192.168.1.2"), true, &away));
-        assert!(listen_on("tailscale0", ip("100.64.0.7"), false, &away));
+        assert!(listen_on(TAILSCALE, ip("100.64.0.7"), false, &away));
         assert!(listen_on("lo", ip("127.0.0.1"), false, &away));
     }
 
@@ -160,14 +162,15 @@ mod tests {
             ("eth0", "192.168.1.2"),
             ("wlan0", "192.168.1.3"),
             ("wlan0", "fd00::3"),
-            ("tailscale0", "100.64.0.7"),
+            (TAILSCALE, "100.64.0.7"),
         ]
         .map(|(name, addr)| (name.to_string(), ip(addr)));
         let doors = doors(&all);
         let open = |name: &str, addr| doors.contains(&(name.to_string(), ip(addr)));
-        assert!(open("eth0", "192.168.1.3") && open("wlan0", "192.168.1.2") && open("eth0", "fd00::3"));
-        assert!(open("lo", "127.0.0.1") && open("tailscale0", "100.64.0.7"));
-        assert_eq!(doors.len(), 8);
+        let others = [("eth0", "192.168.1.3"), ("wlan0", "192.168.1.2"), ("eth0", "fd00::3")];
+        assert!(others.iter().all(|(name, addr)| open(name, addr) != IS_STRICT));
+        assert!(open("lo", "127.0.0.1") && open(TAILSCALE, "100.64.0.7"));
+        assert_eq!(doors.len(), if IS_STRICT { all.len() } else { 8 });
     }
 
     #[test]

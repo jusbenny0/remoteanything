@@ -37,7 +37,7 @@ async fn start(argv: &[&str], timeout: Duration, max: usize, value: Option<&str>
     if let Some(value) = value {
         command.env("VALUE", value);
     }
-    command.current_dir(home());
+    at_home(&mut command);
     let mut child = command.spawn().map_err(|e| not_started(program, &e))?;
     let group = Group::of(&child);
     let out = Reading::new(child.stdout.take().expect("piped"), max);
@@ -67,7 +67,7 @@ pub async fn hand_over(argv: &[&str], timeout: Duration) -> Result<(), Failure> 
     // Only the helper itself, never its group: the application may be in it.
     command.kill_on_drop(true);
     separate(&mut command);
-    command.current_dir(home());
+    at_home(&mut command);
     let mut child = command.spawn().map_err(|e| not_started(program, &e))?;
     match tokio::time::timeout(timeout, child.wait()).await {
         Ok(status) => match status? {
@@ -75,6 +75,14 @@ pub async fn hand_over(argv: &[&str], timeout: Duration) -> Result<(), Failure> 
             s => Err(Failure::failed(format!("{program} ended with {s}"))),
         },
         Err(_) => Err(Failure::failed(format!("{program} was stopped after {} s", timeout.as_secs()))),
+    }
+}
+
+/// Without a home, where the agent is.
+fn at_home(command: &mut tokio::process::Command) {
+    let home = home();
+    if !home.as_os_str().is_empty() {
+        command.current_dir(home);
     }
 }
 
@@ -119,6 +127,11 @@ impl Reading {
 mod tests {
     use super::*;
 
+    /// A path that `sh` understands on every system.
+    fn plain(path: &std::path::Path) -> String {
+        path.display().to_string().replace(std::path::MAIN_SEPARATOR, "/")
+    }
+
     const LONG: Duration = Duration::from_secs(10);
 
     #[tokio::test]
@@ -137,7 +150,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let mark = dir.path().join("alive");
         // Writing would end it if nobody read any more.
-        let script = format!("(sleep 1; echo x; echo x >&2; touch {}) & echo started", mark.display());
+        let script = format!("(sleep 1; echo x; echo x >&2; touch '{}') & echo started", plain(&mark));
         let argv = ["sh", "-c", &script];
         assert_eq!(run(&argv, Duration::from_millis(600)).await.unwrap(), "started\n");
         tokio::time::sleep(Duration::from_millis(1500)).await;
@@ -155,7 +168,7 @@ mod tests {
     async fn a_timeout_kills_children_too() {
         let dir = tempfile::tempdir().unwrap();
         let mark = dir.path().join("late");
-        let script = format!("(sleep 1; touch {}) & wait", mark.display());
+        let script = format!("(sleep 1; touch '{}') & wait", plain(&mark));
         assert!(run(&["sh", "-c", &script], Duration::from_millis(200)).await.is_err());
         tokio::time::sleep(Duration::from_millis(1300)).await;
         assert!(!mark.exists());

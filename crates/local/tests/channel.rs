@@ -68,12 +68,28 @@ fn files_belong_to_the_user_only() {
     }
 }
 
+/// Somebody else could take a name that is known before.
 #[cfg(windows)]
-#[test]
-fn pipes_are_named_after_the_user() {
-    let user = remoteanything_local::user().unwrap();
-    let usual = Dirs::new(None).unwrap();
-    assert_eq!(usual.host_socket().to_str().unwrap(), format!(r"\\.\pipe\remoteanything-{user}-host"));
-    let other = Dirs::new(Some(std::path::Path::new(r"C:\elsewhere"))).unwrap();
-    assert_ne!(other.host_socket(), usual.host_socket());
+#[tokio::test]
+async fn pipes_have_a_new_name_at_every_start() {
+    let dir = tempfile::tempdir().unwrap();
+    let dirs = Dirs::new(Some(dir.path())).unwrap();
+    dirs.create().unwrap();
+    let address = dirs.host_socket();
+    let mut names = std::collections::BTreeSet::new();
+    for _ in 0..3 {
+        let listener = Listener::bind(&address).await.unwrap();
+        let name = std::fs::read_to_string(&address).unwrap();
+        assert!(std::fs::write(&address, "other").is_err(), "it is held");
+        let taken =
+            tokio::net::windows::named_pipe::ServerOptions::new().first_pipe_instance(true).create(&name);
+        assert!(taken.is_err());
+        drop(listener);
+        assert!(Local::connect(&address).await.is_err(), "it ended");
+        names.insert(name);
+    }
+    assert_eq!(names.len(), 3);
+    // A name that was left there leads to nothing else.
+    std::fs::write(&address, dirs.config.to_str().unwrap()).unwrap();
+    assert!(Local::connect(&address).await.is_err());
 }

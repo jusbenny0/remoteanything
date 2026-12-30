@@ -21,6 +21,11 @@ pub fn is_path(word: &str) -> bool {
     word.contains('/')
 }
 
+/// What a program is called, without its folder.
+pub fn command_name(word: &str) -> String {
+    word.rsplit('/').next().unwrap_or_default().into()
+}
+
 /// Whether the user, and so any program of the user, could put something else there.
 pub fn is_replaceable(path: &Path) -> bool {
     std::fs::metadata(path).is_ok_and(|m| m.uid() != 0 || m.mode() & 0o022 != 0)
