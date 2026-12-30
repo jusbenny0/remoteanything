@@ -9,7 +9,7 @@ import android.widget.Toast
 class RestActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val name = Store(this).computer?.name?.substringBeforeLast(":")
+        val name = Outside.name(this)
         if (name == null) {
             Toast.makeText(applicationContext, R.string.pair_first, Toast.LENGTH_LONG).show()
             return finish()

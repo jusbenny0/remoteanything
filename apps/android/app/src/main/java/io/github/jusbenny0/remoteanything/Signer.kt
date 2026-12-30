@@ -32,7 +32,8 @@ class Unguarded : IOException("the key is not guarded by the WebView")
  * it stays there: a page of the app with the same origin, for which nothing is
  * loaded from the network, lets the WebView sign and tells only the signature.
  */
-class Signer(private val context: Context, private val origin: String) {
+class Signer(private val context: Context, computer: Computer) {
+    private val origin = computer.origin
     private val main = Handler(Looper.getMainLooper())
 
     /** Signs what [message] makes of the public key. Waits, so not for the main thread. */

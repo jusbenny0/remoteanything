@@ -63,6 +63,8 @@ class MediaService : Service() {
     private var hasVolume = false
     private var problem: Int? = null
     private var isEnded = false
+    /** At the start it tells about the networks there are, which is no news. */
+    private val networks by lazy { Networks(this) { link?.refresh() ?: connect() } }
 
     private val screen = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -89,6 +91,7 @@ class MediaService : Service() {
                 Presses.ALLOWED.find { it.name == action }?.let(::press)
             }
         }, main)
+        networks.start()
         registerReceiver(screen, IntentFilter(Intent.ACTION_SCREEN_ON).apply { addAction(Intent.ACTION_SCREEN_OFF) })
     }
 
@@ -105,7 +108,8 @@ class MediaService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        if (known != computer) disconnect()
+        // More addresses of the same one are for the next connection.
+        if (known.origin != computer?.origin) disconnect()
         computer = known
         if (link == null) connect()
         return START_STICKY
@@ -114,6 +118,7 @@ class MediaService : Service() {
     override fun onDestroy() {
         isEnded = true
         unregisterReceiver(screen)
+        networks.stop()
         disconnect()
         worker.shutdown()
         session.release()
@@ -194,7 +199,7 @@ class MediaService : Service() {
     }
 
     private fun notification(): Notification {
-        val name = Store(this).computer?.name?.substringBeforeLast(":") ?: getString(R.string.app_name)
+        val name = Outside.name(this) ?: getString(R.string.app_name)
         val now = playing
         val title = now?.title ?: name
         val text = when {

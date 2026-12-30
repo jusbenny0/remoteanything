@@ -28,7 +28,7 @@ class Widget : AppWidgetProvider() {
             PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), FLAG_IMMUTABLE)
 
         private fun views(context: Context, problem: Int?) = RemoteViews(context.packageName, R.layout.widget).apply {
-            val name = Store(context).computer?.name?.substringBeforeLast(":")
+            val name = Outside.name(context)
             val wrong = problem ?: R.string.pair_first.takeIf { name == null }
             setTextViewText(R.id.title, wrong?.let(context::getString) ?: name)
             setOnClickPendingIntent(R.id.title, app(context))

@@ -30,7 +30,7 @@ object Outside {
     private val worker = Executors.newSingleThreadExecutor()
     private val main by lazy { Handler(Looper.getMainLooper()) }
     private var link: Link? = null
-    private var owner: Computer? = null
+    private var owner: String? = null
     private var usedAt = 0L
 
     /** The connection of the notification, while it has one. */
@@ -61,11 +61,11 @@ object Outside {
         val computer = Store(app).computer ?: throw Unpaired()
         val now = SystemClock.elapsedRealtime()
         val old = link
-        if (old == null || old.isOver || owner != computer || now - usedAt > PAUSE) {
+        if (old == null || old.isOver || owner != computer.origin || now - usedAt > PAUSE) {
             old?.close()
             link = null
             link = Link.open(app, computer)
-            owner = computer
+            owner = computer.origin
         }
         usedAt = SystemClock.elapsedRealtime()
         main.postDelayed({ worker.execute(::rest) }, PAUSE + 100)
@@ -77,6 +77,9 @@ object Outside {
         link?.close()
         link = null
     }
+
+    /** The name of the computer, or `null` without one. */
+    fun name(context: Context): String? = Store(context).computer?.let(Wake(context)::name)
 
     fun explain(error: IOException): Int = when {
         error is Unguarded -> R.string.old_webview

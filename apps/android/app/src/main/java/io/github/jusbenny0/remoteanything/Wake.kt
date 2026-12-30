@@ -29,8 +29,13 @@ class Wake(private val context: Context) {
         if (saved.getString("fingerprint", null) != computer.fingerprint.encoded()) return null
         val macs = saved.getString("macs", "")!!.split(" ").filter { parse(it) != null }
         if (macs.isEmpty()) return null
-        return Sleeper(macs, saved.getString("addresses", "")!!.split(" ") + computer.ip)
+        return Sleeper(macs, computer.places.map { it.address.host })
     }
+
+    /** What the computer calls itself, or else where it is. */
+    fun name(computer: Computer): String =
+        saved.getString("name", null)?.takeIf { it.isNotBlank() && saved.getString("fingerprint", null) == computer.fingerprint.encoded() }
+            ?: computer.places.firstOrNull()?.address?.host ?: computer.name
 
     fun forget() = saved.edit { clear() }
 
@@ -45,7 +50,7 @@ class Wake(private val context: Context) {
             saved.edit {
                 putString("fingerprint", computer.fingerprint.encoded())
                 putString("macs", own?.let { list -> List(list.length()) { list.getString(it) } }.orEmpty().joinToString(" "))
-                putString("addresses", link.addresses.joinToString(" ") { it.substringBeforeLast(":") })
+                putString("name", link.name)
                 putLong("at", now)
             }
         }

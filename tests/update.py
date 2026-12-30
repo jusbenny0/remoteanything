@@ -116,7 +116,7 @@ class Computer:
         top = self.work + "/package/remoteanything"
         shutil.rmtree(top, ignore_errors=True)
         os.makedirs(top + "/bin")
-        for program in ["remoteanythingd", "ractl", "remoteanything-mcp"]:
+        for program in ["remoteanythingd", "ractl", "remoteanything-mcp", "remoteanything"]:
             source = built + "/" + program
             data = open(source, "rb").read() if os.path.exists(source) else b"#!/bin/sh\n"
             data = data.replace(OLD.encode(), version.encode())
@@ -259,6 +259,11 @@ def works(port):
     c = Computer("a good version", port)
     try:
         c.start()
+        # As a version from before there was a window leaves it.
+        window = c.env["HOME"] + "/.local/bin/remoteanything"
+        os.remove(os.path.realpath(window))
+        os.remove(window)
+        os.remove(c.env["XDG_CONFIG_HOME"] + "/systemd/user/remoteanything-tray.service")
         now = c.update()
         c.check("the agent tells its version", now.get("version") == OLD and now.get("possible") is True)
         c.check("nothing is asked right after the start", "checked" not in now)
@@ -313,6 +318,7 @@ def works(port):
         c.check("only one at a time", "in progress" in c.update("--install").get("error", ""))
         now = c.until(lambda now: now["version"] == NEW, 40)
         c.check("the new version runs", now.get("version") == NEW)
+        c.check("and brings the window", os.access(window, os.X_OK) and c.current() in os.path.realpath(window))
         c.check("and says that it needs the setup", now.get("setup") is True and "available" not in now)
         end = time.monotonic() + 20
         while helper(c) and time.monotonic() < end:

@@ -2,7 +2,6 @@ package io.github.jusbenny0.remoteanything
 
 import android.content.Context
 import java.io.IOException
-import java.net.Proxy
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
@@ -23,11 +22,12 @@ class Refused(val code: String) : IOException(code)
 /**
  * A connection of the app itself, for what is done while the page is closed. It
  * is the same device for the computer: the same key, the same certificate and
- * the permissions that a person gave this phone.
+ * the permissions that a person gave this phone. It also finds the way there as
+ * the page does, through a [Tunnel] of its own.
  *
  * Everything here waits for the network, so it is not for the main thread.
  */
-class Link private constructor(private val on: Events) : WebSocketListener(), AutoCloseable {
+class Link private constructor(private val computer: Computer, private val on: Events) : WebSocketListener(), AutoCloseable {
     interface Events {
         fun event(data: JSONObject) {}
         /** The connection is gone, also after [close]. */
@@ -38,6 +38,10 @@ class Link private constructor(private val on: Events) : WebSocketListener(), Au
     private val waiting = ConcurrentHashMap<Int, CompletableFuture<JSONObject>>()
     private val hello = CompletableFuture<JSONObject>()
     private val welcome = CompletableFuture<JSONObject>()
+    private val tunnel = Tunnel(object : Tunnel.Events {
+        override fun found(address: Address) = Unit
+        override fun lost(isForged: Boolean) = Unit
+    })
     private lateinit var socket: WebSocket
     @Volatile var isOver = false
         private set
@@ -46,9 +50,8 @@ class Link private constructor(private val on: Events) : WebSocketListener(), Au
         private set
     lateinit var features: Set<String>
         private set
-    /** Where the computer can be reached, as `192.0.2.5:9797`. */
-    lateinit var addresses: List<String>
-        private set
+    /** What the computer calls itself. */
+    val name get() = hello.await().optString("server_name")
 
     /** The `data` of the answer, or an empty object if there is nothing to tell. */
     fun ask(type: String, vararg fields: Pair<String, Any>): JSONObject {
@@ -72,7 +75,10 @@ class Link private constructor(private val on: Events) : WebSocketListener(), Au
         if (isOver || !socket.send(message.toString())) throw IOException("the connection has ended")
     }
 
-    private fun greet(computer: Computer, sign: Sign) {
+    /** After the network changed. The connection ends if there is a better way, and stays otherwise. */
+    fun refresh() = tunnel.refresh()
+
+    private fun greet(sign: Sign) {
         val nonce = hello.await().run {
             if (getInt("protocol") != Handshake.PROTOCOL) throw Refused("unsupported_protocol")
             Handshake.decode(getString("nonce"))
@@ -90,7 +96,6 @@ class Link private constructor(private val on: Events) : WebSocketListener(), Au
         val answer = welcome.await()
         permissions = answer.texts("permissions").toSet()
         features = answer.texts("features").toSet()
-        addresses = answer.texts("addresses")
     }
 
     override fun onMessage(webSocket: WebSocket, text: String) {
@@ -126,6 +131,7 @@ class Link private constructor(private val on: Events) : WebSocketListener(), Au
             isOver = true
         }
         (waiting.values + hello + welcome).forEach { it.completeExceptionally(why) }
+        tunnel.close()
         on.ended()
     }
 
@@ -139,23 +145,24 @@ class Link private constructor(private val on: Events) : WebSocketListener(), Au
         private val QUIET = object : Events {}
 
         fun open(context: Context, computer: Computer, on: Events = QUIET): Link =
-            open(computer, Signer(context, computer.origin)::sign, on)
+            open(computer, Signer(context, computer)::sign, on)
 
         internal fun open(computer: Computer, sign: Sign, on: Events = QUIET): Link {
+            val link = Link(computer, on)
+            link.tunnel.computer = computer
             val trust = Pinned.trust(computer.fingerprint)
             val client = OkHttpClient.Builder()
                 .sslSocketFactory(Pinned.factory(trust), trust)
                 // The certificate itself was compared, the name in it says nothing.
                 .hostnameVerifier { _, _ -> true }
-                .proxy(Proxy.NO_PROXY)
+                .proxy(link.tunnel.proxy)
                 .followRedirects(false)
                 .connectTimeout(PATIENCE, TimeUnit.SECONDS)
                 .pingInterval(20, TimeUnit.SECONDS)
                 .build()
-            val link = Link(on)
             link.socket = client.newWebSocket(Request.Builder().url("${computer.origin}/").build(), link)
             try {
-                link.greet(computer, sign)
+                link.greet(sign)
                 return link
             } catch (error: Exception) {
                 link.close()

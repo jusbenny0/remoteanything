@@ -17,7 +17,7 @@ class PlayTile : TileService() {
     private fun show(problem: Int?, isBusy: Boolean) {
         val tile = qsTile ?: return
         tile.state = if (isBusy) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
-        tile.subtitle = if (problem == null) Store(this).computer?.name?.substringBeforeLast(":") else getString(problem)
+        tile.subtitle = if (problem == null) Outside.name(this) else getString(problem)
         tile.updateTile()
     }
 }
