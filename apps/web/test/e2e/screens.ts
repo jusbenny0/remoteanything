@@ -117,7 +117,7 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
   },
   "remote-browser": (page) => open(page, "remote/browser"),
   ...Object.fromEntries(
-    ["apps", "windows", "screen", "tasks", "files/Downloads", "clipboard", "sound", "power"].map((tool) => [
+    ["apps", "windows", "screen", "tasks", "files/Downloads", "clipboard", "sound", "lights", "power"].map((tool) => [
       `own-${tool.split("/")[0]}`,
       (page: Page) => open(page, `own/${tool}`),
     ]),
@@ -137,6 +137,11 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
   "own-window-touched": async (page) => {
     await open(page, "own/windows");
     await page.locator(".list-main").nth(1).click();
+  },
+  "own-light-open": async (page) => {
+    await open(page, "own/lights");
+    await page.locator(".list-main[aria-expanded]").first().click();
+    await page.locator(".light").waitFor();
   },
   "own-power-sure": async (page) => {
     await open(page, "own/power");
@@ -158,6 +163,10 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
     await page.getByRole("button", { name: /QR/ }).click();
     await page.locator(".qr").waitFor();
     await open(page, "actions");
+  },
+  "actions-light": async (page) => {
+    await open(page, "actions/add/own:lights");
+    await page.locator(".list-main").first().waitFor();
   },
   "action-link": async (page) => {
     await choose(page, /^Study lamp/, /Night/);

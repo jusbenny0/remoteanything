@@ -95,6 +95,11 @@ export class Computer {
     own: ["02:00:00:00:00:01"],
     machines: [{ id: "w1", name: "Workshop", mac: "02:00:00:00:00:02" }],
   };
+  lights: ReplyOf<"lights"> = [
+    { id: "l1", name: "Desk lamp", available: true, on: true, level: 0.6, temperature: 0.3, has_level: true, has_temperature: true, has_color: true },
+    { id: "l2", name: "Hall", available: true, on: false },
+    { id: "l3", name: "Bedroom", available: false, on: false, has_level: true },
+  ];
   woken: string[] = [];
   links: ReplyOf<"links"> = [];
   /** Names of the links that were pressed. */
@@ -207,6 +212,19 @@ export class Computer {
       case "wake.send":
         this.woken.push(request.machine);
         return null;
+      case "lights.list":
+        return { lights: this.lights };
+      case "lights.set": {
+        const at = this.lights.findIndex(({ id }) => id === request.light);
+        if (at < 0) throw new Failure("not_found");
+        const { type: _, light: __, ...change } = request;
+        let light = this.lights[at]!;
+        if (light.available) light = { ...light, on: true, ...change };
+        if (change.color) light = { ...light, temperature: undefined };
+        if (change.temperature != null) light = { ...light, color: undefined };
+        this.lights = this.lights.with(at, light);
+        return { light };
+      }
       case "links.list":
         return { links: this.links.map(({ url: _, ...link }) => link) };
       case "links.create": {

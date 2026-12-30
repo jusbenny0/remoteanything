@@ -14,6 +14,7 @@ use tokio::net::{UnixListener, UnixStream};
 use crate::app::{App, Caller};
 use crate::error::Failure;
 use crate::files::Dirs;
+use crate::lights::NewLight;
 use crate::pairing::{self, Decision};
 
 const MAX_LINE: u64 = 1024 * 1024;
@@ -181,6 +182,25 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
             app.remotes.allow_ready(allowed)?;
             app.check_links();
             catalogue(app)
+        }
+        HostRequest::Lights => LocalReply::Lights(app.lights.own(app.is_home()).await),
+        HostRequest::LightsFind => LocalReply::LightsFound(app.lights.find().await?),
+        HostRequest::LightAdd { name, device, key, address, version } => {
+            let new = NewLight { name, device, key, address, version };
+            app.lights.add(new, app.is_home()).await?;
+            LocalReply::Lights(app.lights.own(app.is_home()).await)
+        }
+        HostRequest::LightRemove { light } => {
+            app.lights.remove(&light)?;
+            LocalReply::Lights(app.lights.own(app.is_home()).await)
+        }
+        HostRequest::HomeAssistantSet { address, token } => {
+            app.lights.use_home_assistant(&address, &token, app.is_home()).await?;
+            LocalReply::Lights(app.lights.own(app.is_home()).await)
+        }
+        HostRequest::HomeAssistantRemove => {
+            app.lights.forget_home_assistant()?;
+            LocalReply::Lights(app.lights.own(app.is_home()).await)
         }
         HostRequest::Log { limit } => LocalReply::Log(app.log.tail(limit)),
     })

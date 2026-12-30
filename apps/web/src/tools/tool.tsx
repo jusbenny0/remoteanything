@@ -5,6 +5,7 @@ import { useValue } from "../state/value.ts";
 import { Apps } from "./apps.tsx";
 import { ClipboardTool } from "./clipboard.tsx";
 import { Files } from "./files.tsx";
+import { Lights } from "./lights.tsx";
 import { Power } from "./power.tsx";
 import { Screen } from "./screen.tsx";
 import { Sound } from "./sound.tsx";
@@ -21,6 +22,7 @@ const VIEWS: Record<Tool, ComponentType<{ path: string }>> = {
   files: Files,
   clipboard: ClipboardTool,
   sound: Sound,
+  lights: Lights,
   power: Power,
 };
 

@@ -5,6 +5,7 @@
 pub mod computer;
 pub mod handshake;
 pub mod keys;
+pub mod light;
 pub mod local;
 pub mod message;
 pub mod remote;

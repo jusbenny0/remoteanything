@@ -9,6 +9,7 @@ use std::net::IpAddr;
 
 use serde::{Deserialize, Serialize};
 
+use crate::light::{FoundLight, Lights, Secret};
 use crate::message::{PairMethod, Permission, RunReport};
 use crate::remote::{CatalogueEntry, Remote, RemoteSummary, Value};
 
@@ -76,6 +77,31 @@ pub enum HostRequest {
     CatalogueAllow {
         allowed: bool,
     },
+    /// The lights that phones with the permission control, and whether they answer.
+    Lights,
+    /// Listens for a few seconds for lights of the Tuya kind in the network.
+    LightsFind,
+    /// Adds a light of the Tuya kind, or gives a known one a new key. Only if it
+    /// answers. What is left out is found by listening.
+    LightAdd {
+        name: String,
+        device: String,
+        key: Secret,
+        #[serde(default)]
+        address: Option<String>,
+        #[serde(default)]
+        version: Option<String>,
+    },
+    LightRemove {
+        light: String,
+    },
+    /// Uses every light of a Home Assistant, instead of an earlier one. Only if
+    /// it answers.
+    HomeAssistantSet {
+        address: String,
+        token: Secret,
+    },
+    HomeAssistantRemove,
     Log {
         limit: usize,
     },
@@ -148,6 +174,8 @@ pub enum LocalReply {
         #[serde(default)]
         replaced: Vec<String>,
     },
+    Lights(Lights),
+    LightsFound(Vec<FoundLight>),
     Run(RunReport),
     Log(Vec<LogEntry>),
 }

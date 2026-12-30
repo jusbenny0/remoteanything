@@ -29,6 +29,7 @@ use crate::files::{self, Dirs};
 use crate::folders::Folders;
 use crate::identity::Identity;
 use crate::input::{self, Input, InputHandle};
+use crate::lights::Lights;
 use crate::limiter::Limiter;
 use crate::links::Links;
 use crate::media::{Media, Target};
@@ -39,7 +40,7 @@ use crate::screen::Screens;
 use crate::tailscale::Tailscale;
 use crate::transfer::{Activity, Transfers};
 use crate::windows::Desk;
-use crate::{apps, audio, brightness, clipboard, http, power, process, processes, wake, web};
+use crate::{apps, audio, brightness, clipboard, http, net, power, process, processes, wake, web};
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
@@ -84,6 +85,7 @@ pub struct App {
     pub screens: Screens,
     pub machines: wake::Machines,
     pub links: Links,
+    pub lights: Lights,
     pub later: power::Later,
     pub controls: Controls,
     /// Authenticated connections by owner.
@@ -187,6 +189,7 @@ fn need(request: &Request) -> Need {
         Request::LinksList | Request::LinksCreate { .. } | Request::LinksRemove { .. } => {
             Need::Permission(Permission::Links)
         }
+        Request::LightsList | Request::LightsSet { .. } => Need::Permission(Permission::Lights),
         Request::PointerMoveTo { .. }
         | Request::PointerMove { .. }
         | Request::PointerButton { .. }
@@ -241,6 +244,7 @@ impl App {
             screens: Screens::new(&dirs.state),
             machines: wake::Machines::load(&dirs.state)?,
             links: Links::load(&dirs.state)?,
+            lights: Lights::load(&dirs.state)?,
             later: power::Later::default(),
             controls: Controls::default(),
             connections: Mutex::default(),
@@ -259,7 +263,9 @@ impl App {
     /// Groups of requests that work now.
     pub fn features(&self) -> Vec<String> {
         let ready = (self.remotes.ready_allowed() == Some(true)).then_some("catalogue");
-        FEATURES.iter().copied().chain(ready).map(str::to_string).collect()
+        // Without a light there is nothing to show.
+        let lights = self.lights.any().then_some("lights");
+        FEATURES.iter().copied().chain(ready).chain(lights).map(str::to_string).collect()
     }
 
     /// Turns a remote that comes with the agent on or off for a device.
@@ -329,6 +335,13 @@ impl App {
             .filter(|ip| !ip.is_loopback())
             .map(|ip| std::net::SocketAddr::new(*ip, port).to_string())
             .collect()
+    }
+
+    /// Whether the agent is in a network where it may be reached, and not in a
+    /// foreign one, where somebody else can have the address of a light.
+    pub fn is_home(&self) -> bool {
+        let listening = self.listening.lock().unwrap();
+        listening.iter().any(|ip| !ip.is_loopback() && !net::is_tailscale(*ip))
     }
 
     /// Whether browsers accept this `host:port` without a warning.
@@ -570,6 +583,20 @@ impl App {
                 self.record(&caller, "wake/send".into(), started, &outcome);
                 result?;
                 Reply::Empty
+            }
+            Request::LightsList => Reply::Lights(self.lights.list(self.is_home()).await),
+            Request::LightsSet { light, change } => {
+                let started = Instant::now();
+                let light = self.lights.set(&light, &change, self.is_home()).await?;
+                // A slider would fill the log.
+                if change.on.is_some() {
+                    let outcome = match light.available {
+                        true => Ok(light.name.clone()),
+                        false => Err(Failure::unavailable(format!("{} is not available", light.name))),
+                    };
+                    self.record(&caller, "lights/set".into(), started, &outcome);
+                }
+                Reply::Light(light)
             }
             Request::ScreenMonitors => Reply::Monitors(self.monitors().await?),
             Request::ScreenStart { monitor, max_width, quality } => {

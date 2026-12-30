@@ -1355,6 +1355,7 @@ dependencies = [
  "rcgen",
  "remoteanything-daemon",
  "remoteanything-protocol",
+ "rustix",
  "rustls",
  "serde",
  "serde_json",
@@ -1371,12 +1372,14 @@ name = "remoteanything-daemon"
 version = "0.2.0"
 dependencies = [
  "anyhow",
+ "aws-lc-rs",
  "clap",
  "ed25519-dalek",
  "evdev",
  "freedesktop-icons",
  "futures-util",
  "getrandom 0.3.4",
+ "hmac",
  "http-body-util",
  "hyper",
  "hyper-util",

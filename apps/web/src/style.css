@@ -1249,6 +1249,37 @@ label.list-main > input {
   padding: 8px 16px;
 }
 
+.list .light {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 0 16px 8px;
+}
+
+.light-switch {
+  margin-right: 16px;
+}
+
+.light-switch:disabled {
+  opacity: 0.4;
+}
+
+/* These two show what each place means, so nothing is filled up to the thumb. */
+.light-white {
+  --shades: #ffb35c, #fff3e0, #b9d8ff;
+}
+
+.light-hue {
+  --shades: #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00;
+}
+
+.row:is(.light-white, .light-hue) input::-webkit-slider-runnable-track {
+  background: linear-gradient(to right, var(--shades));
+}
+
+.row:is(.light-white, .light-hue) input::-moz-range-track {
+  background: linear-gradient(to right, var(--shades));
+}
+
 .upload {
   flex: 1;
   min-width: 0;

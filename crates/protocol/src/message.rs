@@ -5,6 +5,7 @@ use std::collections::BTreeSet;
 use serde::{Deserialize, Serialize};
 
 use crate::computer::*;
+use crate::light::{Light, LightChange};
 use crate::remote::{CatalogueEntry, Remote, RemoteState, RemoteSummary, Value, View};
 
 /// What a paired device, or a remote, is allowed to do.
@@ -40,6 +41,8 @@ pub enum Permission {
     Wake,
     /// Make links that press a button of a remote.
     Links,
+    /// See and control the lights at home.
+    Lights,
     /// Save remotes, which have to be approved on the computer if they do more
     /// than the device may do with its keyboard, players, volume and windows, and turn
     /// those that come with the agent on and off.
@@ -47,7 +50,7 @@ pub enum Permission {
 }
 
 impl Permission {
-    pub const ALL: [Permission; 15] = [
+    pub const ALL: [Permission; 16] = [
         Permission::Input,
         Permission::Media,
         Permission::Audio,
@@ -62,6 +65,7 @@ impl Permission {
         Permission::Screen,
         Permission::Wake,
         Permission::Links,
+        Permission::Lights,
         Permission::Edit,
     ];
 
@@ -86,6 +90,7 @@ impl Permission {
             Permission::Screen => "screen",
             Permission::Wake => "wake",
             Permission::Links => "links",
+            Permission::Lights => "lights",
             Permission::Edit => "edit",
         }
     }
@@ -377,6 +382,15 @@ pub enum Request {
     },
     #[serde(rename = "links.remove")]
     LinksRemove { link: String },
+
+    #[serde(rename = "lights.list")]
+    LightsList,
+    #[serde(rename = "lights.set")]
+    LightsSet {
+        light: String,
+        #[serde(flatten)]
+        change: LightChange,
+    },
 }
 
 impl Request {
@@ -395,6 +409,7 @@ impl Request {
             }
             Request::VolumeSet(change) | Request::AudioSet { change, .. } => change.validate(),
             Request::MediaSet { change, .. } => change.validate(),
+            Request::LightsSet { change, .. } => change.validate(),
             Request::PowerSchedule { after_s, .. } => within("after_s", (*after_s).into(), 1.0, 86400.0),
             Request::BrightnessSet { level, delta } => {
                 VolumeChange { level: *level, delta: *delta, mute: None }.validate()
@@ -660,6 +675,8 @@ pub enum Reply {
     Wake(Wake),
     Links(Vec<Link>),
     Link(Link),
+    Lights(Vec<Light>),
+    Light(Light),
 }
 
 impl Reply {

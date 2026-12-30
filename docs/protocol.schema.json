@@ -409,6 +409,29 @@
         }
       }
     },
+    "Color": {
+      "type": "object",
+      "properties": {
+        "hue": {
+          "description": "Angle on the colour wheel: 0 red, 120 green, 240 blue.",
+          "type": "number",
+          "format": "double",
+          "maximum": 360,
+          "minimum": 0
+        },
+        "saturation": {
+          "description": "0 is white, 1 the full colour.",
+          "type": "number",
+          "format": "double",
+          "maximum": 1,
+          "minimum": 0
+        }
+      },
+      "required": [
+        "hue",
+        "saturation"
+      ]
+    },
     "Control": {
       "oneOf": [
         {
@@ -2024,6 +2047,82 @@
             "type",
             "link"
           ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "lights.list"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "description": "Everything is optional, but something has to be given. Whatever changes how\nit shines also turns it on, unless `on` is false.",
+          "type": "object",
+          "properties": {
+            "color": {
+              "$ref": "#/$defs/Color"
+            },
+            "level": {
+              "type": "number",
+              "format": "double",
+              "maximum": 1,
+              "minimum": 0
+            },
+            "light": {
+              "type": "string"
+            },
+            "on": {
+              "type": "boolean"
+            },
+            "temperature": {
+              "description": "Makes it white.",
+              "type": "number",
+              "format": "double",
+              "maximum": 1,
+              "minimum": 0
+            },
+            "type": {
+              "type": "string",
+              "const": "lights.set"
+            }
+          },
+          "anyOf": [
+            {
+              "required": [
+                "on"
+              ]
+            },
+            {
+              "required": [
+                "level"
+              ]
+            },
+            {
+              "required": [
+                "temperature"
+              ]
+            },
+            {
+              "required": [
+                "color"
+              ]
+            }
+          ],
+          "not": {
+            "required": [
+              "temperature",
+              "color"
+            ]
+          },
+          "required": [
+            "type",
+            "light"
+          ]
         }
       ]
     },
@@ -2448,6 +2547,57 @@
         "label"
       ]
     },
+    "Light": {
+      "description": "One light, the same for every maker. What it cannot do, or what does not\napply now, is left out.",
+      "type": "object",
+      "properties": {
+        "available": {
+          "description": "False while it has no power or cannot be reached. The rest is then what\nwas known last.",
+          "type": "boolean"
+        },
+        "color": {
+          "description": "Missing while it is white.",
+          "$ref": "#/$defs/Color"
+        },
+        "has_color": {
+          "type": "boolean",
+          "default": false
+        },
+        "has_level": {
+          "type": "boolean",
+          "default": false
+        },
+        "has_temperature": {
+          "type": "boolean",
+          "default": false
+        },
+        "id": {
+          "type": "string"
+        },
+        "level": {
+          "description": "Brightness, 0 to 1.",
+          "type": "number",
+          "format": "double"
+        },
+        "name": {
+          "type": "string"
+        },
+        "on": {
+          "type": "boolean",
+          "default": false
+        },
+        "temperature": {
+          "description": "0 is the warmest white of this light and 1 the coldest. Missing while it\nshows a colour.",
+          "type": "number",
+          "format": "double"
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "available"
+      ]
+    },
     "Link": {
       "description": "A link that uses one control of a remote as it was approved when the link was\nmade, with the same value.",
       "type": "object",
@@ -2663,6 +2813,11 @@
           "description": "Make links that press a button of a remote.",
           "type": "string",
           "const": "links"
+        },
+        {
+          "description": "See and control the lights at home.",
+          "type": "string",
+          "const": "lights"
         },
         {
           "description": "Save remotes, which have to be approved on the computer if they do more\nthan the device may do with its keyboard, players, volume and windows, and turn\nthose that come with the agent on and off.",
@@ -3415,6 +3570,33 @@
           "additionalProperties": false,
           "required": [
             "link"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "lights": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Light"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "lights"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "light": {
+              "$ref": "#/$defs/Light"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "light"
           ]
         }
       ]

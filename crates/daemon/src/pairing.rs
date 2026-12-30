@@ -159,7 +159,7 @@ impl Pairing {
         self.decide_with(device_id, accept, code, false)
     }
 
-    /// The same, and `sensitive` also allows files, the clipboard and the screen.
+    /// The same, and `sensitive` also allows files, the clipboard, the screen and the lights.
     pub fn decide_with(&self, device_id: &str, accept: bool, code: &str, sensitive: bool) -> Decision {
         let mut state = self.state.lock().unwrap();
         let Some(window) = state.window() else { return Decision::Gone };

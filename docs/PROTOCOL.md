@@ -240,11 +240,13 @@ fields are in the schema.
 | `links` | `links.list` | | `links` | `links` |
 | | `links.create` | `name`, `remote`, `control`, `value`, `valid_s` 60 to 31536000 | `link` with `url` | `links` |
 | | `links.remove` | `link` | | `links` |
+| `lights` | `lights.list` | | `lights` | `lights` |
+| | `lights.set` | `light`; `on`, `level`, `temperature` or `color` with `hue` and `saturation` | `light` | `lights` |
 
 IDs (`window`, `sound`, `process`, `monitor`, …) come from the list before and
 mean nothing else. A stale one gives `not_found`.
 
-**Permissions.** `files`, `clipboard` and `screen` are sensitive: a new device
+**Permissions.** `files`, `clipboard`, `screen` and `lights` are sensitive: a new device
 does not get them, a person allows them on the computer, never the device
 itself. The others come with pairing. Devices paired before a permission existed
 do not have it.
@@ -435,6 +437,18 @@ device. Packets go only into networks where the agent listens. Nobody answers
 them: the empty result means that they were sent. The other computer has to allow
 it in its firmware and for its network card. `own` helps to add this computer to
 another one.
+
+**Lights.** The group is in `features` only while the computer has lights. All
+values are the same for every maker: `level` 0 to 1, `temperature` from 0, the
+warmest white of that light, to 1, `hue` 0 to 360 and `saturation` 0 to 1.
+`has_level`, `has_temperature` and `has_color` tell what it can do; the rest of a
+change is left out. `temperature` is missing while it shows a colour, and `color`
+while it is white. A change of how it shines also turns it on.
+
+A light without power is no error: `available` is `false`, in the list and in the
+answer to `lights.set`, which then did nothing. A client sends the next change of
+a light after the answer to the one before. Keys, tokens and addresses are in no
+message; they are given on the computer, see [SETUP.md](SETUP.md).
 
 **Links.** `links.create` returns `/#run?s=<secret>`, once; the computer stores
 only its hash. Behind the address of the computer this is a link for a shortcut,

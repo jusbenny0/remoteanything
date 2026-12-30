@@ -27,6 +27,7 @@ const LOOKS: [IconName, Colour, string][] = [
   ["folder", "amber", "own:files files"],
   ["clipboard", "olive", "own:clipboard"],
   ["sound", "pink", "own:sound volume ir-volume"],
+  ["light", "amber", "own:lights"],
   ["power", "red", "own:power power home-switch"],
   ["media", "green", "spotify"],
   ["film", "violet", "video mpv jellyfin stremio kodi jriver plex plex-desktop prime-video vimeo kdenlive"],

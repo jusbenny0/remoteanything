@@ -291,4 +291,5 @@ pub struct Link {
 }
 
 /// Permissions that a new device does not get by itself.
-pub const SENSITIVE: [Permission; 3] = [Permission::Files, Permission::Clipboard, Permission::Screen];
+pub const SENSITIVE: [Permission; 4] =
+    [Permission::Files, Permission::Clipboard, Permission::Screen, Permission::Lights];
