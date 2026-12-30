@@ -29,8 +29,8 @@ class Widget : AppWidgetProvider() {
 
         private fun views(context: Context, problem: Int?) = RemoteViews(context.packageName, R.layout.widget).apply {
             val name = Store(context).computer?.name?.substringBeforeLast(":")
-            setTextViewText(R.id.title, context.getString(problem ?: if (name == null) R.string.pair_first else R.string.app_name))
-            if (problem == null && name != null) setTextViewText(R.id.title, name)
+            val wrong = problem ?: R.string.pair_first.takeIf { name == null }
+            setTextViewText(R.id.title, wrong?.let(context::getString) ?: name)
             setOnClickPendingIntent(R.id.title, app(context))
             setOnClickPendingIntent(R.id.play, intent(context, Press.PLAY_PAUSE))
             setOnClickPendingIntent(R.id.next, intent(context, Press.NEXT))

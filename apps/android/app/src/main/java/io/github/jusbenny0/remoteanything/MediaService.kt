@@ -1,5 +1,6 @@
 package io.github.jusbenny0.remoteanything
 
+import android.annotation.SuppressLint
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -93,8 +94,14 @@ class MediaService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val known = Store(this).computer
-        startForeground(1, notification(), FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
-        if (known == null || !isWanted(this)) {
+        val isAllowed = try {
+            startForeground(1, notification(), FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK)
+            true
+        } catch (_: IllegalStateException) {
+            // Android has started it again by itself and does not let it show anything.
+            false
+        }
+        if (!isAllowed || known == null || !isWanted(this)) {
             stopSelf()
             return START_NOT_STICKY
         }
@@ -179,6 +186,8 @@ class MediaService : Service() {
         main.postDelayed(::connect, RETRY, pause)
     }
 
+    /** No permission is asked for: a notification of a media session does not need it, and any other can stay away. */
+    @SuppressLint("NotificationPermission")
     private fun show(problem: Int?) {
         this.problem = problem
         getSystemService(NotificationManager::class.java).notify(1, notification())

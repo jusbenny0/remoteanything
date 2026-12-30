@@ -28,7 +28,7 @@ object Outside {
     /** Several presses in a row share a connection. After a longer pause Android may have stopped the app. */
     private const val PAUSE = 8_000L
     private val worker = Executors.newSingleThreadExecutor()
-    private val main = Handler(Looper.getMainLooper())
+    private val main by lazy { Handler(Looper.getMainLooper()) }
     private var link: Link? = null
     private var owner: Computer? = null
     private var usedAt = 0L
