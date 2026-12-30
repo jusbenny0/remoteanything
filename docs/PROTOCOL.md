@@ -22,16 +22,15 @@ After changing a message, regenerate it with `scripts/update-schema.sh`.
 | Messages | up to 64 KiB, UTF-8 JSON; binary frames are an error |
 | Keep-alive | WebSocket ping from the server after 15 s of silence; a client silent for 45 s is disconnected. While it holds a key or button down, the server pings every second and disconnects after 5 s, which releases everything |
 | `Host` header | the address used, or the computer's own name; anything else is refused |
-| `Origin` header | absent, or `https://` plus the `Host` header as React Native sends it; anything else is refused, so that no web page can use a browser as a bridge |
+| `Origin` header | absent, or `https://` plus the `Host` header, as the client served by the agent itself sends it; anything else is refused, so that no other web page can use a browser as a bridge |
 
 The server certificate is self-signed. **Clients pin its fingerprint** (SHA-256
 of the DER certificate) instead of checking a name or an authority, but must
 still let TLS verify the handshake signature. DNS-SD data is unauthenticated:
 use it to find addresses, never to learn a fingerprint to trust.
 
-*React Native:* the built-in `WebSocket` cannot pin a self-signed certificate
-from JavaScript. The app needs a small Kotlin module that gives the OkHttp
-client a trust manager comparing the fingerprint. Messages stay in TypeScript.
+*Web pages* cannot pin, because a browser does not show them the certificate.
+What they do instead, and what that costs, is in [WEB.md](WEB.md).
 
 Binary values are **base64url without padding**. Nonces and keys have 32 bytes.
 
@@ -69,13 +68,15 @@ Receivers ignore unknown fields. Unknown message types are `bad_request`.
 The first server message is
 
 ```json
-{"type": "hello", "protocol": 1, "server_id": "…", "server_name": "desk", "nonce": "…"}
+{"type": "hello", "protocol": 1, "server_id": "…", "server_name": "desk", "fingerprint": "…", "nonce": "…"}
 ```
 
 `protocol` is the version the server speaks; `pair.request` and `auth` repeat
 the version of the client. A mismatch gives `unsupported_protocol`. New
 optional fields and message types do not change the number; anything that
 breaks an old client does. `nonce` is fresh for every connection.
+`fingerprint` is only for web pages, which cannot see the certificate. A client
+that can see it must use what it saw and ignore this field: a relay would lie.
 
 ## Hash function
 
@@ -103,18 +104,19 @@ code       = first 8 bytes of H("remoteanything/1 code", transcript), as a big-e
 device_id  = first 16 bytes of H("remoteanything/1 device", device_key), in lowercase hex
 ```
 
-`fingerprint` is that of the certificate **the client saw**.
+`fingerprint` is that of the certificate **the client saw**. A web page uses the
+one from the QR code, or from `hello` when pairing by code.
 
 **QR.** The code contains
-`remoteanything://pair?v=1&fp=<fingerprint>&s=<16 byte secret>&a=<host:port>&a=…`.
-The client connects to the addresses until one works and must refuse any other
+`https://<host:port>/#pair?v=1&fp=<fingerprint>&s=<16 byte secret>`, which opens
+the web client. A native client connects to `host:port` and must refuse any other
 certificate. The secret works once and dies with the window.
 
 **PIN.** For devices that cannot scan. The client does not know the
 certificate yet, so after step 4 it shows `code` and the person **types it on
 the computer**, which never displays it. Someone relaying the connection has a
 different certificate on each side and therefore different codes, so the
-computer refuses; the commitment stops them from searching for a matching one.
+computer refuses (not if the client is a web page, see [WEB.md](WEB.md)); the commitment stops them from searching for a matching one.
 Such a relay could still tell the client that all went well. The client must
 therefore store the fingerprint only after `pair.done` **and** after its user
 confirmed that the computer reported success.
@@ -144,7 +146,8 @@ minute (`rate_limited`). When a device is removed or a connection ends, its
 waiting requests are dropped, running ones are stopped and held keys released.
 
 Clients should remember `addresses` and try them in order when the network
-changes; the fingerprint proves that it is still the same computer.
+changes; the fingerprint proves that it is still the same computer. Web pages
+cannot, they stay with the address they were opened from.
 
 ## Requests
 
