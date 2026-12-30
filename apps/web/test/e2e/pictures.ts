@@ -1,0 +1,56 @@
+/**
+ * Pictures of every screen for a person to look at, in test/output.
+ * node test/e2e/pictures.ts [part of a name]
+ */
+import { mkdir } from "node:fs/promises";
+import { join } from "node:path";
+import type { BrowserContextOptions, Page } from "playwright-core";
+import { launch, Phone } from "./phone.ts";
+
+const OUTPUT = join(import.meta.dirname, "../output");
+
+const DEVICES: Record<string, BrowserContextOptions> = {
+  small: { viewport: { width: 360, height: 800 }, deviceScaleFactor: 2 },
+  phone: { viewport: { width: 412, height: 915 }, deviceScaleFactor: 2 },
+  side: { viewport: { width: 915, height: 412 }, deviceScaleFactor: 2 },
+  tablet: { viewport: { width: 800, height: 1180 } },
+  computer: { viewport: { width: 1280, height: 800 } },
+};
+
+const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
+  mouse: async () => {},
+  menu: async (page) => {
+    const button = page.locator(".menu-button");
+    if (await button.isVisible()) await button.click();
+  },
+  settings: async (page) => {
+    const button = page.locator(".menu-button");
+    if (await button.isVisible()) await button.click();
+    await page.getByRole("button", { name: /Settings|Nastavení/ }).click();
+  },
+};
+
+const wanted = process.argv[2] ?? "";
+const browser = await launch("chromium");
+await mkdir(OUTPUT, { recursive: true });
+for (const [device, options] of Object.entries(DEVICES)) {
+  for (const colorScheme of ["light", "dark"] as const) {
+    // Czech in the dark, so that both are seen without doubling the pictures.
+    const locale = colorScheme === "dark" ? "cs-CZ" : "en-GB";
+    const names = Object.keys(SCREENS).filter((screen) => `${screen}-${device}-${colorScheme}`.includes(wanted));
+    if (names.length === 0) continue;
+    const phone = await Phone.open(browser, { ...options, colorScheme, locale });
+    await phone.pair();
+    for (const screen of names) {
+      await phone.page.goto("about:blank");
+      await phone.page.goto(phone.address);
+      await phone.page.locator(".dock").waitFor();
+      await SCREENS[screen]!(phone.page);
+      await phone.page.waitForTimeout(350);
+      await phone.page.screenshot({ path: join(OUTPUT, `${screen}-${device}-${colorScheme}.png`) });
+    }
+    if (phone.problems.length) console.error(device, colorScheme, phone.problems);
+    await phone.close();
+  }
+}
+await browser.close();

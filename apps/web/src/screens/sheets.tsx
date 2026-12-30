@@ -1,0 +1,156 @@
+import type { ComponentChildren } from "preact";
+import { useEffect, useState } from "preact/hooks";
+import { computer, link, session } from "../state/link.ts";
+import { close } from "../state/route.ts";
+import type { Settings } from "../state/settings.ts";
+import { change, settings } from "../state/settings.ts";
+import { useText } from "../state/text.ts";
+import { useValue } from "../state/value.ts";
+import { Sheet } from "../ui/dialog.tsx";
+
+export function Sheets() {
+  const text = useText();
+  return (
+    <>
+      <Sheet name="computer" label={session.computer?.name ?? text.computer}>
+        <ComputerSheet />
+      </Sheet>
+      <Sheet name="settings" label={text.settings}>
+        <SettingsSheet />
+      </Sheet>
+      <Sheet name="status" label={text.status}>
+        <StatusSheet />
+      </Sheet>
+    </>
+  );
+}
+
+function ComputerSheet() {
+  const text = useText();
+  const [sure, setSure] = useState(false);
+  const forget = () => {
+    close();
+    session.forget();
+  };
+  return (
+    <>
+      <Fact label={text.address}>{location.host}</Fact>
+      <button type="button" class="button danger" onClick={() => (sure ? forget() : setSure(true))}>
+        {sure ? text.forgetSure : text.forget}
+      </button>
+    </>
+  );
+}
+
+function StatusSheet() {
+  const text = useText();
+  const state = useValue(link);
+  const delay = useDelay();
+  return (
+    <>
+      <Fact label={text.status}>{state.is === "ready" ? text.connected : text.notConnected}</Fact>
+      <Fact label={text.address}>{location.host}</Fact>
+      <Fact label={text.delay}>{delay === null ? "–" : `${delay} ms`}</Fact>
+      {state.is === "ready" && (
+        <Fact label={text.permissions}>
+          {[...state.permissions].map((name) => text.permission[name] ?? name).join(", ")}
+        </Fact>
+      )}
+    </>
+  );
+}
+
+/** Time to the computer and back, measured every second. */
+function useDelay(): number | null {
+  const [delay, setDelay] = useState<number | null>(null);
+  useEffect(() => {
+    const measure = async () => {
+      const began = performance.now();
+      const answered = await computer()?.alive();
+      setDelay(answered ? Math.round(performance.now() - began) : null);
+    };
+    void measure();
+    const timer = setInterval(measure, 1_000);
+    return () => clearInterval(timer);
+  }, []);
+  return delay;
+}
+
+function Fact({ label, children }: { label: string; children: ComponentChildren }) {
+  return (
+    <dl class="row">
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </dl>
+  );
+}
+
+function SettingsSheet() {
+  const text = useText();
+  return (
+    <>
+      <Slider name="pointerSpeed" label={text.pointerSpeed} />
+      <Slider name="scrollSpeed" label={text.scrollSpeed} />
+      <Switch name="naturalScroll" label={text.naturalScroll} />
+      <Switch name="mouseButtons" label={text.mouseButtons} />
+      {"vibrate" in navigator && <Switch name="vibration" label={text.vibration} />}
+      <Choice
+        name="theme"
+        label={text.theme}
+        options={{ auto: text.automatic, light: text.light, dark: text.dark }}
+      />
+      <Choice
+        name="language"
+        label={text.language}
+        options={{ auto: text.automatic, cs: "Čeština", en: "English" }}
+      />
+    </>
+  );
+}
+
+function Slider({ name, label }: { name: "pointerSpeed" | "scrollSpeed"; label: string }) {
+  const value = useValue(settings)[name];
+  return (
+    <label class="row">
+      <span>{label}</span>
+      <input
+        type="range"
+        min="0.4"
+        max="3"
+        step="0.1"
+        value={value}
+        onInput={(event) => change({ [name]: Number(event.currentTarget.value) })}
+      />
+    </label>
+  );
+}
+
+function Switch({ name, label }: { name: "naturalScroll" | "mouseButtons" | "vibration"; label: string }) {
+  const value = useValue(settings)[name];
+  return (
+    <label class="row">
+      <span>{label}</span>
+      <input type="checkbox" role="switch" checked={value} onChange={() => change({ [name]: !value })} />
+    </label>
+  );
+}
+
+function Choice<K extends "theme" | "language">(props: {
+  name: K;
+  label: string;
+  options: Record<Settings[K], string>;
+}) {
+  const value = useValue(settings)[props.name];
+  return (
+    <label class="row">
+      <span>{props.label}</span>
+      <select value={value} onChange={(event) => change({ [props.name]: event.currentTarget.value })}>
+        {Object.entries<string>(props.options).map(([option, name]) => (
+          <option key={option} value={option}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
