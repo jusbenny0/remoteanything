@@ -340,7 +340,11 @@ not while the session is locked.
 and are never absolute. Which folders are allowed is set on the computer.
 Nothing outside of them is reachable: `..` and symbolic links are `not_found`,
 also if one appears between the check and the use. The `name` of an upload is a
-single name. `files.open` refuses programs, scripts and `.desktop` files.
+single name that does not begin with a dot. `files.open` refuses programs,
+scripts and `.desktop` files, judged by the ending and the first bytes. It shows
+the file with the application the desktop uses for it. That application gets a
+path, so for `files.open` alone, a program that already runs as the same user
+could still replace the file between the check and the use.
 
 **Links.** `links.create` returns `/#run?s=<secret>`, once; the computer stores
 only its hash. Behind the address of the computer this is a link for a shortcut,

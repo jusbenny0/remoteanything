@@ -40,6 +40,9 @@ pub struct Config {
     /// used either way.
     pub interfaces: Vec<String>,
     pub discovery: Announce,
+    /// Folders for devices with the permission `files`, else Downloads,
+    /// Documents and so on.
+    pub folders: Option<Vec<String>>,
     /// Use a certificate for the Tailscale name that browsers trust. Puts that
     /// name into public logs.
     pub tailscale_https: bool,
@@ -67,6 +70,7 @@ impl Default for Config {
             networks: Networks::Home,
             interfaces: Vec::new(),
             discovery: Announce::Home,
+            folders: None,
             tailscale_https: false,
             tailscale_socket: crate::tailscale::SOCKET.into(),
             power_dry_run: false,

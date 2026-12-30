@@ -670,8 +670,8 @@ async fn permissions_change_at_once() {
         c.authenticate(&device).await.unwrap();
         c
     };
-    let list = || Request::FilesList { path: String::new(), hidden: false, after: None };
-    assert_eq!(code(connect().await.request(list()).await.unwrap_err()), ErrorCode::Unavailable);
+    let list = || Request::FilesList { path: "no such folder".into(), hidden: false, after: None };
+    assert_eq!(code(connect().await.request(list()).await.unwrap_err()), ErrorCode::NotFound);
     assert!(pc.app.permit(&id, &private, false).unwrap());
     let mut c = connect().await;
     assert_eq!(code(c.request(list()).await.unwrap_err()), ErrorCode::Forbidden);

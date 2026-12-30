@@ -5,14 +5,16 @@ use std::convert::Infallible;
 use std::net::SocketAddr;
 use std::path::PathBuf;
 
-use http_body_util::Full;
+use http_body_util::combinators::UnsyncBoxBody;
+use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper::header::{self, HeaderMap, HeaderName, HeaderValue};
 use hyper::{Method, StatusCode, Uri};
+use remoteanything_protocol::message::ErrorCode;
 use sha2::{Digest, Sha256};
 
 pub type Request = hyper::Request<hyper::body::Incoming>;
-pub type Response = hyper::Response<Full<Bytes>>;
+pub type Response = hyper::Response<UnsyncBoxBody<Bytes, std::io::Error>>;
 
 /// Files of the client by path, without a leading slash.
 const EMBEDDED: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/web.rs"));
@@ -59,7 +61,7 @@ impl Client {
             unchanged
         } else {
             // hyper leaves out the body for HEAD.
-            Response::new(Full::new(bytes))
+            Response::new(whole(bytes))
         };
         let own = response.headers_mut();
         own.insert(header::CONTENT_TYPE, HeaderValue::from_static(kind));
@@ -109,9 +111,35 @@ fn protect(headers: &mut HeaderMap, host: &str) {
     }
 }
 
+fn whole(bytes: impl Into<Bytes>) -> UnsyncBoxBody<Bytes, std::io::Error> {
+    Full::new(bytes.into()).map_err(|never| match never {}).boxed_unsync()
+}
+
+/// For what nobody else should ever see again.
+pub fn private(headers: &mut HeaderMap) {
+    for (name, value) in [
+        ("cache-control", "no-store"),
+        ("x-content-type-options", "nosniff"),
+        ("cross-origin-resource-policy", "same-origin"),
+        ("referrer-policy", "no-referrer"),
+    ] {
+        headers.insert(HeaderName::from_static(name), HeaderValue::from_static(value));
+    }
+}
+
+/// An error of a request that the client makes over HTTPS.
+pub fn failure(status: StatusCode, code: ErrorCode, message: &str) -> Response {
+    let mut response =
+        Response::new(whole(serde_json::json!({"code": code, "message": message}).to_string()));
+    *response.status_mut() = status;
+    response.headers_mut().insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+    private(response.headers_mut());
+    response
+}
+
 /// A short answer for people, without anything of the client.
 pub fn plain(status: StatusCode, text: &'static str) -> Response {
-    let mut response = Response::new(Full::from(text));
+    let mut response = Response::new(whole(text));
     *response.status_mut() = status;
     let headers = response.headers_mut();
     headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("text/plain; charset=utf-8"));
@@ -122,7 +150,7 @@ pub fn plain(status: StatusCode, text: &'static str) -> Response {
 /// A picture for `<img>`. Should somebody open one directly, a script in an SVG
 /// still does nothing.
 pub fn picture(kind: &'static str, bytes: Vec<u8>) -> Response {
-    let mut response = Response::new(Full::from(bytes));
+    let mut response = Response::new(whole(bytes));
     for (name, value) in [
         ("content-type", kind),
         ("content-security-policy", "default-src 'none'; style-src 'unsafe-inline'; sandbox"),
