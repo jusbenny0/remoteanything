@@ -15,13 +15,14 @@
 | Part | |
 |---|---|
 | Agent | pairing, mouse, keyboard, media, volume, power, applications, windows, programs, files, clipboard, screen, Wake on LAN |
-| Web client | all of this on the phone, light and dark, English and Czech |
+| Web client | all of this on the phone, light and dark, six colours, English and Czech |
 | Remotes | the format, 72 ready-made ones, an editor on the phone, scripts with approval |
 | Links | a button as a link, QR code or NFC tag |
 | Assistants | use remotes and draft new ones over MCP |
-| Installing | one command, ready-made programs for x86_64 Linux |
-| Updates | the agent finds and installs signed releases, and goes back if one does not start; no button on the phone yet |
-| Android app | checks the certificate of the computer, volume buttons; no download yet |
+| Installing | packages for Fedora, Debian and Ubuntu, or one command; ready-made programs for x86_64 Linux |
+| Window | choosing the home network, connecting phones, checking what is wrong; an icon next to the clock |
+| Updates | the agent finds and installs signed releases, and goes back if one does not start; one tap on the phone. Not tried with a real release yet |
+| Android app | checks the certificate of the computer, one pairing for home and Tailscale, finds a changed address, volume buttons |
 
 "Done" means that it is in the program and has tests. What was tried on a real
 computer is KDE Plasma 6.8 on Wayland: pairing, mouse, keyboard including Czech,
@@ -34,9 +35,7 @@ media, volume, remotes and MCP. Power actions were only tried as dry runs.
 - Trying it on iPhones, on desktops other than Plasma, and with a real certificate
   from Tailscale.
 - What a page in a browser cannot do, so it needs the app: widgets, tiles in the
-  quick settings, a remote floating over other apps, infrared, a watch, finding
-  computers by itself, and going over from Wi-Fi to Tailscale without pairing again.
-- Pairing in a window instead of a terminal.
+  quick settings, a remote floating over other apps, infrared, a watch.
 
 ## Goal for the setup
 

@@ -4,11 +4,11 @@
 
 | | |
 |---|---|
-| [Setup](SETUP.md) | installing, connecting phones, permissions, settings, updates, removing |
+| [Setup](SETUP.md) | installing, the window, connecting phones, permissions, settings, updates, removing |
 | [Away from home](TAILSCALE.md) | step by step with Tailscale, on the computer and the phone |
 | [Troubleshooting](TROUBLESHOOTING.md) | the phone does not reach the computer, warnings, firewall |
 | [Ready-made remotes](CATALOGUE.md) | which there are and what they need |
-| [Android app](ANDROID.md) | what it adds to the browser, building it |
+| [Android app](ANDROID.md) | installing it, what it adds to the browser, building it |
 | [Your own remotes](REMOTES.md) | the file format, scripts, approval, assistants |
 
 ## How it works
@@ -28,6 +28,7 @@
 | `crates/protocol` | messages, pairing maths, format of remotes |
 | `crates/daemon` | `remoteanythingd`, the agent that runs on the computer |
 | `crates/cli` | `ractl`, the command for pairing, devices, approvals and checks |
+| `crates/window` | the window and the icon next to the clock |
 | `crates/local` | how programs on the same computer reach the agent |
 | `crates/mcp` | `remoteanything-mcp`, lets an assistant use and draft remotes |
 | [`apps/web`](../apps/web/README.md) | the page on the phone |

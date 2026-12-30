@@ -17,48 +17,72 @@ RemoteAnything turns your phone into a remote control for your computer.
 - **The computer itself.** Start programs, switch windows, send files both ways,
   copy text between the two, see the screen, lock it or shut it down.
 
-It is free and open source. There is no account and no paid version. Nothing is
-installed on the phone: it opens a page that your computer serves.
+It is free and open source. There is no account and no paid version. Nothing has
+to be installed on the phone: it opens a page that your computer serves. For
+Android there is also [an app](docs/ANDROID.md).
 
 ## Install
 
-1. **On the computer**, open a terminal and run this as yourself, not as root:
+You need a computer with Linux and a phone on the same Wi-Fi.
 
-   ```sh
-   curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/install.sh | sh
-   ```
+### Without a terminal
 
-2. **Answer its questions.** Choose your home network. It may ask for your
-   password once.
-3. **Scan the code** it shows with the camera of the phone, which has to be on the
-   same Wi-Fi. The browser warns once; [this is why](docs/TROUBLESHOOTING.md#the-browser-warns-about-the-certificate).
-   Then confirm the phone on the computer.
+1. **Download the package** on the computer:
+   - [for Fedora](https://github.com/jusbenny0/remoteanything/releases/latest/download/remoteanything-x86_64.rpm) (`.rpm`)
+   - [for Debian and Ubuntu](https://github.com/jusbenny0/remoteanything/releases/latest/download/remoteanything-amd64.deb) (`.deb`)
+2. **Open the file** with a double click and install it. The system may say that it
+   does not know where the package comes from, because it is not signed.
+   [How to check it](docs/SETUP.md#signatures).
+3. **Open RemoteAnything** from the menu of applications. Choose your home network,
+   then *Continue*. It may ask for your password once.
+4. **Scan the code** in the window with the camera of the phone. The browser warns
+   once; [this is why](docs/TROUBLESHOOTING.md#the-browser-warns-about-the-certificate).
+5. If the phone shows the same number as the computer, choose **Allow**.
 
-To connect another phone later, run `ractl pair`. To remove everything, run
-`remoteanything-uninstall`.
+### With a command
+
+For Arch, and for anybody who prefers it. Run this in a terminal as yourself, not
+as root:
+
+```sh
+curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/install.sh | sh
+```
+
+If `curl` is missing, install it first, on Debian and Ubuntu with
+`sudo apt install curl`. The window opens by itself; go on with step 3 above.
+
+### Later
+
+- **Another phone:** open RemoteAnything and choose *Connect a phone*.
+- **A new version:** the phone tells you. If you installed with the command, choose
+  *Update* there. With a package, download the new one and
+  install it the same way.
+- **Removing:** remove the package `remoteanything` like any other program. After
+  the command, run `remoteanything-uninstall`. If the terminal says *command not
+  found*, write `~/.local/bin/` before it: `~/.local/bin/remoteanything-uninstall`.
 
 ## Where it works today
 
 | | Does it work? |
 |---|---|
 | Linux with KDE Plasma on Wayland | Yes. It is made and tried here. |
-| Linux with another desktop | Partly, and not tried much. Switching windows, logging out and noticing which program you use need Plasma. Typing needs [one setting](docs/SETUP.md#settings). |
+| Linux with another desktop | Partly, and not tried much. Switching windows, logging out and noticing which program you use need Plasma. Typing needs [one setting](docs/SETUP.md#settings). GNOME shows no icon next to the clock. |
 | Windows | Not yet. The part for Windows is [being written](docs/WINDOWS.md), and there is nothing to install. |
 | macOS | No. |
-| Android phone | Yes, in the browser. So far only first tries. An [app](docs/ANDROID.md) is in the source, but not ready to download. |
+| Android phone | Yes, in the browser. So far only first tries. The [app](docs/ANDROID.md) needs Android 10 or newer. |
 | iPhone | Not tried. Safari may refuse the connection without [a certificate from Tailscale](docs/TAILSCALE.md#without-the-browser-warning). |
 
 The ready-made programs need a 64-bit Intel or AMD computer with Fedora, Arch,
 Debian 12 or newer, or Ubuntu 22.04 or newer. You have to be logged in on the
 computer, and it must not be asleep.
 
-This is a young project. The latest release is 0.1.0; the pictures show 0.2.0,
-which is being prepared.
+This is a young project. Version 0.1.0 cannot update itself: install the new one
+over it once, either way.
 
 ## Security
 
-A phone can connect only after you allow it on the computer, and `ractl revoke`
-removes it at once. The connection is encrypted, and the computer listens only in
+A phone can connect only after you allow it on the computer. *Remove* in the
+window disconnects it at once. The connection is encrypted, and the computer listens only in
 the networks you chose as home and on Tailscale, never on the open internet. A
 connected phone can do almost everything you can do at the keyboard, so connect
 only your own, and do it at home.
@@ -68,6 +92,7 @@ only your own, and do it at home.
 - [Control it away from home](docs/TAILSCALE.md)
 - [When something does not work](docs/TROUBLESHOOTING.md)
 - [Installing, settings and removing in detail](docs/SETUP.md)
+- [Updates](docs/SETUP.md#updates)
 - [Ready-made remotes](docs/CATALOGUE.md) and [making your own](docs/REMOTES.md)
 - [All documentation](docs/README.md), also for developers
 

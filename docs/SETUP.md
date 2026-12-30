@@ -6,6 +6,29 @@ For the first steps see the [README](../README.md#install), for use away from ho
 
 ## Installing
 
+### Packages for Linux
+
+`remoteanything-x86_64.rpm` for Fedora and
+`remoteanything-amd64.deb` for Debian from 12 and Ubuntu from 22.04. Open the file
+with a double click, or run `sudo dnf install ./FILE` or `sudo apt install ./FILE`.
+Then open RemoteAnything from the menu of applications. They are not signed, so
+the system may say that it does not know where they come from; on Fedora plain
+`rpm -i` refuses them, `dnf` does not.
+
+A package starts nothing by itself: only a person who opens the window and
+continues there gets the agent. Removing the package ends it for those who are
+logged in and deletes the rules of the firewall and the access to the mouse and
+keyboard. Settings and paired phones stay.
+
+A package takes the place of a copy from [the command](#with-a-command): it removes that copy
+and goes on with the same settings, phones and rules. The other way round,
+`install.sh` stops beside a package. If somebody has another copy anyway, removing
+the package leaves it, the rules and the access alone.
+
+[Signatures](#signatures) tells how to check a package before it is installed.
+
+### With a command
+
 ```sh
 curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/install.sh | sh
 ```
@@ -26,27 +49,6 @@ are links to it. The version before stays until the next update.
 
 Needed: a systemd desktop session, libxkbcommon, WirePlumber (`wpctl`) for the
 volume. The ready made programs run on x86_64 with glibc 2.35 or newer.
-
-### Packages for Linux
-
-From the first release that has them: `remoteanything-x86_64.rpm` for Fedora and
-`remoteanything-amd64.deb` for Debian from 12 and Ubuntu from 22.04. Open the file
-with a double click, or run `sudo dnf install ./FILE` or `sudo apt install ./FILE`.
-Then open RemoteAnything from the menu of applications. They are not signed, so
-the system may say that it does not know where they come from; on Fedora plain
-`rpm -i` refuses them, `dnf` does not.
-
-A package starts nothing by itself: only a person who opens the window and
-continues there gets the agent. Removing the package ends it for those who are
-logged in and deletes the rules of the firewall and the access to the mouse and
-keyboard. Settings and paired phones stay.
-
-A package takes the place of a copy from the command above: it removes that copy
-and goes on with the same settings, phones and rules. The other way round,
-`install.sh` stops beside a package. If somebody has another copy anyway, removing
-the package leaves it, the rules and the access alone.
-
-[Signatures](#signatures) tells how to check a package before it is installed.
 
 ### Windows
 
@@ -392,7 +394,7 @@ before comes back. For that the agent writes `update-pending.json` into its stat
 directory and adds the user service `remoteanything-update.service` before it
 changes anything, and removes both at the end. Until then no other update begins.
 
-If the agent does not start even so, run the command from the top of this page.
+If the agent does not start even so, run [the command](#with-a-command) again.
 
 No step needs the administrator. When a new version needs
 `remoteanything-setup` again, the phone says so, and you run it at the computer.
@@ -402,8 +404,8 @@ The icon next to the clock changes to the new version by itself.
 An agent that runs from anywhere else than where this `install.sh` puts it only
 tells that there is a newer version. One from a package is updated with the new
 package, [the way it was installed](#packages-for-linux); `install.sh` stops there
-and prints the commands. Any other one is updated by the command from the top of
-this page.
+and prints the commands. Any other one is updated by
+[the command](#with-a-command).
 
 ### What this protects from
 
@@ -444,7 +446,7 @@ second prints 1.
 There is a second, empty place for the next key. To change it, put the new public
 key there, publish that version signed with the old key, and sign with the new
 one only when the agents have updated. Agents from before have to be updated with
-the command from the top of this page. The same is the only way when the private
+[the command](#with-a-command). The same is the only way when the private
 key is lost or stolen.
 
 ## Making a release

@@ -1,6 +1,8 @@
 # Troubleshooting
 
-Start on the computer, in a terminal:
+Start on the computer. Open RemoteAnything from the menu of applications: it says
+what is wrong, and often has a button that fixes it. *Network*, *More options*,
+*Check* looks at everything. The same in a terminal:
 
 ```sh
 ractl doctor
@@ -50,7 +52,7 @@ theirs confirmed by an authority. Your computer at home has nobody to confirm it
 it makes its own, and the browser does not know it. This warning is expected **once,
 when you connect the phone at home**.
 
-**How to check it.** `ractl pair` prints a long number, the SHA-256 fingerprint. The
+**How to check it.** The window under the QR code, or `ractl pair`, shows a long number, the SHA-256 fingerprint. The
 warning, or the details of the certificate in the browser, show the same kind of
 number. If they are equal, you are talking to your own computer.
 
@@ -67,6 +69,9 @@ number. If they are equal, you are talking to your own computer.
 
 If you accepted a warning you should not have, remove the phone with
 `ractl devices` and `ractl revoke ID`, and connect it again at home.
+
+The [Android app](ANDROID.md) does not show this warning. It accepts only the
+certificate from the code you scanned.
 
 **The page opens but says that the connection failed.** The browser may accept the
 certificate for the page and refuse it for the connection. Safari on iPhones is said
@@ -136,9 +141,11 @@ Routers sometimes give a computer another address, for example after a power cut
 The old page then stops working. The phone has to be connected again, because a
 browser keeps what belongs to one address away from all others.
 
-1. Run `ractl pair` and scan the new code.
-2. Remove the old entry: `ractl devices` shows the list, `ractl revoke ID` removes
-   one.
+1. Open RemoteAnything on the computer, choose *Connect a phone* and scan the new
+   code.
+2. Remove the old entry there under *Phones*.
+
+The [Android app](ANDROID.md) looks for the new address in the home network by itself.
 
 So that it does not happen again, do one of these:
 
@@ -159,9 +166,18 @@ the address to somebody else. Do the same steps.
 | Volume | It needs `wpctl`, which belongs to WirePlumber. |
 | Files, clipboard, screen | They are off until you allow them: `ractl devices` shows the ID of the phone, then `ractl allow ID files clipboard screen`. |
 | Clipboard | It also needs the package `wl-clipboard`. |
-| Screen | It also needs [GStreamer](SETUP.md#pairing), and the computer asks which monitor it may show. |
+| Screen | It also needs [GStreamer](SETUP.md#pairing-in-a-terminal), and the computer asks which monitor it may show. |
 | Windows, logging out | They need KDE Plasma. |
 | A remote says it must be allowed first | Run the command that the phone shows, `ractl approve NAME`, on the computer. |
+
+## An update did not work
+
+If the new version does not start, the computer goes back to the one before by
+itself. If RemoteAnything does not start at all,
+[install it](../README.md#install) again. Your phones and settings stay. If the
+phone does not offer an update to the computer, it may have been connected before
+there were any: `ractl allow ID update` allows it. More is in
+[SETUP.md](SETUP.md#updates).
 
 ## Asking for help
 
