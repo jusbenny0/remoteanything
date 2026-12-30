@@ -522,7 +522,7 @@ key is lost or stolen.
 ## Making a release
 
 For maintainers. Set `version` in `Cargo.toml`, commit it, and push a tag with the
-same number, such as `v0.2.1`. GitHub builds the web client, checks that it is the
+same number, such as `v0.2.2`. GitHub builds the web client, checks that it is the
 one in the repository, builds the programs in Ubuntu 22.04 and attaches them to
 a draft of the release. Nobody can download it until you publish the draft.
 
@@ -530,11 +530,11 @@ Sign it before that, on the computer with the private key and from the source of
 the tag:
 
 ```sh
-gh release download v0.2.1 --dir release
-cp RemoteAnything-0.2.1.apk RemoteAnything-0.2.1.apk.sha256 release/
+gh release download v0.2.2 --dir release
+cp RemoteAnything-0.2.2.apk RemoteAnything-0.2.2.apk.sha256 release/
 scripts/describe-release.sh release >described && mv described release/remoteanything-x86_64-linux.json
 scripts/sign-release.sh release KEY.pem
-gh release upload v0.2.1 --clobber release/*.apk release/*.apk.sha256 release/*.json release/*.json.sig
+gh release upload v0.2.2 --clobber release/*.apk release/*.apk.sha256 release/*.json release/*.json.sig
 ```
 
 The second and third line add the Android app, which is signed with a key of its
