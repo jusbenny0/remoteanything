@@ -12,6 +12,7 @@ import { leave, open, overlay, parentOf, partsOf, place, sectionOf, visit } from
 import { settings } from "../state/settings.ts";
 import type { Text } from "../state/text.ts";
 import { language, useText } from "../state/text.ts";
+import { updating } from "../state/update.ts";
 import { useValue } from "../state/value.ts";
 import { isAllowed, isTool, nameOf } from "../tools/tools.ts";
 import { helpFor } from "./help.tsx";
@@ -100,6 +101,7 @@ export function Bar() {
   const state = useValue(link);
   const here = useValue(place);
   const problem = useValue(notice);
+  const isUpdating = useValue(updating);
   useValue(remotes);
   useValue(actions);
   useValue(settings);
@@ -128,7 +130,8 @@ export function Bar() {
             )}
           </>
         )}
-        {lost && (
+        {lost && isUpdating && <span>{text.updating}</span>}
+        {lost && !isUpdating && (
           <>
             <span>{text.noAnswer(session.computer?.name ?? "")}</span>
             <button type="button" class="link" onClick={() => session.retryNow()}>

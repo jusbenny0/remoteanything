@@ -9,6 +9,7 @@ import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { Icon } from "../ui/icon.tsx";
 import { Pick } from "../ui/pick.tsx";
+import { Version } from "./version.tsx";
 
 /** What is kept on this device: the pointer, the device itself, and how it all looks. */
 export function Settings() {
@@ -18,6 +19,7 @@ export function Settings() {
   const hasDevice = "vibrate" in navigator || hasVolumeKeys || canStayAwake || canBeWhole;
   return (
     <div class="list-page">
+      <Version first />
       <div class="group">
         <Slider name="pointerSpeed" label={text.pointerSpeed} max={5} onChange={setPointerSpeed} />
         <Slider name="scrollSpeed" label={text.scrollSpeed} max={3} onChange={(scrollSpeed) => change({ scrollSpeed })} />
@@ -43,6 +45,7 @@ export function Settings() {
         <Colours />
         <Choice name="language" label={text.language} options={{ auto: text.automatic, cs: "Čeština", en: "English" }} />
       </div>
+      <Version />
       {prompt && (
         <button type="button" class="button" onClick={() => void prompt.prompt().then(() => installing.set(null))}>
           {text.install}

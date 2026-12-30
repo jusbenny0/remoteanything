@@ -26,6 +26,7 @@ import { link, session, startSession } from "./state/link.ts";
 import { partsOf, place, startRouting } from "./state/route.ts";
 import { settings } from "./state/settings.ts";
 import { language } from "./state/text.ts";
+import { startUpdates } from "./state/update.ts";
 import { useValue } from "./state/value.ts";
 import { ToolView } from "./tools/tool.tsx";
 import { isTool } from "./tools/tools.ts";
@@ -119,6 +120,7 @@ async function begin(): Promise<void> {
   startDevice();
   startVolumeKeys();
   followAddresses();
+  startUpdates();
   session.subscribe(() => void (session.state.is === "ready" && refresh()));
   render(<App />, document.body);
   if (invitation) void session.pair(invitation);
