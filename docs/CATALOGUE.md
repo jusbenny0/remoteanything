@@ -47,8 +47,8 @@ frame controls.
 
 **Focused apps.** Keys always go to the focused window. Application IDs are
 suggestion hints. They cannot select a tab or focus an app. Focus a web
-video before using its keys. Use the documented default keymap. Number
-and punctuation keys assume a US layout unless the file says otherwise.
+video before using its keys. Use the documented default keymap. Digits
+and signs work in every layout of the computer, see [INPUT.md](INPUT.md#typing-text).
 Enable Emulate Numpad for Blender views. Assign the three Discord bindings
 listed in its file. Keep only one VLC instance open when mixing shortcuts
 and MPRIS. Terminal programs and browser sites cannot be identified reliably

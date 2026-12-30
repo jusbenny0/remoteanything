@@ -48,8 +48,13 @@ Known limits:
   `config.toml` names the active one, and there is no switching.
 - Physical modifier keys held down during typing affect the result.
 - Dead keys rely on the application combining them, as with a real keyboard.
-- Letters in combinations follow the active layout (`ctrl+z` is right on
-  QWERTZ); other characters use their position on a US keyboard.
+- Letters, digits and signs in combinations mean what they type (`ctrl+z` is
+  right on QWERTZ, `7` is a seven under `cz`). If a digit or a sign needs Shift
+  or AltGr in the active layout, a shortcut with Ctrl, Alt or Meta is pressed in
+  another configured layout that does without. With `cz` alone, Shift is held
+  too: Qt programs accept that, Chromium does not take `ctrl+shift+1` for
+  `ctrl+1`. What no layout has uses its position on a US keyboard.
+- Keys that are held (`key.event`, `hold`) use the position, except letters.
 
 ## Pointer
 

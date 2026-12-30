@@ -9,8 +9,8 @@ use std::collections::HashMap;
 
 use xkbcommon::xkb;
 
-const KEY_LEFTSHIFT: u16 = 42;
-const KEY_RIGHTALT: u16 = 100;
+pub const KEY_LEFTSHIFT: u16 = 42;
+pub const KEY_RIGHTALT: u16 = 100;
 /// Difference between XKB and evdev key codes.
 const XKB_OFFSET: u32 = 8;
 
@@ -127,12 +127,17 @@ impl Keyboard {
         self.strokes.get(&c).map(Vec::as_slice)
     }
 
-    /// Key that types this letter without modifiers.
-    pub fn letter_key(&self, c: char) -> Option<u16> {
+    /// The only stroke that a character needs.
+    pub fn single(&self, c: char) -> Option<Stroke> {
         match self.strokes(c)? {
-            [Stroke { key, shift: false, altgr: false }] => Some(*key),
+            [stroke] => Some(*stroke),
             _ => None,
         }
+    }
+
+    /// Key that types this letter without modifiers.
+    pub fn letter_key(&self, c: char) -> Option<u16> {
+        self.single(c).filter(|s| !s.shift && !s.altgr).map(|s| s.key)
     }
 }
 

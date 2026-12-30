@@ -510,6 +510,41 @@ fn combos_follow_the_layout_in_use() {
 }
 
 #[test]
+fn digits_and_signs_in_combos_mean_what_they_type() {
+    let (input, desktop) = desk();
+    const SHIFT: u16 = 42;
+    const CTRL: u16 = 29;
+    // Combination, keys under us, keys under cz and whether us is borrowed there.
+    let cases: [(&str, &[u16], &[u16], bool); 9] = [
+        ("7", &[8], &[SHIFT, 8], false),
+        ("shift+3", &[SHIFT, 4], &[100, 4], false),
+        ("-", &[12], &[53], false),
+        ("[", &[26], &[100, 26], false),
+        ("ctrl+-", &[CTRL, 12], &[CTRL, 53], false),
+        ("ctrl+shift+=", &[CTRL, SHIFT, 13], &[CTRL, 2], false),
+        ("ctrl+plus", &[CTRL, SHIFT, 13], &[CTRL, 2], false),
+        ("alt+shift+1", &[56, SHIFT, 2], &[56, SHIFT, 2], false),
+        // With Shift, a browser would not take it.
+        ("ctrl+1", &[CTRL, 2], &[CTRL, 2], true),
+    ];
+    for (combo, us, cz, borrowed) in cases {
+        for (layout, codes) in [(0, us), (1, cz)] {
+            let before = desktop.events().len();
+            desktop.set(|l| {
+                l.layout = layout;
+                l.switches.clear();
+            });
+            run(&input, 1, Input::Combo(combo.into())).unwrap();
+            let down = codes.iter().map(|k| Event::Key(*k, true));
+            let up = codes.iter().rev().map(|k| Event::Key(*k, false));
+            assert_eq!(desktop.events()[before..], down.chain(up).collect::<Vec<_>>(), "{combo} {layout}");
+            let switches: &[usize] = if borrowed && layout == 1 { &[0, 1] } else { &[] };
+            assert_eq!(desktop.0.lock().unwrap().switches, switches, "{combo} {layout}");
+        }
+    }
+}
+
+#[test]
 fn small_movements_add_up() {
     let (input, desktop) = desk();
     for _ in 0..4 {

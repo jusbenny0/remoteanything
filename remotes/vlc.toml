@@ -4,7 +4,7 @@
 # https://specifications.freedesktop.org/mpris-spec/latest/Player_Interface.html
 # https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
 # https://flathub.org/apps/org.videolan.VLC
-# Enable the VLC D-Bus interface. Use one instance for mixed MPRIS and keyboard control. Speed keys assume a US layout.
+# Enable the VLC D-Bus interface. Use one instance for mixed MPRIS and keyboard control.
 format = 1
 id = "vlc"
 name = "VLC"

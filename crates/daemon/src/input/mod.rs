@@ -18,7 +18,7 @@ use remoteanything_protocol::message::{Button, ErrorCode, Press};
 use crate::error::Failure;
 use layouts::Layouts;
 pub use queue::InputHandle;
-use typing::{Keyboard, LayoutName, Letter};
+use typing::{KEY_LEFTSHIFT, KEY_RIGHTALT, Keyboard, LayoutName, Letter, Stroke};
 
 const ABS_X: u16 = 0;
 const ABS_Y: u16 = 1;
@@ -65,6 +65,7 @@ pub enum Input {
         dx: f64,
         dy: f64,
     },
+    /// Letters, digits and signs mean what they type.
     Combo(String),
     Key(String, Press),
     Text(String),
@@ -257,6 +258,47 @@ impl Engine {
             return Ok(self.keyboards.get(current).and_then(|k| k.letter_key(c)).unwrap_or(fallback));
         }
         Ok(fallback)
+    }
+
+    /// Keys of a combination, and the layout in which they mean it.
+    fn combo(&mut self, names: &[String]) -> Result<(usize, Vec<u16>), Failure> {
+        if let Some((layout, held, stroke)) = self.sign(names) {
+            let mut codes = held.iter().map(|name| self.code(name)).collect::<Result<Vec<_>, _>>()?;
+            for (needed, code) in [(stroke.shift, KEY_LEFTSHIFT), (stroke.altgr, KEY_RIGHTALT)] {
+                if needed && !codes.contains(&code) {
+                    codes.push(code);
+                }
+            }
+            codes.push(stroke.key);
+            return Ok((layout, codes));
+        }
+        let codes = names.iter().map(|name| self.code(name)).collect::<Result<_, _>>()?;
+        Ok((self.active, codes))
+    }
+
+    /// How to press a digit or a sign: the layout, the other keys, the stroke.
+    /// `None` leaves it to the position on a US keyboard.
+    fn sign<'a>(&mut self, names: &'a [String]) -> Option<(usize, Vec<&'a str>, Stroke)> {
+        let (last, held) = names.split_last()?;
+        let is_shift = |name: &&str| ["shift", "rightshift"].contains(name);
+        let mut others: Vec<&str> = held.iter().map(String::as_str).filter(|n| !is_shift(n)).collect();
+        let shift = others.len() < held.len() || last == "plus";
+        let shortcut = !others.is_empty();
+        // `ctrl+shift+=` is a shortcut for +, but `alt+shift+1` is one for 1.
+        let keep_shift = shift && shortcut && last.chars().all(|c| c.is_ascii_digit());
+        let c = keys::sign(last, shift && !keep_shift)?;
+        let current = self.refresh_layouts().ok()?;
+        let find = |layout: usize| Some((layout, self.keyboards.get(layout)?.single(c)?));
+        // Some programs take Shift or AltGr for a part of the shortcut and some
+        // do not, so another layout that can do without them is better.
+        let clear = |(_, s): &(usize, Stroke)| !s.altgr && (shift || !s.shift);
+        let order = || std::iter::once(current).chain((0..self.keyboards.len()).filter(|i| *i != current));
+        let best = if shortcut { order().filter_map(find).find(clear) } else { None };
+        let (layout, stroke) = best.or_else(|| find(current))?;
+        if keep_shift {
+            others.push("shift");
+        }
+        Some((layout, others, stroke))
     }
 
     /// Compiles the layouts again if they changed; returns the active one.
