@@ -7,6 +7,7 @@ id = "gimp"
 name = "GIMP"
 description = "Inspect an image without editing it."
 apps = ["org.gimp.GIMP", "gimp"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

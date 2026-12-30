@@ -174,7 +174,7 @@ impl App {
         }
         // Before looking at the control, so that a change in between shows.
         let hash = self.remotes.get(&remote)?.hash;
-        let found = self.control(caller, &remote, &control, value.as_ref()).await?;
+        let (found, _) = self.control(caller, &remote, &control, value.as_ref()).await?;
         found.actions_with(value.as_ref()).map_err(Failure::bad_request)?;
         let (secret, created) = (files::random::<32>(), files::unix_time());
         let link = Link {

@@ -8,6 +8,7 @@ id = "mpv"
 name = "mpv"
 description = "Watch a video with the default input bindings."
 apps = ["io.mpv.Mpv", "mpv"]
+focus = true
 permissions = ["input", "audio"]
 
 [[rows]]

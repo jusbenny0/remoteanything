@@ -19,8 +19,9 @@
 format = 1
 id = "browser"
 name = "Browser"
-description = "Navigate Firefox, Chrome, Chromium, Edge or Opera with the browser focused."
+description = "Navigate Firefox, Chrome, Chromium, Edge, Opera or Brave."
 apps = ["org.mozilla.firefox", "com.google.Chrome", "com.opera.Opera", "com.microsoft.Edge", "firefox", "google-chrome", "org.chromium.Chromium", "chromium", "chromium-browser", "microsoft-edge", "opera", "brave-browser", "com.brave.Browser"]
+focus = true
 permissions = ["input"]
 
 [[rows]]
@@ -53,7 +54,7 @@ controls = [
 
 [translations.cs]
 "Browser" = "Prohlížeč"
-"Navigate Firefox, Chrome, Chromium, Edge or Opera with the browser focused." = "Ovládá Firefox, Chrome, Chromium, Edge nebo Operu, když je prohlížeč aktivní."
+"Navigate Firefox, Chrome, Chromium, Edge, Opera or Brave." = "Ovládá Firefox, Chrome, Chromium, Edge, Operu nebo Brave."
 "Back" = "Zpět"
 "Reload" = "Načíst znovu"
 "Forward" = "Vpřed"

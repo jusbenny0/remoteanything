@@ -6,6 +6,7 @@ id = "blender"
 name = "Blender timeline"
 description = "Review animation with the Blender keymap and Space set to Play."
 apps = ["org.blender.Blender", "blender"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

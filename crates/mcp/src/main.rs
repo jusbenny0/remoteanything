@@ -135,6 +135,7 @@ fn script(args: ScriptArgs) -> Remote {
         description,
         icon: None,
         apps: Default::default(),
+        focus: false,
         permissions: BTreeSet::from([Permission::Command]),
         http_hosts: BTreeSet::new(),
         rows: vec![Row { more: false, controls: vec![run] }],

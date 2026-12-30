@@ -33,8 +33,14 @@ invoke. Include every row in the approval preview.
 
 `apps` contains desktop IDs without the `.desktop` suffix or window classes.
 Clients use it to offer the remote that fits the active window.
-A match does not focus a window or route key presses. A browser ID cannot
-identify a particular tab.
+A browser ID cannot identify a particular tab.
+
+With `focus = true`, `keys` and `text` are only for `apps`. Before each of them
+the agent looks which window is in front. If it is not one of theirs, their last
+used window comes to the front first; without one nothing is pressed and the
+answer is `not_found`. This needs KDE Plasma. Other desktops do not tell which
+window is in front, so there the keys go to it as they do without `focus`. It
+does not cover what the phone presses itself: `hold`, `keyboard` and `touchpad`.
 
 ```toml
 format = 1
@@ -59,7 +65,7 @@ controls = [
 ]
 ```
 
-For these two actions, `player` matches a whole MPRIS ID or a family of
+For the actions `media`, `media_seek` and `media_volume`, `player` matches a whole MPRIS ID or a family of
 instances separated by a dot. For example, `vlc` matches `vlc.instance42`
 and excludes `vlcx`. Prefer a playing match, then a paused match. If no
 match exists, return `not_found`. Omit `player` to choose among all players.
@@ -94,6 +100,7 @@ Launching the command can still fail after the check.
 | `text` | `text` | `input` |
 | `media` | `command`, as in the protocol; optional `player`: beginning of its ID, such as `vlc` | `media` |
 | `media_seek` | signed `offset_ms`, optional `player` | `media` |
+| `media_volume` | `delta` from -1 to 1, added to the volume of the player itself; optional `player` | `media` |
 | `focus` | `app`: brings its last used window to the front, or starts it if the device has `launch` too | `windows` |
 | `volume` | `set = { level, delta, mute }` | `audio` |
 | `power` | `action` | `power` |

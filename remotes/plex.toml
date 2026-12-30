@@ -8,6 +8,7 @@ id = "plex"
 name = "Plex Media Player"
 description = "Control video in the classic Plex Media Player TV interface."
 apps = ["plexmediaplayer"]
+focus = true
 permissions = ["input", "audio"]
 
 [[rows]]

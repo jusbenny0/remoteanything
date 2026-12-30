@@ -6,6 +6,7 @@ id = "kdenlive"
 name = "Kdenlive"
 description = "Review a cut in the active monitor."
 apps = ["org.kde.kdenlive"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

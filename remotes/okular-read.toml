@@ -6,6 +6,7 @@ id = "okular-read"
 name = "Okular reading"
 description = "Turn pages or scroll a line at a time in normal view."
 apps = ["org.kde.okular"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

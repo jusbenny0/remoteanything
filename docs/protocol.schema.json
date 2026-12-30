@@ -98,6 +98,28 @@
           ]
         },
         {
+          "description": "Change the volume of the player itself, where 1 is all of it.",
+          "type": "object",
+          "properties": {
+            "delta": {
+              "type": "number",
+              "format": "double"
+            },
+            "do": {
+              "type": "string",
+              "const": "media_volume"
+            },
+            "player": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "delta"
+          ]
+        },
+        {
           "description": "Bring a window of an application to the front, or start it.",
           "type": "object",
           "properties": {
@@ -2920,6 +2942,10 @@
         },
         "description": {
           "type": "string"
+        },
+        "focus": {
+          "description": "Keys and text are meant for `apps`: one of their windows comes to the\nfront first, and without one nothing is pressed.",
+          "type": "boolean"
         },
         "format": {
           "description": "Version of this format, currently 1.",

@@ -85,6 +85,17 @@ impl Media {
         self.call(&id, "Seek", &(offset_ms.saturating_mul(1000))).await
     }
 
+    /// Makes the player itself louder or quieter.
+    pub async fn louder(&self, player: Option<Target<'_>>, delta: f64) -> Result<(), Failure> {
+        let id = self.choose(player).await?;
+        let bus = self.bus().await?;
+        let player = proxy(&bus, &id, "Player").await?;
+        let volume: zbus::Result<f64> = player.get_property("Volume").await;
+        let volume = volume.ok().filter(|v| v.is_finite());
+        let volume = volume.ok_or_else(|| Failure::unavailable(format!("{id} does not offer a volume")))?;
+        player.set_property("Volume", (volume + delta).clamp(0.0, 1.0)).await.map_err(Failure::failed)
+    }
+
     /// Changes what the player offers. All of it is checked before the first change.
     pub async fn set(&self, player: Option<Target<'_>>, change: &PlayerChange) -> Result<(), Failure> {
         change.validate().map_err(Failure::bad_request)?;

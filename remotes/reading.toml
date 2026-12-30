@@ -7,6 +7,7 @@ id = "reading"
 name = "Web reading"
 description = "Read a long page in Firefox."
 apps = ["org.mozilla.firefox", "firefox"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

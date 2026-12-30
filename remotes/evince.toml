@@ -6,6 +6,7 @@ id = "evince"
 name = "Evince"
 description = "Turn pages in GNOME Document Viewer."
 apps = ["org.gnome.Evince", "evince"]
+focus = true
 permissions = ["input"]
 
 [[rows]]

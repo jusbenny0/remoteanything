@@ -11,6 +11,7 @@ id = "okular"
 name = "Okular presentation"
 description = "Present the open PDF and step through it."
 apps = ["org.kde.okular"]
+focus = true
 permissions = ["input"]
 
 [[rows]]
