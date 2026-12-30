@@ -10,6 +10,7 @@ pub mod discovery;
 pub mod error;
 pub mod events;
 pub mod files;
+pub mod home;
 pub mod identity;
 pub mod input;
 pub mod limiter;

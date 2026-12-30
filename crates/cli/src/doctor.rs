@@ -79,7 +79,7 @@ pub fn computer(status: Option<&Status>, port: u16) -> Vec<Finding> {
         found.push(problem("volume needs wpctl, which belongs to WirePlumber", &[]));
     }
 
-    let addresses = net::listen_addresses(&[]).unwrap_or_default();
+    let addresses = net::sorted(&net::possible());
     let local: Vec<IpAddr> =
         addresses.iter().copied().filter(|ip| !ip.is_loopback() && !net::is_tailscale(*ip)).collect();
     if local.is_empty() {
@@ -92,13 +92,21 @@ pub fn computer(status: Option<&Status>, port: u16) -> Vec<Finding> {
     if let Some(s) = status {
         let listening: Vec<IpAddr> =
             s.listening.iter().filter_map(|a| a.parse::<SocketAddr>().ok()).map(|a| a.ip()).collect();
-        for ip in addresses.iter().filter(|ip| !listening.contains(ip)) {
+        if let Some(why) = s.local_problem.as_ref().filter(|_| !local.is_empty()) {
+            let text = format!("phones in the local network cannot connect: {why}");
+            let fix = ["remoteanything-setup   # at home, it asks which network that is"];
+            // On the way that is how it should be.
+            let elsewhere = listening.iter().any(|ip| net::is_tailscale(*ip));
+            found.push(if elsewhere { note(text, &fix) } else { problem(text, &fix) });
+        }
+        let expected = |ip: &&IpAddr| s.local_problem.is_none() || !local.contains(ip);
+        for ip in addresses.iter().filter(|ip| !listening.contains(ip)).filter(expected) {
             found.push(problem(
                 format!("the agent does not listen on {ip}: another program may use port {port}, or config.toml excludes it"),
                 &[&format!("ss -ltnp 'sport = :{port}'")],
             ));
         }
-        if let Some(p) = &s.discovery_problem {
+        if let Some(p) = s.discovery_problem.as_ref().filter(|_| s.local_problem.is_none()) {
             found.push(note(
                 format!("phones have to scan the QR code, they do not find the computer by themselves: {p}"),
                 &["remoteanything-setup --home NAME   # at home, with a name from: nmcli connection show"],
@@ -106,7 +114,9 @@ pub fn computer(status: Option<&Status>, port: u16) -> Vec<Finding> {
         }
     }
     found.push(tailscale());
-    found.extend(firewall(port));
+    // Where the agent does not listen, the firewall may stay closed.
+    let local = status.is_none_or(|s| s.local_problem.is_none());
+    found.extend(firewall(port, local));
     if status.is_some() && output(&["systemctl", "--user", "is-enabled", "remoteanything"]).is_none() {
         found.push(note("the agent does not start at login", &["systemctl --user enable remoteanything"]));
     }
@@ -140,11 +150,11 @@ fn tailscale() -> Finding {
     }
 }
 
-fn firewall(port: u16) -> Vec<Finding> {
+fn firewall(port: u16, local: bool) -> Vec<Finding> {
     let active = |unit| output(&["systemctl", "is-active", unit]).is_some();
     let mut found = Vec::new();
     if active("firewalld") {
-        found.extend(firewalld(port));
+        found.extend(firewalld(port, local));
     }
     if std::fs::read_to_string("/etc/ufw/ufw.conf").is_ok_and(|t| t.lines().any(|l| l == "ENABLED=yes")) {
         // Its rules are readable by the administrator only.
@@ -178,16 +188,15 @@ fn interface_zones(active: &str) -> BTreeMap<String, String> {
 }
 
 /// Checks the saved configuration, which is readable without a password.
-fn firewalld(port: u16) -> Vec<Finding> {
+fn firewalld(port: u16, local: bool) -> Vec<Finding> {
     let default = std::fs::read_to_string("/etc/firewalld/firewalld.conf")
         .ok()
         .and_then(|t| t.lines().find_map(|l| l.strip_prefix("DefaultZone=").map(|z| z.trim().to_string())))
         .unwrap_or_else(|| "public".into());
     let zones = interface_zones(&output(&["firewall-cmd", "--get-active-zones"]).unwrap_or_default());
-    let interfaces: BTreeSet<String> = net::listen_interfaces(&[])
-        .unwrap_or_default()
+    let interfaces: BTreeSet<String> = net::possible()
         .into_iter()
-        .filter(|(_, ip)| !ip.is_loopback())
+        .filter(|(_, ip)| !ip.is_loopback() && (local || net::is_tailscale(*ip)))
         .map(|(name, _)| name)
         .collect();
     let setup = match port {
@@ -268,7 +277,7 @@ pub async fn reach(address: &str) -> Finding {
             &["ractl doctor   # on that computer"],
         ),
         result => {
-            let own = net::listen_addresses(&[]).unwrap_or_default();
+            let own = net::sorted(&net::possible());
             let tail = own.iter().any(|ip| net::is_tailscale(*ip));
             if net::is_tailscale(target.ip()) {
                 return if tail {

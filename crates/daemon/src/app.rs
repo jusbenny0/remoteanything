@@ -2,6 +2,7 @@
 
 use std::collections::{BTreeSet, HashMap};
 use std::net::IpAddr;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -59,6 +60,10 @@ pub struct App {
     pub listening: Mutex<Vec<IpAddr>>,
     pub tailscale: Mutex<Option<Tailscale>>,
     pub discovery_problem: Mutex<Option<String>>,
+    /// Why nobody in the local network can connect.
+    pub local_problem: Mutex<Option<String>>,
+    /// Settings that are read again while running.
+    pub config_dir: PathBuf,
     next_owner: AtomicU64,
 }
 
@@ -189,6 +194,8 @@ impl App {
             listening: Mutex::default(),
             tailscale: Mutex::default(),
             discovery_problem: Mutex::default(),
+            local_problem: Mutex::default(),
+            config_dir: dirs.config.clone(),
             next_owner: AtomicU64::new(1),
         })
     }
@@ -258,7 +265,9 @@ impl App {
         let addresses = self.addresses();
         let Some(chosen) = chosen else {
             return addresses.into_iter().next().ok_or_else(|| {
-                Failure::unavailable("there is no network, or only one that the agent does not listen on")
+                let why = self.local_problem.lock().unwrap().clone();
+                let why = why.unwrap_or_else(|| "there is no network".into());
+                Failure::unavailable(format!("no phone can connect: {why}, see `ractl doctor`"))
             });
         };
         let port = self.config.port;
@@ -302,6 +311,7 @@ impl App {
             connected_devices: self.connections.lock().unwrap().len(),
             input_problem: input::problem(),
             discovery_problem: self.discovery_problem.lock().unwrap().clone(),
+            local_problem: self.local_problem.lock().unwrap().clone(),
         }
     }
 

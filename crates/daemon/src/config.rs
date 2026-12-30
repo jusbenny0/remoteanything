@@ -18,14 +18,26 @@ pub enum Announce {
     Off,
 }
 
+/// Local networks whose devices may connect. Tailscale does not depend on this.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Networks {
+    /// Only those chosen in `remoteanything-setup`.
+    Home,
+    /// All, including foreign ones.
+    Everywhere,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
     /// Name shown on the phone. Defaults to the host name.
     pub name: String,
     pub port: u16,
-    /// Network interfaces to listen on besides loopback. Empty means physical
-    /// ones and Tailscale. Public addresses are never used either way.
+    pub networks: Networks,
+    /// Network interfaces to listen on besides loopback, whatever network they
+    /// are in. Empty means `networks` and Tailscale. Public addresses are never
+    /// used either way.
     pub interfaces: Vec<String>,
     pub discovery: Announce,
     /// Only pretend to suspend, reboot and so on.
@@ -46,6 +58,7 @@ impl Default for Config {
         Config {
             name: if host.is_empty() { "computer" } else { host }.to_string(),
             port: remoteanything_protocol::DEFAULT_PORT,
+            networks: Networks::Home,
             interfaces: Vec::new(),
             discovery: Announce::Home,
             power_dry_run: false,

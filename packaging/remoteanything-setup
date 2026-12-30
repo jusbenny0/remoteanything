@@ -6,7 +6,9 @@
 #   remoteanything-setup [--home CONNECTION]... [--no-tailscale] [--print] [--port PORT]
 #
 # --home names a NetworkManager connection (name or UUID) that phones may use.
-# Without it, a terminal asks. No other network is opened. --print only shows
+# Without it, a terminal asks. No other network is opened, and in no other one
+# the agent listens; it reads the choice from home-networks next to config.toml.
+# --print only shows
 # the commands. The port is that of config.toml unless given; the previous one is
 # closed again.
 set -eu
@@ -29,10 +31,11 @@ while [ $# -gt 0 ]; do
     esac
     shift
 done
+config=${XDG_CONFIG_HOME:-$HOME/.config}
+# Called with sudo, the settings are still those of the person.
+[ -z "${SUDO_USER-}" ] || config=$(getent passwd "$SUDO_USER" | cut -d: -f6)/.config
+chosen=$config/remoteanything/home-networks
 if [ "$port" = config ]; then
-    config=${XDG_CONFIG_HOME:-$HOME/.config}
-    # Called with sudo, the settings are still those of the person.
-    [ -z "${SUDO_USER-}" ] || config=$(getent passwd "$SUDO_USER" | cut -d: -f6)/.config
     port=$(sed -nE 's/^[[:space:]]*port[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' \
         "$config/remoteanything/config.toml" 2>/dev/null | head -n 1)
     port=${port:-9797}
@@ -68,8 +71,12 @@ home_network() {
 ask_for_home() {
     list=$(nmcli --terse --fields UUID,TYPE connection show --active 2>/dev/null |
         sed -nE 's/^([0-9a-f-]+):(802-3-ethernet|802-11-wireless)$/\1/p')
-    [ -n "$list" ] || return 0
-    echo "Which of these networks is your home network? Phones will be let in there only."
+    if [ -z "$list" ]; then
+        echo "Note: NetworkManager shows no Wi-Fi or cable, so there is no home network to choose."
+        echo "See \"Network\" in docs/SETUP.md for other ways."
+        return 0
+    fi
+    echo "Which of these networks is your home network? Besides Tailscale, phones can connect there only."
     n=0
     for uuid in $list; do
         n=$((n + 1)) kind="Wi-Fi"
@@ -110,14 +117,40 @@ tailscale_rules() {
     done
 }
 
+# The agent has to know the home networks too, with or without a firewall.
+remember=
+home_networks() {
+    if [ -z "$homes" ] && [ "$print" = no ] && [ -t 0 ] && [ ! -s "$chosen" ]; then
+        ask_for_home
+    fi
+    while read -r home; do
+        [ -n "$home" ] || continue
+        uuid=$(home_network "$home") || exit 1
+        ! grep -q "^$uuid" "$chosen" 2>/dev/null || continue
+        # The name is only for people who read the file.
+        name=$(setting connection.id "$uuid" | tr -cd '[:alnum:] ._-')
+        echo "* listen for phones in \"$name\""
+        remember="$remember$uuid $name$newline"
+    done <<END
+$homes
+END
+}
+
+# Runs as the person, also when this was called with sudo.
+save_homes() {
+    set -- sh -c 'mkdir -p "${1%/*}" && printf %s "$2" >>"$1"' sh "$chosen" "$remember"
+    if [ "$(id -u)" = 0 ] && [ -n "${SUDO_USER-}" ]; then
+        runuser -u "$SUDO_USER" -- "$@"
+    else
+        "$@"
+    fi
+}
+
 firewalld() {
     zones=$etc/firewalld/zones
     default=$(sed -n 's/^DefaultZone=//p' "$etc/firewalld/firewalld.conf" 2>/dev/null || true)
     default=${default:-public}
 
-    if [ -z "$homes" ] && [ "$print" = no ] && [ -t 0 ] && [ ! -e "$zones/remoteanything.xml" ]; then
-        ask_for_home
-    fi
     # The network gets a zone of its own. Changing the zone it shares with all
     # other networks would open the port in every café too.
     from= attach=
@@ -173,6 +206,7 @@ END
     fi
 }
 
+home_networks
 before=$commands
 if systemctl is-active --quiet firewalld 2>/dev/null; then
     firewalld
@@ -186,13 +220,19 @@ elif grep -qx 'ENABLED=yes' "$etc/ufw/ufw.conf" 2>/dev/null; then
         add "ufw allow in on tailscale0 to any port $port proto tcp comment RemoteAnything"
     fi
     echo "Note: ufw cannot tell your home network from others, so it stays closed for phones on the"
-    echo "local network. For a computer that never leaves home, see docs/SETUP.md."
+    echo "local network. docs/SETUP.md has the rule that opens it; the agent itself still listens at"
+    echo "home only."
 fi
 
 if [ "$commands" != "$before" ]; then
     add "echo $port >'$record'"
 fi
 
+if [ -n "$remember" ] && [ "$print" = yes ]; then
+    printf '\nAdded to %s:\n\n%s' "$chosen" "$remember"
+elif [ -n "$remember" ]; then
+    save_homes
+fi
 if [ -z "$commands" ]; then
     echo "Nothing to do, no administrator password is needed."
     exit 0
