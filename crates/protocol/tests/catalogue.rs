@@ -208,7 +208,8 @@ fn sides(remote: &Remote, wanted: &str) -> Option<(f32, f32)> {
 // People press Next without looking, so nothing that ends the show is above it.
 fn check_end(remote: &Remote) {
     for end in ["end", "exit"] {
-        if let (Some(end), Some(next)) = (sides(remote, end), sides(remote, "next")) {
+        let next = sides(remote, "next").or_else(|| sides(remote, "forward"));
+        if let (Some(end), Some(next)) = (sides(remote, end), next) {
             assert!(end.0 == 0.0 && end.1 < next.0, "{}: End is too close to Next", remote.id);
         }
     }
@@ -258,4 +259,13 @@ fn catalogue_is_valid_and_distinct() {
         }
     }
     assert!(!ids.is_empty(), "empty catalogue");
+}
+
+#[test]
+fn the_example_keeps_end_away_from_next() {
+    let example = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples/remotes/presentation.toml");
+    let remote = Remote::from_toml(&fs::read_to_string(example).unwrap()).unwrap();
+    // Without these the check would pass by finding nothing.
+    assert!(sides(&remote, "end").is_some() && sides(&remote, "forward").is_some());
+    check_end(&remote);
 }
