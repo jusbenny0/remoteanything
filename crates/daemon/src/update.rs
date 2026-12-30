@@ -2,7 +2,9 @@
 //!
 //! Once a day the agent asks for the newest release. It never installs one by
 //! itself: a device with the permission `update` has to ask, and cannot say
-//! what or from where. The agent downloads the archive, compares its sum and
+//! what or from where. The description of a release has its version and the sum
+//! of the archive, and is signed with a key that GitHub does not have. The agent
+//! downloads the archive only if the signature is right, compares its sum and
 //! version, and starts a helper outside of its own service. That one runs
 //! `install.sh` of the new version, restarts the service and goes back to the
 //! old version unless the new one answers.
@@ -17,6 +19,9 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result, bail, ensure};
+use base64::Engine;
+use base64::engine::general_purpose::STANDARD;
+use ed25519_dalek::{Signature, VerifyingKey};
 use remoteanything_protocol::computer::{FailedUpdate, Release, Update};
 use remoteanything_protocol::local::{HostRequest, LocalReply, Status};
 use serde::{Deserialize, Serialize};
@@ -35,6 +40,15 @@ const RELEASE: &str = "https://github.com/jusbenny0/remoteanything/releases/late
 const ARCHIVE: &str = "remoteanything-x86_64-linux.tar.gz";
 /// Describes the archive, see `scripts/release.sh`.
 const MANIFEST: &str = "remoteanything-x86_64-linux.json";
+/// Ed25519 signature of all bytes of the description, 64 bytes.
+const SIGNATURE: &str = "remoteanything-x86_64-linux.json.sig";
+/// Public keys, one of which has to have signed a release. The second place is
+/// for a new key, so that both work while agents change to it.
+/// `scripts/sign-release.sh` reads this.
+const KEYS: [&str; 2] = [
+    "spVK3eTUZ4nSfehA1YjSYUo3IreuZHPFur4+hCUit64=",
+    "", // empty
+];
 /// Only tests use another release, on this computer. Whoever can set this for
 /// the service can also replace the program.
 const VARIABLE: &str = "REMOTEANYTHING_RELEASE";
@@ -147,10 +161,15 @@ impl Updates {
     async fn look(&self) -> Result<Option<Manifest>> {
         let url = format!("{}/{MANIFEST}", self.release);
         let local = self.release != RELEASE;
-        let answer = tokio::task::spawn_blocking(move || manifest(&url, local)).await??;
-        let newest = answer.filter(|m| is_newer(&m.version));
-        self.remember(|k| (k.checked, k.newest) = (Some(files::unix_time()), newest.clone()))?;
-        Ok(newest)
+        let signature = format!("{}/{SIGNATURE}", self.release);
+        let fetch = move || described(&url, &signature, local);
+        let answer = tokio::task::spawn_blocking(fetch).await??;
+        // One that is not right counts as looked for, or it would be every hour.
+        let newest = answer.map(|(bytes, signature)| manifest(&bytes, &signature, &KEYS)).transpose();
+        let newest = newest.map(|m| m.filter(|m| is_newer(&m.version)));
+        let known = newest.as_ref().ok().cloned().flatten();
+        self.remember(|k| (k.checked, k.newest) = (Some(files::unix_time()), known))?;
+        newest
     }
 
     fn remember(&self, edit: impl FnOnce(&mut Known)) -> Result<()> {
@@ -282,18 +301,37 @@ fn agent(local: bool, time: Duration) -> ureq::Agent {
         .into()
 }
 
-/// `None` for a release from before there was one.
-fn manifest(url: &str, local: bool) -> Result<Option<Manifest>> {
-    let mut answer = match agent(local, Duration::from_secs(60)).get(url).call() {
-        Err(ureq::Error::StatusCode(404)) => return Ok(None),
-        answer => answer?,
+/// The description of the newest release and its signature, which is empty when
+/// there is none. `None` for a release from before there was a description.
+fn described(url: &str, signature: &str, local: bool) -> Result<Option<(Vec<u8>, Vec<u8>)>> {
+    let get = |url: &str| -> Result<Option<Vec<u8>>> {
+        let mut answer = match agent(local, Duration::from_secs(60)).get(url).call() {
+            Err(ureq::Error::StatusCode(404)) => return Ok(None),
+            answer => answer?,
+        };
+        let mut bytes = Vec::new();
+        answer.body_mut().as_reader().take(MAX_MANIFEST).read_to_end(&mut bytes)?;
+        Ok(Some(bytes))
     };
-    let mut bytes = Vec::new();
-    answer.body_mut().as_reader().take(MAX_MANIFEST).read_to_end(&mut bytes)?;
-    let manifest: Manifest = serde_json::from_slice(&bytes).context("its description is damaged")?;
+    let Some(description) = get(url)? else { return Ok(None) };
+    Ok(Some((description, get(signature)?.unwrap_or_default())))
+}
+
+/// Reads a description, after its signature turned out to be right.
+fn manifest(bytes: &[u8], signature: &[u8], keys: &[&str]) -> Result<Manifest> {
+    ensure!(!signature.is_empty(), "the release is not signed");
+    let signature = Signature::from_slice(signature).context("the signature of the release is damaged")?;
+    let is_right = |key: &&str| {
+        let key = STANDARD.decode(key).ok().and_then(|key| <[u8; 32]>::try_from(key).ok());
+        let key = key.and_then(|key| VerifyingKey::from_bytes(&key).ok());
+        key.is_some_and(|key| key.verify_strict(bytes, &signature).is_ok())
+    };
+    ensure!(keys.iter().any(is_right), "the signature of the release is not right");
+    let manifest: Manifest =
+        serde_json::from_slice(bytes).context("the description of the release is damaged")?;
     // The version becomes part of messages and of a command.
-    ensure!(parse(&manifest.version).is_some(), "its version is not a number");
-    Ok(Some(manifest))
+    ensure!(parse(&manifest.version).is_some(), "the version of the release is not a number");
+    Ok(manifest)
 }
 
 /// Downloads the archive and unpacks it, if it is the one in the manifest.
@@ -493,6 +531,8 @@ mod tests {
     use std::io::{BufRead, BufReader};
     use std::net::TcpListener;
 
+    use ed25519_dalek::{Signer, SigningKey};
+
     use super::*;
 
     #[test]
@@ -559,16 +599,63 @@ mod tests {
         url
     }
 
+    fn signed(bytes: &[u8], seed: u8) -> (String, Vec<u8>) {
+        let key = SigningKey::from_bytes(&[seed; 32]);
+        (STANDARD.encode(key.verifying_key().as_bytes()), key.sign(bytes).to_vec())
+    }
+
     #[test]
-    fn a_release_is_described() {
+    fn a_description_is_fetched_with_its_signature() {
+        let there = serve("200 OK", b"x".to_vec());
+        let missing = serve("404 Not Found", vec![]);
+        assert_eq!(described(&there, &there, true).unwrap(), Some((b"x".to_vec(), b"x".to_vec())));
+        assert_eq!(described(&there, &missing, true).unwrap(), Some((b"x".to_vec(), vec![])));
+        assert_eq!(described(&missing, &there, true).unwrap(), None);
+        assert!(described(&there, &there, false).is_err(), "without HTTPS only in tests");
+        let broken = serve("500 Oh", vec![]);
+        assert!(described(&broken, &there, true).is_err() && described(&there, &broken, true).is_err());
+    }
+
+    #[test]
+    fn only_a_signed_release_counts() {
         let good = Manifest { version: "9.0.0".into(), sha256: "ab".into(), setup: 1 };
-        let url = serve("200 OK", serde_json::to_vec(&good).unwrap());
-        assert_eq!(manifest(&url, true).unwrap(), Some(good));
-        assert!(manifest(&url, false).is_err(), "without HTTPS only in tests");
-        assert_eq!(manifest(&serve("404 Not Found", vec![]), true).unwrap(), None);
-        assert!(manifest(&serve("500 Oh", vec![]), true).is_err());
+        let bytes = serde_json::to_vec(&good).unwrap();
+        let (key, signature) = signed(&bytes, 1);
+        let says = |bytes: &[u8], signature: &[u8], keys: &[&str]| {
+            manifest(bytes, signature, keys).unwrap_err().to_string()
+        };
+        assert_eq!(manifest(&bytes, &signature, &[&key, ""]).unwrap(), good);
+        assert_eq!(manifest(&bytes, &signature, &["", &key]).unwrap(), good, "the second key");
+
+        assert!(says(&bytes, &[], &[&key]).contains("not signed"));
+        assert!(says(&bytes, &signature[1..], &[&key]).contains("damaged"));
+        let mut damaged = signature.clone();
+        damaged[7] ^= 1;
+        assert!(says(&bytes, &damaged, &[&key]).contains("not right"));
+        let (_, foreign) = signed(&bytes, 2);
+        assert!(says(&bytes, &foreign, &[&key]).contains("not right"));
+        // Everything in it is covered.
+        for (from, to) in [("9.0.0", "9.0.1"), ("\"ab\"", "\"ac\""), (":1", ":0")] {
+            let other = String::from_utf8(bytes.clone()).unwrap().replace(from, to);
+            assert_ne!(other.as_bytes(), bytes);
+            assert!(says(other.as_bytes(), &signature, &[&key]).contains("not right"));
+        }
+        // An empty place is no key.
+        for signature in [&signature, &vec![0; 64]] {
+            assert!(says(&bytes, signature, &["", ""]).contains("not right"));
+        }
         let odd = br#"{"version": "9.0.0 --root /", "sha256": "", "setup": 1}"#;
-        assert!(manifest(&serve("200 OK", odd.to_vec()), true).is_err());
+        let (key, signature) = signed(odd, 1);
+        assert!(says(odd, &signature, &[&key]).contains("not a number"));
+    }
+
+    #[test]
+    fn the_keys_in_the_program_are_keys() {
+        assert!(!KEYS[0].is_empty());
+        for key in KEYS.iter().filter(|key| !key.is_empty()) {
+            let key: [u8; 32] = STANDARD.decode(key).unwrap().try_into().unwrap();
+            assert!(!VerifyingKey::from_bytes(&key).unwrap().is_weak());
+        }
     }
 
     #[test]

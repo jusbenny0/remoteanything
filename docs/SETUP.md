@@ -275,8 +275,9 @@ it; to one that was paired before, give it with `ractl allow PHONE update`. The
 phone says only yes. Where the release comes from and what the files are called
 is part of the program. The agent
 
-1. looks for the newest release again and stops if it is not newer than itself,
-2. downloads the archive over HTTPS and compares its SHA-256 sum,
+1. looks for the newest release again and stops unless it is signed with the key
+   of the project and newer than itself; until then it downloads two small files,
+2. downloads the archive over HTTPS and compares its SHA-256 sum with the signed one,
 3. starts the new program once, to see that it runs and is the version announced,
 4. lets a helper outside of its own service run `install.sh` of the new version,
    which changes all programs in one step, and restart the service,
@@ -302,34 +303,25 @@ it.
 | A download that is damaged or stops halfway | Yes, by the sum. |
 | Somebody in the network who changes it | Yes, by HTTPS. |
 | A phone, lost or taken over, that wants to install something else | Yes. It can only start the update to the newest release. But a phone that may type can do as much as you, see the permissions in [PROTOCOL.md](PROTOCOL.md#requests). |
-| An older version with known problems | Yes, only a higher number is installed. |
+| An older version with known problems | Yes. The number is part of what is signed, and only a higher one is installed. |
 | A version that does not start | Yes, it goes back. Not from one that starts and has other faults. |
-| Somebody who can publish releases of the project, or GitHub itself | **No.** The sum comes from the same place as the archive. |
+| Somebody who can publish releases of the project, or GitHub itself | Yes, for updates: they do not have the key. **Not** if the maintainer signs what they put into the draft, and not for `install.sh` from the internet, which checks no signature. |
+| Somebody who has the private key and can publish releases | **No.** |
 | Another program of the same user on this computer | No. It could replace the programs without any update. |
 
-### Signed releases, a proposal
+### Signatures
 
-The last gap but one closes when releases are signed with a key that is not on
-GitHub. This is not done yet. The plan:
+`remoteanything-x86_64-linux.json` has the version and the sum of the archive.
+`remoteanything-x86_64-linux.json.sig` is the Ed25519 signature of that file, 64
+bytes. The private key is not on GitHub, also not as a secret of a workflow. The
+public one is in `KEYS` in `crates/daemon/src/update.rs`. An agent refuses a
+release without a right signature, and does not offer it either.
 
-- A maintainer makes an Ed25519 key once, on their own computer, protected by a
-  password, with a copy kept offline. It never becomes a secret of GitHub, because
-  whoever controls the account would then have it too.
-- GitHub builds the draft as now. Before publishing, the maintainer downloads
-  it, builds the tag again or compares it otherwise, signs
-  `remoteanything-x86_64-linux.json` and adds the signature to the draft. That
-  file has the version and the sum of the archive, so nothing else needs a
-  signature.
-- The program contains the public key, and a second one for the case that the
-  first is lost. It refuses a release without a valid signature. Ed25519 is in the
-  agent already, for pairing. The signature can have the format of `minisign`, so
-  that people can check it by hand.
-
-Until then, a program updates to whatever is published. A version with the key
-protects only the updates after it. So the key should be there before the first
-release that can update itself.
-Signing does not protect from a maintainer whose own computer is taken over, and
-`install.sh` from the internet stays as trustworthy as GitHub is.
+There is a second, empty place for the next key. To change it, put the new public
+key there, publish that version signed with the old key, and sign with the new
+one only when the agents have updated. Agents from before have to be updated with
+the command from the top of this page. The same is the only way when the private
+key is lost or stolen.
 
 ## Making a release
 
@@ -337,8 +329,24 @@ For maintainers. Set `version` in `Cargo.toml`, commit it, and push a tag with t
 number, such as `v0.2.0`. GitHub builds the web client, checks that it is the
 one in the repository, builds the programs in Ubuntu 22.04 and attaches them to
 a draft of the release. Nobody can download it until you publish the draft.
-`remoteanything-x86_64-linux.json` in it tells the installed agents about the new
-version. When everybody has to run `remoteanything-setup` again, raise `level` in
+
+Sign it before that, on the computer with the private key and from the source of
+the tag:
+
+```sh
+gh release download v0.2.0 --dir release
+scripts/sign-release.sh release KEY.pem
+gh release upload v0.2.0 release/remoteanything-x86_64-linux.json.sig
+```
+
+The script needs OpenSSL 3. It compares the sums, signs, and writes the signature
+only if a public key in the source fits. It does not look into the archive: what
+you sign is what GitHub built from the tag, so look at the tag and at the run that
+built it first. A release that is published without the signature is refused by
+every agent until it is uploaded.
+
+When everybody has to run `remoteanything-setup` again, raise `level` in
 that script; never otherwise. What a version writes into the state directory has
 to be readable by the version before, or going back does not work.
-`python3 tests/update.py` tries an update and a failed one.
+`python3 tests/update.py` tries updates that work, fail and are refused, and
+`tests/sign.sh` the script above, both with keys of their own.
