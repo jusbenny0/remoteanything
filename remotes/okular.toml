@@ -1,0 +1,37 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://docs.kde.org/stable_kf6/en/okular/okular/presentationMode.html
+# https://docs.kde.org/stable_kf6/en/okular/okular/navigating.html
+# https://flathub.org/apps/org.kde.okular
+# Move the pointer to the top to reach the presentation toolbar.
+# https://invent.kde.org/graphics/okular/-/blob/master/part/part.cpp
+# https://invent.kde.org/graphics/okular/-/blob/master/part/presentationwidget.cpp
+# Present needs an open document. Okular may first show a note on how to leave.
+format = 1
+id = "okular"
+name = "Okular presentation"
+description = "Present the open PDF and step through it."
+apps = ["org.kde.okular"]
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "present", label = "Present", actions = [{ do = "keys", keys = "ctrl+shift+p" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "up" }] },
+  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "down" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "touchpad" },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "exit", label = "Exit", actions = [{ do = "keys", keys = "esc" }] },
+]

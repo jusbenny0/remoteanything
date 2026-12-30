@@ -1,0 +1,50 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://repo.steampowered.com/steam/
+# https://repo.steampowered.com/steam/archive/stable/steam-launcher_latest_all.deb
+# https://flathub.org/apps/com.valvesoftware.Steam
+# Checked the launcher package's steam.desktop Exec entries. Start Steam first so the command can hand off immediately.
+format = 1
+id = "steam"
+name = "Steam"
+description = "Open a view in the running Steam client."
+apps = ["com.valvesoftware.Steam", "steam"]
+permissions = ["command"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "store", label = "Store", actions = [
+    { do = "command", argv = ["steam", "steam://store"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "library", label = "Library", actions = [
+    { do = "command", argv = ["steam", "steam://open/games"], timeout_s = 5 },
+  ] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "big-picture", label = "Big Picture", actions = [
+    { do = "command", argv = ["steam", "steam://open/bigpicture"], timeout_s = 5 },
+  ] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "friends", label = "Friends", actions = [
+    { do = "command", argv = ["steam", "steam://open/friends"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "news", label = "News", actions = [
+    { do = "command", argv = ["steam", "steam://open/news"], timeout_s = 5 },
+  ] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "servers", label = "Servers", actions = [
+    { do = "command", argv = ["steam", "steam://open/servers"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "screenshots", label = "Screenshots", actions = [
+    { do = "command", argv = ["steam", "steam://open/screenshots"], timeout_s = 5 },
+  ] },
+]

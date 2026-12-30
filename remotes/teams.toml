@@ -1,0 +1,32 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://support.microsoft.com/en-us/office/keyboard-shortcuts-for-microsoft-teams-2e8e2a70-e8d8-4a19-949b-4c36dd5292d2
+format = 1
+id = "teams"
+name = "Teams web"
+description = "Participate in a meeting in the focused Teams tab."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "hand", label = "Hand", actions = [{ do = "keys", keys = "ctrl+shift+k" }] },
+  { type = "button", id = "speaker", label = "Speaker", actions = [{ do = "keys", keys = "ctrl+shift+u" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "mute-unmute", label = "Mute/unmute", actions = [{ do = "keys", keys = "ctrl+shift+m" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "chats", label = "Chats", actions = [{ do = "keys", keys = "ctrl+alt+b" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "share-tray", label = "Share tray", actions = [{ do = "keys", keys = "ctrl+shift+e" }] },
+  { type = "button", id = "toolbar", label = "Toolbar", actions = [{ do = "keys", keys = "ctrl+shift+space" }] },
+]

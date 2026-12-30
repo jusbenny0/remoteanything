@@ -1,0 +1,50 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://github.com/GNOME/rhythmbox/blob/master/plugins/mpris/rb-mpris-plugin.c
+# https://specifications.freedesktop.org/mpris-spec/latest/Player_Interface.html
+# https://github.com/GNOME/rhythmbox/blob/master/data/org.gnome.Rhythmbox3.desktop.in
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+format = 1
+id = "rhythmbox"
+name = "Rhythmbox"
+description = "Use the Rhythmbox MPRIS plugin to control the playing track."
+apps = ["org.gnome.Rhythmbox3"]
+permissions = ["media", "audio"]
+
+[[rows]]
+controls = [
+  { type = "now_playing", player = "rhythmbox" },
+  { type = "volume" },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [
+    { do = "media", command = "previous", player = "rhythmbox" },
+  ] },
+  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [
+    { do = "media", command = "play_pause", player = "rhythmbox" },
+  ] },
+  { type = "button", id = "next", label = "Next", actions = [
+    { do = "media", command = "next", player = "rhythmbox" },
+  ] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "back-10s", label = "Back 10s", actions = [
+    { do = "media_seek", offset_ms = -10000, player = "rhythmbox" },
+  ] },
+  { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [
+    { do = "media_seek", offset_ms = 10000, player = "rhythmbox" },
+  ] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "mute", label = "Mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
+  { type = "button", id = "stop", label = "Stop", actions = [
+    { do = "media", command = "stop", player = "rhythmbox" },
+  ] },
+]

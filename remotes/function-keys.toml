@@ -1,0 +1,37 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://github.com/jusbenny0/remoteanything/blob/main/crates/protocol/src/keys.rs
+format = 1
+id = "function-keys"
+name = "Function keys"
+description = "Send the top row of a physical keyboard."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "f1", label = "F1", actions = [{ do = "keys", keys = "f1" }] },
+  { type = "button", id = "f2", label = "F2", actions = [{ do = "keys", keys = "f2" }] },
+  { type = "button", id = "f3", label = "F3", actions = [{ do = "keys", keys = "f3" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "f4", label = "F4", actions = [{ do = "keys", keys = "f4" }] },
+  { type = "button", id = "f5", label = "F5", actions = [{ do = "keys", keys = "f5" }] },
+  { type = "button", id = "f6", label = "F6", actions = [{ do = "keys", keys = "f6" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "f7", label = "F7", actions = [{ do = "keys", keys = "f7" }] },
+  { type = "button", id = "f8", label = "F8", actions = [{ do = "keys", keys = "f8" }] },
+  { type = "button", id = "f9", label = "F9", actions = [{ do = "keys", keys = "f9" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "f10", label = "F10", actions = [{ do = "keys", keys = "f10" }] },
+  { type = "button", id = "f11", label = "F11", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "f12", label = "F12", actions = [{ do = "keys", keys = "f12" }] },
+]

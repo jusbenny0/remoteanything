@@ -1,0 +1,45 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://specifications.freedesktop.org/mpris-spec/latest/Player_Interface.html
+# https://github.com/jusbenny0/remoteanything/blob/main/docs/PROTOCOL.md
+# https://chromium.googlesource.com/chromium/src/%2B/refs/heads/main/components/system_media_controls/linux/README.md
+# https://support.mozilla.org/en-US/kb/control-audio-or-video-playback-your-keyboard
+# Seeking and track changes depend on what the session supports.
+format = 1
+id = "video"
+name = "Video"
+description = "Seek within the active MPRIS video and adjust system sound."
+permissions = ["audio", "media"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "mute", label = "Mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
+  { type = "volume", width = 2 },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back-10s", label = "Back 10s", actions = [{ do = "media_seek", offset_ms = -10000 }] },
+  { type = "button", id = "play-pause", label = "Play/pause", width = 4, actions = [{ do = "media", command = "play_pause" }] },
+  { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [{ do = "media_seek", offset_ms = 10000 }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "back-1-min", label = "Back 1 min", actions = [{ do = "media_seek", offset_ms = -60000 }] },
+  { type = "button", id = "ahead-1-min", label = "Ahead 1 min", actions = [{ do = "media_seek", offset_ms = 60000 }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "media", command = "previous" }] },
+  { type = "button", id = "next", label = "Next", actions = [{ do = "media", command = "next" }] },
+  { type = "button", id = "stop", label = "Stop", actions = [{ do = "media", command = "stop" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "now_playing" },
+]

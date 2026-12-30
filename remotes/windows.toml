@@ -1,0 +1,39 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://help.gnome.org/users/gnome-help/stable/shell-keyboard-shortcuts.html.en
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+# https://gitlab.gnome.org/GNOME/gsettings-desktop-schemas/-/blob/master/schemas/org.gnome.desktop.wm.keybindings.gschema.xml.in
+format = 1
+id = "windows"
+name = "GNOME windows"
+description = "Switch applications or find a window in Activities."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "apps", label = "Apps", actions = [{ do = "keys", keys = "super+a" }] },
+  { type = "button", id = "overview", label = "Overview", actions = [{ do = "keys", keys = "super" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "switch", label = "Switch", actions = [{ do = "keys", keys = "super+tab" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+super+tab" }] },
+  { type = "button", id = "notifications", label = "Notifications", actions = [{ do = "keys", keys = "super+v" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "keyboard" },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "close-window", label = "Close window", actions = [{ do = "keys", keys = "alt+f4" }] },
+]

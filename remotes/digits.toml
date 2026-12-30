@@ -1,0 +1,36 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://github.com/jusbenny0/remoteanything/blob/main/crates/protocol/src/keys.rs
+# These are number-row keys, not separate numeric keypad events.
+format = 1
+id = "digits"
+name = "Digits"
+description = "Type numbers into the focused field using the US number row."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "7", label = "7", actions = [{ do = "keys", keys = "7" }] },
+  { type = "button", id = "8", label = "8", actions = [{ do = "keys", keys = "8" }] },
+  { type = "button", id = "9", label = "9", actions = [{ do = "keys", keys = "9" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "4", label = "4", actions = [{ do = "keys", keys = "4" }] },
+  { type = "button", id = "5", label = "5", actions = [{ do = "keys", keys = "5" }] },
+  { type = "button", id = "6", label = "6", actions = [{ do = "keys", keys = "6" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "1", label = "1", actions = [{ do = "keys", keys = "1" }] },
+  { type = "button", id = "2", label = "2", actions = [{ do = "keys", keys = "2" }] },
+  { type = "button", id = "3", label = "3", actions = [{ do = "keys", keys = "3" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "erase", label = "Erase", repeat = true, actions = [{ do = "keys", keys = "backspace" }] },
+  { type = "button", id = "0", label = "0", width = 2, actions = [{ do = "keys", keys = "0" }] },
+  { type = "button", id = "enter", label = "Enter", actions = [{ do = "keys", keys = "enter" }] },
+]

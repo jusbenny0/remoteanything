@@ -1,0 +1,17 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://man.archlinux.org/man/xset.1.en
+format = 1
+id = "monitor"
+name = "X11 display"
+description = "Switch a DPMS-capable X11 display off or on with xset."
+permissions = ["command"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "off", label = "Off", actions = [
+    { do = "command", argv = ["xset", "dpms", "force", "off"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "on", label = "On", width = 2, actions = [
+    { do = "command", argv = ["xset", "dpms", "force", "on"], timeout_s = 5 },
+  ] },
+]
