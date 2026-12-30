@@ -226,6 +226,9 @@ fields are in the schema.
 | `edit` | `remotes.draft` | `remote` | `draft` | `edit` |
 | | `remotes.save` | `remote`, complete | | `edit` |
 | | `remotes.remove` | `remote` | | `edit` |
+| `catalogue` | `catalogue.list` | | `catalogue` | `edit` |
+| | `catalogue.enable` | `remote` | | `edit` |
+| | `catalogue.disable` | `remote` | | `edit` |
 | `screen` | `screen.monitors` | | `monitors` | `screen` |
 | | `screen.start` | `monitor`, `max_width`, `quality` 1 to 100 | `screen` | `screen` |
 | | `screen.stop` | | | `screen` |
@@ -264,6 +267,20 @@ addresses, headers and passwords in them never leave the computer. `remotes.get`
 answers `not_approved` until a person has approved the remote. `remotes.save`
 only makes a new remote or replaces a draft of the same device that nobody has
 approved or changed, and only such a draft is returned by `remotes.draft`.
+`remotes.save` never takes the ID of a remote that comes with the agent.
+
+**Ready-made remotes.** The group `catalogue` is in `features` only while the
+person at the computer allows the remotes that come with the agent; otherwise
+its requests answer `unavailable`. `catalogue.list` gives an array of `id`,
+`name`, `description`, `translations`, `on` and `missing_programs`. The last one
+is left out when nothing is missing; a client can put the others apart. Remotes
+that are on are in `remotes.list` as `approved`, also for devices without
+`edit`, so ask for both lists again after a change. `catalogue.enable` answers
+`not_approved` when the remote runs a program that the user could change, which
+needs `ractl approve`, `forbidden` when the computer has its own version of the
+remote, `unavailable` for templates and `not_found` for an unknown ID. The first
+two and the templates have to be settled at the computer.
+
 Buttons with `hold` are not run: the client sends `key.event` with that key,
 `down` and `up`. For `repeat` it sends `remotes.run` again after the answer to
 the one before, at most ten times a second. The computer checks every value

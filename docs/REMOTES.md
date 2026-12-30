@@ -184,7 +184,8 @@ older than this field refuse a file that has it.
 
 ## Approval
 
-A remote runs only after a person approved it on the computer:
+The [ready-made remotes](CATALOGUE.md) are allowed all at once, as they are. Any
+other remote runs only after a person approved it on the computer:
 
 ```sh
 ractl import lights.toml     # installs, shows it and asks

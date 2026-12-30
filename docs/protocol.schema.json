@@ -346,6 +346,48 @@
         "forward"
       ]
     },
+    "CatalogueEntry": {
+      "description": "A remote that comes with the agent.",
+      "type": "object",
+      "properties": {
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "missing_programs": {
+          "description": "Commands that are not there, and the application if none that the\nremote is for is installed.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "name": {
+          "type": "string"
+        },
+        "on": {
+          "description": "Whether devices can use it now.",
+          "type": "boolean"
+        },
+        "translations": {
+          "description": "Of the name and the description.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "on"
+      ]
+    },
     "Clipboard": {
       "type": "object",
       "properties": {
@@ -1238,6 +1280,51 @@
             "type": {
               "type": "string",
               "const": "remotes.remove"
+            }
+          },
+          "required": [
+            "type",
+            "remote"
+          ]
+        },
+        {
+          "description": "The remotes that come with the agent. This group works only after a\nperson has allowed them on the computer.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "catalogue.list"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "remote": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "catalogue.enable"
+            }
+          },
+          "required": [
+            "type",
+            "remote"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "remote": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "catalogue.disable"
             }
           },
           "required": [
@@ -2570,7 +2657,7 @@
           "const": "links"
         },
         {
-          "description": "Save remotes, which still have to be approved on the computer.",
+          "description": "Save remotes, which still have to be approved on the computer, and turn\nthose that come with the agent on and off.",
           "type": "string",
           "const": "edit"
         }
@@ -3080,6 +3167,21 @@
           "additionalProperties": false,
           "required": [
             "draft"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "catalogue": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CatalogueEntry"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "catalogue"
           ]
         },
         {

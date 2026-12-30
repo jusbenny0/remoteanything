@@ -1,4 +1,4 @@
-//! Exercise the files installed by install.sh with the same parser as the daemon.
+//! Exercise the remotes built into the daemon with the same parser as the daemon.
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::Path;

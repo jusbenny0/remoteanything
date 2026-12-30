@@ -8,11 +8,12 @@
 # https://src.fedoraproject.org/rpms/chromium/blob/rawhide/f/chromium.spec
 # https://github.com/flathub/org.chromium.Chromium
 # https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+# https://flathub.org/apps/com.brave.Browser
 format = 1
 id = "tabs"
 name = "Browser tabs"
 description = "Switch between tabs in Chrome or Firefox."
-apps = ["org.mozilla.firefox", "com.google.Chrome", "firefox", "google-chrome", "org.chromium.Chromium", "chromium", "chromium-browser"]
+apps = ["org.mozilla.firefox", "com.google.Chrome", "firefox", "google-chrome", "org.chromium.Chromium", "chromium", "chromium-browser", "brave-browser", "com.brave.Browser"]
 permissions = ["input"]
 
 [[rows]]

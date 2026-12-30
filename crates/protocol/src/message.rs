@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::computer::*;
-use crate::remote::{Remote, RemoteState, RemoteSummary, Value, View};
+use crate::remote::{CatalogueEntry, Remote, RemoteState, RemoteSummary, Value, View};
 
 /// What a paired device, or a remote, is allowed to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
@@ -38,7 +38,8 @@ pub enum Permission {
     Wake,
     /// Make links that press a button of a remote.
     Links,
-    /// Save remotes, which still have to be approved on the computer.
+    /// Save remotes, which still have to be approved on the computer, and turn
+    /// those that come with the agent on and off.
     Edit,
 }
 
@@ -208,6 +209,14 @@ pub enum Request {
     /// Removes a remote that was saved this way.
     #[serde(rename = "remotes.remove")]
     RemotesRemove { remote: String },
+    /// The remotes that come with the agent. This group works only after a
+    /// person has allowed them on the computer.
+    #[serde(rename = "catalogue.list")]
+    CatalogueList,
+    #[serde(rename = "catalogue.enable")]
+    CatalogueEnable { remote: String },
+    #[serde(rename = "catalogue.disable")]
+    CatalogueDisable { remote: String },
 
     /// Replaces what the connection watches. Each topic is reported now and
     /// whenever it changes, as an `event`.
@@ -629,6 +638,7 @@ pub enum Reply {
     Remotes(Vec<RemoteSummary>),
     Remote(Box<View>),
     Draft(Box<Remote>),
+    Catalogue(Vec<CatalogueEntry>),
     Run(RunReport),
     State(RemoteState),
     Apps(Vec<App>),
