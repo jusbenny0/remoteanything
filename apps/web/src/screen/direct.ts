@@ -1,9 +1,7 @@
 import type { SurfaceHand } from "../pointer/surface.ts";
-import type { Connection } from "../link/connection.ts";
 import type { Button } from "../protocol/messages.ts";
 import { NOTCH } from "../pointer/hand.ts";
 import { computer } from "../state/link.ts";
-import { inTurn, isWaiting, outOfTurn } from "../state/turn.ts";
 import { settings } from "../state/settings.ts";
 import { tick } from "../ui/feel.ts";
 import type { Lens, Spot } from "./lens.ts";
@@ -59,7 +57,7 @@ export class Direct implements SurfaceHand {
     if (!this.#lens.at(this.#place)) return;
     tick();
     this.#point();
-    this.#here((connection) => connection.tell({ type: "pointer.button", button, action: "click" }));
+    computer()?.tell({ type: "pointer.button", button, action: "click" });
   }
 
   press(button: Button): void {
@@ -67,13 +65,13 @@ export class Direct implements SurfaceHand {
     tick(16);
     this.#dragging = true;
     this.#point();
-    this.#here((connection) => connection.buttonDown(button));
+    computer()?.buttonDown(button);
   }
 
   release(button: Button): void {
     if (!this.#dragging) return;
     this.#dragging = false;
-    this.#letGo(button);
+    computer()?.buttonUp(button);
   }
 
   /** A real mouse in front of the page does what it would do there. */
@@ -83,31 +81,10 @@ export class Direct implements SurfaceHand {
     const button = MOUSE[event.button];
     if (event.type === "pointerdown" && button && this.#lens.at(this.#place)) {
       this.#point();
-      this.#here((connection) => connection.buttonDown(button));
+      computer()?.buttonDown(button);
     } else if (event.type === "pointermove") {
       if (event.buttons || this.#lens.at(this.#place)) this.#point();
-    } else if (button) this.#letGo(button);
-  }
-
-  /** Happens at this place, even if text has to be written first and the pointer goes on meanwhile. */
-  #here(send: (connection: Connection) => void): void {
-    const { x, y } = this.#lens.near(this.#place);
-    const isLate = isWaiting();
-    inTurn(computer(), (connection) => {
-      if (isLate) connection.moveTo(this.#monitor, x, y);
-      send(connection);
-    });
-  }
-
-  /** At once if the button is down, even while text waits. */
-  #letGo(button: Button): void {
-    const { x, y } = this.#lens.near(this.#place);
-    let isLate = false;
-    outOfTurn(computer(), button, (connection) => {
-      if (isLate) connection.moveTo(this.#monitor, x, y);
-      connection.buttonUp(button);
-    });
-    isLate = true;
+    } else if (button) computer()?.buttonUp(button);
   }
 
   #point(): void {

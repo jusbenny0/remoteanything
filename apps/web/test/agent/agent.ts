@@ -60,6 +60,8 @@ export class Agent {
   accept: (deviceName: string, code: string) => Promise<boolean> = async () => true;
   /** Milliseconds before a request is looked at, to imitate a slow network. */
   delay = 0;
+  /** Milliseconds for each character of a text. */
+  typing = 0;
   /** Until this is done no request is looked at. */
   hold: Promise<void> | null = null;
   /** Milliseconds from a request to its answer on the way. Unlike `delay`, many can be on their way at once. */
@@ -321,7 +323,8 @@ export class Agent {
         if (isInput) waiting--;
         if (this.ignores.has(request.type)) return;
         await this.hold;
-        if (this.delay) await new Promise((resolve) => setTimeout(resolve, this.delay));
+        const work = this.delay + (request.type === "text.type" ? this.typing * request.text.length : 0);
+        if (work) await new Promise((resolve) => setTimeout(resolve, work));
         try {
           const answer = await handle(request);
           if (answer) send(answer);
