@@ -105,6 +105,23 @@ describe("everybody can use it", { concurrency: 3 }, () => {
     });
   }
 
+  test("the title stays whole beside its buttons, also on a narrow screen with large text", async () => {
+    const phone = await Phone.open(browser, { locale: "cs-CZ", viewport: { width: 320, height: 800 } });
+    await phone.page.addInitScript(() => addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = "200%")));
+    await phone.pair("#own/screen");
+    // Fonts of other computers are wider.
+    for (const spacing of ["0", "0.04em"]) {
+      for (const place of ["own/screen", "own/power", "remote/video", "remote/slides"]) {
+        await phone.page.goto(`${phone.address}/#${place}`);
+        await phone.page.locator(".bar .star").waitFor();
+        await phone.page.locator(".bar-title").evaluate((title, spacing) => (title.style.letterSpacing = spacing), spacing);
+        const broken = (await phone.page.evaluate(complaints)).filter((text) => text.includes("bar-title"));
+        assert.deepEqual(broken, [], `${place} ${spacing}`);
+      }
+    }
+    await phone.close();
+  });
+
   test("on a computer the menu does what the dock does", async () => {
     const phone = await Phone.open(browser, VIEWS.at(-1)!.options);
     await phone.pair("#remotes");

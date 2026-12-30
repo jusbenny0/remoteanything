@@ -36,6 +36,11 @@ test("everything that the controls need is declared", () => {
   assert.deepEqual(whole.http_hosts, ["lamp.local"]);
 });
 
+test("bringing a window to the front does not count as starting programs", () => {
+  const button: Control = { type: "button", id: "a", label: "Player", actions: [{ do: "focus", app: "vlc" }, { do: "keys", keys: "space" }] };
+  assert.deepEqual(finish(remote([button]), []).permissions, ["windows", "input"]);
+});
+
 test("controls move within a row and between rows", () => {
   setDraft(remote([label("a"), label("b")], [label("c")], [label("d")]));
   assert.deepEqual(move(0, 0, "right"), [0, 1]);
@@ -62,7 +67,7 @@ test("controls move within a row and between rows", () => {
 test("what is not finished is found", () => {
   const button = (keys: string): Control => ({ type: "button", id: "c1", label: "Go", actions: [{ do: "keys", keys }] });
   assert.equal(unfinished(remote([button("f5")], [{ type: "touchpad" }])), null);
-  assert.deepEqual(unfinished(remote([button("f5")], [label("x"), button("")])), [1, 1]);
+  assert.deepEqual(unfinished(remote([button("f5")], [label("x"), button("")])), { row: 1, column: 1, lack: "keys" });
   assert.equal(freshId(remote([button("f5")])), "c2");
 });
 

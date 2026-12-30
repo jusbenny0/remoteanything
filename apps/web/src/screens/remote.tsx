@@ -1,14 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { ErrorCode, Face, Remote as Definition, View, ViewRow } from "../protocol/messages.ts";
+import type { ErrorCode, Face, View, ViewRow } from "../protocol/messages.ts";
 import { Refused } from "../protocol/messages.ts";
-import { draft, setDraft } from "../editor/draft.ts";
+import { openDraft } from "../editor/draft.ts";
 import { lastKnown, load, refresh, remotes } from "../remotes/catalogue.ts";
 import type { Panel } from "../remotes/controls.tsx";
 import { ControlView } from "../remotes/controls.tsx";
+import { removeOwn, useDraft } from "../remotes/own.ts";
 import { translated } from "../remotes/words.ts";
 import { useTopic } from "../state/feed.ts";
 import { computer, link, session } from "../state/link.ts";
-import { act } from "../state/act.ts";
 import { start } from "../tools/apps.tsx";
 import { go, visit } from "../state/route.ts";
 import { dropWay, say, sayWhy } from "../state/notice.ts";
@@ -40,14 +40,13 @@ export function Remote({ id }: { id: string }) {
   useEffect(() => {
     if (is !== "ready") return;
     let again: ReturnType<typeof setTimeout> | undefined;
-    let waited = false;
     const ask = () =>
       load(id).then(
         (loaded) => {
           setRefused(null);
           if (loaded) setRemote(loaded);
-          // The list has it only now.
-          if (waited) void refresh();
+          // The list does not know yet that it was approved.
+          if (!remotes.get().find((remote) => remote.id === id)?.approved) void refresh();
         },
         (error) => {
           const code = error instanceof Refused ? error.code : null;
@@ -55,7 +54,6 @@ export function Remote({ id }: { id: string }) {
           setRefused(code);
           // Somebody may be approving it right now.
           if (code !== "not_approved") return;
-          waited = true;
           again = setTimeout(ask, ASK_AGAIN);
         },
       );
@@ -72,11 +70,13 @@ export function Remote({ id }: { id: string }) {
           const report = await computer()?.ask(request, "run", 60_000);
           setOutput(report?.output ?? "");
         } catch (error) {
-          // The remote is there, so it is the player that it is for which is not.
-          if (error instanceof Refused && error.code === "not_found") return sayNotRunning(id);
-          if (error instanceof Refused && error.code === "not_approved") await refresh();
+          const code = error instanceof Refused ? error.code : null;
+          if (code === "not_found" || code === "not_approved") await refresh();
           // Only one that waits for the computer is still in the list.
-          if (remotes.get().some((remote) => remote.id === id)) return sayWhy(error);
+          const isThere = remotes.get().some((remote) => remote.id === id);
+          // It is the player that it is for which is not.
+          if (isThere && code === "not_found") return sayNotRunning(id);
+          if (isThere) return sayWhy(error);
           say((text) => text.remoteOff, { label: (text) => text.remotes, go: () => go("remotes") });
         }
       },
@@ -122,43 +122,27 @@ async function sayNotRunning(id: string): Promise<void> {
 function Own({ id }: { id: string }) {
   const text = useText();
   const remote = useDraft(id);
-  const unsaved = useValue(draft);
   if (!remote) return null;
-  const isMine = unsaved?.id === id;
   return (
     <p class="nothing-keys">
-      <Sure
+      <button
+        type="button"
         class="button"
-        label={text.edit}
-        ask={unsaved && !isMine && (unsaved.name || unsaved.rows.length > 0) ? text.replaceDraft : undefined}
-        onSure={() => {
-          // What was changed here and not saved yet goes on.
-          if (!isMine) setDraft(remote);
+        onClick={() => {
+          openDraft(remote);
           visit("edit");
         }}
-      />
+      >
+        {text.edit}
+      </button>
       <Sure
         class="button danger"
         label={text.remove}
         ask={text.removeSure}
-        onSure={async () => {
-          if (!(await act({ type: "remotes.remove", remote: id }))) return;
-          await refresh();
-          go("remotes");
-        }}
+        onSure={() => void removeOwn(id)}
       />
     </p>
   );
-}
-
-/** Its definition, if this device may still change it. */
-function useDraft(id: string): Definition | null {
-  const [remote, setRemote] = useState<Definition | null>(null);
-  useEffect(() => {
-    // Refused for all remotes of others, which is no news for anybody.
-    computer()?.ask({ type: "remotes.draft", remote: id }, "draft").then(setRemote, () => {});
-  }, [id]);
-  return remote;
 }
 
 /** Finger travel that counts as a pull and not as a tap, in px. */

@@ -61,7 +61,6 @@ function All() {
             </Row>
           ))}
         </ul>
-        {known.length === 0 && <p class="nothing">{text.noActions}</p>}
         {canLink() && <Links />}
       </div>
       <div class="tool-foot">
@@ -175,6 +174,8 @@ function One({ action }: { action: Action }) {
   const [days, setDays] = useState(30);
   const [url, setUrl] = useState<string | null>(null);
   const [isWriting, setWriting] = useState(false);
+  // Whoever has the link has no permissions of their own, so a person has to have approved the remote.
+  const isReviewed = !useValue(remotes).find(({ id }) => id === action.remote)?.unreviewed;
   const create = async () => {
     const { name, remote, control, value } = action;
     try {
@@ -226,7 +227,7 @@ function One({ action }: { action: Action }) {
             )}
           </div>
         ) : (
-          canLink() && (
+          canLink() && isReviewed && (
             <>
               <div class="row">
                 <span aria-hidden="true">{text.validFor}</span>

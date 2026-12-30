@@ -12,6 +12,38 @@ export function setDraft(remote: Remote | null): void {
 
 export const blank = (): Remote => ({ format: 1, id: "", name: "", rows: [] });
 
+/** What the draft was before anybody changed it. */
+let before = read<Remote>("draft-before");
+
+const isChanged = (): boolean => JSON.stringify(draft.get()) !== JSON.stringify(before ?? blank());
+
+/** Drafts with changes that are not saved while another one is open, by the ID of the remote. */
+const waiting = (): Record<string, Remote> => read("drafts") ?? {};
+
+/** Goes on with what was changed in this remote, else begins with it as it is saved. Without one it is a new remote. */
+export function openDraft(saved: Remote = blank()): void {
+  const now = draft.get();
+  const others = waiting();
+  if (now && isChanged()) others[now.id] = now;
+  const { [saved.id]: changed, ...rest } = others;
+  write("drafts", rest);
+  before = saved;
+  write("draft-before", saved);
+  setDraft(changed ?? saved);
+}
+
+/** Forgets the changes of a remote that is saved or gone. */
+export function forgetDraft(id: string): void {
+  const { [id]: _, ...rest } = waiting();
+  write("drafts", rest);
+  if (draft.get()?.id === id) setDraft(null);
+}
+
+/** Somebody only had a look. */
+export function dropUnchanged(): void {
+  if (draft.get() && !isChanged()) setDraft(null);
+}
+
 export type Row = Remote["rows"][number];
 
 /** Changes the rows. Rows that are left without a control go away. */
@@ -64,8 +96,8 @@ const ofAction: Record<Action["do"], Permission[]> = {
   text: ["input"],
   media: ["media"],
   media_seek: ["media"],
-  // It starts the application if there is no window yet.
-  focus: ["windows", "launch"],
+  // It starts the application only for a device that has `launch` itself.
+  focus: ["windows"],
   volume: ["audio"],
   power: ["power"],
   launch: ["launch"],
@@ -148,35 +180,48 @@ function slug(name: string, taken: readonly string[]): string {
   return id;
 }
 
-const isWhole = (action: Action): boolean => {
+/** What a control still needs. */
+export type Lack = "label" | "step" | "keys" | "text" | "app" | "command" | "script" | "address";
+
+export function lackOf(action: Action): Lack | null {
   switch (action.do) {
     case "keys":
-      return action.keys !== "";
+      return action.keys ? null : "keys";
     case "text":
-      return action.text !== "";
+      return action.text ? null : "text";
     case "launch":
     case "focus":
-      return action.app !== "";
+      return action.app ? null : "app";
     case "command":
-      return action.argv.length > 0;
+      return action.argv.length > 0 ? null : "command";
     case "script":
-      return action.source.trim() !== "";
+      return action.source.trim() ? null : "script";
     case "http":
-      return hostOf(action.url) !== null;
+      return hostOf(action.url) === null ? "address" : null;
     default:
-      return true;
+      return null;
   }
-};
+}
 
-/** Place of the first control that is not finished. */
-export function unfinished(remote: Remote): [number, number] | null {
+function lackIn(control: Control): Lack | null {
+  if ("label" in control && control.type !== "value" && !control.label?.trim()) return "label";
+  if (control.type === "label" && !control.text.trim()) return "label";
+  if (control.type === "button" && control.hold) return null;
+  const lists = control.type === "toggle" ? [control.on, control.off] : "actions" in control ? [control.actions ?? []] : [];
+  for (const actions of lists) {
+    if (actions.length === 0) return "step";
+    const lack = actions.map(lackOf).find((lack) => lack !== null);
+    if (lack) return lack;
+  }
+  return null;
+}
+
+/** The first control that is not finished, and what it needs. */
+export function unfinished(remote: Remote): { row: number; column: number; lack: Lack } | null {
   for (const [row, { controls }] of remote.rows.entries()) {
     for (const [column, control] of controls.entries()) {
-      if ("label" in control && control.type !== "value" && !control.label?.trim()) return [row, column];
-      if (control.type === "label" && !control.text.trim()) return [row, column];
-      const lists = control.type === "toggle" ? [control.on, control.off] : "actions" in control ? [control.actions ?? []] : [];
-      const holds = control.type === "button" && control.hold;
-      if (!holds && lists.some((actions) => actions.length === 0 || !actions.every(isWhole))) return [row, column];
+      const lack = lackIn(control);
+      if (lack) return { row, column, lack };
     }
   }
   return null;

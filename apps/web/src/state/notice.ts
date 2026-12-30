@@ -23,6 +23,9 @@ export function say(line: Line, way?: Way): void {
   timer = setTimeout(() => notice.set(null), STAYS);
 }
 
+/** What it said is settled. */
+export const hush = (): void => notice.set(null);
+
 /** What it offers belongs to the page that it came from. */
 export function dropWay(): void {
   if (notice.get()?.way) notice.set(null);

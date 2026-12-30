@@ -2,16 +2,19 @@ import { actions } from "../actions/actions.ts";
 import { remotes } from "../remotes/catalogue.ts";
 import { findReady, ready } from "../remotes/ready.ts";
 import { inLanguage } from "../remotes/words.ts";
+import { openDraft } from "../editor/draft.ts";
+import { useDraft } from "../remotes/own.ts";
 import { canEdit } from "../screens/editor.tsx";
 import { link, session } from "../state/link.ts";
 import { notice } from "../state/notice.ts";
 import type { Place } from "../state/route.ts";
-import { leave, open, overlay, parentOf, partsOf, place, visit } from "../state/route.ts";
+import { leave, open, overlay, parentOf, partsOf, place, sectionOf, visit } from "../state/route.ts";
 import type { Text } from "../state/text.ts";
 import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
-import { isTool, nameOf } from "../tools/tools.ts";
+import { isAllowed, isTool, nameOf } from "../tools/tools.ts";
 import { Icon } from "./icon.tsx";
+import { Star } from "./star.tsx";
 
 /** Failures in a row before it is worth a word; a short gap heals by itself. */
 const PATIENCE = 2;
@@ -36,7 +39,48 @@ async function add(): Promise<void> {
   // Something else may have been pressed meanwhile.
   if (place.get() !== "remotes" || overlay.get()) return;
   if (isThere) open("add");
-  else visit("edit");
+  else {
+    openDraft();
+    visit("edit");
+  }
+}
+
+/** What can be done with the remote or tool that is open. */
+function About({ here, name }: { here: Place; name: string }) {
+  const own = partsOf(here);
+  if (own) return isTool(own.tool) && !own.path && isAllowed(own.tool) ? (
+      <div class="bar-more">
+        <Star id={`own:${own.tool}`} name={name} />
+      </div>
+    ) : null;
+  const id = here.startsWith("remote/") ? here.slice("remote/".length) : "";
+  if (!remotes.get().find((remote) => remote.id === id)?.approved) return null;
+  return (
+    <div class="bar-more">
+      {canEdit() && <Edit id={id} />}
+      <Star id={id} name={name} />
+    </div>
+  );
+}
+
+/** Only for a remote that this device wrote and may still change. */
+function Edit({ id }: { id: string }) {
+  const text = useText();
+  const remote = useDraft(id);
+  if (!remote) return null;
+  return (
+    <button
+      type="button"
+      class="round"
+      aria-label={text.edit}
+      onClick={() => {
+        openDraft(remote);
+        visit("edit");
+      }}
+    >
+      <Icon name="edit" />
+    </button>
+  );
 }
 
 export function Bar() {
@@ -84,6 +128,7 @@ export function Bar() {
           <Icon name="plus" />
         </button>
       )}
+      {title && state.is === "ready" && sectionOf(here) === "remotes" && <About key={here} here={here} name={title} />}
     </header>
   );
 }

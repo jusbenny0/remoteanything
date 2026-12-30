@@ -20,6 +20,8 @@ interface Props<K extends string> {
   value: K;
   options: readonly Option<K>[];
   onChange(value: K): void;
+  /** Nothing is chosen yet, and it has to be. */
+  missing?: boolean;
 }
 
 /** Up to so many stand beside each other, more of them wait in a list. */
@@ -34,10 +36,10 @@ export function Pick<K extends string>(props: Props<K>) {
   return props.options.length <= BESIDE ? <Segments {...props} /> : <Opener {...props} />;
 }
 
-function Segments<K extends string>({ label, value, options, onChange }: Props<K>) {
+function Segments<K extends string>({ label, value, options, missing, onChange }: Props<K>) {
   const name = useId();
   return (
-    <div class="segments" role="radiogroup" aria-label={label}>
+    <div class={missing ? "segments missing" : "segments"} role="radiogroup" aria-label={label} aria-invalid={missing}>
       {options.map((option) => (
         <label key={option.value}>
           <input
@@ -57,14 +59,15 @@ function Segments<K extends string>({ label, value, options, onChange }: Props<K
 }
 
 function Opener<K extends string>(props: Props<K>) {
-  const { label, value, options } = props;
+  const { label, value, options, missing } = props;
   const chosen = options.find((option) => option.value === value);
   const shown = chosen?.label ?? "–";
   return (
     <button
       type="button"
-      class="pick"
+      class={missing ? "pick missing" : "pick"}
       aria-haspopup="dialog"
+      aria-invalid={missing}
       aria-label={`${label}: ${shown}`}
       onClick={() => {
         asked.set(props as unknown as Props<string>);

@@ -22,7 +22,7 @@ for (const engine of ["chromium", "firefox"] as const) {
     const computer = () => phone.agent.world.computer;
     const runs = () =>
       phone.agent.log.flatMap((r) => (r.type === "remotes.run" ? [`${r.remote}/${r.control} ${r.value ?? ""}`.trim()] : []));
-    const menu = async (name: string) => {
+    const menu = async (name: string | RegExp) => {
       await button("Menu").click();
       await button(name).click();
     };
@@ -45,7 +45,7 @@ for (const engine of ["chromium", "firefox"] as const) {
       await phone.asked(() => runs().length === 2, "the press after a reload");
       await button(/^Change/).click();
       await button("Remove from quick actions").click();
-      await page.getByText("Buttons you add here").waitFor();
+      await page.locator(".list-main").waitFor({ state: "detached" });
     });
 
     test("a remote that was allowed meanwhile can be chosen", async () => {
@@ -95,7 +95,7 @@ for (const engine of ["chromium", "firefox"] as const) {
       const { page } = phone;
       await page.evaluate((address) => localStorage.setItem("computers", JSON.stringify([{ name: "Attic", address }])), new URL(other.address).host);
       await page.reload();
-      await menu("Computers");
+      await menu(/^Computers: studio/);
       // The page always asks for HTTPS, which the agent of the tests does not speak.
       const asked = page.waitForRequest((request) => request.url() === `https://${new URL(other.address).host}/`);
       await button(/^Attic/).click();
@@ -114,7 +114,7 @@ for (const engine of ["chromium", "firefox"] as const) {
     test("another computer is added, woken and removed", async () => {
       await phone.pair();
       const { page } = phone;
-      await menu("Computers");
+      await menu(/^Computers: studio/);
       await button("Add").click();
       await page.getByLabel("Name").fill("Attic");
       await page.getByLabel("Address", { exact: true }).fill("192.168.7.7");
