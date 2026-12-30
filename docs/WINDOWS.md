@@ -1,7 +1,8 @@
 # Windows
 
 Windows 10 and 11, x86_64. The tests run on Windows Server in GitHub Actions, on
-its own desktop without a person. Nobody has tried it on a real computer yet.
+its own desktop without a person. Nobody has tried it on a real computer
+yet, so there is nothing to install. This page is for people who work on it.
 
 ## Running
 

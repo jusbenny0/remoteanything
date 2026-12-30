@@ -7,7 +7,7 @@ uinput.
 | | uinput (chosen) | RemoteDesktop portal with libei |
 |---|---|---|
 | How | the kernel creates a virtual mouse and keyboard | the desktop hands out an input connection after asking |
-| Works on | every desktop, also while the screen is locked (not tested) | desktops whose portal offers it; Plasma does (interface version 2, keyboard, pointer and touch) |
+| Works on | every desktop; while the screen is locked it should too (not tested) | desktops whose portal offers it; Plasma does (interface version 2, keyboard, pointer and touch) |
 | Permission | access to `/dev/uinput`, set up once by the administrator | a dialog; how long a stored consent lasts on Plasma is not verified |
 | Phone use | works right after login, nobody has to be at the computer | the dialog must be answered at the computer first |
 | Pointer | relative, goes through the desktop's acceleration; a second device with absolute positions only for taps on the picture of the screen | relative and absolute |
