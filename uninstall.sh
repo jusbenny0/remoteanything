@@ -24,7 +24,7 @@ rm -f "${XDG_CONFIG_HOME:-$HOME/.config}/systemd/user/remoteanything.service"
 for p in remoteanythingd ractl remoteanything-mcp remoteanything-setup remoteanything-uninstall; do
     rm -f "$prefix/bin/$p"
 done
-rm -rf "$prefix/share/remoteanything"
+rm -rf "$prefix/share/remoteanything" "$prefix/lib/remoteanything"
 systemctl --user daemon-reload 2>/dev/null || true
 cat <<'END'
 Removed.
