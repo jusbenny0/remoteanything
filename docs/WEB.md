@@ -215,6 +215,12 @@ the fingerprint, which can be compared with the certificate shown by the browser
 before accepting; that comparison is a real protection. Pairing at home, in a
 network of people one trusts, is the reasonable use of the own certificate.
 
+Away from home the agent does not listen in the local network at all, only on
+Tailscale. So `https://192.0.2.5:9797` in a café, where the same private address
+may belong to anybody, is never this computer, and a page or a warning that
+appears there is not to be trusted. The client does not switch from the trusted
+name to a local address by itself, it says that the name cannot be reached.
+
 The command line client and the MCP server are not affected, they pin the
 certificate.
 

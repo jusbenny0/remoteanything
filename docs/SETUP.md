@@ -37,7 +37,8 @@ Consequence: every program of the logged in user may create input devices.
 
 ### Firewall
 
-Phones are let in from two places only, never from every network:
+Phones are let in from two places only, never from every network. The agent
+listens only there too, so this also holds without a firewall:
 
 - **Your home network.** The setup asks which of the connected networks that
   is; `--home NAME` answers in advance. With firewalld this NetworkManager
@@ -61,14 +62,13 @@ firewalld, which drops rules that were set only until the next start.
 
 **ufw** has no notion of networks, so the setup opens only the interface
 `tailscale0`. On a computer that never leaves home you can add the local
-network yourself, with its real range:
+network yourself, with its real range. The agent does not listen in networks
+that are not chosen as home, so the open port leads nowhere there:
 
 ```sh
 sudo ufw allow from 192.168.1.0/24 to any port 9797 proto tcp
 sudo ufw allow from 192.168.1.0/24 to any port 5353 proto udp
 ```
-
-On a laptop do not: many foreign networks use the same range.
 
 ### Removing
 
@@ -133,10 +133,23 @@ and nftables cannot be read without the administrator.
 
 ## Network
 
-The agent listens on loopback, on private addresses of real network cards and
-on Tailscale. It never listens on public addresses and refuses peers with one.
-Containers and virtual machines are left out. New networks are picked up
-within five seconds.
+The agent listens on loopback, on Tailscale, and in the networks chosen as home.
+In a café, a hotel or a train nobody around can reach it, and Tailscale still
+works. The setup asks which network is home and keeps the answer in
+`~/.config/remoteanything/home-networks`, one NetworkManager UUID per line; to
+add another one run `remoteanything-setup --home NAME`, to forget one delete its
+line. Changes and new networks are picked up within five seconds.
+
+It never listens on public addresses and refuses peers with one.
+
+If no home network is chosen, or without NetworkManager, only Tailscale works.
+Two settings change that:
+
+- `interfaces = ["br0"]` names interfaces to listen on in whatever network, for
+  example a bridge, or a computer that stays at home and uses systemd-networkd.
+  Add `"tailscale0"` if it should stay reachable there.
+- `networks = "everywhere"` listens on private addresses of all real network
+  cards, in foreign networks too. Containers and virtual machines are left out.
 
 The agent also refuses connections whose `Host` is neither the address they
 arrived at nor its full Tailscale name. Short names, `name.local`, forwarded ports and other DNS names therefore do not work in a browser.
@@ -153,7 +166,8 @@ Tailscale address, which is accepted too. Not tested on a real subnet route yet.
 ```toml
 name = "desk"               # shown on the phone, default: host name
 port = 9797
-interfaces = ["enp8s0"]     # instead of all; include "tailscale0" if wanted
+networks = "home"           # or "everywhere", see "Network"
+interfaces = ["eth0"]       # exactly these instead; include "tailscale0" if wanted
 discovery = "home"          # or "everywhere", "off", see below
 power_dry_run = false       # only pretend to suspend, reboot…
 layouts = ["cz:qwerty"]     # desktops other than KDE Plasma
@@ -161,9 +175,8 @@ layouts = ["cz:qwerty"]     # desktops other than KDE Plasma
 
 `discovery` decides where the computer announces itself over mDNS. Everybody in
 that network then sees its name, address and certificate fingerprint. `"home"`
-means the networks chosen in `remoteanything-setup`, which are recognised by
-their firewalld zone `remoteanything`; without firewalld nothing is announced.
-`ractl doctor` says when that is the case.
+means the networks chosen in `remoteanything-setup`. `ractl doctor` says when the
+computer is not in one.
 `"everywhere"` includes foreign Wi-Fi, so use it only on a computer that stays
 at home. The QR code contains the address and works without all this. After a
 change of network, the choice is made again within five seconds.

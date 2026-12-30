@@ -30,10 +30,12 @@ use tokio_tungstenite::tungstenite::protocol::{Message, Role, WebSocketConfig};
 
 use crate::admission::Ticket;
 use crate::app::{self, App, Caller};
-use crate::config::Announce;
-use crate::discovery::{self, Discovery, HomeNetworks};
+use crate::config::{Announce, Networks};
+use crate::discovery::{self, Discovery};
 use crate::error::Failure;
 use crate::events::Latest;
+use crate::home::HomeNetworks;
+use crate::net::Places;
 use crate::pairing::Refusal;
 use crate::text::brief;
 use crate::{files, net, tailscale, web};
@@ -70,10 +72,19 @@ const FAREWELL: Duration = Duration::from_secs(2);
 pub async fn listen(app: Arc<App>) {
     let mut listeners: HashMap<IpAddr, JoinHandle<()>> = HashMap::new();
     let mut discovery = None;
-    let mut home = HomeNetworks::default();
+    let mut home = HomeNetworks::new(&app.config_dir);
     let mut asked = 0;
     loop {
-        let interfaces = net::listen_interfaces(&app.config.interfaces).unwrap_or_else(|e| {
+        let config = &app.config;
+        let only_home = config.networks == Networks::Home && config.interfaces.is_empty();
+        let (at_home, mut problem) = if only_home || config.discovery == Announce::Home {
+            home.interfaces().await.map_or_else(|e| (BTreeSet::new(), Some(e)), |h| (h, None))
+        } else {
+            (BTreeSet::new(), None)
+        };
+        *app.local_problem.lock().unwrap() = problem.clone().filter(|_| only_home);
+        let places = Places { interfaces: &config.interfaces, everywhere: !only_home, home: at_home.clone() };
+        let interfaces = net::listen_interfaces(&places).unwrap_or_else(|e| {
             tracing::error!("cannot list network interfaces: {e}");
             Vec::new()
         });
@@ -101,13 +112,8 @@ pub async fn listen(app: Arc<App>) {
         }
         let active: Vec<IpAddr> = wanted.into_iter().filter(|ip| listeners.contains_key(ip)).collect();
         let mode = app.config.discovery;
-        let (home, mut problem) = match mode {
-            Announce::Home => {
-                home.interfaces().await.map_or_else(|e| (BTreeSet::new(), Some(e)), |h| (h, None))
-            }
-            _ => (BTreeSet::new(), None),
-        };
-        let mut local = discovery::addresses(mode, &interfaces, &home);
+        problem = problem.filter(|_| mode == Announce::Home);
+        let mut local = discovery::addresses(mode, &interfaces, &at_home);
         local.retain(|ip| active.contains(ip));
         if discovery.is_some() || !local.is_empty() {
             problem = announce(&mut discovery, &app, local).err().or(problem);

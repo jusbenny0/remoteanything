@@ -128,6 +128,9 @@ pub struct Status {
     /// Why keyboard and mouse do not work, if they do not.
     pub input_problem: Option<String>,
     pub discovery_problem: Option<String>,
+    /// Why nobody in the local network can connect, if that is so.
+    #[serde(default)]
+    pub local_problem: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

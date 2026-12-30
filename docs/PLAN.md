@@ -13,7 +13,7 @@
 
 1. Nothing is behind a payment. No ads.
 2. Pairing is required. Each device has its own key and can be revoked.
-3. The agent listens on the local network and Tailscale only, never on a public address by default.
+3. The agent listens in the networks chosen as home and on Tailscale only, never on a public address.
 4. Remotes and scripts created through MCP stay disabled until approved on the computer.
 5. Linux on Wayland is a first-class target. Windows and macOS follow.
 
