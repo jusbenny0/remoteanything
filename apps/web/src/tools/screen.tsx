@@ -51,7 +51,7 @@ export function Screen() {
     <div class="tool wide">
       {picture}
       <div class="tool-foot">
-        <div class="tool-keys">
+        <div class="tool-keys joined">
           {monitors.length > 1 &&
             monitors.map(({ id, name }) => (
               <button

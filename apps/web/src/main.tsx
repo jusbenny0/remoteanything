@@ -3,6 +3,7 @@ import { parseInvitation } from "./link/login.ts";
 import { isUndecided } from "./link/store.ts";
 import { Loudness, startVolumeKeys } from "./media/keys.tsx";
 import { refresh } from "./remotes/catalogue.ts";
+import { colourOf } from "./remotes/paint.ts";
 import { Actions } from "./screens/actions.tsx";
 import { Computers } from "./screens/computers.tsx";
 import { Editor } from "./screens/editor.tsx";
@@ -18,6 +19,7 @@ import { parseRun, Run } from "./screens/run.tsx";
 import { Settings } from "./screens/settings.tsx";
 import { Sheets } from "./screens/sheets.tsx";
 import { followAddresses } from "./state/app.ts";
+import { blend, COLOURS } from "./state/colours.ts";
 import { startDevice } from "./state/device.ts";
 import { feed } from "./state/feed.ts";
 import { link, session, startSession } from "./state/link.ts";
@@ -80,8 +82,23 @@ function dress(): void {
   // The surface of the mouse is one with the page around it.
   root.toggleAttribute("data-plain", place.get() === "mouse");
   root.dataset.theme = theme === "auto" ? (dark.matches ? "dark" : "light") : theme;
-  const colour = getComputedStyle(root).getPropertyValue("--ground");
-  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = colour;
+  const own = colourOf(place.get());
+  const kind = root.dataset.theme === "dark" ? "pale" : "deep";
+  const app = COLOURS[settings.get().colour] ?? COLOURS.blue;
+  const accent = (own ? COLOURS[own] : app)[kind];
+  const under = getComputedStyle(root);
+  const ground = under.getPropertyValue("--ground");
+  const head = own ? blend(accent, ground, 0.14) : ground;
+  root.toggleAttribute("data-own", own !== null);
+  const paint = {
+    app: app[kind],
+    strip: kind === "deep" ? app.deep : blend(app.deep, "#000000", 0.75),
+    accent,
+    head,
+    "accent-soft": blend(accent, under.getPropertyValue("--key"), 0.12),
+  };
+  for (const [name, value] of Object.entries(paint)) root.style.setProperty(`--${name}`, value);
+  document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = head;
 }
 
 dress();

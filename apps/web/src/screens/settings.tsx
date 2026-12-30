@@ -1,11 +1,13 @@
 import { hasVolumeKeys } from "../media/keys.tsx";
 import { canPoint, mayPoint } from "../pointer/air.ts";
+import { CHOICE, COLOURS } from "../state/colours.ts";
 import { canBeWhole, canStayAwake, installing, isWhole, setWhole } from "../state/device.ts";
 import { say } from "../state/notice.ts";
 import type { Settings as Known } from "../state/settings.ts";
 import { change, setPointerSpeed, settings } from "../state/settings.ts";
 import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
+import { Icon } from "../ui/icon.tsx";
 import { Pick } from "../ui/pick.tsx";
 
 /** What is kept on this device: the pointer, the device itself, and how it all looks. */
@@ -38,6 +40,7 @@ export function Settings() {
       )}
       <div class="group">
         <Choice name="theme" label={text.theme} options={{ auto: text.automatic, light: text.light, dark: text.dark }} />
+        <Colours />
         <Choice name="language" label={text.language} options={{ auto: text.automatic, cs: "Čeština", en: "English" }} />
       </div>
       {prompt && (
@@ -80,6 +83,31 @@ function Named({ label, note }: { label: string; note?: string | undefined }) {
       {label}
       {note && <small>{note}</small>}
     </span>
+  );
+}
+
+/** The colour of everything that has none of its own. */
+function Colours() {
+  const text = useText();
+  const { colour } = useValue(settings);
+  return (
+    <div class="row">
+      <span aria-hidden="true">{text.colour}</span>
+      <div class="swatches" role="radiogroup" aria-label={text.colour}>
+        {CHOICE.map((name) => (
+          <label key={name}>
+            <input
+              type="radio"
+              name="colour"
+              aria-label={text.colours[name]}
+              checked={name === colour}
+              onChange={() => change({ colour: name })}
+            />
+            <span style={{ background: COLOURS[name].deep }}>{name === colour && <Icon name="tick" />}</span>
+          </label>
+        ))}
+      </div>
+    </div>
   );
 }
 
