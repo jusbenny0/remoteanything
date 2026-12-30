@@ -1,6 +1,7 @@
 import { render } from "preact";
 import { parseInvitation } from "./link/login.ts";
 import { isUndecided } from "./link/store.ts";
+import { Loudness, startVolumeKeys } from "./media/keys.tsx";
 import { refresh } from "./remotes/catalogue.ts";
 import { colourOf } from "./remotes/paint.ts";
 import { Actions } from "./screens/actions.tsx";
@@ -17,6 +18,7 @@ import { Remotes } from "./screens/remotes.tsx";
 import { parseRun, Run } from "./screens/run.tsx";
 import { Settings } from "./screens/settings.tsx";
 import { Sheets } from "./screens/sheets.tsx";
+import { followAddresses } from "./state/app.ts";
 import { blend, COLOURS } from "./state/colours.ts";
 import { startDevice } from "./state/device.ts";
 import { feed } from "./state/feed.ts";
@@ -66,6 +68,7 @@ function App() {
         </main>
       </div>
       <Sheets />
+      <Loudness />
     </>
   );
 }
@@ -114,6 +117,8 @@ async function begin(): Promise<void> {
   await startSession();
   feed.start();
   startDevice();
+  startVolumeKeys();
+  followAddresses();
   session.subscribe(() => void (session.state.is === "ready" && refresh()));
   render(<App />, document.body);
   if (invitation) void session.pair(invitation);

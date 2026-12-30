@@ -18,6 +18,8 @@ export interface Settings {
   /** Media and volume above the surface of the mouse. */
   mediaRow: boolean;
   vibration: boolean;
+  /** The buttons on the side of the phone, where the app gives them away. */
+  volumeKeys: boolean;
   /** A button that moves the pointer with the phone itself. */
   airMouse: boolean;
   stayAwake: boolean;
@@ -36,6 +38,7 @@ const DEFAULTS: Settings = {
   clickButtons: false,
   mediaRow: true,
   vibration: true,
+  volumeKeys: true,
   airMouse: false,
   stayAwake: false,
   fullKeyboard: false,

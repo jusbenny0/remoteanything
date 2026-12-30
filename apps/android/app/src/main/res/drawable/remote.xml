@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- apps/web/public/icon-monochrome.svg, in the middle that every shape of icons shows. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="768" android:viewportHeight="768">
+    <group android:translateX="128" android:translateY="128" android:pivotX="256" android:pivotY="256" android:rotation="38">
+        <path android:fillColor="#fff" android:fillType="evenOdd"
+            android:pathData="M176,164a80,80 0,0 1,160 0v184a80,80 0,0 1,-160 0zM210,172a46,46 0,1 0,92 0a46,46 0,1 0,-92 0zM236,288a20,20 0,0 1,40 0v52a20,20 0,0 1,-40 0z" />
+    </group>
+</vector>

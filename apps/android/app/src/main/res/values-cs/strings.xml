@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="welcome">Připojte počítač</string>
+    <string name="how">Na počítači spusťte ractl pair a naskenujte kód, který ukáže.</string>
+    <string name="scan">Naskenovat QR kód</string>
+    <string name="enter">Zadat adresu</string>
+    <string name="enter_how">Na počítači spusťte ractl pair --pin. Ukáže adresu.</string>
+    <string name="connect">Připojit</string>
+    <string name="cancel">Zrušit</string>
+    <string name="change">Změnit počítač</string>
+    <string name="forget">Zapomenout počítač</string>
+    <string name="forget_sure">Zapomenout %1$s? Bude potřeba ho znovu spárovat.</string>
+    <string name="connect_to">Připojit k %1$s?</string>
+    <string name="replaces">Nahradí %1$s, ten by bylo potřeba znovu spárovat.</string>
+    <string name="connecting">Připojuji…</string>
+    <string name="lost">Počítač neodpovídá</string>
+    <string name="lost_why">%1$s\n\nJe zapnutý a je telefon ve stejné síti? Zkouším to dál.</string>
+    <string name="forged">Tohle není váš počítač</string>
+    <string name="forged_why">Na adrese %1$s odpovídá něco jiného, s jiným certifikátem. Spojení bylo odmítnuto a nic se neodeslalo.\n\nPokud jste RemoteAnything na počítači instalovali znovu, spárujte ho znovu.</string>
+    <string name="again">Zkusit znovu</string>
+    <string name="compare">Je to váš počítač?</string>
+    <string name="compare_how">Připojte se, jen když ractl pair --pin na počítači ukazuje přesně tento otisk:\n\n%1$s</string>
+    <string name="matches">Je stejný</string>
+    <string name="differs">Je jiný</string>
+    <string name="only_one">Aplikace drží jeden počítač. Chcete ho změnit?</string>
+    <string name="scan_hint">Namiřte fotoaparát na kód na počítači</string>
+    <string name="other_code">Tohle není párovací kód RemoteAnything</string>
+    <string name="no_camera">Fotoaparát není povolený. Povolte ho v nastavení telefonu, nebo zadejte adresu.</string>
+    <string name="no_address">Tohle není adresa počítače</string>
+    <string name="no_answer">%1$s neodpovídá</string>
+    <string name="not_found">%1$s se nepodařilo najít. Není potřeba zapnout Tailscale?</string>
+    <string name="saving">Ukládám %1$s</string>
+    <string name="saved">%1$s je ve Stažených souborech</string>
+    <string name="not_saved">%1$s se nepodařilo uložit</string>
+</resources>

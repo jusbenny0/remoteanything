@@ -646,6 +646,46 @@ button {
   gap: 12px;
 }
 
+/* Shown for a moment while the buttons of the phone change the volume. */
+.loudness {
+  position: fixed;
+  top: calc(72px + env(safe-area-inset-top));
+  left: 50%;
+  translate: -50%;
+  width: min(280px, 100% - 2 * var(--edge));
+  padding: 12px 16px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  border-radius: 12px;
+  background: var(--panel);
+  box-shadow: 0 2px 12px rgb(0 0 0 / 0.25);
+  pointer-events: none;
+}
+
+.loudness progress {
+  flex: 1;
+  min-width: 0;
+  height: 4px;
+  appearance: none;
+  border: 0;
+  border-radius: 2px;
+  overflow: hidden;
+  background: var(--track);
+}
+
+.loudness progress::-webkit-progress-bar {
+  background: var(--track);
+}
+
+.loudness progress::-webkit-progress-value {
+  background: var(--accent);
+}
+
+.loudness progress::-moz-progress-bar {
+  background: var(--accent);
+}
+
 .mute {
   flex: none;
   width: var(--target);
