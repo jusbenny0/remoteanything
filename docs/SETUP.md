@@ -376,9 +376,13 @@ If the agent does not start even so, run the command from the top of this page.
 No step needs the administrator. When a new version needs
 `remoteanything-setup` again, the phone says so, and you run it at the computer.
 
+The icon next to the clock changes to the new version by itself.
+
 An agent that runs from anywhere else than where this `install.sh` puts it only
-tells that there is a newer version. The command from the top of this page updates
-it.
+tells that there is a newer version. One from a package is updated with the new
+package, [the way it was installed](#packages-for-linux); `install.sh` stops there
+and prints the commands. Any other one is updated by the command from the top of
+this page.
 
 ### What this protects from
 

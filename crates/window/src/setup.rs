@@ -89,7 +89,7 @@ mod linux {
     use super::Plan;
 
     fn program() -> Option<PathBuf> {
-        let path = std::env::current_exe().ok()?.with_file_name("remoteanything-setup");
+        let path = crate::system::own().ok()?.with_file_name("remoteanything-setup");
         path.is_file().then_some(path)
     }
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Updates a real agent, in a directory of its own, from a stand-in for GitHub.
 
-    cargo build -p remoteanything-daemon -p remoteanything-cli && python3 tests/update.py
+    cargo build -p remoteanything-daemon -p remoteanything-cli -p remoteanything-window && python3 tests/update.py
 
 The newer version is the same program with another number in it. systemctl is a
 stand-in, so the agent of whoever runs this notices nothing.
@@ -443,6 +443,50 @@ def goes_back(port):
         c.stop()
 
 
+def twice(port):
+    """The icon next to the clock follows two updates, and still opens the window."""
+    c = Computer("two updates", port)
+    bus = tray = None
+    try:
+        c.write("bin/google-chrome-stable", '#!/bin/sh\necho "$*" >>"$WORK/opened"\n')
+        os.chmod(c.work + "/bin/google-chrome-stable", 0o755)
+        c.start()
+        bus = subprocess.Popen(["dbus-daemon", "--session", "--nofork", "--print-address"], stdout=subprocess.PIPE, text=True)
+        c.env["DBUS_SESSION_BUS_ADDRESS"] = bus.stdout.readline().strip()
+        program = c.env["HOME"] + "/.local/bin/remoteanything"
+        root = ["--root", c.work + "/root"]
+        with open(c.work + "/log", "a") as log:
+            tray = subprocess.Popen([program, *root, "--tray"], env=c.env, stderr=log)
+        runs = lambda: os.readlink("/proc/%d/exe" % tray.pid)
+        first = c.current()
+        for version in [NEW, str(int(OLD[0]) + 2) + OLD[1:]]:
+            c.package(version)
+            c.update("--install")
+            now = c.until(lambda now: now["version"] == version and not helper(c), 60)
+            c.check("version %s runs" % version, now.get("version") == version and "failed" not in now)
+            wanted = "%s/home/.local/lib/remoteanything/%s/bin/remoteanything" % (c.work, c.current())
+            end = time.monotonic() + 15
+            while runs() != wanted and time.monotonic() < end:
+                time.sleep(0.5)
+            c.check("and the icon is of the same version", runs() == wanted and tray.poll() is None)
+        c.check("the version from the beginning is gone", not os.path.exists(c.work + "/home/.local/lib/remoteanything/" + first))
+        click = ["busctl", "--address=" + c.env["DBUS_SESSION_BUS_ADDRESS"], "call",
+                 "org.kde.StatusNotifierItem-%d-1" % tray.pid, "/StatusNotifierItem", "org.kde.StatusNotifierItem", "Activate", "ii", "0", "0"]
+        said = subprocess.run(click, env=c.env, capture_output=True, text=True, timeout=30)
+        end = time.monotonic() + 15
+        while not os.path.exists(c.work + "/opened") and time.monotonic() < end:
+            time.sleep(0.2)
+        opened = open(c.work + "/opened").read() if os.path.exists(c.work + "/opened") else said.stderr
+        c.check("a click opens the window", "--app=http://127.0.0.1:" in opened)
+        subprocess.run([program, *root, "--quit"], env=c.env, check=True, timeout=30)
+        c.check("both end when asked", tray.wait(10) == 0)
+    finally:
+        for process in [tray, bus]:
+            if process and process.poll() is None:
+                process.kill()
+        c.stop()
+
+
 def not_installed(port):
     """Off in the settings, and no service."""
     c = Computer("other copies", port)
@@ -476,7 +520,7 @@ def guarded(run, port):
         failed.append(run.__name__)
 
 
-runs = [threading.Thread(target=guarded, args=(run, 29801 + i)) for i, run in enumerate([works, goes_back, cut_off, not_installed])]
+runs = [threading.Thread(target=guarded, args=(run, 29801 + i)) for i, run in enumerate([works, goes_back, cut_off, not_installed, twice])]
 for run in runs:
     run.start()
 for run in runs:

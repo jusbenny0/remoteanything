@@ -453,6 +453,7 @@ right signature is not offered.
 |---|---|
 | `available` | only when there is a newer version. Its `setup`: afterwards somebody has to run `remoteanything-setup` at the computer |
 | `possible` | `false`: this agent cannot update itself, it is done at the computer |
+| `package` | the agent came as a package, `rpm` or `deb`: tell the person to download the new one at the computer and open it, not to run `install.sh` |
 | `installing` | an update is in progress |
 | `setup` | the version that runs still needs `remoteanything-setup` at the computer |
 | `checked` | when it last looked, in seconds since 1970; missing before the first time |
