@@ -1,7 +1,8 @@
+# Okular starts with another key, see remotes/okular.toml.
 format = 1
 id = "presentation"
 name = "Presentation"
-description = "Slides in LibreOffice Impress, Okular or a browser"
+description = "Slides in LibreOffice Impress or a browser"
 permissions = ["input"]
 
 [[rows]]
@@ -12,9 +13,9 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "start", label = "Start", actions = [{ do = "keys", keys = "f5" }] },
-  { type = "button", id = "black", label = "Black screen", actions = [{ do = "keys", keys = "b" }] },
   { type = "button", id = "end", label = "End", actions = [{ do = "keys", keys = "esc" }] },
+  { type = "button", id = "start", label = "Start", width = 2, actions = [{ do = "keys", keys = "f5" }] },
+  { type = "button", id = "black", label = "Black screen", width = 2, actions = [{ do = "keys", keys = "b" }] },
 ]
 
 [[rows]]

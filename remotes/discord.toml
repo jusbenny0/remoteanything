@@ -1,0 +1,38 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://support.discord.com/hc/en-us/articles/217083547-How-do-I-add-different-Keybinds
+# https://support.discord.com/hc/en-us/articles/31232432266647-Discord-Commands-Shortcuts-and-Navigation-Guide
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+# https://flathub.org/apps/com.discordapp.Discord
+# Assign Toggle Deafen to Ctrl+Shift+D, Toggle Mute to Ctrl+Shift+M and Push to Talk to F13 in the desktop app. These are configured bindings. Volume is system-wide.
+# https://discord.com/api/download?platform=linux&format=deb
+format = 1
+id = "discord"
+name = "Discord voice"
+description = "Configure the three Discord Desktop keybinds before using voice controls."
+apps = ["com.discordapp.Discord", "discord"]
+focus = true
+permissions = ["input", "audio"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "deafen", label = "Deafen", actions = [{ do = "keys", keys = "ctrl+shift+d" }] },
+  { type = "volume", width = 2 },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "mute-unmute", label = "Mute/unmute", actions = [{ do = "keys", keys = "ctrl+shift+m" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "hold-to-talk", label = "Hold to talk", hold = "f13" },
+]
+
+[translations.cs]
+"Discord voice" = "Discord: hovor"
+"Configure the three Discord Desktop keybinds before using voice controls." = "Nejdřív v Discordu nastav tři klávesové zkratky pro hovor."
+"Deafen" = "Vypnout zvuk"
+"Mute/unmute" = "Mikrofon"
+"Hold to talk" = "Mluvit držením"

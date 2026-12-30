@@ -512,7 +512,7 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
         device_id: caller.device.clone(),
         permissions: caller.permissions.iter().copied().collect(),
         addresses: app.addresses(),
-        features: app::FEATURES.iter().map(|f| f.to_string()).collect(),
+        features: app.features(),
     };
     send(socket, &ok).await?;
 

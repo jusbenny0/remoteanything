@@ -1,0 +1,69 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://docs.kde.org/stable_kf6/en/konsole/konsole/commandreference.html
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+# https://flathub.org/apps/org.kde.konsole
+# https://invent.kde.org/utilities/konsole/-/blob/master/src/session/SessionController.cpp
+# https://invent.kde.org/utilities/konsole/-/blob/master/src/settings/konsole.kcfg
+# Earlier and Later need the search bar open and assume the default backward search.
+# Watch prompt works only after shell integration has marked a prompt.
+format = 1
+id = "konsole"
+name = "Konsole"
+description = "Switch terminal tabs and maximize a split pane. Watch prompt needs shell integration."
+apps = ["org.kde.konsole"]
+focus = true
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "maximize-pane", label = "Maximize pane", actions = [{ do = "keys", keys = "ctrl+shift+e" }] },
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+left" }] },
+  { type = "button", id = "next", label = "Next", width = 2, actions = [{ do = "keys", keys = "shift+right" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "new-tab", label = "New tab", actions = [{ do = "keys", keys = "ctrl+shift+t" }] },
+  { type = "button", id = "reset-size", label = "Reset size", actions = [{ do = "keys", keys = "ctrl+0" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "find", label = "Find", actions = [{ do = "keys", keys = "ctrl+shift+f" }] },
+  { type = "button", id = "earlier", label = "Earlier", actions = [{ do = "keys", keys = "f3" }] },
+  { type = "button", id = "later", label = "Later", actions = [{ do = "keys", keys = "shift+f3" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "watch-prompt", label = "Watch prompt", actions = [{ do = "keys", keys = "ctrl+shift+r" }] },
+  { type = "button", id = "watch-output", label = "Watch output", actions = [{ do = "keys", keys = "ctrl+shift+a" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "keyboard" },
+]
+
+[translations.cs]
+"Switch terminal tabs and maximize a split pane. Watch prompt needs shell integration." = "Přepíná karty terminálu a zvětší rozdělený panel. Hlídání příkazové řádky potřebuje integraci shellu."
+"Maximize pane" = "Zvětšit panel"
+"Full screen" = "Celá obrazovka"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"New tab" = "Nová karta"
+"Reset size" = "Výchozí velikost"
+"Find" = "Najít"
+"Earlier" = "Předchozí nález"
+"Later" = "Další nález"
+"Watch prompt" = "Hlídat řádku"
+"Watch output" = "Hlídat výstup"

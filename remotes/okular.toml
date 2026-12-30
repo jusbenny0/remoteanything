@@ -1,0 +1,51 @@
+# Checked 2026-12-30 against documentation or source. Live testing: Plasma 6.8.
+# https://docs.kde.org/stable_kf6/en/okular/okular/presentationMode.html
+# https://docs.kde.org/stable_kf6/en/okular/okular/navigating.html
+# https://flathub.org/apps/org.kde.okular
+# Move the pointer to the top to reach the presentation toolbar.
+# https://invent.kde.org/graphics/okular/-/blob/master/part/part.cpp
+# https://invent.kde.org/graphics/okular/-/blob/master/part/presentationwidget.cpp
+# Present needs an open document. Okular may first show a note on how to
+# leave; the other keys do nothing until it is closed.
+format = 1
+id = "okular"
+name = "Okular presentation"
+description = "Present the open PDF and step through it."
+apps = ["org.kde.okular"]
+focus = true
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "note", label = "Close note", actions = [{ do = "keys", keys = "enter" }] },
+  { type = "button", id = "present", label = "Present", width = 2, actions = [{ do = "keys", keys = "ctrl+shift+p" }] },
+  { type = "button", id = "black", label = "Black", actions = [{ do = "keys", keys = "b" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "up" }] },
+  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "down" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "touchpad" },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "exit", label = "Exit", actions = [{ do = "keys", keys = "esc" }] },
+]
+
+[translations.cs]
+"Okular presentation" = "Okular: prezentace"
+"Present the open PDF and step through it." = "Promítá otevřené PDF a prochází ho."
+"Close note" = "Zavřít hlášku"
+"Present" = "Promítat"
+"Black" = "Černá"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Exit" = "Ukončit"

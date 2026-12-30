@@ -1,0 +1,37 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://docs.ankiweb.net/studying.html
+# https://flathub.org/apps/net.ankiweb.Anki
+# Use unshifted number keys. Use the touchpad for the reviewer's audio and marking menu.
+format = 1
+id = "anki"
+name = "Anki review"
+description = "Reveal a card, then rate your answer. Space defaults to Good."
+apps = ["net.ankiweb.Anki", "anki"]
+focus = true
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "again", label = "Again", actions = [{ do = "keys", keys = "1" }] },
+  { type = "button", id = "hard", label = "Hard", actions = [{ do = "keys", keys = "2" }] },
+  { type = "button", id = "easy", label = "Easy", actions = [{ do = "keys", keys = "4" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "reveal-good", label = "Reveal / Good", actions = [{ do = "keys", keys = "space" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "touchpad" },
+]
+
+[translations.cs]
+"Anki review" = "Anki: opakování"
+"Reveal a card, then rate your answer. Space defaults to Good." = "Ukaž kartičku a pak ohodnoť odpověď. Mezerník znamená Dobré."
+"Again" = "Znovu"
+"Hard" = "Těžké"
+"Easy" = "Snadné"
+"Reveal / Good" = "Ukázat / Dobré"

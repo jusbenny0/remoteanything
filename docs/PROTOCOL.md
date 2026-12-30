@@ -226,6 +226,9 @@ fields are in the schema.
 | `edit` | `remotes.draft` | `remote` | `draft` | `edit` |
 | | `remotes.save` | `remote`, complete | | `edit` |
 | | `remotes.remove` | `remote` | | `edit` |
+| `catalogue` | `catalogue.list` | | `catalogue` | `edit` |
+| | `catalogue.enable` | `remote` | | `edit` |
+| | `catalogue.disable` | `remote` | | `edit` |
 | `screen` | `screen.monitors` | | `monitors` | `screen` |
 | | `screen.start` | `monitor`, `max_width`, `quality` 1 to 100 | `screen` | `screen` |
 | | `screen.stop` | | | `screen` |
@@ -252,11 +255,36 @@ that has `input` or runs approved commands. Whoever types can open a terminal
 and act as the person who is logged in. Pair only devices of people you would
 let sit at the computer.
 
+**Translations.** `remotes.list` (name and description) and `remotes.get` (every
+text) can have `translations`: language, original text, translated text, such as
+`{ "cs": { "Next": "Další" } }`. The texts themselves stay original. A client
+shows `translations[language][text]` and, when any part of that is missing, the
+text. A client that edits a remote from `remotes.draft` sends the field back
+with `remotes.save`, otherwise it is lost.
+
 **Remotes.** A device sees remotes, not their insides: commands, scripts,
 addresses, headers and passwords in them never leave the computer. `remotes.get`
 answers `not_approved` until a person has approved the remote. `remotes.save`
 only makes a new remote or replaces a draft of the same device that nobody has
 approved or changed, and only such a draft is returned by `remotes.draft`.
+`remotes.save` never takes the ID of a remote that comes with the agent.
+
+**Ready-made remotes.** The group `catalogue` is in `features` only while the
+person at the computer allows the remotes that come with the agent; otherwise
+its requests answer `unavailable`. `catalogue.list` gives an array of `id`,
+`name`, `description`, `translations`, `on`, `missing_programs` and `decided`.
+`missing_programs` names what the remote needs and this computer lacks: a
+program, a desktop such as `GNOME`, or a device. It is left out when nothing is
+missing; a client can put the others apart. `decided` is `true` when a person approved or disabled the remote
+at the computer, and otherwise left out: a device cannot change it then. Remotes
+that are on are in `remotes.list` as `approved`, also for devices without
+`edit`, so ask for both lists again after a change. `catalogue.enable` answers
+`not_approved` when the remote was disabled at the computer or runs a program
+that the user could change; both need `ractl approve`. It answers `forbidden` when the computer has its own version of the
+remote, `unavailable` for templates and `not_found` for an unknown ID. The first
+two and the templates have to be settled at the computer. `catalogue.disable`
+answers `forbidden` when the remote was approved there.
+
 Buttons with `hold` are not run: the client sends `key.event` with that key,
 `down` and `up`. For `repeat` it sends `remotes.run` again after the answer to
 the one before, at most ten times a second. The computer checks every value

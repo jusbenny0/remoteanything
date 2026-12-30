@@ -25,6 +25,61 @@ controls = [
 Rows go from top to bottom, controls from left to right. `width` (1 to 12) is
 relative to the other controls in the row.
 
+A row can have `more = true`. Show the other rows in order on first open,
+then reveal the extra rows together on expansion. A client can also show
+all rows. At least one non-empty row must be visible initially. Collapsing
+rows never changes permissions, button IDs, approval or what a client can
+invoke. Include every row in the approval preview.
+
+`apps` contains desktop IDs without the `.desktop` suffix or window classes.
+Clients use it to offer the remote that fits the active window.
+A browser ID cannot identify a particular tab.
+
+With `focus = true`, `keys` and `text` are only for `apps`. Before each of them
+the agent looks which window is in front. If it is not one of theirs, their last
+used window comes to the front first; without one nothing is pressed and the
+answer is `not_found`. This needs KDE Plasma. Other desktops do not tell which
+window is in front, so there the keys go to it as they do without `focus`. It
+does not cover what the phone presses itself: `hold`, `keyboard` and `touchpad`.
+
+```toml
+format = 1
+id = "video"
+name = "Video"
+apps = ["vlc", "org.videolan.VLC"]
+permissions = ["media"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "play", label = "Play / pause", actions = [
+    { do = "media", command = "play_pause", player = "vlc" },
+  ] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "back", label = "Back 10 s", actions = [
+    { do = "media_seek", offset_ms = -10000, player = "vlc" },
+  ] },
+]
+```
+
+For the actions `media`, `media_seek` and `volume`, `player` matches a whole
+MPRIS ID or a family of instances separated by a dot. For example, `vlc` matches
+`vlc.instance42` and excludes `vlcx`. Prefer a playing match, then a paused
+match. If no match exists, return `not_found`. Omit `player` to choose among all
+players, or, with `volume`, to change the volume of the computer.
+The direct `media.control` and `media.seek` requests still use exact IDs.
+Offsets are signed, nonzero milliseconds that must fit in microseconds on
+D-Bus. Players decide whether a track can seek.
+
+For approved files, `remotes.list` and `ractl remotes` report missing
+bare command names in `missing_programs` when the agent cannot find an
+executable on its PATH. This hint covers action and source commands. It
+does not inspect scripts, explicit paths, arguments or running services.
+Launching the command can still fail after the check.
+
 | Control | Fields |
 |---|---|
 | `button` | `id`, `label`, `actions`, optional `icon`, `width`; `repeat = true` presses again while held |
@@ -45,8 +100,9 @@ relative to the other controls in the row.
 | `keys` | `keys`, for example `ctrl+l` | `input` |
 | `text` | `text` | `input` |
 | `media` | `command`, as in the protocol; optional `player`: beginning of its ID, such as `vlc` | `media` |
+| `media_seek` | signed `offset_ms`, optional `player` | `media` |
 | `focus` | `app`: brings its last used window to the front, or starts it if the device has `launch` too | `windows` |
-| `volume` | `set = { level, delta, mute }` | `audio` |
+| `volume` | `set = { level, delta, mute }`; with `player`, the volume of that player itself, without `mute` | `audio`, with `player` `media` |
 | `power` | `action` | `power` |
 | `launch` | `app`: desktop file ID such as `org.kde.dolphin` | `launch` |
 | `command` | `argv`: program and arguments, no shell; `timeout_s` (30) | `command` |
@@ -113,9 +169,30 @@ starts. A source for a `list` prints one item per line, `value` or
 did, not what was printed; look with `REMOTEANYTHING_LOG=debug` on the computer. In an
 address, `.` and `..` are refused as a value.
 
+## Translations
+
+A remote can carry its name, description and labels in other languages. The
+table is the last thing in the file, its keys are the texts as they are written
+above it:
+
+```toml
+[translations.cs]
+"Lamp" = "Lampa"
+```
+
+The language is a code of two or three small letters. A text without a
+translation is shown as it is, and so is a label that somebody has changed and
+whose old key no longer fits. A remote without the table is never translated.
+What a `source` prints is not translated either. The same text has one
+translation in a file, but another file can translate it differently.
+
+The table is part of the file: changing it asks for approval again, and agents
+older than this field refuse a file that has it.
+
 ## Approval
 
-A remote runs only after a person approved it on the computer:
+The [ready-made remotes](CATALOGUE.md) are allowed all at once, as they are. Any
+other remote runs only after a person approved it on the computer:
 
 ```sh
 ractl import lights.toml     # installs, shows it and asks

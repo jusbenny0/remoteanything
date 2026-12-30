@@ -1,0 +1,56 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://code.visualstudio.com/docs/reference/default-keybindings
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+# https://flathub.org/apps/com.visualstudio.code
+# https://code.visualstudio.com/docs/setup/linux
+format = 1
+id = "vscode"
+name = "VS Code"
+description = "Review navigation history on Linux."
+apps = ["com.visualstudio.code", "code", "com.microsoft.VSCode"]
+focus = true
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "sidebar", label = "Sidebar", actions = [{ do = "keys", keys = "ctrl+b" }] },
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back", label = "Back", width = 2, actions = [{ do = "keys", keys = "ctrl+alt+-" }] },
+  { type = "button", id = "forward", label = "Forward", actions = [{ do = "keys", keys = "ctrl+shift+-" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "definition", label = "Definition", actions = [{ do = "keys", keys = "f12" }] },
+  { type = "button", id = "references", label = "References", actions = [{ do = "keys", keys = "shift+f12" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "quick-open", label = "Quick open", actions = [{ do = "keys", keys = "ctrl+p" }] },
+  { type = "button", id = "symbol", label = "Symbol", actions = [{ do = "keys", keys = "ctrl+shift+o" }] },
+  { type = "button", id = "line", label = "Line", actions = [{ do = "keys", keys = "ctrl+g" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "keyboard" },
+]
+
+[translations.cs]
+"Review navigation history on Linux." = "Prochází historii míst v kódu na Linuxu."
+"Sidebar" = "Postranní panel"
+"Full screen" = "Celá obrazovka"
+"Back" = "Zpět"
+"Forward" = "Vpřed"
+"Definition" = "Definice"
+"References" = "Použití"
+"Quick open" = "Rychle otevřít"
+"Line" = "Řádek"

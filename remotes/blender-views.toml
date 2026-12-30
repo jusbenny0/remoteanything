@@ -1,0 +1,62 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://github.com/blender/blender/blob/ae6115cbca7fd281f4afde8886911429ca8a5030/scripts/presets/keyconfig/keymap_data/blender_default.py
+# https://docs.blender.org/manual/nb/3.1/editors/preferences/input.html
+# https://flathub.org/apps/org.blender.Blender
+format = 1
+id = "blender-views"
+name = "Blender views"
+description = "Enable Emulate Numpad and keep the pointer over the 3D viewport."
+apps = ["org.blender.Blender", "blender"]
+focus = true
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "front", label = "Front", actions = [{ do = "keys", keys = "1" }] },
+  { type = "button", id = "right", label = "Right", actions = [{ do = "keys", keys = "3" }] },
+  { type = "button", id = "top", label = "Top", actions = [{ do = "keys", keys = "7" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "projection", label = "Projection", actions = [{ do = "keys", keys = "5" }] },
+  { type = "button", id = "camera", label = "Camera", width = 2, actions = [{ do = "keys", keys = "0" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "ctrl+1" }] },
+  { type = "button", id = "left", label = "Left", actions = [{ do = "keys", keys = "ctrl+3" }] },
+  { type = "button", id = "bottom", label = "Bottom", actions = [{ do = "keys", keys = "ctrl+7" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "orbit-left", label = "Orbit left", repeat = true, actions = [{ do = "keys", keys = "4" }] },
+  { type = "button", id = "orbit-right", label = "Orbit right", repeat = true, actions = [{ do = "keys", keys = "6" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "orbit-up", label = "Orbit up", repeat = true, actions = [{ do = "keys", keys = "8" }] },
+  { type = "button", id = "orbit-down", label = "Orbit down", repeat = true, actions = [{ do = "keys", keys = "2" }] },
+]
+
+[translations.cs]
+"Blender views" = "Blender: pohledy"
+"Enable Emulate Numpad and keep the pointer over the 3D viewport." = "Zapni Emulate Numpad a nech ukazatel nad 3D pohledem."
+"Front" = "Zepředu"
+"Right" = "Zprava"
+"Top" = "Shora"
+"Projection" = "Projekce"
+"Camera" = "Kamera"
+"Back" = "Zezadu"
+"Left" = "Zleva"
+"Bottom" = "Zespodu"
+"Orbit left" = "Otočit vlevo"
+"Orbit right" = "Otočit vpravo"
+"Orbit up" = "Otočit nahoru"
+"Orbit down" = "Otočit dolů"

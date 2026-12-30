@@ -76,6 +76,28 @@
           ]
         },
         {
+          "description": "Relative MPRIS seek, in milliseconds.",
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "media_seek"
+            },
+            "offset_ms": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "player": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "offset_ms"
+          ]
+        },
+        {
           "description": "Bring a window of an application to the front, or start it.",
           "type": "object",
           "properties": {
@@ -99,6 +121,10 @@
             "do": {
               "type": "string",
               "const": "volume"
+            },
+            "player": {
+              "description": "Of this player itself instead of the computer, without `mute`.",
+              "type": "string"
             },
             "set": {
               "$ref": "#/$defs/VolumeChange"
@@ -322,6 +348,52 @@
         "middle",
         "back",
         "forward"
+      ]
+    },
+    "CatalogueEntry": {
+      "description": "A remote that comes with the agent.",
+      "type": "object",
+      "properties": {
+        "decided": {
+          "description": "A person approved or disabled it at the computer, so devices cannot\nturn it off or on.",
+          "type": "boolean"
+        },
+        "description": {
+          "type": "string"
+        },
+        "id": {
+          "type": "string"
+        },
+        "missing_programs": {
+          "description": "Commands that are not there, and the application if none that the\nremote is for is installed.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
+        "name": {
+          "type": "string"
+        },
+        "on": {
+          "description": "Whether devices can use it now.",
+          "type": "boolean"
+        },
+        "translations": {
+          "description": "Of the name and the description.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "on"
       ]
     },
     "Clipboard": {
@@ -1216,6 +1288,51 @@
             "type": {
               "type": "string",
               "const": "remotes.remove"
+            }
+          },
+          "required": [
+            "type",
+            "remote"
+          ]
+        },
+        {
+          "description": "The remotes that come with the agent. This group works only after a\nperson has allowed them on the computer.",
+          "type": "object",
+          "properties": {
+            "type": {
+              "type": "string",
+              "const": "catalogue.list"
+            }
+          },
+          "required": [
+            "type"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "remote": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "catalogue.enable"
+            }
+          },
+          "required": [
+            "type",
+            "remote"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "remote": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "catalogue.disable"
             }
           },
           "required": [
@@ -2548,7 +2665,7 @@
           "const": "links"
         },
         {
-          "description": "Save remotes, which still have to be approved on the computer.",
+          "description": "Save remotes, which still have to be approved on the computer, and turn\nthose that come with the agent on and off.",
           "type": "string",
           "const": "edit"
         }
@@ -2808,6 +2925,10 @@
         "description": {
           "type": "string"
         },
+        "focus": {
+          "description": "Keys and text are meant for `apps`: one of their windows comes to the\nfront first, and without one nothing is pressed.",
+          "type": "boolean"
+        },
         "format": {
           "description": "Version of this format, currently 1.",
           "type": "integer",
@@ -2847,6 +2968,16 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/Row"
+          }
+        },
+        "translations": {
+          "description": "The name, the description and the labels in other languages.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
           }
         }
       },
@@ -2919,6 +3050,14 @@
         "id": {
           "type": "string"
         },
+        "missing_programs": {
+          "description": "Bare command names not found on the agent's PATH for an approved remote.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
         "name": {
           "type": "string"
         },
@@ -2928,6 +3067,16 @@
             "$ref": "#/$defs/Permission"
           },
           "uniqueItems": true
+        },
+        "translations": {
+          "description": "Of the name and the description.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
         }
       },
       "required": [
@@ -3030,6 +3179,21 @@
           "additionalProperties": false,
           "required": [
             "draft"
+          ]
+        },
+        {
+          "type": "object",
+          "properties": {
+            "catalogue": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/CatalogueEntry"
+              }
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "catalogue"
           ]
         },
         {
@@ -3243,6 +3407,10 @@
           "items": {
             "$ref": "#/$defs/Control"
           }
+        },
+        "more": {
+          "description": "Reveal this row only when the user expands the remote.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -3810,6 +3978,16 @@
           "items": {
             "$ref": "#/$defs/ViewRow"
           }
+        },
+        "translations": {
+          "description": "Of every text that this contains.",
+          "type": "object",
+          "additionalProperties": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
         }
       },
       "required": [
@@ -3827,6 +4005,10 @@
           "items": {
             "$ref": "#/$defs/Face"
           }
+        },
+        "more": {
+          "description": "Shown only when the person expands the remote.",
+          "type": "boolean"
         }
       },
       "required": [

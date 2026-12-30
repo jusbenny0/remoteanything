@@ -125,6 +125,10 @@ A browser treats every address as another site, so the phone is paired with the
 one it was opened from. If the address changes, pair again and remove the old entry
 with `ractl revoke`.
 
+The first time, `ractl pair` also asks whether phones get the
+[ready-made remotes](CATALOGUE.md) for the programs on this computer.
+`ractl catalogue on` or `off` changes that later.
+
 `ractl pair --pin` is for devices that cannot scan. Open the printed address
 there. The device shows six
 digits and you type them on the computer. The two ways exclude each other: a

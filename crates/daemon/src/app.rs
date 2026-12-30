@@ -43,8 +43,8 @@ use crate::{apps, audio, brightness, clipboard, http, power, process, processes,
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
-/// Groups of requests that already work, as named in `docs/PROTOCOL.md`.
-pub const FEATURES: &[&str] = &[
+/// Groups of requests that always work, as named in `docs/PROTOCOL.md`.
+const FEATURES: &[&str] = &[
     "apps",
     "audio",
     "clipboard",
@@ -156,9 +156,12 @@ fn need(request: &Request) -> Need {
         }
         // Every topic has its own permission, checked when it is handled.
         Request::Watch { .. } => Need::Paired,
-        Request::RemotesDraft { .. } | Request::RemotesSave { .. } | Request::RemotesRemove { .. } => {
-            Need::Permission(Permission::Edit)
-        }
+        Request::RemotesDraft { .. }
+        | Request::RemotesSave { .. }
+        | Request::RemotesRemove { .. }
+        | Request::CatalogueList
+        | Request::CatalogueEnable { .. }
+        | Request::CatalogueDisable { .. } => Need::Permission(Permission::Edit),
         Request::AppsList | Request::AppsStart { .. } => Need::Permission(Permission::Launch),
         Request::WindowsList
         | Request::WindowsActive
@@ -247,6 +250,21 @@ impl App {
             config_dir: dirs.config.clone(),
             next_owner: AtomicU64::new(1),
         })
+    }
+
+    /// Groups of requests that work now.
+    pub fn features(&self) -> Vec<String> {
+        let ready = (self.remotes.ready_allowed() == Some(true)).then_some("catalogue");
+        FEATURES.iter().copied().chain(ready).map(str::to_string).collect()
+    }
+
+    /// Turns a remote that comes with the agent on or off for a device.
+    fn turn(&self, caller: &Caller, remote: String, on: bool) -> Result<Reply, Failure> {
+        let result = self.remotes.turn(&remote, on);
+        let name = if on { "catalogue/enable" } else { "catalogue/disable" };
+        self.record(caller, name.into(), Instant::now(), &result.clone().map(|()| remote));
+        self.check_links();
+        result.map(|()| Reply::Empty)
     }
 
     fn connection(
@@ -509,6 +527,12 @@ impl App {
                 Reply::Empty
             }
             Request::LinksList => Reply::Links(self.links_of(&caller)),
+            Request::CatalogueList => {
+                self.remotes.need_ready()?;
+                Reply::Catalogue(self.remotes.catalogue())
+            }
+            Request::CatalogueEnable { remote } => self.turn(&caller, remote, true)?,
+            Request::CatalogueDisable { remote } => self.turn(&caller, remote, false)?,
             Request::LinksCreate { name, remote, control, value, valid_s } => {
                 let what = (remote, control, value);
                 let target = format!("links/create {}/{}", what.0, what.1).chars().take(140).collect();
@@ -672,14 +696,18 @@ impl App {
         control: &str,
         value: Option<&Value>,
     ) -> Result<RunReport, Failure> {
-        let control = self.control(caller, remote, control, value).await?;
+        let (control, apps) = self.control(caller, remote, control, value).await?;
         let (actions, value) = control.actions_with(value).map_err(Failure::bad_request)?;
         let mut report = RunReport::default();
         for action in &actions {
-            let output = self
-                .act(caller, action, value.as_deref())
-                .await
-                .map_err(|e| Failure::new(e.code, format!("step {}: {e}", report.steps + 1)))?;
+            let step = async {
+                if let (Some(apps), Action::Keys { .. } | Action::Text { .. }) = (&apps, action) {
+                    self.aim(apps).await?;
+                }
+                self.act(caller, action, value.as_deref()).await
+            };
+            let output =
+                step.await.map_err(|e| Failure::new(e.code, format!("step {}: {e}", report.steps + 1)))?;
             report.steps += 1;
             let room = MAX_OUTPUT - report.output.len();
             report.output.push_str(&output[..output.floor_char_boundary(room)]);
@@ -700,7 +728,13 @@ impl App {
             Action::Media { command, player } => {
                 self.media.control(player.as_deref().map(Target::App), *command).await.map(nothing)
             }
-            Action::Volume { set } => audio::change(set).await.map(|_| String::new()),
+            Action::MediaSeek { offset_ms, player } => {
+                self.media.seek(player.as_deref().map(Target::App), *offset_ms).await.map(nothing)
+            }
+            Action::Volume { set, player: Some(player) } => {
+                self.media.volume(Target::App(player), set).await.map(nothing)
+            }
+            Action::Volume { set, player: None } => audio::change(set).await.map(|_| String::new()),
             Action::Power { action } => {
                 power::run(*action, self.config.power_dry_run).await.map(|_| String::new())
             }

@@ -1,0 +1,79 @@
+# Checked 2026-12-30 against documentation or source. Live testing: agent detected missing obs-cmd, no live recording.
+# https://github.com/grigio/obs-cmd
+# https://flathub.org/apps/com.obsproject.Studio
+# Enable authenticated WebSocket control. Set OBS_WEBSOCKET_URL in the agent environment. Chapters require Hybrid MP4.
+# https://github.com/grigio/obs-cmd/blob/v1.0.4/src/cli.rs
+# https://github.com/obsproject/obs-studio/blob/master/frontend/data/locale/en-US.ini
+# Scene buttons use the English default names Scene, Scene 2 and Scene 3. Edit them to match yours.
+format = 1
+id = "obs"
+name = "OBS Studio"
+description = "Control recording, streaming and scenes via obs-cmd and OBS WebSocket v5."
+apps = ["com.obsproject.Studio", "obs"]
+permissions = ["command"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "stop", label = "Stop", actions = [
+    { do = "command", argv = ["obs-cmd", "recording", "stop"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "start", label = "Start", actions = [
+    { do = "command", argv = ["obs-cmd", "recording", "start"], timeout_s = 5 },
+  ] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "pause-resume", label = "Pause/resume", actions = [
+    { do = "command", argv = ["obs-cmd", "recording", "toggle-pause"], timeout_s = 5 },
+  ] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "status", label = "Status", actions = [
+    { do = "command", argv = ["obs-cmd", "recording", "status"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "chapter", label = "Chapter", actions = [
+    { do = "command", argv = ["obs-cmd", "recording", "create-chapter"], timeout_s = 5 },
+  ] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "scene-1", label = "Scene 1", actions = [
+    { do = "command", argv = ["obs-cmd", "scene", "switch", "Scene"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "scene-2", label = "Scene 2", actions = [
+    { do = "command", argv = ["obs-cmd", "scene", "switch", "Scene 2"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "scene-3", label = "Scene 3", actions = [
+    { do = "command", argv = ["obs-cmd", "scene", "switch", "Scene 3"], timeout_s = 5 },
+  ] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "stream-stop", label = "Stop stream", actions = [
+    { do = "command", argv = ["obs-cmd", "streaming", "stop"], timeout_s = 5 },
+  ] },
+  { type = "button", id = "stream-start", label = "Start stream", actions = [
+    { do = "command", argv = ["obs-cmd", "streaming", "start"], timeout_s = 5 },
+  ] },
+]
+
+[translations.cs]
+"Control recording, streaming and scenes via obs-cmd and OBS WebSocket v5." = "Ovládá nahrávání, vysílání a scény přes obs-cmd a OBS WebSocket v5."
+"Stop" = "Zastavit nahrávání"
+"Start" = "Začít nahrávat"
+"Pause/resume" = "Pauza/pokračovat"
+"Status" = "Stav"
+"Chapter" = "Kapitola"
+"Scene 1" = "Scéna 1"
+"Scene 2" = "Scéna 2"
+"Scene 3" = "Scéna 3"
+"Stop stream" = "Ukončit vysílání"
+"Start stream" = "Začít vysílat"

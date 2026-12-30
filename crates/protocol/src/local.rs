@@ -7,7 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::message::{PairMethod, Permission, RunReport};
-use crate::remote::{Remote, RemoteSummary, Value};
+use crate::remote::{CatalogueEntry, Remote, RemoteSummary, Value};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case")]
@@ -64,6 +64,12 @@ pub enum HostRequest {
     },
     RemoteDisable {
         remote: String,
+    },
+    /// The remotes that come with the agent.
+    Catalogue,
+    /// Lets devices use them, or not.
+    CatalogueAllow {
+        allowed: bool,
     },
     Log {
         limit: usize,
@@ -123,6 +129,15 @@ pub enum LocalReply {
         /// Programs and scripts of the user that the remote runs. Changing
         /// one withdraws the approval.
         watched: Vec<String>,
+    },
+    Catalogue {
+        /// `None` until a person has decided.
+        allowed: Option<bool>,
+        /// `on` as it is, or would be if they were allowed.
+        remotes: Vec<CatalogueEntry>,
+        /// Files used instead of one that comes with the agent.
+        #[serde(default)]
+        replaced: Vec<String>,
     },
     Run(RunReport),
     Log(Vec<LogEntry>),

@@ -1,0 +1,25 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://github.com/GNOME/gnome-settings-daemon/blob/master/data/org.gnome.settings-daemon.plugins.media-keys.gschema.xml.in
+format = 1
+id = "magnifier"
+name = "GNOME magnifier"
+description = "Zoom the desktop using GNOME defaults."
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "zoom-out", label = "Zoom out", repeat = true, actions = [{ do = "keys", keys = "alt+super+-" }] },
+  { type = "button", id = "zoom-in", label = "Zoom in", repeat = true, actions = [{ do = "keys", keys = "alt+super+=" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "magnifier", label = "Magnifier", actions = [{ do = "keys", keys = "alt+super+8" }] },
+]
+
+[translations.cs]
+"GNOME magnifier" = "GNOME: lupa"
+"Zoom the desktop using GNOME defaults." = "Zvětší plochu výchozími zkratkami GNOME."
+"Zoom out" = "Oddálit"
+"Zoom in" = "Přiblížit"
+"Magnifier" = "Lupa"

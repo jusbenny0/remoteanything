@@ -15,7 +15,7 @@ use remoteanything_protocol::local::{Device, HostRequest, LocalReply};
 use remoteanything_protocol::message::{
     Button, MediaCommand, PairMethod, Permission, PowerAction, Press, Reply, Request, VolumeChange,
 };
-use remoteanything_protocol::remote::RemoteSummary;
+use remoteanything_protocol::remote::{CatalogueEntry, RemoteSummary};
 use remoteanything_protocol::{DEFAULT_PORT, SERVICE_TYPE};
 use serde::{Deserialize, Serialize};
 
@@ -73,6 +73,11 @@ enum Commands {
     Approve { remote: String },
     /// Withdraw the approval of a remote.
     Disable { remote: String },
+    /// List the remotes that come with this program, or let phones use them.
+    Catalogue {
+        #[arg(value_enum)]
+        turn: Option<Turn>,
+    },
     /// Show who ran what.
     Log {
         #[arg(short = 'n', default_value_t = 20)]
@@ -148,6 +153,12 @@ enum ClientCommands {
 }
 
 #[derive(Clone, Copy, PartialEq, ValueEnum)]
+enum Turn {
+    On,
+    Off,
+}
+
+#[derive(Clone, Copy, PartialEq, ValueEnum)]
 enum Really {
     Yes,
     No,
@@ -175,7 +186,13 @@ async fn run(cli: Cli) -> Result<()> {
     };
     let mut agent = Local::connect(&dirs.host_socket()).await?;
     match command {
-        Commands::Pair { pin, address } => pair(&mut agent, pin, address).await?,
+        Commands::Pair { pin, address } => {
+            // First, so that the phone has them at once and its time is not spent on this.
+            if std::io::stdin().is_terminal() {
+                offer(&mut agent, false).await?;
+            }
+            pair(&mut agent, pin, address).await?
+        }
         Commands::Devices => {
             if let LocalReply::Devices(devices) = agent.call(&HostRequest::Devices).await? {
                 devices.iter().for_each(print_device);
@@ -190,6 +207,18 @@ async fn run(cli: Cli) -> Result<()> {
         Commands::Remotes => {
             if let LocalReply::Remotes(remotes) = agent.call(&HostRequest::Remotes).await? {
                 print_remotes(&remotes);
+            }
+            if let LocalReply::Catalogue { replaced, .. } = agent.call(&HostRequest::Catalogue).await?
+                && !replaced.is_empty()
+            {
+                println!(
+                    "\nThese files are used instead of the remotes that come with the program, so its newer\n\
+                     versions do not show. Unless you made or changed them, put them aside:"
+                );
+                for path in &replaced {
+                    let path = visible(path, false).replace('\'', r"'\''");
+                    println!("  mv -i '{path}' '{path}.bak'");
+                }
             }
         }
         Commands::Show { remote } => {
@@ -214,6 +243,12 @@ async fn run(cli: Cli) -> Result<()> {
         Commands::Disable { remote } => {
             agent.call(&HostRequest::RemoteDisable { remote }).await?;
             println!("disabled");
+        }
+        Commands::Catalogue { turn: None } => print_catalogue(&mut agent).await?,
+        Commands::Catalogue { turn: Some(Turn::On) } => offer(&mut agent, true).await?,
+        Commands::Catalogue { turn: Some(Turn::Off) } => {
+            agent.call(&HostRequest::CatalogueAllow { allowed: false }).await?;
+            println!("phones see only remotes that you approved one by one");
         }
         Commands::Log { limit } => {
             if let LocalReply::Log(entries) = agent.call(&HostRequest::Log { limit }).await? {
@@ -241,8 +276,54 @@ fn question(text: &str) -> Result<String> {
     print!("{text} ");
     std::io::stdout().flush()?;
     let mut answer = String::new();
-    std::io::stdin().read_line(&mut answer)?;
+    if std::io::stdin().read_line(&mut answer)? == 0 {
+        bail!("no answer");
+    }
     Ok(answer.trim().to_string())
+}
+
+async fn catalogue(agent: &mut Local) -> Result<(Option<bool>, Vec<CatalogueEntry>)> {
+    match agent.call(&HostRequest::Catalogue).await? {
+        LocalReply::Catalogue { allowed, remotes, .. } => Ok((allowed, remotes)),
+        _ => bail!("unexpected answer from the agent"),
+    }
+}
+
+/// Asks whether phones may use the remotes that come with the program, once or `again`.
+async fn offer(agent: &mut Local, again: bool) -> Result<()> {
+    let (allowed, remotes) = catalogue(agent).await?;
+    if allowed.is_some() && !again {
+        return Ok(());
+    }
+    let on: Vec<&str> = remotes.iter().filter(|r| r.on).map(|r| r.name.as_str()).collect();
+    println!(
+        "Ready-made remotes for this computer:\n  {}\n\
+         More appear when you install their programs. Phones that may edit remotes can turn each of\n\
+         the {} on and off. Assistants on this computer can use those that are on.",
+        on.join(", "),
+        remotes.len()
+    );
+    let answer = question("Put them on your phones? [Y/n]")?;
+    let allowed = matches!(answer.to_lowercase().as_str(), "" | "y" | "yes" | "a" | "ano");
+    agent.call(&HostRequest::CatalogueAllow { allowed }).await?;
+    let (now, change) = if allowed { ("on", "off") } else { ("off", "on") };
+    println!("They are {now}. To change that: ractl catalogue {change}\n");
+    Ok(())
+}
+
+async fn print_catalogue(agent: &mut Local) -> Result<()> {
+    let (allowed, remotes) = catalogue(agent).await?;
+    if allowed != Some(true) {
+        println!("Phones do not get these. To change that: ractl catalogue on\n");
+    }
+    for r in remotes {
+        let on = if r.on && allowed == Some(true) { "on " } else { "off" };
+        let missing: Vec<&str> = r.missing_programs.iter().map(String::as_str).collect();
+        let missing =
+            if missing.is_empty() { String::new() } else { format!("  (missing: {})", missing.join(", ")) };
+        println!("{on}  {}  {}{missing}", r.id, r.name);
+    }
+    Ok(())
 }
 
 async fn pair(agent: &mut Local, by_code: bool, address: Option<String>) -> Result<()> {
@@ -356,6 +437,9 @@ fn print_remotes(remotes: &[RemoteSummary]) {
         let state = if r.approved { "approved" } else { "WAITING FOR APPROVAL" };
         let permissions: Vec<&str> = r.permissions.iter().map(|p| p.name()).collect();
         println!("{}  {}  [{}]  {state}", r.id, visible(&r.name, false), permissions.join(", "));
+        for name in &r.missing_programs {
+            println!("  missing program: {}", visible(name, false));
+        }
     }
 }
 

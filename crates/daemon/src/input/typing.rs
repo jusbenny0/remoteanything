@@ -9,8 +9,8 @@ use std::collections::HashMap;
 
 use xkbcommon::xkb;
 
-const KEY_LEFTSHIFT: u16 = 42;
-const KEY_RIGHTALT: u16 = 100;
+pub const KEY_LEFTSHIFT: u16 = 42;
+pub const KEY_RIGHTALT: u16 = 100;
 /// Difference between XKB and evdev key codes.
 const XKB_OFFSET: u32 = 8;
 
@@ -52,20 +52,45 @@ fn plain(key: u16) -> Vec<Stroke> {
     vec![Stroke { key, shift: false, altgr: false }]
 }
 
-impl Keyboard {
-    pub fn compile(name: &LayoutName) -> Result<Keyboard, String> {
-        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-        let keymap = xkb::Keymap::new_from_names(
-            &context,
-            "evdev",
-            "pc105",
-            name.layout.as_str(),
-            name.variant.as_str(),
-            None,
-            xkb::KEYMAP_COMPILE_NO_FLAGS,
-        )
-        .ok_or_else(|| format!("keyboard layout {name:?} does not exist"))?;
+fn keymap(context: &xkb::Context, names: &[LayoutName]) -> Option<xkb::Keymap> {
+    let join = |part: fn(&LayoutName) -> &str| names.iter().map(part).collect::<Vec<_>>().join(",");
+    let (layouts, variants) = (join(|n| &n.layout), join(|n| &n.variant));
+    let flags = xkb::KEYMAP_COMPILE_NO_FLAGS;
+    xkb::Keymap::new_from_names(context, "evdev", "pc105", &layouts, &variants, None, flags)
+}
 
+/// What a stroke means while this layout is active.
+fn symbol(keymap: &xkb::Keymap, layout: u32, stroke: Stroke) -> xkb::Keysym {
+    let mut state = xkb::State::new(keymap);
+    state.update_mask(0, 0, 0, 0, 0, layout);
+    for (held, code) in [(stroke.shift, KEY_LEFTSHIFT), (stroke.altgr, KEY_RIGHTALT)] {
+        if held {
+            state.update_key((u32::from(code) + XKB_OFFSET).into(), xkb::KeyDirection::Down);
+        }
+    }
+    state.key_get_one_sym((u32::from(stroke.key) + XKB_OFFSET).into())
+}
+
+impl Keyboard {
+    /// All layouts of the desktop. They are compiled together, as the desktop
+    /// does it, because they are not independent: a key that a later layout does
+    /// not mention, such as the one between Shift and Z, is that of the first.
+    pub fn compile(names: &[LayoutName]) -> Result<Vec<Keyboard>, String> {
+        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        let all = keymap(&context, names).filter(|k| k.num_layouts() as usize >= names.len());
+        let one = |(i, name): (usize, &LayoutName)| match &all {
+            Some(all) => Ok(Keyboard::read(&context, all, i as u32)),
+            // More than fit into one keymap, or one of them does not exist.
+            None => {
+                let own = keymap(&context, std::slice::from_ref(name));
+                let own = own.ok_or_else(|| format!("keyboard layout {name:?} does not exist"))?;
+                Ok(Keyboard::read(&context, &own, 0))
+            }
+        };
+        names.iter().enumerate().map(one).collect()
+    }
+
+    fn read(context: &xkb::Context, keymap: &xkb::Keymap, layout: u32) -> Keyboard {
         let mut strokes: HashMap<char, Vec<Stroke>> = HashMap::new();
         let mut dead: Vec<(xkb::Keysym, Stroke)> = Vec::new();
         let mut letters: Vec<(xkb::Keysym, Stroke)> = Vec::new();
@@ -74,14 +99,8 @@ impl Keyboard {
             for key in (2..=13).chain(16..=27).chain(30..=41).chain(43..=53).chain([57, 86]) {
                 // Pressing the keys in a simulation needs no knowledge of how
                 // the layout assigns modifiers.
-                let mut state = xkb::State::new(&keymap);
-                for (held, code) in [(shift, KEY_LEFTSHIFT), (altgr, KEY_RIGHTALT)] {
-                    if held {
-                        state.update_key((u32::from(code) + XKB_OFFSET).into(), xkb::KeyDirection::Down);
-                    }
-                }
-                let code = (u32::from(key) + XKB_OFFSET).into();
-                let (symbol, stroke) = (state.key_get_one_sym(code), Stroke { key, shift, altgr });
+                let stroke = Stroke { key, shift, altgr };
+                let symbol = symbol(keymap, layout, stroke);
                 if xkb::keysym_get_name(symbol).starts_with("dead_") {
                     dead.push((symbol, stroke));
                 } else if let Some(c) =
@@ -99,7 +118,7 @@ impl Keyboard {
             .filter(|l| l.contains('.'))
             .unwrap_or_else(|| "en_US.UTF-8".into());
         let table =
-            xkb::compose::Table::new_from_locale(&context, locale.as_ref(), xkb::compose::COMPILE_NO_FLAGS);
+            xkb::compose::Table::new_from_locale(context, locale.as_ref(), xkb::compose::COMPILE_NO_FLAGS);
         if let Ok(table) = table {
             let mut compose = xkb::compose::State::new(&table, xkb::compose::STATE_NO_FLAGS);
             for (accent, first) in &dead {
@@ -120,19 +139,24 @@ impl Keyboard {
         }
         strokes.insert('\n', plain(28));
         strokes.insert('\t', plain(15));
-        Ok(Keyboard { strokes })
+        Keyboard { strokes }
     }
 
     pub fn strokes(&self, c: char) -> Option<&[Stroke]> {
         self.strokes.get(&c).map(Vec::as_slice)
     }
 
-    /// Key that types this letter without modifiers.
-    pub fn letter_key(&self, c: char) -> Option<u16> {
+    /// The only stroke that a character needs.
+    pub fn single(&self, c: char) -> Option<Stroke> {
         match self.strokes(c)? {
-            [Stroke { key, shift: false, altgr: false }] => Some(*key),
+            [stroke] => Some(*stroke),
             _ => None,
         }
+    }
+
+    /// Key that types this letter without modifiers.
+    pub fn letter_key(&self, c: char) -> Option<u16> {
+        self.single(c).filter(|s| !s.shift && !s.altgr).map(|s| s.key)
     }
 }
 
@@ -167,11 +191,11 @@ mod tests {
     const CZECH: &str = "áčďéěíňóřšťúůýžÁČĎÉĚÍŇÓŘŠŤÚŮÝŽ";
 
     fn keyboards(names: &[&str]) -> Vec<Keyboard> {
-        names.iter().map(|n| Keyboard::compile(&LayoutName::parse(n)).unwrap()).collect()
+        Keyboard::compile(&parsed(names)).unwrap()
     }
 
-    fn strokes(letters: &[Letter]) -> Vec<Stroke> {
-        letters.iter().flat_map(|l| l.strokes.clone()).collect()
+    fn parsed(names: &[&str]) -> Vec<LayoutName> {
+        names.iter().map(|n| LayoutName::parse(n)).collect()
     }
 
     /// Which layouts a text uses, one after another.
@@ -181,31 +205,15 @@ mod tests {
         used
     }
 
-    /// Reads strokes back the way an application would.
-    fn read_back(name: &str, strokes: &[Stroke]) -> String {
-        let n = LayoutName::parse(name);
+    /// Reads letters back the way an application would.
+    fn read_back(names: &[&str], letters: &[Letter]) -> String {
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
-        let keymap = xkb::Keymap::new_from_names(
-            &context,
-            "evdev",
-            "pc105",
-            n.layout.as_str(),
-            n.variant.as_str(),
-            None,
-            0,
-        )
-        .unwrap();
+        let keymap = keymap(&context, &parsed(names)).unwrap();
         let table = xkb::compose::Table::new_from_locale(&context, "en_US.UTF-8".as_ref(), 0).unwrap();
         let mut compose = xkb::compose::State::new(&table, 0);
         let mut out = String::new();
-        for s in strokes {
-            let mut state = xkb::State::new(&keymap);
-            for (held, code) in [(s.shift, KEY_LEFTSHIFT), (s.altgr, KEY_RIGHTALT)] {
-                if held {
-                    state.update_key((u32::from(code) + XKB_OFFSET).into(), xkb::KeyDirection::Down);
-                }
-            }
-            let sym = state.key_get_one_sym((u32::from(s.key) + XKB_OFFSET).into());
+        for (layout, stroke) in letters.iter().flat_map(|l| l.strokes.iter().map(|s| (l.layout, *s))) {
+            let sym = symbol(&keymap, layout as u32, stroke);
             compose.feed(sym);
             match compose.status() {
                 xkb::compose::Status::Composing => {}
@@ -222,7 +230,7 @@ mod tests {
             let k = keyboards(&[name]);
             let text = format!("Příliš žluťoučký kůň úpěl ďábelské ódy {CZECH} 123 @#$&{{}}[]<>\\|");
             let plan = plan(&text, &k, 0).unwrap();
-            assert_eq!(read_back(name, &strokes(&plan)), text, "{name}");
+            assert_eq!(read_back(&[name], &plan), text, "{name}");
         }
     }
 
@@ -230,8 +238,22 @@ mod tests {
     fn us_layout_types_ascii() {
         let k = keyboards(&["us"]);
         let ascii: String = (' '..='~').collect();
-        assert_eq!(read_back("us", &strokes(&plan(&ascii, &k, 0).unwrap())), ascii);
+        assert_eq!(read_back(&["us"], &plan(&ascii, &k, 0).unwrap()), ascii);
         assert_eq!(plan("až😀ž", &k, 0), Err("ž😀".into()));
+    }
+
+    #[test]
+    fn layouts_of_one_desktop_belong_together() {
+        let ascii: String = (' '..='~').collect();
+        for names in [&["cz", "us"][..], &["us", "cz"], &["cz:qwerty", "us", "de"], &["ru", "us"]] {
+            let k = keyboards(names);
+            for active in 0..names.len() {
+                let plan = plan(&ascii, &k, active).unwrap();
+                assert_eq!(read_back(names, &plan), ascii, "{names:?}, active {active}");
+            }
+        }
+        assert!(Keyboard::compile(&parsed(&["us", "nonsense"])).is_err());
+        assert_eq!(keyboards(&["us", "cz", "de", "fr", "ru", "sk"]).len(), 6);
     }
 
     #[test]

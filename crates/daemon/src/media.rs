@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use futures_util::{Stream, StreamExt};
 use remoteanything_protocol::computer::Repeat;
-use remoteanything_protocol::message::{MediaCommand, Player, PlayerChange};
+use remoteanything_protocol::message::{MediaCommand, Player, PlayerChange, VolumeChange};
 use tokio::sync::Mutex;
 use zbus::zvariant::{ObjectPath, OwnedValue};
 
@@ -83,6 +83,17 @@ impl Media {
     pub async fn seek(&self, player: Option<Target<'_>>, offset_ms: i64) -> Result<(), Failure> {
         let id = self.choose(player).await?;
         self.call(&id, "Seek", &(offset_ms.saturating_mul(1000))).await
+    }
+
+    /// Makes the player itself louder or quieter.
+    pub async fn volume(&self, player: Target<'_>, set: &VolumeChange) -> Result<(), Failure> {
+        let id = self.choose(Some(player)).await?;
+        let bus = self.bus().await?;
+        let player = proxy(&bus, &id, "Player").await?;
+        let volume: zbus::Result<f64> = player.get_property("Volume").await;
+        let volume = volume.ok().and_then(known);
+        let volume = volume.ok_or_else(|| Failure::unavailable(format!("{id} does not offer a volume")))?;
+        player.set_property("Volume", changed(volume, set)).await.map_err(Failure::failed)
     }
 
     /// Changes what the player offers. All of it is checked before the first change.
@@ -275,9 +286,20 @@ async fn describe(bus: &zbus::Connection, id: &str) -> Result<Player, Failure> {
             "Playlist" => Some(Repeat::All),
             _ => None,
         }),
-        volume: volume.filter(|v| v.is_finite()).map(|v| v.clamp(0.0, 1.0)),
+        volume: volume.and_then(known).map(|v| v.min(1.0)),
         can_seek: has_track && player.get_property("CanSeek").await.unwrap_or(false),
     })
+}
+
+/// Some players say -1 while they have no volume.
+fn known(volume: f64) -> Option<f64> {
+    Some(volume).filter(|v| v.is_finite() && *v >= 0.0)
+}
+
+/// A player may already be louder than 100 %. It gets no louder from here, but
+/// it does not fall to 100 % either.
+fn changed(volume: f64, set: &VolumeChange) -> f64 {
+    (set.level.unwrap_or(volume) + set.delta.unwrap_or(0.0)).clamp(0.0, volume.max(1.0))
 }
 
 fn cut(text: String) -> String {
@@ -333,6 +355,16 @@ mod tests {
         assert_eq!(read(b"\xff\xd8\xff\xe0"), Some("image/jpeg"));
         assert_eq!((read(b"-----BEGIN KEY"), read(b"<svg/>"), read(b"")), (None, None, None));
         assert!(read_picture(dir.path()).is_none() && read_picture(Path::new("/dev/zero")).is_none());
+    }
+
+    #[test]
+    fn volume_above_100_percent_stays_in_reach() {
+        let by = |volume, delta| changed(volume, &VolumeChange { delta: Some(delta), ..Default::default() });
+        assert_eq!((by(1.25, 0.25), by(1.25, -0.125), by(1.25, -0.5)), (1.25, 1.125, 0.75));
+        assert_eq!((by(0.75, 0.5), by(0.25, -0.5)), (1.0, 0.0));
+        let level = VolumeChange { level: Some(0.5), ..Default::default() };
+        assert_eq!(changed(1.25, &level), 0.5);
+        assert_eq!([-1.0, f64::NAN, 0.0, 1.25].map(known), [None, None, Some(0.0), Some(1.25)]);
     }
 
     #[test]

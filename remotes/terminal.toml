@@ -1,0 +1,57 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://help.gnome.org/users/gnome-terminal/stable/adv-keyboard-shortcuts.html.en
+# https://github.com/GNOME/gnome-terminal/blob/master/data/org.gnome.Terminal.desktop.in
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+format = 1
+id = "terminal"
+name = "GNOME Terminal"
+description = "Switch terminal tabs and expand the view."
+apps = ["org.gnome.Terminal"]
+focus = true
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "new-tab", label = "New tab", actions = [{ do = "keys", keys = "ctrl+shift+t" }] },
+  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "ctrl+pageup" }] },
+  { type = "button", id = "next", label = "Next", width = 2, actions = [{ do = "keys", keys = "ctrl+pagedown" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "move-left", label = "Move left", actions = [{ do = "keys", keys = "ctrl+shift+pageup" }] },
+  { type = "button", id = "move-right", label = "Move right", actions = [{ do = "keys", keys = "ctrl+shift+pagedown" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "find", label = "Find", actions = [{ do = "keys", keys = "ctrl+shift+f" }] },
+  { type = "button", id = "earlier", label = "Earlier", actions = [{ do = "keys", keys = "ctrl+shift+h" }] },
+  { type = "button", id = "later", label = "Later", actions = [{ do = "keys", keys = "ctrl+shift+g" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "keyboard" },
+]
+
+[translations.cs]
+"GNOME Terminal" = "Terminál GNOME"
+"Switch terminal tabs and expand the view." = "Přepíná karty terminálu a zvětší zobrazení."
+"New tab" = "Nová karta"
+"Full screen" = "Celá obrazovka"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Move left" = "Přesunout vlevo"
+"Move right" = "Přesunout vpravo"
+"Find" = "Najít"
+"Earlier" = "Předchozí nález"
+"Later" = "Další nález"

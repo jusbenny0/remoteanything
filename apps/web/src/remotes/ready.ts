@@ -1,0 +1,59 @@
+import type { CatalogueEntry } from "../protocol/messages.ts";
+import { Refused } from "../protocol/messages.ts";
+import type { Connection } from "../link/connection.ts";
+import { computer, session } from "../state/link.ts";
+import { say, sayWhy } from "../state/notice.ts";
+import { leave, place, visit } from "../state/route.ts";
+import { read, write } from "../state/storage.ts";
+import { Value } from "../state/value.ts";
+import { refresh } from "./catalogue.ts";
+
+/** `decided`: a person at the computer turned it on or off, which no device can change. */
+type Entry = CatalogueEntry & { decided?: boolean };
+
+/** What comes with the agent. */
+export const ready = new Value<Entry[]>(read<Entry[]>("ready") ?? []);
+
+/** The connection on which they were turned off. What it said about itself at its start is old. */
+let ended: Connection | null = null;
+
+export const hasReady = (): boolean => session.has("catalogue") && computer() !== ended;
+
+export async function refreshReady(): Promise<void> {
+  const connection = computer();
+  try {
+    const list = await connection?.ask({ type: "catalogue.list" }, "catalogue");
+    if (!list) return;
+    ready.set(list);
+    write("ready", list);
+  } catch (error) {
+    if (!(error instanceof Refused)) return;
+    // Nothing here would work any more.
+    if (error.code === "unavailable") {
+      ended = connection;
+      say((text) => text.readyOff);
+    } else sayWhy(error);
+    if (place.get() === "remotes/ready") leave();
+  }
+}
+
+/** Shows what the computer has afterwards, so that a refusal leaves what was there. */
+export async function setReady(remote: string, on: boolean): Promise<void> {
+  let failure: unknown = null;
+  try {
+    await computer()?.do({ type: on ? "catalogue.enable" : "catalogue.disable", remote });
+  } catch (error) {
+    failure = error;
+  }
+  await Promise.all([refreshReady(), refresh()]);
+  if (!(failure instanceof Refused)) return;
+  const { code } = failure;
+  // The list has said that already.
+  if (code === "unavailable" && !hasReady()) return;
+  if (/^(not_approved|forbidden)$/.test(code) && ready.get().find(({ id }) => id === remote)?.decided) {
+    return say((text) => (on ? text.decidedOff : text.decidedOn));
+  }
+  if (code !== "not_approved") return sayWhy(failure);
+  // Its own page says what to do on the computer, and becomes the remote after that.
+  if (place.get() === "remotes/ready") visit(`remote/${remote}`);
+}

@@ -1,0 +1,79 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://manual.calibre-ebook.com/viewer.html
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+# https://flathub.org/apps/com.calibre_ebook.calibre
+format = 1
+id = "calibre"
+name = "Calibre reader"
+description = "Read by screen or section in the e-book viewer."
+apps = ["com.calibre_ebook.calibre", "calibre-ebook-viewer", "ebook-viewer"]
+focus = true
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "contents", label = "Contents", actions = [{ do = "keys", keys = "ctrl+t" }] },
+  { type = "button", id = "previous-section", label = "Previous section", actions = [{ do = "keys", keys = "ctrl+pageup" }] },
+  { type = "button", id = "next-section", label = "Next section", actions = [{ do = "keys", keys = "ctrl+pagedown" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "pageup" }] },
+  { type = "button", id = "forward", label = "Forward", width = 3, actions = [{ do = "keys", keys = "pagedown" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "start", label = "Start", actions = [{ do = "keys", keys = "ctrl+home" }] },
+  { type = "button", id = "end", label = "End", actions = [{ do = "keys", keys = "ctrl+end" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "read-aloud", label = "Read aloud", actions = [{ do = "keys", keys = "ctrl+s" }] },
+  { type = "button", id = "bookmarks", label = "Bookmarks", actions = [{ do = "keys", keys = "ctrl+b" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "find", label = "Find", actions = [{ do = "keys", keys = "ctrl+f" }] },
+  { type = "button", id = "earlier", label = "Earlier", actions = [{ do = "keys", keys = "shift+f3" }] },
+  { type = "button", id = "later", label = "Later", actions = [{ do = "keys", keys = "f3" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "smaller", label = "Smaller", actions = [{ do = "keys", keys = "ctrl+-" }] },
+  { type = "button", id = "reset", label = "Reset", actions = [{ do = "keys", keys = "ctrl+0" }] },
+  { type = "button", id = "larger", label = "Larger", actions = [{ do = "keys", keys = "ctrl+shift+=" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "keyboard" },
+]
+
+[translations.cs]
+"Calibre reader" = "Calibre: čtečka"
+"Read by screen or section in the e-book viewer." = "Čtení po obrazovkách nebo oddílech v prohlížeči knih."
+"Contents" = "Obsah"
+"Previous section" = "Předchozí oddíl"
+"Next section" = "Další oddíl"
+"Back" = "Zpět"
+"Forward" = "Vpřed"
+"Start" = "Začátek"
+"End" = "Konec"
+"Read aloud" = "Číst nahlas"
+"Bookmarks" = "Záložky"
+"Find" = "Najít"
+"Earlier" = "Předchozí nález"
+"Later" = "Další nález"
+"Smaller" = "Menší písmo"
+"Reset" = "Výchozí písmo"
+"Larger" = "Větší písmo"

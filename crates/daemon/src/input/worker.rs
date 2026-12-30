@@ -10,13 +10,11 @@ use remoteanything_protocol::message::{ErrorCode, Press};
 use tokio_util::sync::CancellationToken;
 
 use super::queue::{End, Queue, State};
-use super::typing::Letter;
+use super::typing::{KEY_LEFTSHIFT, KEY_RIGHTALT, Letter};
 use super::{Engine, Input};
 use crate::error::Failure;
 
-const KEY_LEFTSHIFT: u16 = 42;
 const KEY_CAPSLOCK: u16 = 58;
-const KEY_RIGHTALT: u16 = 100;
 /// Shift, Ctrl, Alt, AltGr and Meta, on both sides.
 const MODIFIERS: [u16; 8] = [KEY_LEFTSHIFT, 54, 29, 97, 56, KEY_RIGHTALT, 125, 126];
 
@@ -164,9 +162,14 @@ impl Worker {
             (Some((key, Press::Down)), _) => self.press(owner, key, &input, gone),
             (_, Input::Combo(combo)) => {
                 let names = keys::parse_combo(combo).map_err(Failure::bad_request)?;
-                let codes = names.iter().map(|n| self.engine()?.code(n)).collect::<Result<Vec<_>, _>>()?;
+                let (layout, codes) = self.engine()?.combo(&names)?;
                 still_there(gone)?;
-                self.chord(&codes)
+                let before = self.engine()?.active;
+                self.engine()?.switch(layout)?;
+                // Switching takes a while.
+                let done = still_there(gone).and_then(|()| self.chord(&codes));
+                let back = self.engine()?.switch(before);
+                done.and(back)
             }
             (Some(_), _) => {
                 let code = self.engine()?.code_of(&input)?;

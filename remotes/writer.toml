@@ -1,0 +1,56 @@
+# Checked 2026-12-30 against documentation or source. Live testing: none.
+# https://help.libreoffice.org/latest/en-US/text/swriter/04/01020000.html
+# https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
+# https://flathub.org/apps/org.libreoffice.LibreOffice
+format = 1
+id = "writer"
+name = "LibreOffice Writer"
+description = "Review a document page by page."
+apps = ["org.libreoffice.LibreOffice", "libreoffice-writer"]
+focus = true
+permissions = ["input"]
+
+[[rows]]
+controls = [
+  { type = "button", id = "first", label = "First", actions = [{ do = "keys", keys = "ctrl+home" }] },
+  { type = "button", id = "last", label = "Last", actions = [{ do = "keys", keys = "ctrl+end" }] },
+]
+
+[[rows]]
+controls = [
+  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "alt+pageup" }] },
+  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "alt+pagedown" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "screen-up", label = "Screen up", actions = [{ do = "keys", keys = "pageup" }] },
+  { type = "button", id = "screen-down", label = "Screen down", actions = [{ do = "keys", keys = "pagedown" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "paragraph-up", label = "Paragraph up", actions = [{ do = "keys", keys = "ctrl+up" }] },
+  { type = "button", id = "paragraph-down", label = "Paragraph down", actions = [{ do = "keys", keys = "ctrl+down" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "navigator", label = "Navigator", actions = [{ do = "keys", keys = "ctrl+shift+f5" }] },
+  { type = "keyboard" },
+]
+
+[translations.cs]
+"Review a document page by page." = "Prohlížení dokumentu po stránkách."
+"First" = "První"
+"Last" = "Poslední"
+"Previous" = "Předchozí"
+"Next" = "Další"
+"Screen up" = "O obrazovku výš"
+"Screen down" = "O obrazovku níž"
+"Paragraph up" = "O odstavec výš"
+"Paragraph down" = "O odstavec níž"
+"Navigator" = "Navigátor"

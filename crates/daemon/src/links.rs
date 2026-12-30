@@ -18,6 +18,7 @@ use tokio::time::timeout;
 
 use crate::app::{App, Caller, label};
 use crate::error::Failure;
+use crate::remotes::Remotes;
 use crate::transfer::Activity;
 use crate::{files, web};
 
@@ -137,6 +138,16 @@ enum State {
     Gone,
 }
 
+/// Whether the link may stay. While the application of a ready-made remote is
+/// missing, as during its update, running the link fails but nobody withdrew it.
+fn is_right(s: &Stored, permissions: &[Permission], remotes: &Remotes) -> bool {
+    let may = |p: &Permission| permissions.contains(p);
+    may(&Permission::Links)
+        && remotes.get(&s.link.remote).is_ok_and(|now| {
+            (now.approved || now.paused) && now.hash == s.hash && now.remote.permissions.iter().all(may)
+        })
+}
+
 #[derive(Deserialize)]
 struct Press {
     secret: String,
@@ -163,7 +174,7 @@ impl App {
         }
         // Before looking at the control, so that a change in between shows.
         let hash = self.remotes.get(&remote)?.hash;
-        let found = self.control(caller, &remote, &control, value.as_ref()).await?;
+        let (found, _) = self.control(caller, &remote, &control, value.as_ref()).await?;
         found.actions_with(value.as_ref()).map_err(Failure::bad_request)?;
         let (secret, created) = (files::random::<32>(), files::unix_time());
         let link = Link {
@@ -198,12 +209,7 @@ impl App {
             if s.link.broken {
                 return State::Broken;
             }
-            let may = |p: &Permission| device.permissions.contains(p);
-            let fine = may(&Permission::Links)
-                && self.remotes.get(&s.link.remote).is_ok_and(|now| {
-                    now.approved && now.hash == s.hash && now.remote.permissions.iter().all(may)
-                });
-            if fine { State::Fine } else { State::Broken }
+            if is_right(s, &device.permissions, &self.remotes) { State::Fine } else { State::Broken }
         });
     }
 
@@ -307,6 +313,28 @@ mod tests {
         assert!(links.find(&[1; 32]).unwrap().link.broken && links.find(&[2; 32]).is_none());
         assert!(links.remove("b", "1").is_err(), "another device");
         links.remove("a", "1").unwrap();
+    }
+
+    #[test]
+    fn a_link_outlives_an_update_of_the_application() {
+        let dir = tempfile::tempdir().unwrap();
+        let remotes = Remotes::load(dir.path().to_path_buf(), dir.path()).unwrap();
+        remotes.allow_ready(true).unwrap();
+        remotes.ready.pretend(&["vlc"]);
+        let vlc = remotes.get("vlc").unwrap();
+        assert!(vlc.approved);
+        let mut link = stored("a", "1", &[1; 32]);
+        (link.link.remote, link.hash) = ("vlc".into(), vlc.hash);
+        let right = || is_right(&link, &Permission::ALL, &remotes);
+        remotes.ready.pretend(&[]);
+        assert!(right() && !remotes.get("vlc").unwrap().approved, "it stays, but does not run");
+        // Decisions end it all the same.
+        remotes.turn("vlc", false).unwrap();
+        assert!(!right());
+        remotes.turn("vlc", true).unwrap();
+        assert!(right());
+        remotes.allow_ready(false).unwrap();
+        assert!(!right());
     }
 
     #[test]
