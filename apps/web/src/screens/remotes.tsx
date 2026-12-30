@@ -6,6 +6,7 @@ import { useTopic } from "../state/feed.ts";
 import { link, session } from "../state/link.ts";
 import type { Place } from "../state/route.ts";
 import { visit } from "../state/route.ts";
+import { useKeptScroll } from "../state/scroll.ts";
 import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { nameOf, offered } from "../tools/tools.ts";
@@ -77,9 +78,10 @@ export function Remotes() {
   // What belongs to the application in use on the computer. It keeps its line below as well.
   const fitting = sort(written, favourite).find(({ id, ready }) => ready && active?.remotes?.includes(id));
   const [inUse, isSudden] = useCalm(fitting?.id);
+  const scroll = useKeptScroll("remotes", !query);
   const first = query ? [] : written.filter(({ id }) => id === inUse);
   return (
-    <div class="list-page home" onClickCapture={(event) => event.detail > 0 && isSudden() && event.stopPropagation()}>
+    <div class="list-page home" {...scroll} onClickCapture={(event) => event.detail > 0 && isSudden() && event.stopPropagation()}>
       <div class="home-search">
         <Icon name="search" />
         <Search value={query} label={text.searchRemotes} onChange={setQuery} />

@@ -30,6 +30,21 @@ const REPEATING = new Set(["backspace", "delete", "left", "right", "up", "down",
 /** Beyond this the computer has to catch up first; it queues 256. */
 const BATCH = 60;
 
+/** What the computer has not confirmed yet, with the places that it takes there. The oldest is first. */
+const flying = new Map<Promise<unknown>, number>();
+
+function fly<T>(answer: Promise<T>, places = 1): Promise<T> {
+  flying.set(answer, places);
+  void answer.finally(() => flying.delete(answer));
+  return answer;
+}
+
+/** Waits until the computer has caught up. */
+async function room(): Promise<void> {
+  const taken = () => [...flying.values()].reduce((sum, places) => sum + places, 0);
+  while (taken() >= BATCH) await flying.keys().next().value;
+}
+
 const unlatch = () => latched.set(new Set());
 // A modifier must not wait for a key that is pressed after a break.
 whileHeld(unlatch);
@@ -187,10 +202,12 @@ function writeText(connection: Connection, text: string, isDrawn: boolean): Prom
   mine.outcome = new Promise((resolve) => {
     const isStopped = stopping(isDrawn);
     const turn = enqueue(async () => {
+      // What is typed meanwhile still goes with it.
+      await room();
       if (growing === mine) growing = null;
       if (isStopped()) return resolve("refused");
       const waits = mine.text.length > BATCH || mustWait(mine.text);
-      const outcome = answered(type(connection, mine.text, waits), isDrawn);
+      const outcome = fly(answered(type(connection, mine.text, waits), isDrawn));
       resolve(outcome);
       if (waits) await outcome;
     });
@@ -204,6 +221,7 @@ function writeKey(connection: Connection, key: string, times: number, isDrawn: b
   return new Promise((resolve) => {
     const isStopped = stopping(isDrawn);
     enqueue(async () => {
+      await room();
       if (isStopped()) return resolve("refused");
       const click = { type: "key.event", key, action: "click" } as const;
       const outcomes: Promise<Outcome>[] = [];
@@ -212,7 +230,7 @@ function writeKey(connection: Connection, key: string, times: number, isDrawn: b
           connection.tell(click);
           continue;
         }
-        const outcome = answered(connection.do(click), isDrawn);
+        const outcome = fly(answered(connection.do(click), isDrawn), i % BATCH || BATCH);
         outcomes.push(outcome);
         if (i % BATCH === 0) await outcome;
       }

@@ -34,6 +34,13 @@ async function choose(page: Page, remote: RegExp, control: RegExp): Promise<void
   await page.getByRole("button", { name: /^(Add|Přidat)$/ }).waitFor();
 }
 
+/** What cannot be seen on a screen. */
+const help = (route: string) => async (page: Page) => {
+  await open(page, route);
+  await page.getByRole("button", { name: /^(Help|Nápověda)$/ }).click();
+  await page.locator(".help li").first().waitFor();
+};
+
 /** How to get to every screen from the first one. */
 export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unknown>> = {
   mouse: (page) => open(page, "mouse"),
@@ -42,6 +49,11 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
     await page.locator(".writing textarea").focus();
     await page.keyboard.type("Tak zítra v osm u nádraží, ten vlak jede jenom jednou");
   },
+  "mouse-help": help("mouse"),
+  "keyboard-help": help("keyboard"),
+  "screen-help": help("own/screen"),
+  "actions-help": help("actions"),
+  "edit-help": help("edit"),
   "mouse-air": async (page) => {
     await page.evaluate(() => localStorage.setItem("settings", '{"airMouse":true,"clickButtons":true}'));
     await page.reload();
@@ -63,6 +75,15 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
     await page.getByRole("button", { name: /Whole|Celá/ }).click();
   },
   media: (page) => open(page, "media"),
+  "media-two": async (page, phone) => {
+    const { players, computer } = phone.agent.world;
+    const [one] = players;
+    players.push({ ...one!, id: "second", title: "How a wooden bridge is built across a river step by step" });
+    computer.audio.outputs[0]!.name = "Vestavěný zvukový adaptér Analogové stereo";
+    await page.reload();
+    await open(page, "media");
+    await page.locator(".media-player").waitFor();
+  },
   "media-muted": async (page, phone) => {
     await open(page, "media");
     await page.locator(".mute").click();
@@ -202,5 +223,9 @@ export async function show(phone: Phone, name: string): Promise<void> {
 /** Puts back what a screen took away from the computer. */
 export async function leave(phone: Phone, name: string): Promise<void> {
   if (name === "media-muted") phone.agent.world.volume.muted = false;
+  if (name === "media-two") {
+    phone.agent.world.players.pop();
+    phone.agent.world.computer.audio.outputs[0]!.name = "Speakers";
+  }
   if (name === "keyboard-stranded") await phone.agent.listen(Number(new URL(phone.address).port));
 }
