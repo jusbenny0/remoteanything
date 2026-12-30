@@ -57,6 +57,9 @@ curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/
 If `curl` is missing, install it first, on Debian and Ubuntu with
 `sudo apt install curl`. The window opens by itself; go on with step 3 above.
 
+**[How to use it](docs/USING.md)** goes through everything on the phone, from the
+mouse to your own remote.
+
 ### Later
 
 - **Another phone:** open RemoteAnything and choose *Connect a phone*.
