@@ -99,6 +99,19 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await typed("b");
     });
 
+    test("characters that go through the clipboard stay whole and in order", async () => {
+      const { world } = phone.agent;
+      const copied = world.computer.clipboard.text;
+      world.unwritable = /[^\u0000-\u024f]/;
+      // Until something is refused, nothing says what this computer cannot type.
+      await phone.page.keyboard.type("日本");
+      await phone.page.keyboard.type("語 🙂žab");
+      await typed("日本語 🙂žab");
+      await phone.asked(() => world.computer.clipboard.text === copied, "what was copied before");
+      await phone.page.keyboard.type("語c");
+      await typed("日本語 🙂žab語c");
+    });
+
     if (engine === "chromium") {
       describe("the keyboard of a phone", () => {
         let ime: CDPSession;

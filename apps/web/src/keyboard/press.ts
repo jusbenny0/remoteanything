@@ -9,7 +9,7 @@ import { Value } from "../state/value.ts";
 import { tick } from "../ui/feel.ts";
 import type { Key, Modifier } from "./keys.ts";
 import { isModifier, keyOf } from "./keys.ts";
-import { isPasted, type } from "./paste.ts";
+import { mustWait, type } from "./paste.ts";
 import type { Step } from "./typist.ts";
 import type { Outcome } from "./writer.ts";
 
@@ -176,9 +176,9 @@ async function sendAll(connection: Connection, steps: Step[]): Promise<Promise<v
       const characters = [...step.type];
       for (let from = 0; from < characters.length; from += BATCH * 5) {
         const text = characters.slice(from, from + BATCH * 5).join("");
-        const mustWait = characters.length > BATCH || isPasted(text);
+        const wait = characters.length > BATCH || mustWait(connection, text);
         const answered = keep(type(connection, text));
-        if (mustWait) await answered;
+        if (wait) await answered;
       }
     } else {
       for (let i = 1; i <= step.times; i++) {
