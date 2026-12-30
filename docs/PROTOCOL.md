@@ -439,7 +439,8 @@ it in its firmware and for its network card. `own` helps to add this computer to
 another one.
 
 **Updates.** `update.get` tells the version that runs and whether there is a newer
-one. It answers from memory; the agent looks once a day by itself.
+one. It answers from memory; the agent looks once a day by itself. A release without a
+right signature is not offered.
 
 ```json
 {"id": 1, "type": "update.get"}

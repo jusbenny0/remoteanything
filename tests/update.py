@@ -22,6 +22,9 @@ SEED = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
 PUBLIC = "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
 
 
+KEY = re.search(r'^const KEYS.*?"(.*?)"', open(here + "/crates/daemon/src/update.rs").read(), re.M | re.S)[1]
+
+
 def text(key):
     return base64.urlsafe_b64encode(bytes.fromhex(key)).decode().rstrip("=")
 
@@ -61,7 +64,15 @@ exec setsid -w "$@" >>"$WORK/log" 2>&1
 }
 
 
-class Quiet(http.server.SimpleHTTPRequestHandler):
+class Release(http.server.SimpleHTTPRequestHandler):
+    def __init__(self, *args, asked, **others):
+        self.asked = asked
+        super().__init__(*args, **others)
+
+    def send_response(self, *args):
+        self.asked.append(self.path)
+        super().send_response(*args)
+
     def log_message(self, *args):
         pass
 
@@ -79,7 +90,8 @@ class Computer:
         for stub, text in STUBS.items():
             self.write("bin/" + stub, text)
             os.chmod(self.work + "/bin/" + stub, 0o755)
-        serve = functools.partial(Quiet, directory=self.work + "/release")
+        self.asked = []
+        serve = functools.partial(Release, asked=self.asked, directory=self.work + "/release")
         self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), serve)
         threading.Thread(target=self.server.serve_forever, daemon=True).start()
         self.env = {
@@ -108,6 +120,8 @@ class Computer:
             source = built + "/" + program
             data = open(source, "rb").read() if os.path.exists(source) else b"#!/bin/sh\n"
             data = data.replace(OLD.encode(), version.encode())
+            # So that these agents trust the key of the tests, which is no secret.
+            data = data.replace(KEY.encode(), base64.b64encode(bytes.fromhex(PUBLIC)))
             data = data.replace(b"\nlevel=1\n", b"\nlevel=%d\n" % level)
             if program == "remoteanythingd":
                 data = change(data)
@@ -122,8 +136,19 @@ class Computer:
         with tarfile.open(archive, "w:gz", compresslevel=1) as tar:
             tar.add(top, "remoteanything")
         total = hashlib.sha256(open(archive, "rb").read()).hexdigest()
-        self.write("release/%s.json" % NAME, json.dumps({"version": version, "sha256": total, "setup": level}))
+        self.describe(version, total, level)
         return top
+
+    def describe(self, version, total, level=1, seed=SEED):
+        """The description and its signature."""
+        path = "%s/release/%s.json" % (self.work, NAME)
+        with open(path, "w") as file:
+            file.write('{"version": "%s", "sha256": "%s", "setup": %d}\n' % (version, total, level))
+        # A private key as openssl wants it: sixteen fixed bytes and the key.
+        with open(self.work + "/key", "wb") as file:
+            file.write(bytes.fromhex("302e020100300506032b657004220420" + seed))
+        subprocess.run(["openssl", "pkeyutl", "-sign", "-rawin", "-keyform", "DER", "-inkey", self.work + "/key",
+                        "-in", path, "-out", path + ".sig"], check=True, timeout=30)
 
     def install(self, top):
         subprocess.run(["sh", top + "/install.sh", "--no-start"], env=self.env, check=True, stdout=subprocess.DEVNULL)
@@ -201,8 +226,35 @@ def works(port):
         now = c.until(lambda now: not now.get("installing"), 20)
         c.check("the version that runs is no update", "no newer" in now.get("failed", {}).get("message", ""))
 
-        archive = "%s/release/%s.tar.gz" % (c.work, NAME)
+        archive, description = ["%s/release/%s.%s" % (c.work, NAME, end) for end in ["tar.gz", "json"]]
         good = open(archive, "rb").read()
+        total = hashlib.sha256(good).hexdigest()
+
+        def refused(what, reason):
+            c.update("--install")
+            now = c.until(lambda now: not now.get("installing"), 20)
+            c.check(what, reason in now.get("failed", {}).get("message", "") and "available" not in now
+                    and c.current() == before and not any(path.endswith(".tar.gz") for path in c.asked))
+
+        c.asked.clear()
+        os.rename(description + ".sig", c.work + "/gone")
+        refused("without a signature nothing is downloaded", "not signed")
+        c.describe(NEW, total, 2, "00" * 32)
+        refused("nor with the signature of somebody else", "not right")
+        c.describe(NEW, total, 2)
+        signature = open(description + ".sig", "rb").read()
+        with open(description + ".sig", "wb") as file:
+            file.write(signature[:-1])
+        refused("nor with a damaged one", "damaged")
+        c.describe(NEW, total, 2)
+        described = open(description).read()
+        c.write("release/%s.json" % NAME, described.replace(NEW, "9" + NEW[1:]))
+        refused("nor when the version was changed", "not right")
+        c.describe("0.0.1", total, 2)
+        refused("nor an older version that was signed", "no newer")
+        c.check("the signature was asked for", any(path.endswith(".json.sig") for path in c.asked))
+        c.describe(NEW, total, 2)
+
         open(archive, "ab").write(b"x")
         c.update("--install")
         now = c.until(lambda now: not now.get("installing"), 20)

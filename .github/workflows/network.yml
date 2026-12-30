@@ -23,5 +23,6 @@ jobs:
       - run: cargo test -p remoteanything-daemon --test doors
       - run: sh tests/setup.sh
       - run: sh tests/install.sh
+      - run: sh tests/sign.sh
       - name: An update, and one that fails
         run: cargo build -p remoteanything-daemon -p remoteanything-cli && python3 tests/update.py
