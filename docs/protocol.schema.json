@@ -76,6 +76,28 @@
           ]
         },
         {
+          "description": "Relative MPRIS seek, in milliseconds.",
+          "type": "object",
+          "properties": {
+            "do": {
+              "type": "string",
+              "const": "media_seek"
+            },
+            "offset_ms": {
+              "type": "integer",
+              "format": "int64"
+            },
+            "player": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": false,
+          "required": [
+            "do",
+            "offset_ms"
+          ]
+        },
+        {
           "description": "Bring a window of an application to the front, or start it.",
           "type": "object",
           "properties": {
@@ -2919,6 +2941,14 @@
         "id": {
           "type": "string"
         },
+        "missing_programs": {
+          "description": "Bare command names not found on the agent's PATH for an approved remote.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "uniqueItems": true
+        },
         "name": {
           "type": "string"
         },
@@ -3243,6 +3273,10 @@
           "items": {
             "$ref": "#/$defs/Control"
           }
+        },
+        "more": {
+          "description": "Reveal this row only when the user expands the remote.",
+          "type": "boolean"
         }
       },
       "additionalProperties": false,
@@ -3827,6 +3861,10 @@
           "items": {
             "$ref": "#/$defs/Face"
           }
+        },
+        "more": {
+          "description": "Shown only when the person expands the remote.",
+          "type": "boolean"
         }
       },
       "required": [

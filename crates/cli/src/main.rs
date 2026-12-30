@@ -356,6 +356,9 @@ fn print_remotes(remotes: &[RemoteSummary]) {
         let state = if r.approved { "approved" } else { "WAITING FOR APPROVAL" };
         let permissions: Vec<&str> = r.permissions.iter().map(|p| p.name()).collect();
         println!("{}  {}  [{}]  {state}", r.id, visible(&r.name, false), permissions.join(", "));
+        for name in &r.missing_programs {
+            println!("  missing program: {}", visible(name, false));
+        }
     }
 }
 
