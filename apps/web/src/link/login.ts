@@ -25,6 +25,9 @@ export function parseInvitation(fragment: string): Invitation | null {
   }
 }
 
+/** The agent does not tell pages its fingerprint yet, so digits cannot work. */
+export class TooOld extends Error {}
+
 /**
  * Pairs over a fresh connection, by QR code or, without an invitation, by six
  * digits that the person types on the computer. `pending` is called when the
@@ -37,7 +40,8 @@ export async function pair(
   invitation: Invitation | null,
   pending: (code: string | null) => void,
 ): Promise<Bytes> {
-  const fingerprint = invitation?.fingerprint ?? handshake.decode(connection.hello.fingerprint ?? "", 32);
+  if (!invitation && !connection.hello.fingerprint) throw new TooOld();
+  const fingerprint = invitation?.fingerprint ?? handshake.decode(connection.hello.fingerprint!, 32);
   const clientNonce = handshake.random(32);
   connection.tell({
     type: "pair.request",

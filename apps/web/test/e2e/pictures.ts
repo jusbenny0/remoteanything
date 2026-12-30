@@ -17,6 +17,12 @@ const DEVICES: Record<string, BrowserContextOptions> = {
   computer: { viewport: { width: 1280, height: 800 } },
 };
 
+const open = (page: Page, route: string) =>
+  page.evaluate((to) => {
+    history.replaceState(null, "", `#${to}`);
+    dispatchEvent(new PopStateEvent("popstate"));
+  }, route);
+
 const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
   mouse: async () => {},
   keyboard: async (page) => {
@@ -27,6 +33,16 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
     await page.getByRole("button", { name: /^(Keyboard|Klávesnice)$/ }).click();
     await page.getByRole("button", { name: /Whole|Celá/ }).click();
   },
+  media: (page) => page.getByRole("button", { name: /^(Media|Média)$/ }).click(),
+  remotes: (page) => page.getByRole("button", { name: /^(Remotes|Ovladače)$/ }).click(),
+  "remote-slides": (page) => open(page, "remote/slides"),
+  "remote-video": (page) => open(page, "remote/video"),
+  "remote-lamp": (page) => open(page, "remote/lamp"),
+  "remote-reading": async (page) => {
+    await open(page, "remote/reading");
+    await page.locator(".remote-handle").click();
+  },
+  "remote-browser": (page) => open(page, "remote/browser"),
   menu: async (page) => {
     const button = page.locator(".menu-button");
     if (await button.isVisible()) await button.click();
@@ -57,6 +73,10 @@ for (const [device, options] of Object.entries(DEVICES)) {
       await phone.page.goto("about:blank");
       await phone.page.goto(phone.address);
       await phone.page.locator(".dock").waitFor();
+      phone.agent.world.active = {
+        window: { id: "w", title: "Plan", app_name: "LibreOffice Impress", active: true, minimized: false, maximized: true, fullscreen: false },
+        remotes: ["slides"],
+      };
       await SCREENS[screen]!(phone.page);
       await phone.page.waitForTimeout(350);
       await phone.page.screenshot({ path: join(OUTPUT, `${screen}-${device}-${colorScheme}.png`) });

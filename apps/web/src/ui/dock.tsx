@@ -1,5 +1,5 @@
-import type { Place } from "../state/route.ts";
-import { go, place } from "../state/route.ts";
+import type { Tab } from "../state/route.ts";
+import { go, goToMouse, place } from "../state/route.ts";
 import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { tick } from "./feel.ts";
@@ -14,6 +14,8 @@ export function Dock() {
     <nav class="dock">
       <div class="dock-places">
         <Entry to="keyboard" icon="keyboardFill" label={text.keyboard} />
+        <Entry to="media" icon="mediaFill" label={text.media} />
+        <Entry to="remotes" icon="remotesFill" label={text.remotes} />
       </div>
       <button
         type="button"
@@ -21,7 +23,7 @@ export function Dock() {
         aria-label={text.mouse}
         aria-current={here === "mouse" ? "page" : undefined}
         onPointerDown={() => tick()}
-        onClick={() => go("mouse")}
+        onClick={goToMouse}
       >
         <Icon name="mouse" />
       </button>
@@ -29,8 +31,9 @@ export function Dock() {
   );
 }
 
-function Entry({ to, icon, label }: { to: Place; icon: IconName; label: string }) {
-  const here = useValue(place) === to;
+function Entry({ to, icon, label }: { to: Tab; icon: IconName; label: string }) {
+  const at = useValue(place);
+  const here = at === to || (to === "remotes" && at.startsWith("remote/"));
   return (
     <button
       type="button"

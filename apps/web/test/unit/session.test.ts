@@ -30,6 +30,7 @@ function create(computer: Computer | null): Session {
     url: `ws://127.0.0.1:${port}/`,
     deviceName: "Phone",
     computer,
+    createKey: handshake.DeviceKey.create,
     save: (c) => (saved = c),
   });
 }

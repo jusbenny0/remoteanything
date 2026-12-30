@@ -1,10 +1,16 @@
 import { render } from "preact";
 import { parseInvitation } from "./link/login.ts";
+import { refresh } from "./remotes/catalogue.ts";
 import { Keyboard } from "./screens/keyboard.tsx";
+import { Media } from "./screens/media.tsx";
 import { Mouse } from "./screens/mouse.tsx";
 import { Pair } from "./screens/pair.tsx";
+import { Remote } from "./screens/remote.tsx";
+import { Remotes } from "./screens/remotes.tsx";
 import { Sheets } from "./screens/sheets.tsx";
+import { feed } from "./state/feed.ts";
 import { link, session, startSession } from "./state/link.ts";
+import type { Tab } from "./state/route.ts";
 import { place, startRouting } from "./state/route.ts";
 import { settings } from "./state/settings.ts";
 import { language } from "./state/text.ts";
@@ -14,10 +20,19 @@ import { Dock } from "./ui/dock.tsx";
 import { Menu } from "./ui/menu.tsx";
 import { followKeyboard } from "./ui/viewport.ts";
 
-const SCREENS = { mouse: Mouse, keyboard: Keyboard };
+const SCREENS = { mouse: Mouse, keyboard: Keyboard, media: Media, remotes: Remotes };
+
+function Screen() {
+  const here = useValue(place);
+  if (here.startsWith("remote/")) {
+    const id = here.slice("remote/".length);
+    return <Remote key={id} id={id} />;
+  }
+  const Chosen = SCREENS[here as Tab];
+  return <Chosen />;
+}
 
 function App() {
-  const Screen = SCREENS[useValue(place)];
   const { is } = useValue(link);
   if (is !== "ready" && is !== "connecting") return <Pair />;
   return (
@@ -55,6 +70,8 @@ settings.subscribe(dress);
 dark.addEventListener("change", dress);
 
 await startSession();
+feed.start();
+session.subscribe(() => void (session.state.is === "ready" && refresh()));
 render(<App />, document.body);
 if (invitation) void session.pair(invitation);
 else session.start();

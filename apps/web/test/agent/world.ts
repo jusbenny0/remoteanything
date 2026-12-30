@@ -1,4 +1,4 @@
-import type { Player, Remote, Reply, Request, Volume } from "../../src/protocol/messages.ts";
+import type { Active, Player, Remote, RemoteState, Reply, Request, Topic, Volume } from "../../src/protocol/messages.ts";
 import { Failure } from "./agent.ts";
 
 /** The pretended computer behind the stand-in agent. */
@@ -20,12 +20,40 @@ export class World {
       title: "Slow Train North",
       artists: ["The Quiet Post"],
       length_ms: 214_000,
+      position_ms: 81_000,
+      art_url: "/t/picture.svg",
+      shuffle: false,
+      repeat: "off",
+      can_seek: true,
     },
   ];
+  active: Active = { remotes: [] };
   remotes: Remote[];
+  /** Remotes that nobody approved. */
+  unapproved = ["later"];
+  states: Record<string, RemoteState["values"]> = {
+    lamp: { warmth: "21.5 °C", level: 60, scene: "work", power: "on" },
+  };
+  output = "";
 
   constructor(remotes: Remote[]) {
     this.remotes = remotes;
+  }
+
+  /** What an event about a topic would say now. */
+  report(topic: Topic, remote: string): Reply | null {
+    switch (topic) {
+      case "players":
+        return { players: this.players };
+      case "volume":
+        return { volume: this.volume };
+      case "active":
+        return { active: this.active };
+      case "state":
+        return { state: { remote, values: this.states[remote] ?? {} } };
+      default:
+        return null;
+    }
   }
 
   perform(request: Request): Reply | null {
@@ -47,11 +75,16 @@ export class World {
       case "media.players":
         return { players: this.players };
       case "media.control": {
-        const player = this.players.find((p) => p.id === request.player) ?? this.players[0];
-        if (!player) throw new Failure("not_found");
+        const player = this.#player(request.player);
         if (request.command === "play_pause") player.status = player.status === "playing" ? "paused" : "playing";
         if (request.command === "play") player.status = "playing";
         if (request.command === "pause") player.status = "paused";
+        if (request.command === "next") Object.assign(player, { title: "Over the Hills and Back", position_ms: 0 });
+        return null;
+      }
+      case "media.set": {
+        const { type: _, id: __, player, ...changes } = request as typeof request & { id?: number };
+        Object.assign(this.#player(player), changes);
         return null;
       }
       case "volume.get":
@@ -67,24 +100,39 @@ export class World {
         return { power: { action: request.action, allowed: "yes", performed: true } };
       case "remotes.list":
         return {
-          remotes: this.remotes.map(({ id, name, description, permissions }) => ({
+          remotes: this.remotes.map(({ id, name, description, permissions, apps }) => ({
             id,
             name,
             ...(description && { description }),
+            ...(apps && { apps }),
             permissions: permissions ?? [],
-            approved: true,
+            approved: !this.unapproved.includes(id),
           })),
         };
-      case "remotes.get": {
-        const remote = this.remotes.find((r) => r.id === request.remote);
-        if (!remote) throw new Failure("not_found");
-        return { remote };
+      case "remotes.get":
+        return { remote: this.#remote(request.remote) };
+      case "remotes.run": {
+        const { id } = this.#remote(request.remote);
+        if (this.unapproved.includes(id)) throw new Failure("not_approved");
+        const values = (this.states[id] ??= {});
+        if (request.value != null) values[request.control] = request.value;
+        return { run: { steps: 1, output: this.output } };
       }
-      case "remotes.run":
-        return { run: { steps: 1 } };
       default:
         return null;
     }
+  }
+
+  #remote(id: string): Remote {
+    const remote = this.remotes.find((remote) => remote.id === id);
+    if (!remote) throw new Failure("not_found");
+    return remote;
+  }
+
+  #player(id: string | null | undefined): Player {
+    const player = this.players.find((player) => player.id === id) ?? this.players[0];
+    if (!player) throw new Failure("not_found");
+    return player;
   }
 
   #key(key: string): void {

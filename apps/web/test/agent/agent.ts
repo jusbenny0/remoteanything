@@ -10,7 +10,8 @@ import { extname, join, normalize } from "node:path";
 import type { WebSocket } from "ws";
 import { WebSocketServer } from "ws";
 import * as handshake from "../../src/protocol/handshake.ts";
-import type { ErrorCode, Hello, Permission, Remote, Request, ServerMessage } from "../../src/protocol/messages.ts";
+import type { ErrorCode, Permission, Reply, Request, ServerMessage, Topic } from "../../src/protocol/messages.ts";
+import { REMOTES } from "./remotes.ts";
 import { World } from "./world.ts";
 
 const DIST = join(import.meta.dirname, "../../dist");
@@ -22,7 +23,10 @@ const TYPES: Record<string, string> = {
   ".png": "image/png",
   ".webmanifest": "application/manifest+json",
 };
-const ALL: Permission[] = ["input", "media", "audio", "power", "launch", "command", "http"];
+const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><path fill="#27435e" d="M0 0h300v300H0z"/>
+<circle cx="205" cy="92" r="38" fill="#f0c987"/><path fill="#8a5a3b" d="M0 190l90-60 70 50 60-34 80 56v98H0z"/>
+<path fill="#e9dfca" d="M0 236l120-30 180 40v54H0z"/><path stroke="#27435e" stroke-width="5" d="M20 268l260-16"/></svg>`;
+const ALL: Permission[] = ["input", "media", "audio", "power", "launch", "command", "http", "windows"];
 
 /** Thrown while handling a request, sent as an `error`. */
 export class Failure extends Error {
@@ -38,6 +42,9 @@ interface Device {
   publicKey: Uint8Array;
   permissions: Permission[];
 }
+
+/** Asked by the page itself; the log is about what the person did. */
+const QUIET = new Set(["ping", "watch", "remotes.list"]);
 
 export class Agent {
   readonly world: World;
@@ -58,8 +65,17 @@ export class Agent {
   #server: Server | null = null;
   #sockets = new Set<WebSocket>();
 
-  constructor(remotes: Remote[] = []) {
-    this.world = new World(remotes);
+  /** Groups of newer requests. Without `watch` the client has to ask again and again. */
+  features = ["watch", "windows", "player", "controls"];
+  readonly #watching = new Map<WebSocket, () => void>();
+
+  constructor(remotes = REMOTES) {
+    this.world = new World(structuredClone(remotes));
+  }
+
+  /** Reports what changed in the world without the client. */
+  changed(): void {
+    for (const report of this.#watching.values()) report();
   }
 
   async listen(port = 0): Promise<string> {
@@ -95,6 +111,10 @@ export class Agent {
   }
 
   async #serve(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    if (request.url === "/t/picture.svg") {
+      response.writeHead(200, { "Content-Type": "image/svg+xml" }).end(PICTURE);
+      return;
+    }
     const path = normalize(new URL(request.url ?? "/", "http://x").pathname);
     const file = join(DIST, path === "/" ? "index.html" : path);
     try {
@@ -112,6 +132,18 @@ export class Agent {
     }
   }
 
+  #watch(socket: WebSocket, send: (message: ServerMessage) => void, topics: Topic[], remote: string): void {
+    const told = new Map<Topic, string>();
+    this.#watching.set(socket, () => {
+      for (const topic of topics) {
+        const data: Reply | null = this.world.report(topic, remote);
+        if (!data || told.get(topic) === JSON.stringify(data)) continue;
+        told.set(topic, JSON.stringify(data));
+        send({ type: "event", data });
+      }
+    });
+  }
+
   #converse(socket: WebSocket): void {
     this.#sockets.add(socket);
     const nonce = handshake.random(32);
@@ -123,7 +155,7 @@ export class Agent {
       server_name: this.world.name,
       fingerprint: handshake.encode(this.fingerprint),
       nonce: handshake.encode(nonce),
-    } as Hello);
+    });
     let device: Device | null = null;
     let pairing: { request: Extract<Request, { type: "pair.request" }>; nonce: Uint8Array } | null = null;
     const held = new Set<string>();
@@ -173,17 +205,19 @@ export class Agent {
             throw new Failure("unauthorized");
           }
           device = known;
-          return { type: "auth.ok", device_id: request.device_id, permissions: known.permissions, addresses: [] };
+          return { type: "auth.ok", device_id: request.device_id, permissions: known.permissions, addresses: [], features: this.features };
         }
       }
       if (!device) throw new Failure("unauthorized");
-      if (request.type !== "ping") this.log.push(request);
+      if (!QUIET.has(request.type)) this.log.push(request);
       if (request.type === "pointer.button" || request.type === "key.event") {
         const name = request.type === "key.event" ? request.key : request.button;
         if (request.action === "down") held.add(name);
         if (request.action === "up") held.delete(name);
       }
+      if (request.type === "watch") this.#watch(socket, send, request.topics, request.remote ?? "");
       const data = this.world.perform(request);
+      this.changed();
       if (request.id == null) return null;
       return data ? { type: "result", id: request.id, data } : { type: "result", id: request.id };
     };
@@ -205,6 +239,7 @@ export class Agent {
     });
     socket.on("close", () => {
       this.#sockets.delete(socket);
+      this.#watching.delete(socket);
       this.world.heldAtEnd = [...held];
     });
   }

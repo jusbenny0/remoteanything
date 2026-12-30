@@ -55,7 +55,7 @@ function Phone() {
       shortcut(steps);
       return begin();
     }
-    void write(steps);
+    write(steps);
     if (replace !== null) put(replace);
     else show(value);
   };
@@ -82,7 +82,7 @@ function Phone() {
             begin();
           }}
         />
-        {empty && <p class="writing-hint">{refused ? text.unwritable : text.writeHere}</p>}
+        {empty && <p class="writing-hint">{refused ? text.errors.unsupported_text : text.writeHere}</p>}
       </div>
       <div class="keys" onPointerDown={begin}>
         {BAR.map((row, index) => (
@@ -103,9 +103,9 @@ function Full() {
       if (document.querySelector("dialog[open]")) return;
       const combo = comboOf(event);
       if (combo) computer()?.tell({ type: "key.combo", keys: combo });
-      else if ([...event.key].length === 1) void write([{ type: event.key }]);
+      else if ([...event.key].length === 1) write([{ type: event.key }]);
       else if (event.key === "Backspace" || event.key === "Enter") {
-        void write([{ key: event.key === "Enter" ? "enter" : "backspace", times: 1 }]);
+        write([{ key: event.key === "Enter" ? "enter" : "backspace", times: 1 }]);
       } else return;
       event.preventDefault();
     };

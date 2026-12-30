@@ -1,6 +1,5 @@
 import type {
   Button,
-  Hello,
   MessageOf,
   ReplyKey,
   ReplyOf,
@@ -33,13 +32,14 @@ type Motion = "pointer.move" | "pointer.scroll";
 export class Connection {
   /** Settles when the connection is over, for whatever reason. */
   readonly ended: Promise<void>;
-  hello!: Hello;
+  hello!: MessageOf<"hello">;
 
   readonly #socket: WebSocket;
   readonly #requests = new Map<number, Waiting>();
   /** Messages of the handshake, which have no `id`, and who waits for the next one. */
   readonly #inbox: ServerMessage[] = [];
   #reader: ((message: ServerMessage | Error) => void) | null = null;
+  #listener: (data: Record<string, unknown>) => void = () => {};
   #lastId = 0;
   #over = false;
   #settleEnded!: () => void;
@@ -107,6 +107,16 @@ export class Connection {
     const data = (await this.#ask(request, timeout)) as Record<K, ReplyOf<K>> | undefined;
     if (data?.[key] === undefined) throw new Error(`no ${key} in the answer to ${request.type}`);
     return data[key];
+  }
+
+  /** The whole answer, for a caller that does not know the type of the request. */
+  async askAny(request: Request): Promise<Record<string, unknown>> {
+    return ((await this.#ask(request, ANSWER_TIMEOUT)) ?? {}) as Record<string, unknown>;
+  }
+
+  /** What the computer reports by itself after `watch`. */
+  onEvent(listener: (data: Record<string, unknown>) => void): void {
+    this.#listener = listener;
   }
 
   /** Whether the computer still answers. A dead network does not close a socket. */
@@ -201,6 +211,8 @@ export class Connection {
       this.#take(message.id)?.resolve(message.data);
     } else if (message.type === "error" && message.id != null) {
       this.#take(message.id)?.reject(new Refused(message.code, message.message));
+    } else if (message.type === "event") {
+      this.#listener(message.data as Record<string, unknown>);
     } else if (this.#reader) {
       this.#reader(message);
       this.#reader = null;

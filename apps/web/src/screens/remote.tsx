@@ -1,0 +1,119 @@
+import { useEffect, useMemo, useRef, useState } from "preact/hooks";
+import type { Remote as Definition, Row } from "../protocol/messages.ts";
+import { Refused } from "../protocol/messages.ts";
+import { lastKnown, load } from "../remotes/catalogue.ts";
+import type { Panel } from "../remotes/controls.tsx";
+import { ControlView } from "../remotes/controls.tsx";
+import { useTopic } from "../state/feed.ts";
+import { computer, link } from "../state/link.ts";
+import { sayWhy } from "../state/notice.ts";
+import { useText } from "../state/text.ts";
+import { useValue } from "../state/value.ts";
+import { Icon } from "../ui/icon.tsx";
+
+/** A row that waits until it is wanted. The generated types learn about it with the protocol. */
+const isExtra = (row: Row & { more?: boolean }) => row.more === true;
+
+/** One remote from its definition: the last row is the closest to the thumb. */
+export function Remote({ id }: { id: string }) {
+  const text = useText();
+  const { is } = useValue(link);
+  const [remote, setRemote] = useState<Definition | null>(lastKnown(id));
+  const [missing, setMissing] = useState(false);
+  const [output, setOutput] = useState("");
+  const [whole, setWhole] = useState(false);
+  const state = useTopic("state", id);
+
+  useEffect(() => {
+    if (is !== "ready") return;
+    load(id).then(
+      (loaded) => loaded && setRemote(loaded),
+      (error) => {
+        if (error instanceof Refused && error.code === "not_found") setMissing(true);
+        else sayWhy(error);
+      },
+    );
+  }, [id, is]);
+
+  const panel = useMemo<Panel>(
+    () => ({
+      state,
+      async run(control, value) {
+        const request = { type: "remotes.run", remote: id, control, ...(value !== undefined && { value }) } as const;
+        try {
+          const report = await computer()?.ask(request, "run", 60_000);
+          setOutput(report?.output ?? "");
+        } catch (error) {
+          sayWhy(error);
+        }
+      },
+    }),
+    [id, state],
+  );
+
+  if (missing) return <p class="nothing">{text.remoteGone}</p>;
+  if (!remote) return null;
+  return (
+    <div class="remote">
+      {output && <pre class="remote-output">{output.trim()}</pre>}
+      <div class="remote-rows">
+        {remote.rows.map((row, index) => (whole || !isExtra(row)) && <RowView key={index} row={row} panel={panel} />)}
+      </div>
+      {remote.rows.some(isExtra) && <Handle whole={whole} pull={setWhole} />}
+    </div>
+  );
+}
+
+/** Finger travel that counts as a pull and not as a tap, in px. */
+const PULL = 16;
+
+/** Pulled up or tapped it brings the other rows, pulled down or tapped again it puts them away. */
+function Handle({ whole, pull }: { whole: boolean; pull(whole: boolean): void }) {
+  const text = useText();
+  const start = useRef(0);
+  const pulled = useRef(false);
+  return (
+    <button
+      type="button"
+      class="remote-handle"
+      aria-expanded={whole}
+      aria-label={text.moreButtons}
+      onPointerDown={(event) => {
+        start.current = event.clientY;
+        pulled.current = false;
+        event.currentTarget.setPointerCapture(event.pointerId);
+      }}
+      onPointerUp={(event) => {
+        const travel = event.clientY - start.current;
+        if (Math.abs(travel) < PULL) return;
+        pulled.current = true;
+        pull(travel < 0);
+      }}
+      onClick={() => {
+        if (!pulled.current) pull(!whole);
+        pulled.current = false;
+      }}
+    >
+      <Icon name="caretDown" />
+    </button>
+  );
+}
+
+function RowView({ row, panel }: { row: Row; panel: Panel }) {
+  return (
+    <div class={`remote-row ${heightOf(row)}`}>
+      {row.controls.map((control, index) => (
+        <div class="remote-cell" key={"id" in control ? control.id : index} style={{ flexGrow: control.width ?? 1 }}>
+          <ControlView of={control} panel={panel} />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** A touchpad and a picture take the room that is left, text only what it needs, keys share the rest. */
+function heightOf(row: Row): "open" | "buttons" | "text" {
+  const types = row.controls.map((control) => control.type);
+  if (types.some((type) => type === "touchpad" || type === "now_playing")) return "open";
+  return types.some((type) => ["button", "toggle", "keyboard", "list"].includes(type)) ? "buttons" : "text";
+}

@@ -1,20 +1,29 @@
 import type { Permission } from "../protocol/messages.ts";
 import { Refused } from "../protocol/messages.ts";
-import { DeviceKey } from "../protocol/handshake.ts";
+import type { DeviceKey } from "../protocol/handshake.ts";
 import { Connection } from "./connection.ts";
 import type { Invitation } from "./login.ts";
-import { authenticate, pair } from "./login.ts";
+import { authenticate, pair, TooOld } from "./login.ts";
 import type { Computer } from "./store.ts";
+
+export type PairingProblem =
+  /** The computer is not waiting for a device. */
+  | "closed"
+  | "rejected"
+  | "unreachable"
+  /** The page came through, the connection did not: the browser objects to the certificate. */
+  | "blocked"
+  | "version";
 
 export type State =
   /** No computer is stored. */
   | { is: "unpaired" }
   /** `asking`: the person has to agree on the computer, or type `code` there. */
   | { is: "pairing"; asking: boolean; code: string | null }
-  | { is: "pairing-failed"; reason: "closed" | "rejected" | "unreachable" | "version" }
+  | { is: "pairing-failed"; reason: PairingProblem }
   /** `attempts` that failed since the last success. */
   | { is: "connecting"; attempts: number }
-  | { is: "ready"; connection: Connection; permissions: ReadonlySet<Permission> }
+  | { is: "ready"; connection: Connection; permissions: ReadonlySet<Permission>; features: ReadonlySet<string> }
   /** The computer does not know this device any more. */
   | { is: "revoked" }
   /** Another computer answers at this address now. */
@@ -25,6 +34,7 @@ export type State =
 export interface Options {
   url: string;
   deviceName: string;
+  createKey(): Promise<DeviceKey>;
   computer: Computer | null;
   save(computer: Computer | null): void;
 }
@@ -62,6 +72,11 @@ export class Session {
 
   allows(permission: Permission): boolean {
     return this.state.is === "ready" && this.state.permissions.has(permission);
+  }
+
+  /** Whether this agent already knows a group of requests, see the protocol. */
+  has(feature: string): boolean {
+    return this.state.is === "ready" && this.state.features.has(feature);
   }
 
   subscribe(listener: () => void): () => void {
@@ -107,7 +122,7 @@ export class Session {
     try {
       connection = await Connection.open(this.#options.url);
       this.#opening = connection;
-      const key = await DeviceKey.create();
+      const key = await this.#options.createKey();
       const fingerprint = await pair(connection, key, this.#options.deviceName, invitation, (code) => {
         if (run === this.#run) this.#set({ is: "pairing", asking: true, code });
       });
@@ -117,7 +132,8 @@ export class Session {
       this.#options.save(this.computer);
     } catch (error) {
       connection?.close();
-      if (run === this.#run) this.#set({ is: "pairing-failed", reason: reasonOf(error) });
+      const reason = await reasonOf(error, this.#options.url.replace(/^ws/, "http"));
+      if (run === this.#run) this.#set({ is: "pairing-failed", reason });
       return;
     }
     await this.#keepConnected(run, connection);
@@ -142,14 +158,14 @@ export class Session {
           connection.close();
           return this.#set({ is: "replaced", name: server_name });
         }
-        const { permissions } = await authenticate(connection, this.computer.key, this.computer.fingerprint);
+        const { permissions, features = [] } = await authenticate(connection, this.computer.key, this.computer.fingerprint);
         if (run !== this.#run || !this.#visible) {
           connection.close();
           continue;
         }
         attempts = 0;
         this.#rename(server_name);
-        this.#set({ is: "ready", connection, permissions: new Set(permissions) });
+        this.#set({ is: "ready", connection, permissions: new Set(permissions), features: new Set(features) });
         await this.#watch(connection);
       } catch (error) {
         this.#opening?.close();
@@ -208,8 +224,13 @@ export class Session {
   }
 }
 
-function reasonOf(error: unknown): "closed" | "rejected" | "unreachable" | "version" {
-  if (!(error instanceof Refused)) return "unreachable";
+async function reasonOf(error: unknown, page: string): Promise<PairingProblem> {
+  if (error instanceof TooOld) return "version";
+  if (!(error instanceof Refused)) {
+    // The browser does not tell a script why a connection failed.
+    const answers = await fetch(page, { cache: "no-store" }).then(() => true, () => false);
+    return answers ? "blocked" : "unreachable";
+  }
   if (error.code === "pairing_closed") return "closed";
   if (error.code === "unsupported_protocol") return "version";
   return "rejected";

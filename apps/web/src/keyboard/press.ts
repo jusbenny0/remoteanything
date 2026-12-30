@@ -1,5 +1,6 @@
 import { Refused } from "../protocol/messages.ts";
 import { computer } from "../state/link.ts";
+import { whileHeld } from "../state/letgo.ts";
 import { Value } from "../state/value.ts";
 import { tick } from "../ui/feel.ts";
 import type { Key, Modifier } from "./keys.ts";
@@ -71,7 +72,12 @@ function repeat(key: string): () => void {
     press(key);
     timer = setTimeout(again, REPEAT);
   }, FIRST_REPEAT);
-  return () => clearTimeout(timer);
+  const stop = () => clearTimeout(timer);
+  const ended = whileHeld(stop);
+  return () => {
+    stop();
+    ended();
+  };
 }
 
 export function press(key: string): void {
@@ -102,24 +108,23 @@ export function shortcut(steps: Step[]): void {
 }
 
 function type(text: string): void {
-  void write([{ type: text }]);
+  write([{ type: text }]);
 }
 
 let writing: Promise<unknown> = Promise.resolve();
 
-/** Performs the steps in order. False if the computer has no key for some character. */
-export function write(steps: Step[]): Promise<boolean> {
-  const done = writing.then(() => writeNow(steps));
-  writing = done.catch(() => {});
-  return done;
+/** Performs the steps in order. */
+export function write(steps: Step[]): void {
+  writing = writing.then(() => writeNow(steps)).catch(() => {});
 }
 
-async function writeNow(steps: Step[]): Promise<boolean> {
+async function writeNow(steps: Step[]): Promise<void> {
   unwritable.set(false);
   const answers: Promise<void>[] = [];
+  const connection = computer();
   for (const step of steps) {
-    const connection = computer();
-    if (!connection) return false;
+    // The rest must not turn up on the computer minutes later.
+    if (!connection?.isOpen) return;
     if ("type" in step) {
       const characters = [...step.type];
       for (let from = 0; from < characters.length; from += BATCH * 5) {
@@ -140,5 +145,4 @@ async function writeNow(steps: Step[]): Promise<boolean> {
   void Promise.all(answers).catch((error) => {
     if (error instanceof Refused && error.code === "unsupported_text") unwritable.set(true);
   });
-  return true;
 }

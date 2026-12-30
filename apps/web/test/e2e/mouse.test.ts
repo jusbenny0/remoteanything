@@ -4,6 +4,15 @@ import type { Browser } from "playwright-core";
 import type { Engine } from "./phone.ts";
 import { launch, Phone } from "./phone.ts";
 
+/** Ways in which a page loses sight of the fingers. They run in the page. */
+const LEAVING = {
+  hidden: () => {
+    Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  },
+  "not in front": () => void window.dispatchEvent(new Event("blur")),
+};
+
 for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
   describe(engine, () => {
     let browser: Browser;
@@ -14,8 +23,8 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
     });
     after(() => browser.close());
     afterEach(async () => {
-      assert.deepEqual(phone.problems, []);
       await phone.close();
+      assert.deepEqual(phone.problems, []);
     });
 
     test("pairs from the code, forgets the secret, and is connected after a reload", async () => {
@@ -106,18 +115,20 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
         assert.ok(kinds.slice(1, -1).every((kind) => kind === "pointer.move") && kinds.length > 4);
       });
 
-      test("a held button is let go when the page is hidden", async () => {
-        phone = await Phone.open(browser);
-        await phone.pair();
-        await phone.touch("touchStart", [100, 300]);
-        await phone.asked((log) => log.some((r) => "action" in r && r.action === "down"), "a hold");
-        await phone.page.evaluate(() => {
-          Object.defineProperty(document, "visibilityState", { value: "hidden", configurable: true });
-          document.dispatchEvent(new Event("visibilitychange"));
+      for (const [how, leave] of Object.entries(LEAVING)) {
+        test(`everything held is let go when the page is ${how}`, async () => {
+          phone = await Phone.open(browser);
+          await phone.pair();
+          await phone.touch("touchStart", [100, 300]);
+          await phone.asked((log) => log.some((r) => "action" in r && r.action === "down"), "a hold");
+          await phone.page.evaluate(leave);
+          await phone.asked((log) => JSON.stringify(log.at(-1)).includes('"up"'), "a release");
+          await phone.touch("touchMove", [150, 300]);
+          await phone.page.waitForTimeout(100);
+          assert.equal(phone.agent.log.at(-1)?.type, "pointer.button");
+          assert.deepEqual(phone.agent.world.heldAtEnd, []);
         });
-        await phone.asked((log) => "action" in log.at(-1)! && log.at(-1)!.type === "pointer.button", "a release");
-        assert.deepEqual(phone.agent.world.heldAtEnd, []);
-      });
+      }
     }
   });
 }

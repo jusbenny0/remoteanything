@@ -57,7 +57,8 @@ export function Pair() {
       closed: text.pairClosed,
       rejected: text.pairRejected,
       unreachable: text.pairUnreachable,
-      version: text.outdated,
+      blocked: text.pairBlocked,
+      version: text.pairOld,
     }[state.reason];
   }
 }

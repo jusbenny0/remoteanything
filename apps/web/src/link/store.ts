@@ -16,6 +16,7 @@ interface Saved extends Omit<Computer, "key"> {
 
 const STORE = "computer";
 const ONLY = 0;
+const TRIAL = 1;
 
 /** IndexedDB, because `localStorage` cannot hold a key that scripts must not read. */
 function access<T>(mode: IDBTransactionMode, use: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
@@ -59,5 +60,23 @@ export async function saveComputer(computer: Computer | null): Promise<void> {
     await access("readwrite", (store) => store.put(saved, ONLY));
   } catch {
     // The page keeps working until it is closed, then it has to pair again.
+  }
+}
+
+/**
+ * A key that survives a reload. Some browsers create one that scripts cannot
+ * read but then fail to store it, which would show only the next day.
+ */
+export async function createKey(): Promise<DeviceKey> {
+  const key = await DeviceKey.create();
+  if (key.privateKey instanceof Uint8Array) return key;
+  try {
+    await access("readwrite", (store) => store.put(key.privateKey, TRIAL));
+    const back = await access<CryptoKey>("readonly", (store) => store.get(TRIAL));
+    await access("readwrite", (store) => store.delete(TRIAL));
+    await new DeviceKey(back, key.publicKey).sign(key.publicKey);
+    return key;
+  } catch {
+    return DeviceKey.createWithoutBrowser();
   }
 }

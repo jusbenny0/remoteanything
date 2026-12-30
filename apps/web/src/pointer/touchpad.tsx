@@ -1,4 +1,5 @@
 import { useEffect, useRef } from "preact/hooks";
+import { whileHeld } from "../state/letgo.ts";
 import { useText } from "../state/text.ts";
 import { Gestures } from "./gestures.ts";
 import { hand } from "./hand.ts";
@@ -61,8 +62,15 @@ function attach(surface: HTMLElement): () => void {
     hand.scroll(-event.deltaX * unit, -event.deltaY * unit);
   });
 
-  return () => {
-    listening.abort();
+  const letGo = () => {
     gestures.cancel();
+    for (const mark of marks.values()) mark.remove();
+    marks.clear();
+  };
+  const detached = whileHeld(letGo);
+  return () => {
+    detached();
+    listening.abort();
+    letGo();
   };
 }

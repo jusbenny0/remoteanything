@@ -1,10 +1,10 @@
 import { read, write } from "./storage.ts";
 import { Value } from "./value.ts";
 
-export type Place = "mouse" | "keyboard";
+const TABS = ["mouse", "keyboard", "media", "remotes"] as const;
+export type Tab = (typeof TABS)[number];
+export type Place = Tab | `remote/${string}`;
 export type Overlay = "menu" | "computer" | "settings" | "status";
-
-const PLACES: readonly Place[] = ["mouse", "keyboard"];
 
 /** Where the person is. It lives in the fragment, so that a bookmark can open it. */
 export const place = new Value<Place>(parse(location.hash) ?? parse(read<string>("place") ?? "") ?? "mouse");
@@ -12,13 +12,31 @@ export const place = new Value<Place>(parse(location.hash) ?? parse(read<string>
 /** What lies above it. It has its own history entry, so that Back closes it. */
 export const overlay = new Value<Overlay | null>(null);
 
+/** Where the mouse button leads when it is pressed on the mouse. */
+let beforeMouse: Place = "keyboard";
+
 function parse(fragment: string): Place | null {
-  return PLACES.find((name) => name === fragment.replace(/^#/, "")) ?? null;
+  const name = fragment.replace(/^#/, "");
+  if (/^remote\/[a-z0-9-]+$/.test(name)) return name as Place;
+  return TABS.find((tab) => tab === name) ?? null;
 }
 
+/** Goes to one of the places in the dock. They do not pile up behind Back. */
 export function go(to: Place): void {
   history.replaceState(null, "", `#${to}`);
   follow();
+}
+
+/** Goes deeper; Back returns. */
+export function visit(to: Place): void {
+  history.pushState(null, "", `#${to}`);
+  follow();
+}
+
+export function goToMouse(): void {
+  if (place.get() === "mouse") return go(beforeMouse);
+  beforeMouse = place.get();
+  go("mouse");
 }
 
 export function open(name: Overlay): void {

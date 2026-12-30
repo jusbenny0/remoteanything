@@ -19,8 +19,8 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await phone.page.getByRole("button", { name: "Keyboard" }).click();
     });
     afterEach(async () => {
-      assert.deepEqual(phone.problems, []);
       await phone.close();
+      assert.deepEqual(phone.problems, []);
     });
 
     const typed = (text: string) => phone.asked(() => phone.agent.world.typed === text, `typed ${text}`);

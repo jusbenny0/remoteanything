@@ -1,7 +1,8 @@
 import type { Connection } from "../link/connection.ts";
 import type { State } from "../link/session.ts";
 import { Session } from "../link/session.ts";
-import { loadComputer, saveComputer } from "../link/store.ts";
+import { createKey, loadComputer, saveComputer } from "../link/store.ts";
+import { letGo } from "./letgo.ts";
 import type { Observable } from "./value.ts";
 
 export let session: Session;
@@ -11,11 +12,23 @@ export async function startSession(): Promise<void> {
     url: `${location.protocol === "http:" ? "ws" : "wss"}://${location.host}/`,
     deviceName: deviceName(),
     computer: await loadComputer(),
+    createKey,
     save: (computer) => void saveComputer(computer),
   });
-  const show = () => session.setVisible(document.visibilityState === "visible");
+  const show = () => {
+    const visible = document.visibilityState === "visible";
+    if (!visible) letGo();
+    session.setVisible(visible);
+  };
+  addEventListener("blur", () => {
+    letGo();
+    session.connection?.release();
+  });
   document.addEventListener("visibilitychange", show);
-  addEventListener("pagehide", () => session.setVisible(false));
+  addEventListener("pagehide", () => {
+    letGo();
+    session.setVisible(false);
+  });
   addEventListener("pageshow", show);
   addEventListener("online", () => session.retryNow());
 }
