@@ -292,3 +292,51 @@ pub struct Link {
 
 /// Permissions that a new device does not get by itself.
 pub const SENSITIVE: [Permission; 3] = [Permission::Files, Permission::Clipboard, Permission::Screen];
+
+/// Versions of the agent.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Update {
+    /// The one that runs, such as `0.3.0`.
+    pub version: String,
+    /// The newest release, if it is newer. Looked for once a day.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub available: Option<Release>,
+    /// Whether `update.install` can work here. Otherwise the update is made at
+    /// the computer, for example because the agent was built there.
+    pub possible: bool,
+    /// An update is in progress. The connection ends when the agent restarts.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub installing: bool,
+    /// The version that runs needs `remoteanything-setup` on the computer, which
+    /// asks for the administrator password. Until then something may not work.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub setup: bool,
+    /// When a release was last looked for, in seconds since the Unix epoch.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub checked: Option<u64>,
+    /// The last update, if it failed. The version from before runs then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failed: Option<FailedUpdate>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct Release {
+    pub version: String,
+    /// It will need `remoteanything-setup` on the computer afterwards.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub setup: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct FailedUpdate {
+    /// Empty if it was not known yet.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub version: String,
+    /// English, for a person.
+    pub message: String,
+    /// Seconds since the Unix epoch.
+    pub at: u64,
+}

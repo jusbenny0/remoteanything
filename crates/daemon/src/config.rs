@@ -49,6 +49,9 @@ pub struct Config {
     /// Only tests use another one.
     #[serde(skip)]
     pub tailscale_socket: PathBuf,
+    /// Ask GitHub once a day whether there is a newer version, and let devices
+    /// with the permission `update` install it.
+    pub updates: bool,
     /// Only pretend to suspend, reboot and so on.
     pub power_dry_run: bool,
     /// Keyboard layouts such as `cz` or `cz:qwerty`, for desktops whose
@@ -58,6 +61,9 @@ pub struct Config {
     /// the command line, for work on the client.
     #[serde(skip)]
     pub web: Option<PathBuf>,
+    /// The directory given with `--root`.
+    #[serde(skip)]
+    pub root: Option<PathBuf>,
 }
 
 impl Default for Config {
@@ -73,9 +79,11 @@ impl Default for Config {
             folders: None,
             tailscale_https: false,
             tailscale_socket: crate::tailscale::SOCKET.into(),
+            updates: true,
             power_dry_run: false,
             layouts: Vec::new(),
             web: None,
+            root: None,
         }
     }
 }
