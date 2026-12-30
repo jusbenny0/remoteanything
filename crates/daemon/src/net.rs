@@ -1,8 +1,10 @@
 //! Which addresses the daemon listens on and which peers it talks to.
 
 use std::collections::BTreeSet;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 use std::path::Path;
+
+use tokio::net::{TcpListener, TcpSocket};
 
 /// Loopback, private (RFC 1918, ULA) or Tailscale. Nothing else is ever served.
 pub fn is_private(ip: IpAddr) -> bool {
@@ -78,6 +80,27 @@ pub fn listen_interfaces(places: &Places) -> std::io::Result<Vec<(String, IpAddr
         .collect())
 }
 
+/// Which interface may bring connections to which address. Linux answers for an
+/// address on every interface, so without this a foreign network could reach the
+/// address the computer has in the home network at the same time. A cable and a
+/// Wi-Fi in the same network do stand in for each other.
+pub fn doors(interfaces: &[(String, IpAddr)]) -> BTreeSet<(String, IpAddr)> {
+    let kind = |ip: IpAddr| (ip.is_loopback(), is_tailscale(ip));
+    let through = |own: IpAddr| interfaces.iter().filter(move |(_, ip)| kind(*ip) == kind(own));
+    interfaces.iter().flat_map(|(_, own)| through(*own).map(|(name, _)| (name.clone(), *own))).collect()
+}
+
+/// Listens on `address` for what arrives through the interface `name`.
+pub fn bind(name: &str, address: SocketAddr) -> std::io::Result<TcpListener> {
+    let socket = if address.is_ipv6() { TcpSocket::new_v6() } else { TcpSocket::new_v4() }?;
+    socket.set_reuseaddr(true)?;
+    if !address.ip().is_loopback() {
+        socket.bind_device(Some(name.as_bytes()))?;
+    }
+    socket.bind(address)?;
+    socket.listen(1024)
+}
+
 /// Interfaces and addresses it could use at most, if every network was home.
 /// `chosen` are the `interfaces` of `config.toml`.
 pub fn possible(chosen: &[String]) -> Vec<(String, IpAddr)> {
@@ -147,6 +170,31 @@ mod tests {
         assert!(!listen_on("wlan0", ip("192.168.1.2"), true, &away));
         assert!(listen_on("tailscale0", ip("100.64.0.7"), false, &away));
         assert!(listen_on("lo", ip("127.0.0.1"), false, &away));
+    }
+
+    #[test]
+    fn a_door_leads_to_addresses_of_its_kind() {
+        let all = [
+            ("lo", "127.0.0.1"),
+            ("eth0", "192.168.1.2"),
+            ("wlan0", "192.168.1.3"),
+            ("wlan0", "fd00::3"),
+            ("tailscale0", "100.64.0.7"),
+        ]
+        .map(|(name, addr)| (name.to_string(), ip(addr)));
+        let doors = doors(&all);
+        let open = |name: &str, addr| doors.contains(&(name.to_string(), ip(addr)));
+        assert!(open("eth0", "192.168.1.3") && open("wlan0", "192.168.1.2") && open("eth0", "fd00::3"));
+        assert!(open("lo", "127.0.0.1") && open("tailscale0", "100.64.0.7"));
+        assert_eq!(doors.len(), 8);
+    }
+
+    #[tokio::test]
+    async fn a_door_opens_without_the_administrator() {
+        let any = TcpSocket::new_v4().unwrap();
+        assert!(any.bind_device(Some(b"lo")).is_ok());
+        let listener = bind("lo", "127.0.0.1:0".parse().unwrap()).unwrap();
+        assert!(tokio::net::TcpStream::connect(listener.local_addr().unwrap()).await.is_ok());
     }
 
     #[test]

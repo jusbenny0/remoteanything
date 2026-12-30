@@ -37,64 +37,67 @@ Consequence: every program of the logged in user may create input devices.
 
 ### Firewall
 
-Phones are let in from two places only, never from every network. The agent
-listens only there too, so this also holds without a firewall:
+Phones are let in from two places only, never from every network:
 
 - **Your home network.** The setup asks which of the connected networks that
-  is; `--home NAME` answers in advance. With firewalld this NetworkManager
-  connection gets its own zone, `remoteanything`: a copy of what its zone
-  allows now, plus TCP port 9797 and mDNS. In a café the computer is in its
-  usual zone, where nothing was opened. Wi-Fi without a password is refused,
-  because anyone can imitate it. A cable connection usually stands for *any*
-  network plugged into that adapter; choose it only if it stays at home.
+  is; `--home NAME` answers in advance. In the firewalld zone where this network
+  already is, or in ufw, it adds a rule for TCP port 9797 that holds only for
+  senders from the subnet of this network, for example `192.168.1.0/24`. With
+  firewalld a second one lets in the search for computers (mDNS, UDP port 5353).
+  Nothing else in the zone changes. Wi-Fi without a password is refused, because
+  anyone can imitate it. A cable connection usually stands for *any* network
+  plugged into that adapter; choose it only if it stays at home.
 - **Tailscale.** The port is opened for connections from a Tailscale address
   to a Tailscale address (`100.64.0.0/10`, `fd7a:115c:a1e0::/48`).
-  `--no-tailscale` skips this. A few providers hand out `100.64.0.0/10`
-  themselves; there the rule matches too, but the agent does not listen on such
-  an address outside Tailscale.
+  `--no-tailscale` skips this, or closes it again. A few providers hand out
+  `100.64.0.0/10` themselves; there the rule matches too, but the agent does not
+  listen on such an address outside Tailscale.
 
-The port is the one in `config.toml`. After changing it, run
-`remoteanything-setup` again: it opens the new port and closes the previous one.
-It notes in `/etc/remoteanything.opened` what it opened, and closes nothing else;
-a rule that was there before stays, even if it is the same.
+A café can have the same subnet as your home. The rule matches there too, but
+the agent does not listen in networks that are not chosen, so the open port leads
+nowhere. See "Network" below.
 
-A network whose zone already lets phones in is left as it is. The new zone is a
-copy of the zone of the first network. A second network from a zone that allows
-something else is not moved into it, because that could open more than the port;
-the setup says so.
+The subnet is known only while the network is connected, so run the setup at
+home. Run it again after:
 
-On Fedora and with ufw only root can see the rules. There the setup asks for the
-password each time, looks, and changes only what is missing. If it stops
-halfway, run it again.
+- a change of `port` in `config.toml`,
+- a new router with another subnet, or another zone for the network,
+- a new home network, or one you deleted from `home-networks`.
 
-Later changes to the old zone are not copied. Creating the zone reloads
-firewalld, which drops rules that were set only until the next start.
+Each time it adds what is missing and deletes its own rules that are not wanted
+any more, both in the saved configuration and in the one in force. It notes its
+rules in `/etc/remoteanything.firewall` and deletes nothing else: a rule that
+was there before stays, even if it is the same. Only root can see the rules, so
+the setup asks for the password in every run. If it stops halfway, run it again.
 
-**ufw** has no notion of networks, so the setup opens only the interface
-`tailscale0`. On a computer that never leaves home you can add the local
-network yourself, with its real range. The agent does not listen in networks
-that are not chosen as home, so the open port leads nowhere there:
-
-```sh
-sudo ufw allow from 192.168.1.0/24 to any port 9797 proto tcp
-sudo ufw allow from 192.168.1.0/24 to any port 5353 proto udp
-```
+A rule of yours that rejects the port, or a zone bound to the subnet itself,
+goes first; the setup does not look for those.
 
 ### Removing
 
-`./uninstall.sh` removes what belongs to the user. The rest, as root:
+`./uninstall.sh` removes everything, except your settings and paired devices.
+For what needs the administrator it calls
 
 ```sh
-# input permission, valid after the next start
-rm /etc/udev/rules.d/60-remoteanything.rules /etc/modules-load.d/remoteanything.conf
+remoteanything-setup --remove
+```
 
-# home network: give every connection its usual zone back, then drop the zone
+which deletes the rules noted in `/etc/remoteanything.firewall` and the files for
+the input permission. With `--print` it only shows the commands.
+
+### Early versions
+
+Before the first release, the setup moved the home network into a firewalld zone of
+its own, `remoteanything`, and did not always note what it opened. If you used
+such a version, undo it once, as root. `public` stands for the zone your network
+was in before, and 9797 for the port you had:
+
+```sh
 nmcli --fields NAME,UUID connection show
-nmcli connection modify "NAME" connection.zone ""
+nmcli connection modify "NAME" connection.zone public
 firewall-cmd --permanent --delete-zone=remoteanything
 
-# Tailscale; `public` stands for the zone shown by the first command
-firewall-cmd --get-zone-of-interface=tailscale0 || firewall-cmd --get-default-zone
+# for Tailscale, unless you made such rules yourself
 firewall-cmd --permanent --zone=public --remove-rich-rule='rule family=ipv4 source address=100.64.0.0/10 destination address=100.64.0.0/10 port port=9797 protocol=tcp accept'
 firewall-cmd --permanent --zone=public --remove-rich-rule='rule family=ipv6 source address=fd7a:115c:a1e0::/48 destination address=fd7a:115c:a1e0::/48 port port=9797 protocol=tcp accept'
 firewall-cmd --reload
@@ -102,8 +105,10 @@ firewall-cmd --reload
 # with ufw instead
 ufw delete allow in on tailscale0 to any port 9797 proto tcp
 
-rm /etc/remoteanything.opened
+rm -f /etc/remoteanything.port /etc/remoteanything.opened
 ```
+
+Then run `remoteanything-setup` again.
 
 ## Pairing
 
@@ -146,9 +151,8 @@ end and whatever it was typing or running stops at once.
 running, no access to `/dev/uinput`, port taken, firewall, Tailscale off or not
 signed in, no network. `ractl doctor --connect HOST` on another computer tells
 apart a firewall, a different network, Tailscale being off and an agent that is
-not running. About the firewall it asks `remoteanything-setup --check`, so
-the two never disagree. Where only root can see the rules, it tells what the
-setup saw when it last looked.
+not running. Only root can see the rules of the firewall, so
+about those it tells what the setup did, never that they are fine now.
 
 ## Network
 
@@ -159,7 +163,11 @@ works. The setup asks which network is home and keeps the answer in
 add another one run `remoteanything-setup --home NAME`, to forget one delete its
 line. Changes and new networks are picked up within five seconds.
 
-It never listens on public addresses and refuses peers with one.
+It never listens on public addresses and refuses peers with one. A
+foreign network cannot reach the address of the home network either while the
+computer is in both, because the agent answers there only what arrives through
+an interface in a home network. If a cable and Wi-Fi both lead to your home,
+choose both. Programs on the computer itself use `127.0.0.1`.
 
 If no home network is chosen, or without NetworkManager, only Tailscale works.
 Two settings change that:

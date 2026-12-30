@@ -205,40 +205,29 @@ fn firewall(port: u16, interfaces: &BTreeSet<String>, chosen: &[String]) -> Vec<
     }]
 }
 
-/// One line of `remoteanything-setup --check`.
+/// One line of `remoteanything-setup --check`. Never "ok", because only the
+/// administrator can see what the firewall does now.
 fn firewall_state(port: u16, state: &str, interface: &str, zone: &str, chosen: &[String]) -> Finding {
     let place = if zone == "ufw" { "ufw".to_string() } else { format!("firewalld zone {zone}") };
-    if state == "open" {
-        return ok(format!("the firewall lets phones in on {interface} ({place})"));
+    if state == "opened" {
+        let text = format!(
+            "the setup opened the firewall for phones on {interface} ({place}); only the administrator can see whether that still holds. If they cannot connect, run it again"
+        );
+        return note(text, &["remoteanything-setup"]);
     }
-    if state == "noted" {
-        return ok(format!(
-            "the firewall let phones in on {interface} when the setup last looked ({place}); only the administrator can see it"
-        ));
-    }
-    let mut text = match state {
-        "hidden" => format!("{place} hides the computer from the automatic search on {interface}"),
-        "closed" => format!("the firewall blocks phones on {interface} ({place})"),
-        _ => format!(
-            "the setup has not opened the firewall on {interface} ({place}); only the administrator can see whether something else did"
-        ),
-    };
+    let text = format!(
+        "the setup has not opened the firewall on {interface} ({place}); only the administrator can see whether something else did"
+    );
     if interface.starts_with("tailscale") {
         return problem(text, &["remoteanything-setup"]);
     }
-    if zone == "ufw" {
-        text += ". docs/SETUP.md has the rule for a home network";
-        return note(text, &[]);
-    }
     if chosen.iter().any(|c| c == interface) {
-        text += &format!(". It was chosen in config.toml, so open TCP port {port} for it yourself");
+        let text = format!("{text}. It was chosen in config.toml, so open TCP port {port} for it yourself");
         return note(text, &[]);
     }
     let name = output(&["nmcli", "--get-values", "GENERAL.CONNECTION", "device", "show", interface]);
     let name = name.filter(|n| !n.is_empty()).unwrap_or_else(|| "NAME".into()).replace('\'', r"'\''");
-    text += ". Open it only at home";
-    let fix = format!("remoteanything-setup --home '{name}'");
-    if state == "hidden" { note(text, &[&fix]) } else { problem(text, &[&fix]) }
+    problem(format!("{text}. Open it only at home"), &[&format!("remoteanything-setup --home '{name}'")])
 }
 
 /// Checks from another computer why `address` cannot be reached.
@@ -314,21 +303,17 @@ mod tests {
 
     #[test]
     fn says_what_to_do_about_the_firewall() {
-        let state = |state, interface, zone| firewall_state(9797, state, interface, zone, &["br0".into()]);
-        for fine in ["open", "noted"] {
-            assert!(matches!(state(fine, "wlan0", "remoteanything").level, Level::Ok));
+        let state = |state, interface| firewall_state(9797, state, interface, "public", &["br0".into()]);
+        for interface in ["wlan0", "tailscale0"] {
+            let opened = state("opened", interface);
+            assert!(matches!(opened.level, Level::Note) && opened.fix == ["remoteanything-setup"]);
         }
-        for unknown in ["closed", "unseen"] {
-            let found = state(unknown, "none0", "public");
-            assert!(matches!(found.level, Level::Problem));
-            assert_eq!(found.fix, ["remoteanything-setup --home 'NAME'"]);
-            assert_eq!(state(unknown, "tailscale0", "public").fix, ["remoteanything-setup"]);
-        }
-        assert!(!state("unseen", "none0", "public").text.contains("blocks"));
+        let unknown = state("unknown", "none0");
+        assert!(matches!(unknown.level, Level::Problem));
+        assert_eq!(unknown.fix, ["remoteanything-setup --home 'NAME'"]);
+        assert_eq!(state("unknown", "tailscale0").fix, ["remoteanything-setup"]);
         // Nothing the setup could do.
-        assert!(
-            state("closed", "br0", "public").fix.is_empty() && state("unseen", "none0", "ufw").fix.is_empty()
-        );
+        assert!(state("unknown", "br0").fix.is_empty());
     }
 
     #[test]

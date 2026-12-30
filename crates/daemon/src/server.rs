@@ -71,7 +71,7 @@ const FAREWELL: Duration = Duration::from_secs(2);
 
 /// Keeps one listener per usable address and follows network changes.
 pub async fn listen(app: Arc<App>) {
-    let mut listeners: HashMap<IpAddr, JoinHandle<()>> = HashMap::new();
+    let mut listeners: HashMap<(String, IpAddr), JoinHandle<()>> = HashMap::new();
     let mut discovery = None;
     let mut home = HomeNetworks::new(&app.config_dir);
     let mut asked = 0;
@@ -92,29 +92,31 @@ pub async fn listen(app: Arc<App>) {
             tracing::error!("cannot list network interfaces: {e}");
             Vec::new()
         });
-        let wanted = net::sorted(&interfaces);
-        listeners.retain(|ip, task| {
-            let keep = wanted.contains(ip) && !task.is_finished();
+        let doors = net::doors(&interfaces);
+        listeners.retain(|door, task| {
+            let keep = doors.contains(door) && !task.is_finished();
             if !keep {
                 task.abort();
-                tracing::info!("no longer listening on {ip}");
+                tracing::info!("no longer listening on {} ({})", door.1, door.0);
             }
             keep
         });
-        for ip in &wanted {
-            if listeners.contains_key(ip) {
+        for door in doors {
+            if listeners.contains_key(&door) {
                 continue;
             }
+            let (name, ip) = &door;
             let address = SocketAddr::new(*ip, app.config.port);
-            match TcpListener::bind(address).await {
+            match net::bind(name, address) {
                 Ok(listener) => {
-                    tracing::info!("listening on {address}");
-                    listeners.insert(*ip, tokio::spawn(accept(app.clone(), listener)));
+                    tracing::info!("listening on {address} ({name})");
+                    listeners.insert(door, tokio::spawn(accept(app.clone(), listener)));
                 }
-                Err(e) => tracing::warn!("cannot listen on {address}: {e}"),
+                Err(e) => tracing::warn!("cannot listen on {address} ({name}): {e}"),
             }
         }
-        let active: Vec<IpAddr> = wanted.into_iter().filter(|ip| listeners.contains_key(ip)).collect();
+        let mut active = net::sorted(&interfaces);
+        active.retain(|ip| listeners.keys().any(|(_, own)| own == ip));
         let mode = app.config.discovery;
         problem = problem.filter(|_| mode == Announce::Home);
         let mut local = discovery::addresses(mode, &interfaces, &at_home);
