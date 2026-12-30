@@ -82,6 +82,9 @@ function dress(): void {
   root.lang = language();
   // The surface of the mouse is one with the page around it.
   root.toggleAttribute("data-plain", place.get() === "mouse");
+  // A light shows its own colour, and nothing around it has another.
+  const isLight = partsOf(place.get())?.tool === "lights";
+  root.toggleAttribute("data-light", isLight);
   root.dataset.theme = theme === "auto" ? (dark.matches ? "dark" : "light") : theme;
   const own = colourOf(place.get());
   const kind = root.dataset.theme === "dark" ? "pale" : "deep";
@@ -89,7 +92,7 @@ function dress(): void {
   const accent = (own ? COLOURS[own] : app)[kind];
   const under = getComputedStyle(root);
   const ground = under.getPropertyValue("--ground");
-  const head = own ? blend(accent, ground, 0.14) : ground;
+  const head = own && !isLight ? blend(accent, ground, 0.14) : ground;
   root.toggleAttribute("data-own", own !== null);
   const paint = {
     app: app[kind],

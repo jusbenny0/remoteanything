@@ -4,7 +4,7 @@ import { Value } from "./value.ts";
 const TABS = ["mouse", "keyboard", "media", "remotes", "computers", "actions", "edit", "settings"] as const;
 export type Tab = (typeof TABS)[number];
 export type Place = Tab | `actions/${string}` | `edit/${string}` | "remotes/ready" | `remote/${string}` | `own/${string}`;
-export type Overlay = "menu" | "computer" | "pick" | "add" | "help";
+export type Overlay = "menu" | "computer" | "pick" | "add" | "help" | "shine";
 
 /** Where the person is. It lives in the fragment, so that a bookmark can open it. */
 export const place = new Value<Place>(parse(location.hash) ?? parse(read<string>("place") ?? "") ?? "remotes");
@@ -42,6 +42,7 @@ export const sectionOf = (place: Place): Tab =>
 /** Where the arrow beside the title leads. The keyboard can be opened from the mouse, and the sound from media. */
 export function parentOf(place: Place): Place | null {
   if (/^edit\/|^actions\/add\//.test(place)) return place.replace(/^(edit|actions\/add)\/.*/, "$1") as Place;
+  if (/^own\/lights\/./.test(place)) return "own/lights";
   // Out of a folder into the one around it.
   if (/^own\/files\/./.test(place)) return place.replace(/\/[^/]+$/, "") as Place;
   if (place === "keyboard" && origin && /^(mouse$|remote\/)/.test(origin)) return origin;

@@ -221,7 +221,11 @@ up](SETUP.md#waking-other-computers).
 ## Lights
 
 If you add your lights on the computer and allow them for the phone, **Lights**
-switches and dims them. [How to add them](SETUP.md#lights).
+switches and dims them. Touch the column to turn a light on or off, and slide on
+it to change the brightness. The palette beside it opens all whites and colours:
+the light follows your finger, and *Cancel* brings the old colour back. With more
+lights, the column changes all of them, and each has its own page below.
+[How to add them](SETUP.md#lights).
 
 ## Colours and settings
 
