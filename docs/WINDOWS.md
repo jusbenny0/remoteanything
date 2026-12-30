@@ -1,6 +1,7 @@
 # Windows
 
-Windows 10 and 11, x86_64.
+For Windows 10 and 11, x86_64. **It is still being written,** and there is nothing to
+install yet. This page is for people who work on it.
 
 ## Files and the local channel
 
