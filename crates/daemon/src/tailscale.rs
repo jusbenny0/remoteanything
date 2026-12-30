@@ -10,12 +10,11 @@ use hyper::body::Bytes;
 use hyper::client::conn::http1;
 use hyper_util::rt::TokioIo;
 use serde::Deserialize;
-use tokio::net::UnixStream;
 
 use crate::app::App;
+pub use crate::sys::tailscale::SOCKET;
+use crate::sys::tailscale::connect;
 
-/// Belongs to the system: only root can put a socket there.
-pub const SOCKET: &str = "/run/tailscale/tailscaled.sock";
 const PATIENCE: Duration = Duration::from_secs(3);
 /// A new certificate is made on the way, which takes its time.
 const ISSUE: Duration = Duration::from_secs(120);
@@ -116,7 +115,7 @@ pub async fn certify(app: &App, own: &Tailscale) -> Result<(), String> {
 }
 
 async fn ask(socket: &Path, path: &str) -> anyhow::Result<Bytes> {
-    let stream = UnixStream::connect(socket).await?;
+    let stream = connect(socket).await?;
     let (mut sender, connection) = http1::handshake(TokioIo::new(stream)).await?;
     let connection = tokio::spawn(connection);
     let request = hyper::Request::get(path)
