@@ -1,0 +1,61 @@
+# Android app
+
+A thin shell around the [web client](WEB.md): the computer serves the same page
+to it as to a browser. What the app adds is the check that a page cannot do, that
+it is talking to **this** computer, and the code scanner. Android 10 or newer.
+
+## Connecting
+
+1. Run `ractl pair` on the computer and scan the code in the app. The link from
+   the code can also be shared to the app as text; it asks before it connects.
+2. Or run `ractl pair --pin` and enter the address. The app shows the
+   fingerprint of the certificate it sees, and `ractl` prints the right one.
+   Continue only if they are the same.
+
+To change or forget the computer, hold the icon of the app and choose **Change
+computer**. The same button is there while the computer does not answer.
+
+## What is checked
+
+- `res/xml/network.xml` trusts no authority and allows nothing unencrypted. So
+  the WebView reports every certificate, that of a WebSocket too, and the app
+  accepts only the one with the stored SHA-256 fingerprint. It is the one from
+  the QR code or the one a person compared. Any other is refused, also one that
+  is publicly valid, and the page is closed.
+- A name, such as that from Tailscale, is looked up once and the page is opened
+  by its number. The agent then shows its own certificate, not the one made for
+  browsers. If the number changes, pair again.
+- The page can open its own origin only. Other addresses are refused.
+- Files are saved through a connection of the app that checks the same
+  fingerprint. The address of a file works once, so the app fetches it in place
+  of the page.
+- The key of the phone stays in the storage of the page, as in a browser. It is
+  left out of backups and deleted when the computer is forgotten or replaced.
+
+Permissions: network, vibration, and the camera when a code is scanned.
+
+## Parts
+
+Kotlin with AndroidX. The scanner is CameraX with `com.google.zxing:core`, which
+only decodes and needs no Google services. Unit tests cover reading codes and
+addresses, and the fingerprint against a real TLS server.
+
+## Building
+
+Needs JDK 17 and the Android SDK 37.
+
+```sh
+cd apps/android
+./gradlew testDebugUnitTest assembleRelease
+```
+
+A release is signed if `REMOTEANYTHING_SIGNING` names a properties file with
+`file`, `password` and `alias` of a key store. Keep it outside of the repository:
+updates install only over an app signed with the same key.
+
+## Not there yet
+
+- More computers. The client opens each from its own origin, so the app needs a
+  fingerprint for each and a way to delete the storage of one.
+- Finding computers in the network, and going over from the local address to
+  Tailscale.
