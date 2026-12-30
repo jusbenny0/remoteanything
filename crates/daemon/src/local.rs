@@ -129,8 +129,8 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
             Some(ask) => LocalReply::PairingAsk(ask),
             None => LocalReply::PairingClosed,
         },
-        HostRequest::PairDecide { device_id, accept, code } => {
-            match app.pairing.decide(&device_id, accept, &code) {
+        HostRequest::PairDecide { device_id, accept, code, sensitive } => {
+            match app.pairing.decide_with(&device_id, accept, &code, sensitive) {
                 Decision::Accepted | Decision::Refused => LocalReply::Done,
                 Decision::WrongCode => {
                     return Err(Failure::bad_request("the code is different, the device was refused"));
@@ -148,6 +148,12 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
                 return Err(Failure::not_found(format!("no device {device_id:?}")));
             }
             LocalReply::Done
+        }
+        HostRequest::Permit { device_id, permissions, allowed } => {
+            if !app.permit(&device_id, &permissions, allowed).map_err(Failure::failed)? {
+                return Err(Failure::not_found(format!("no device {device_id:?}")));
+            }
+            LocalReply::Devices(app.devices.list())
         }
         HostRequest::Remotes => LocalReply::Remotes(app.remotes.list()),
         HostRequest::RemoteShow { remote } => show(app.remotes.get(&remote)?),

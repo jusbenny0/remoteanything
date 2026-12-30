@@ -157,7 +157,7 @@ pub async fn serve(app: Arc<App>, stream: TcpStream, peer: IpAddr) -> anyhow::Re
     let tls = timeout(HANDSHAKE, TlsAcceptor::from(app.identity.tls.clone()).accept(stream)).await??;
     // Goes with the WebSocket if this becomes one, and ends with the pages otherwise.
     let ticket = Mutex::new(Some(ticket));
-    let service = service_fn(|request| std::future::ready(answer_http(&app, request, own, peer, &ticket)));
+    let service = service_fn(|request| answer_http(&app, request, own, peer, &ticket));
     Ok(timeout(PAGES, http().serve_connection(TokioIo::new(tls), service).with_upgrades()).await??)
 }
 
@@ -168,7 +168,7 @@ fn http() -> http1::Builder {
     builder
 }
 
-fn answer_http(
+async fn answer_http(
     app: &Arc<App>,
     mut request: web::Request,
     own: SocketAddr,
@@ -177,6 +177,9 @@ fn answer_http(
 ) -> Result<web::Response, Infallible> {
     if !web::is_allowed(request.headers(), own) {
         return Ok(web::foreign());
+    }
+    if let Some(path) = request.uri().path().strip_prefix("/t/") {
+        return Ok(app.private(request.method(), path).await);
     }
     if request.uri().path() != "/" || !request.headers().contains_key(header::UPGRADE) {
         return Ok(app.web.serve(request.method(), request.uri(), request.headers()));
@@ -250,6 +253,8 @@ async fn talk(app: Arc<App>, mut socket: Socket, peer: IpAddr, ticket: Ticket) -
     tracing::info!("{name} disconnected");
     match result {
         Some(result) => result,
+        // Only the permissions have changed; it connects again and learns them.
+        None if app.devices.get(&caller.device).is_some() => Ok(socket.close(None).await?),
         None => {
             let removed = Failure::new(ErrorCode::Unauthorized, "this device was removed on the computer");
             farewell(&mut socket, removed).await
@@ -392,10 +397,10 @@ async fn pair(app: &App, socket: &mut Socket, request: Request, peer: IpAddr) ->
         // The device went away, or talks although it has to wait.
         _ = next_request(socket, Instant::now() + crate::pairing::WINDOW * 2) => return Err(Rejected::Gone),
     };
-    if !accepted {
+    let Some(sensitive) = accepted else {
         return Err(guess(ErrorCode::PairingRejected, "pairing was not accepted on the computer"));
-    }
-    let permissions = Permission::usual();
+    };
+    let permissions = if sensitive { Permission::ALL.to_vec() } else { Permission::usual() };
     let device = Device {
         id: id.clone(),
         name: device_name,

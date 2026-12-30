@@ -9,9 +9,11 @@ use std::time::{Duration, Instant};
 use anyhow::Result;
 use futures_util::FutureExt;
 use futures_util::future::BoxFuture;
+use hyper::{Method, StatusCode};
 use remoteanything_protocol::local::{Device, LogEntry, Status};
 use remoteanything_protocol::message::{ErrorCode, Permission, Reply, Request, RunReport};
 use remoteanything_protocol::remote::Action;
+use remoteanything_protocol::{computer, handshake};
 use tokio_util::sync::CancellationToken;
 
 use crate::admission::Admission;
@@ -26,13 +28,14 @@ use crate::media::Media;
 use crate::pairing::Pairing;
 use crate::remotes::Remotes;
 use crate::runlog::RunLog;
-use crate::{audio, power, process, web};
+use crate::{apps, audio, power, process, web};
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
 /// Groups of requests that already work, as named in `docs/PROTOCOL.md`.
-pub const FEATURES: &[&str] = &[];
+pub const FEATURES: &[&str] = &["apps"];
 const MAX_OUTPUT: usize = 16 * 1024;
+const MAX_ICON: u64 = 512 * 1024;
 
 pub struct App {
     pub config: Config,
@@ -46,8 +49,8 @@ pub struct App {
     pub log: RunLog,
     pub admission: Admission,
     pub web: web::Client,
-    /// Authenticated connections by owner: the device and how to end them.
-    connections: Mutex<HashMap<u64, (String, CancellationToken)>>,
+    /// Authenticated connections by owner.
+    connections: Mutex<HashMap<u64, Caller>>,
     pub listening: Mutex<Vec<IpAddr>>,
     pub discovery_problem: Mutex<Option<String>>,
     next_owner: AtomicU64,
@@ -66,6 +69,8 @@ pub struct Caller {
     /// Cancelled when the connection ends or the device is removed. Everything
     /// done for this caller has to stop then.
     pub gone: CancellationToken,
+    /// Beginning of the addresses below `/t/` that belong to this connection.
+    secret: [u8; 32],
 }
 
 /// A caller while its connection lasts. Dropping it stops its requests and
@@ -181,7 +186,8 @@ impl App {
     ) -> Connection {
         let owner = self.next_owner.fetch_add(1, Ordering::Relaxed);
         let permissions = permissions.into_iter().collect();
-        let caller = Caller { owner, name, device, permissions, gone: CancellationToken::new() };
+        let secret = files::random();
+        let caller = Caller { owner, name, device, permissions, gone: CancellationToken::new(), secret };
         Connection { app: self.clone(), caller }
     }
 
@@ -201,15 +207,22 @@ impl App {
             // Held while looking, as in `revoke`: either this sees the removal,
             // or the removal sees this connection.
             let mut all = self.connections.lock().unwrap();
-            if self.devices.get(&d.id).is_none() {
+            let changed = match self.devices.get(&d.id) {
+                None => Some((ErrorCode::Unauthorized, "this device was removed on the computer")),
+                Some(now) if now.permissions != d.permissions => {
+                    Some((ErrorCode::Failed, "the permissions have just changed, connect again"))
+                }
+                Some(_) => None,
+            };
+            if let Some((code, message)) = changed {
                 drop(all);
-                return Err(Failure::new(ErrorCode::Unauthorized, "this device was removed on the computer"));
+                return Err(Failure::new(code, message));
             }
-            if all.values().filter(|(id, _)| *id == d.id).count() >= PER_DEVICE {
+            if all.values().filter(|c| c.device == d.id).count() >= PER_DEVICE {
                 drop(all);
                 return Err(Failure::new(ErrorCode::RateLimited, "this device has too many connections"));
             }
-            all.insert(c.caller.owner, (d.id.clone(), c.caller.gone.clone()));
+            all.insert(c.caller.owner, c.caller.clone());
         }
         Ok(c)
     }
@@ -321,6 +334,34 @@ impl App {
                 self.media.seek(player.as_deref(), offset_ms).await?;
                 Reply::Empty
             }
+            Request::AppsList => {
+                let apps = tokio::task::spawn_blocking(apps::installed).await.map_err(Failure::failed)?;
+                let secret = handshake::encode(&caller.secret);
+                let mut apps: Vec<computer::App> = apps
+                    .into_iter()
+                    .filter(|(_, app)| app.listed)
+                    .map(|(id, app)| computer::App {
+                        icon_url: (!app.icon.is_empty()).then(|| format!("/t/{secret}/app/{id}")),
+                        name: app.name,
+                        description: app.description,
+                        id,
+                    })
+                    .collect();
+                apps.sort_by_cached_key(|a| a.name.to_lowercase());
+                Reply::Apps(apps)
+            }
+            Request::AppsStart { app } => {
+                let known = tokio::task::spawn_blocking(apps::installed).await.map_err(Failure::failed)?;
+                if !known.get(&app).is_some_and(|a| a.listed) {
+                    return Err(Failure::not_found(format!("no application {app:?}")));
+                }
+                let started = Instant::now();
+                let result = apps::launch(&app).await;
+                let outcome = result.as_ref().map(|()| String::new()).map_err(Clone::clone);
+                self.record(&caller, format!("apps/{app}"), started, &outcome);
+                result?;
+                Reply::Empty
+            }
             Request::VolumeGet => Reply::Volume(audio::get().await?),
             Request::VolumeSet(change) => Reply::Volume(audio::change(&change).await?),
             Request::Power { after_s: Some(_), .. } => return Err(missing_feature("after_s")),
@@ -356,8 +397,6 @@ impl App {
             Request::RemotesSave { .. }
             | Request::RemotesRemove { .. }
             | Request::Watch { .. }
-            | Request::AppsList
-            | Request::AppsStart { .. }
             | Request::WindowsList
             | Request::WindowsActive
             | Request::WindowsControl { .. }
@@ -445,7 +484,7 @@ impl App {
             Action::Power { action } => {
                 power::run(*action, self.config.power_dry_run).await.map(|_| String::new())
             }
-            Action::Launch { app } => launch(app).await.map(nothing),
+            Action::Launch { app } => apps::launch(app).await.map(nothing),
             Action::Command { argv, timeout_s } => {
                 let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
                 process::run(&argv, Duration::from_secs((*timeout_s).into())).await
@@ -490,13 +529,47 @@ impl App {
     pub fn revoke(&self, id: &str) -> Result<bool> {
         let connections = self.connections.lock().unwrap();
         let existed = self.devices.remove(id)?;
-        for (device, gone) in connections.values() {
-            if device == id {
-                gone.cancel();
-            }
-        }
+        end(&connections, id);
         Ok(existed)
     }
+
+    /// Changes what a device may do. Its connections end, so that everything
+    /// started with the old permissions stops.
+    pub fn permit(&self, id: &str, permissions: &[Permission], allowed: bool) -> Result<bool> {
+        let connections = self.connections.lock().unwrap();
+        let exists = self.devices.permit(id, permissions, allowed)?;
+        end(&connections, id);
+        Ok(exists)
+    }
+
+    /// Answers `/t/<secret>/…`, which only the connection with this secret knows.
+    pub async fn private(&self, method: &Method, path: &str) -> web::Response {
+        let nothing = || web::plain(StatusCode::NOT_FOUND, "there is nothing here");
+        let Some((secret, what)) = path.split_once('/') else { return nothing() };
+        let Ok(secret) = handshake::decode(secret) else { return nothing() };
+        let find = |c: &&Caller| handshake::same(&c.secret, &secret);
+        let caller = self.connections.lock().unwrap().values().find(find).cloned();
+        let Some(caller) = caller else { return nothing() };
+        let allowed = |p| caller.permissions.contains(&p);
+        match what.split_once('/') {
+            Some(("app", id)) if method == Method::GET && allowed(Permission::Launch) => {
+                let id = id.to_string();
+                let picture = tokio::task::spawn_blocking(move || {
+                    let path = apps::icon(&apps::installed().get(&id)?.icon)?;
+                    let kind = if path.extension()? == "svg" { "image/svg+xml" } else { "image/png" };
+                    let small = std::fs::metadata(&path).ok()?.len() <= MAX_ICON;
+                    Some((kind, std::fs::read(path).ok().filter(|_| small)?))
+                });
+                picture.await.ok().flatten().map_or_else(nothing, |(kind, bytes)| web::picture(kind, bytes))
+            }
+            _ => nothing(),
+        }
+    }
+}
+
+/// Connections of a device stop at once.
+fn end(connections: &HashMap<u64, Caller>, device: &str) {
+    connections.values().filter(|c| c.device == device).for_each(|c| c.gone.cancel());
 }
 
 /// Records a run that was cut off, because nothing after it is executed then.
@@ -528,17 +601,6 @@ fn missing_feature(what: &str) -> Failure {
 
 fn missing(p: Permission) -> Failure {
     Failure::new(ErrorCode::Forbidden, format!("the permission {:?} is missing", p.name()))
-}
-
-/// Both helpers hand the application over to the desktop and return at once.
-async fn launch(app: &str) -> Result<(), Failure> {
-    let app = app.strip_suffix(".desktop").unwrap_or(app);
-    let wait = Duration::from_secs(10);
-    match process::run(&["kstart", "--application", app], wait).await {
-        Err(e) if e.code == ErrorCode::Unavailable => process::run(&["gtk-launch", app], wait).await,
-        other => other,
-    }
-    .map(|_| ())
 }
 
 /// Redirects are not followed: they could lead to a host that was not declared.
