@@ -91,6 +91,26 @@ for (const engine of ["chromium", "firefox"] as const) {
       assert.equal(phone.agent.log.filter((r) => r.type === "screen.start").length, 1);
     });
 
+    test("help that is gone does not take the next touch", async () => {
+      await phone.pair("#own/screen");
+      await canvas().waitFor();
+      await button("Help").click();
+      await phone.page.locator(".help").waitFor();
+      const isOpen = await phone.page.evaluate(
+        () =>
+          new Promise<boolean>((resolve) => {
+            // Tells right after the page changed, before anything else can happen.
+            new MutationObserver((_, watching) => {
+              if (document.querySelector(".help")) return;
+              watching.disconnect();
+              resolve(document.querySelector("dialog[open]") !== null);
+            }).observe(document.body, { childList: true, subtree: true });
+            history.back();
+          }),
+      );
+      assert.equal(isOpen, false);
+    });
+
     test("a moving picture goes on while the keyboard opens and closes", async () => {
       await phone.pair("#own/screen");
       await canvas().waitFor();

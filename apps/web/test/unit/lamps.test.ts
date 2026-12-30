@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Light } from "../../src/protocol/messages.ts";
-import { kept, merged, together } from "../../src/tools/lamps.ts";
+import { isSame, kept, merged, together } from "../../src/tools/lamps.ts";
 import { colourAt, hexOf, inkOn, nameOfHue, placeOf, whiteOf } from "../../src/tools/shades.ts";
 
 test("changes that wait become one", () => {
@@ -27,6 +27,14 @@ test("a light that is off keeps how it shone", () => {
   const told = lamp({ on: false, level: 0.9, temperature: 1 });
   assert.deepEqual(kept(told, known), told);
   assert.deepEqual(kept(lamp({}), known), lamp({}));
+});
+
+test("the same state is the same, however it was told", () => {
+  const color = { hue: 10, saturation: 1 };
+  assert.ok(isSame(lamp({ level: 0.4, color }), { ...lamp({ level: 0.4, color: { ...color } }), temperature: null } as unknown as Light));
+  assert.ok(!isSame(lamp({ color }), lamp({ color: { ...color, hue: 11 } })));
+  assert.ok(!isSame(lamp({ color }), lamp({ temperature: 0 })));
+  assert.ok(!isSame(lamp({ on: false }), lamp({})));
 });
 
 test("several lights look like those that are on", () => {

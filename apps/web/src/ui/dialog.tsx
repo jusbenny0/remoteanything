@@ -1,5 +1,5 @@
 import type { ComponentChildren } from "preact";
-import { useEffect, useRef } from "preact/hooks";
+import { useLayoutEffect, useRef } from "preact/hooks";
 import type { Overlay } from "../state/route.ts";
 import { close, overlay } from "../state/route.ts";
 import { useText } from "../state/text.ts";
@@ -17,7 +17,8 @@ interface Props {
 export function Dialog({ name, label, class: className, children }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const isOpen = useValue(overlay) === name;
-  useEffect(() => {
+  // Together with what is in it: an empty one would still take the next touch.
+  useLayoutEffect(() => {
     if (isOpen) dialog.current!.showModal();
     else dialog.current!.close();
   }, [isOpen]);

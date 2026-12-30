@@ -20,7 +20,7 @@ for (const engine of ["chromium", "firefox"] as const) {
     });
     const button = (name: string | RegExp) => phone.page.getByRole("button", { name, exact: true });
     const light = (name: string) => phone.page.getByRole("switch", { name, exact: true });
-    const slider = (name: string) => phone.page.getByRole("slider", { name: `Desk lamp, ${name}` });
+    const slider = (name: string, of = "Desk lamp") => phone.page.getByRole("slider", { name: `${of}, ${name}` });
     const sent = () =>
       phone.agent.log.flatMap((request) => {
         if (request.type !== "lights.set") return [];
@@ -191,6 +191,86 @@ for (const engine of ["chromium", "firefox"] as const) {
       await button("Done").click();
       await phone.page.waitForTimeout(300);
       assert.deepEqual(sent(), [{ light: "l1", color: { hue: 359, saturation: 1 } }, { light: "l1", color: { hue: 359, saturation: 0 } }]);
+    });
+
+    /** One that shines white and one that is off but tells its colour. */
+    const pair = (first: object = {}) => {
+      const { computer } = phone.agent.world;
+      const lamp = computer.lights[0]!;
+      computer.lights = [
+        { ...lamp, ...first },
+        { ...lamp, id: "l2", name: "Hall", on: false, temperature: undefined, color: { hue: 200, saturation: 1 } },
+      ];
+    };
+
+    test("taking a colour back leaves alone what nobody changed", async () => {
+      pair();
+      await phone.pair("#own/lights");
+      await button("Light colour").click();
+      await slider("Temperature", "All lights").press("End");
+      await phone.asked(() => sent().length === 1, "cold white");
+      // The computer is asked again meanwhile, and tells the same in new words.
+      await phone.page.waitForTimeout(5_500);
+      await button("Cancel").click();
+      await phone.asked(() => sent().length === 2, "the white from before");
+      await phone.page.waitForTimeout(500);
+      assert.deepEqual(sent(), [{ light: "l1", temperature: 1 }, { light: "l1", temperature: 0.3, level: 0.6 }]);
+    });
+
+    test("a colour that is opened again is taken back to what was there then", async () => {
+      only();
+      await phone.pair("#own/lights");
+      await button("Light colour").click();
+      await slider("Temperature").press("Home");
+      await phone.asked(() => sent().length === 1, "warm white");
+      await phone.page.goBack();
+      await swatches().last().click();
+      await phone.asked(() => sent().length === 2, "cold white");
+      await phone.page.goForward();
+      await slider("Temperature").press("Home");
+      await phone.asked(() => sent().length === 3, "warm white again");
+      await button("Cancel").click();
+      await phone.asked(() => sent().length === 4, "cold white again");
+      assert.equal((sent().at(-1) as { temperature?: number }).temperature, 1);
+    });
+
+    test("a white goes to the light that has one, although only another is on", async () => {
+      pair({ has_temperature: false, has_color: false, temperature: undefined });
+      await phone.pair("#own/lights");
+      await swatches().last().click();
+      await phone.asked(() => sent().length === 1, "the white");
+      assert.deepEqual(sent(), [{ light: "l2", temperature: 1 }]);
+    });
+
+    test("what is refused moves back only when the finger is up", async () => {
+      only();
+      await phone.pair("#own/lights");
+      await light("Desk lamp").waitFor();
+      phone.agent.refuses.set("lights.set", "failed");
+      const up = await drag(".lamp-level", [0.5, 0.5], [0.5, 0.25]);
+      const shown = await slider("Brightness").inputValue();
+      for (let time = 0; time < 10; time++) {
+        await phone.page.waitForTimeout(50);
+        assert.equal(await slider("Brightness").inputValue(), shown);
+      }
+      await up();
+      await phone.page.waitForFunction(() => document.querySelector<HTMLInputElement>(".lamp-level input")!.value === "0.6");
+    });
+
+    test("the second finger still holds the light", async (context) => {
+      if (engine === "firefox") return context.skip("touches are sent through Chromium");
+      only();
+      await phone.pair("#own/lights");
+      await light("Desk lamp").waitFor();
+      const { x, y, width, height } = (await phone.page.locator(".lamp-level").boundingBox())!;
+      const [one, other]: [number, number][] = [[x + width * 0.3, y + height * 0.5], [x + width * 0.7, y + height * 0.5]];
+      await phone.touch("touchStart", one!, other!);
+      await phone.touch("touchEnd", one!);
+      only({ level: 0.1 });
+      await phone.page.waitForTimeout(5_500);
+      assert.equal(await slider("Brightness").inputValue(), "0.6");
+      await phone.touch("touchEnd");
+      await phone.page.getByText("10\u00a0%").first().waitFor();
     });
 
     test("a light that has just lost its power is only not available", async () => {

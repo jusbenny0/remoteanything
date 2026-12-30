@@ -84,7 +84,6 @@ function Lamp({ light, parts, children }: Props & { children?: ComponentChildren
   const text = useText();
   const { available, has_temperature, has_color } = light;
   const ids = parts.map(({ id }) => id);
-  const then = useRef(parts);
   const hasShade = available && (has_temperature || has_color);
   return (
     <div class="lamp" onPointerDown={hold}>
@@ -96,10 +95,7 @@ function Lamp({ light, parts, children }: Props & { children?: ComponentChildren
             class="lamp-more"
             aria-label={text.lightColour}
             aria-haspopup="dialog"
-            onClick={() => {
-              then.current = parts;
-              open("shine");
-            }}
+            onClick={() => open("shine")}
           >
             <Icon name="palette" />
           </button>
@@ -109,7 +105,7 @@ function Lamp({ light, parts, children }: Props & { children?: ComponentChildren
       {hasShade && <Ready light={light} ids={ids} />}
       {children}
       <Dialog name="shine" label={text.lightColour} class="sheet lamp-sheet">
-        <Shades light={light} ids={ids} onCancel={() => void restore(then.current)} />
+        <Shades light={light} parts={parts} />
       </Dialog>
     </div>
   );
@@ -149,14 +145,14 @@ function Level({ light, parts }: Props) {
         }}
         onPointerMove={(event) => {
           const start = from.current;
-          if (!start || !event.buttons) return;
+          if (!start || !event.isPrimary || !event.buttons) return;
           const way = start.y - event.clientY;
           if (!start.moved && Math.abs(way) < STILL) return;
           start.moved = true;
           set(start.level + way / event.currentTarget.clientHeight);
         }}
-        onPointerCancel={() => {
-          from.current = null;
+        onPointerCancel={(event) => {
+          if (event.isPrimary) from.current = null;
         }}
         onClick={() => {
           const wasMoved = from.current?.moved;
@@ -222,8 +218,10 @@ function Ready({ light: { on, temperature, color, has_temperature }, ids }: { li
 }
 
 /** The light follows the finger, so there is only to keep it or to take it back. */
-function Shades({ light, ids, onCancel }: { light: Light; ids: readonly string[]; onCancel(): void }) {
+function Shades({ light, parts }: Props) {
   const text = useText();
+  const [then] = useState(parts);
+  const ids = parts.map(({ id }) => id);
   const { color, has_temperature, has_color } = light;
   const [kind, setKind] = useState<"white" | "colour">(has_color && (color || !has_temperature) ? "colour" : "white");
   return (
@@ -250,7 +248,7 @@ function Shades({ light, ids, onCancel }: { light: Light; ids: readonly string[]
         <button
           type="button"
           onClick={() => {
-            onCancel();
+            void restore(then);
             close();
           }}
         >

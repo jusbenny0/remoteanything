@@ -1400,18 +1400,22 @@ label.list-main > input {
   background: var(--panel);
 }
 
-:root[data-theme="dark"] .lamp-level > button[aria-checked="true"] {
-  background: var(--key-down);
-}
-
-/* White light has to be seen on a white page too. */
+/* White light has to be seen on a white page too, and to differ from none. */
 :root:not([data-theme="dark"]) .lamp-level > button {
   border: 2px solid var(--line);
+  background: var(--line);
 }
 
 .lamp-level > button[aria-checked="true"] {
-  background: var(--soft);
   color: var(--ink);
+}
+
+:root:not([data-theme="dark"]) .lamp-level > button[aria-checked="true"] {
+  background: var(--soft);
+}
+
+:root[data-theme="dark"] .lamp-level > button[aria-checked="true"] {
+  background: var(--key-down);
 }
 
 /* The words are there twice, so that they can be read on both sides of the edge. */
