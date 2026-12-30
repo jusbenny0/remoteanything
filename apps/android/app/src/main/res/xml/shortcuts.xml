@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:icon="@mipmap/icon"
+        android:shortcutId="change"
+        android:shortcutLongLabel="@string/change"
+        android:shortcutShortLabel="@string/change">
+        <intent
+            android:action="io.github.jusbenny0.remoteanything.CHANGE"
+            android:targetClass="io.github.jusbenny0.remoteanything.MainActivity"
+            android:targetPackage="io.github.jusbenny0.remoteanything" />
+    </shortcut>
+</shortcuts>
