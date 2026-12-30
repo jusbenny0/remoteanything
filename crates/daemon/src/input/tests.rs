@@ -14,6 +14,8 @@ use super::*;
 /// What the devices were told, and what goes wrong with them.
 #[derive(Default)]
 struct Log {
+    /// The only layout, instead of us and cz.
+    only: Option<&'static str>,
     /// Events of each device. A new one starts with nothing pressed.
     devices: Vec<Vec<Event>>,
     /// Layout the desktop uses: 0 is `us`, 1 is `cz`.
@@ -86,7 +88,9 @@ impl Sink for Device {
 impl Layouts for Desktop {
     fn read(&mut self) -> Result<(Vec<LayoutName>, usize), String> {
         self.pass(Place::Read);
-        Ok((vec![LayoutName::parse("us"), LayoutName::parse("cz")], self.0.lock().unwrap().layout))
+        let log = self.0.lock().unwrap();
+        let names = log.only.map_or(vec!["us", "cz"], |name| vec![name]);
+        Ok((names.into_iter().map(LayoutName::parse).collect(), log.layout))
     }
     fn select(&mut self, index: usize) -> Result<(), String> {
         self.set(|l| {
@@ -542,6 +546,35 @@ fn digits_and_signs_in_combos_mean_what_they_type() {
             assert_eq!(desktop.0.lock().unwrap().switches, switches, "{combo} {layout}");
         }
     }
+}
+
+/// Without another layout to borrow, the digit is typed as a person would. Plasma
+/// and Qt take that for the shortcut without Shift. The bare key would be another
+/// one: `meta+1` zooms in under cz, where that key is a plus.
+#[test]
+fn a_digit_of_the_only_layout_is_typed_with_shift() {
+    const SHIFT: u16 = 42;
+    for layout in ["cz", "fr"] {
+        let (input, desktop) = desk();
+        desktop.set(|l| l.only = Some(layout));
+        for (name, held) in [("ctrl", 29), ("alt", 56), ("meta", 125)] {
+            for (digit, key) in [("1", 2), ("2", 3), ("0", 11)] {
+                let before = desktop.events().len();
+                run(&input, 1, Input::Combo(format!("{name}+{digit}"))).unwrap();
+                let codes = [held, SHIFT, key];
+                let down = codes.iter().map(|k| Event::Key(*k, true));
+                let up = codes.iter().rev().map(|k| Event::Key(*k, false));
+                let wanted: Vec<_> = down.chain(up).collect();
+                assert_eq!(desktop.events()[before..], wanted, "{name}+{digit} {layout}");
+            }
+        }
+        assert!(desktop.0.lock().unwrap().switches.is_empty());
+    }
+    let (input, desktop) = desk();
+    desktop.set(|l| l.only = Some("de"));
+    run(&input, 1, Input::Combo("ctrl+[".into())).unwrap();
+    let down = [29, 100, 9].map(|k| Event::Key(k, true));
+    assert_eq!(desktop.events()[..3], down, "AltGr under de");
 }
 
 #[test]
