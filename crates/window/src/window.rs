@@ -26,7 +26,7 @@ use crate::{agent, system, tray, words};
 const TICK: Duration = Duration::from_millis(250);
 /// How often it asks the agent.
 const LOOK: Duration = Duration::from_secs(2);
-/// A page that is loaded again is back sooner.
+/// Another start of the window is quicker than that.
 const LINGER: Duration = Duration::from_secs(3);
 /// A browser that is just starting on a slow computer is there sooner.
 const PATIENCE: Duration = Duration::from_secs(60);

@@ -236,16 +236,14 @@ test("a refused phone gets nothing, and one that leaves is no longer asked about
   assert.doesNotMatch(third.out, /paired with/);
 });
 
-test("cancelling, closing and reloading", async () => {
+test("cancelling, closing and loading again", async () => {
   computer = new Computer("en_US.UTF-8");
   await computer.agent();
   const window = computer.open();
   const p = await page(await computer.address());
   await title(p, "Connect a phone");
   const uri = await scan(p);
-  await p.reload();
-  await title(p, "Connect a phone");
-  assert.equal(await scan(p), uri, "a page loaded again goes on");
+  assert.deepEqual(await p.evaluate(() => [sessionStorage.length, localStorage.length, document.cookie]), [0, 0, ""], "nothing is stored");
   await press(p, "Cancel");
   await title(p, "studio");
   const late = computer.phone(uri, "Late");
@@ -278,6 +276,8 @@ test("cancelling, closing and reloading", async () => {
   const newest = await page(await computer.address(3));
   await title(newest, "Connect a phone");
   await until(async () => again.isClosed() || (await again.getByText("This window has ended").count()) > 0, "the page before");
+  await newest.reload();
+  await title(newest, "This window has ended");
 });
 
 const PLAN = "input\tmissing\nfirewall\tfirewalld\nport\t9797\nnetwork\t11-aa\twifi\t-\tunknown\t192.168.1.0/24\tDomácí Wi-Fi\nnetwork\t22-bb\tcable\t-\tunknown\t10.0.0.0/24\tKabel 1\n";

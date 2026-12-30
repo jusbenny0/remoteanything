@@ -328,7 +328,6 @@ function render(state) {
 function end() {
   if (shown.kind === "gone") return;
   shown = { kind: "gone", what: "" };
-  sessionStorage.clear();
   if (dialog.open) dialog.close();
   main.replaceChildren(heading(t.gone), el("p", {}, t.goneWhy));
   main.querySelector("h1").focus();
@@ -351,15 +350,15 @@ async function follow() {
 }
 
 t = navigator.language.startsWith("cs") ? words.cs : words.en;
-// The secret from the address works once and does not stay in the address.
+// The secret from the address works once and does not stay in the address. What
+// it is exchanged for is only kept here, so a page loaded again has ended.
 const secret = location.hash.slice(1);
 history.replaceState(null, "", "/");
 try {
   if (secret) {
     const answer = await fetch("begin", { method: "POST", body: secret });
-    if (answer.ok) sessionStorage.setItem("token", await answer.text());
+    if (answer.ok) token = await answer.text();
   }
-  token = sessionStorage.getItem("token") ?? "";
   if (token) await follow();
 } catch {}
 end();
