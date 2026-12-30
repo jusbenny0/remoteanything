@@ -1,0 +1,488 @@
+import type { ComponentChildren } from "preact";
+import { blank, changeRows, draft, finish, freshId, move, setDraft, unfinished } from "../editor/draft.ts";
+import { join, split } from "../editor/words.ts";
+import type { Action, Control, HttpMethod, Interpreter, MediaCommand, PowerAction, VolumeChange } from "../protocol/messages.ts";
+import { refresh, remotes } from "../remotes/catalogue.ts";
+import { iconFor, iconNames } from "../remotes/icons.ts";
+import { act } from "../state/act.ts";
+import { session } from "../state/link.ts";
+import { say } from "../state/notice.ts";
+import { back, go, visit } from "../state/route.ts";
+import { useText } from "../state/text.ts";
+import { useValue } from "../state/value.ts";
+import { useAnswer } from "../tools/answer.ts";
+import type { IconName } from "../ui/icon.tsx";
+import { Icon } from "../ui/icon.tsx";
+import { Sure } from "../ui/sure.tsx";
+import { useState } from "preact/hooks";
+
+export const canEdit = (): boolean => session.has("edit") && session.allows("edit");
+
+/** `path` is empty, or `row/column` of the control that is open. */
+export function Editor({ path }: { path: string }) {
+  const remote = useValue(draft) ?? blank();
+  const [row = -1, column = -1] = path ? path.split("/").map(Number) : [];
+  const control = remote.rows[row]?.controls[column];
+  return control ? <One control={control} row={row} column={column} /> : <Whole />;
+}
+
+/** The remote as it will look. A touch opens a control instead of using it. */
+function Whole() {
+  const text = useText();
+  const remote = useValue(draft) ?? blank();
+  const add = (row: number) => {
+    if (!draft.get()) setDraft(blank());
+    const button: Control = { type: "button", id: freshId(remote), label: "", actions: [{ do: "keys", keys: "" }] };
+    changeRows((rows) => void (rows[row] ??= []).push(button));
+    visit(`edit/${row}/${(draft.get()?.rows[row]?.controls.length ?? 1) - 1}`);
+  };
+  const save = async () => {
+    const remote = draft.get() ?? blank();
+    if (!remote.name.trim()) return say((text) => text.nameFirst);
+    const place = unfinished(remote);
+    if (place) {
+      visit(`edit/${place[0]}/${place[1]}`);
+      return say((text) => text.notFinished);
+    }
+    const whole = finish(remote, remotes.get().map(({ id }) => id));
+    if (!(await act({ type: "remotes.save", remote: whole }))) return;
+    setDraft(null);
+    await refresh();
+    go(`remote/${whole.id}`);
+  };
+  return (
+    <div class="tool">
+      <div class="list-page editor">
+        <input
+          type="text"
+          class="search"
+          aria-label={text.name}
+          placeholder={text.name}
+          value={remote.name}
+          onInput={(event) => setDraft({ ...(draft.get() ?? blank()), name: event.currentTarget.value })}
+        />
+        {remote.rows.map(({ controls }, row) => (
+          <div class="remote-row" key={row}>
+            {controls.map((control, column) => (
+              <div class="remote-cell" key={column} style={{ flexGrow: control.width ?? 1 }}>
+                <button type="button" class="control" onClick={() => visit(`edit/${row}/${column}`)}>
+                  <Face of={control} />
+                </button>
+              </div>
+            ))}
+            <button type="button" class="round" aria-label={text.addBeside} onClick={() => add(row)}>
+              <Icon name="plus" />
+            </button>
+          </div>
+        ))}
+        <button type="button" class="link" onClick={() => add(remote.rows.length)}>
+          {text.addRow}
+        </button>
+      </div>
+      <div class="tool-foot">
+        <div class="tool-keys">
+          <Sure
+            class="control"
+            label={text.discard}
+            ask={text.discardSure}
+            onSure={() => {
+              setDraft(null);
+              go("remotes");
+            }}
+          />
+          <button type="button" class="control" disabled={remote.rows.length === 0} onClick={() => void save()}>
+            {text.save}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Face({ of }: { of: Control }) {
+  const text = useText();
+  const icon = "icon" in of ? iconFor(of.icon) : null;
+  if (icon) return <Icon name={icon} />;
+  return <span>{("label" in of && of.label) || (of.type === "label" && of.text) || text.controls[of.type]}</span>;
+}
+
+/** Those that can be made here. Others come from files and only change their place. */
+const TYPES = ["button", "toggle", "slider", "field", "label", "touchpad", "volume", "now_playing", "keyboard"] as const;
+type Type = (typeof TYPES)[number];
+
+function make(type: Type, id: string, label: string): Control {
+  const actions: Action[] = [{ do: "command", argv: [] }];
+  switch (type) {
+    case "button":
+      return { type, id, label, actions: [{ do: "keys", keys: "" }] };
+    case "toggle":
+      return { type, id, label, on: actions, off: actions };
+    case "slider":
+      return { type, id, label, min: 0, max: 100, step: 1, actions };
+    case "field":
+      return { type, id, label, actions: [{ do: "text", text: "{value}" }] };
+    case "label":
+      return { type, text: label };
+    default:
+      return { type };
+  }
+}
+
+const MOVES = ["left", "up", "down", "right"] as const;
+
+/** Some fields of whatever kind of control it is. */
+type Changes = Partial<Record<"label" | "text" | "icon" | "width" | "min" | "max" | "step" | "repeat" | "on" | "off" | "actions", unknown>>;
+
+function One({ control, row, column }: { control: Control; row: number; column: number }) {
+  const text = useText();
+  const remote = useValue(draft)!;
+  const replace = (next: (now: Control) => Control) =>
+    changeRows((rows) => void (rows[row]![column] = next(rows[row]![column]!)));
+  /** Into what is there now, which may be newer than what is shown. */
+  const put = (changes: Changes) => replace((now) => ({ ...now, ...changes }) as Control);
+  const label = "label" in control ? (control.label ?? "") : control.type === "label" ? control.text : "";
+  const retype = (type: Type) => {
+    const id = "id" in control ? control.id : freshId(remote);
+    replace(({ width }) => ({ ...make(type, id, label), ...(width && { width }) }));
+  };
+  const isOwn = (TYPES as readonly string[]).includes(control.type);
+  return (
+    <div class="tool">
+      <div class="list-page">
+        {isOwn && (
+          <Line label={text.kind}>
+            <Select value={control.type as Type} options={pick(TYPES, text.controls)} onChange={retype} />
+          </Line>
+        )}
+        {("label" in control || control.type === "label") && (
+          <Input
+            label={text.label}
+            value={label}
+            onChange={(value) => put(control.type === "label" ? { text: value } : { label: value })}
+          />
+        )}
+        {(control.type === "button" || control.type === "toggle") && (
+          <Line label={text.icon}>
+            <Select
+              value={control.icon ?? ""}
+              options={[["", "–"], ...iconNames.map((name): [string, string] => [name, name])]}
+              onChange={(icon) => put({ icon: icon || null })}
+            />
+          </Line>
+        )}
+        <Line label={text.width}>
+          <Select
+            value={String(control.width ?? 1)}
+            options={["1", "2", "3", "4"].map((width) => [width, `${width}×`])}
+            onChange={(width) => put({ width: Number(width) })}
+          />
+        </Line>
+        {control.type === "slider" && (
+          <>
+            <NumberInput label={text.least} value={control.min} onChange={(min) => put({ min })} />
+            <NumberInput label={text.most} value={control.max} onChange={(max) => put({ max })} />
+            <NumberInput label={text.step} value={control.step ?? 1} onChange={(step) => put({ step })} />
+          </>
+        )}
+        {control.type === "button" && !control.hold && (
+          <label class="row">
+            <span>{text.repeats}</span>
+            <input
+              type="checkbox"
+              role="switch"
+              checked={control.repeat ?? false}
+              onChange={() => put({ repeat: !control.repeat })}
+            />
+          </label>
+        )}
+        {control.type === "toggle" ? (
+          <>
+            <Steps head={text.whenOn} steps={control.on} onChange={(on) => put({ on })} />
+            <Steps head={text.whenOff} steps={control.off} onChange={(off) => put({ off })} />
+          </>
+        ) : (
+          "actions" in control &&
+          control.type !== "list" && (
+            <Steps
+              head={text.does}
+              steps={control.actions ?? []}
+              onChange={(actions) => put({ actions })}
+              hasValue={control.type !== "button"}
+            />
+          )
+        )}
+      </div>
+      <div class="tool-foot">
+        <div class="tool-keys">
+          {MOVES.map((to) => (
+            <button
+              key={to}
+              type="button"
+              class="control"
+              aria-label={text.moves[to]}
+              onClick={() => go(`edit/${move(row, column, to).join("/")}` as `edit/${string}`)}
+            >
+              <Icon name={to satisfies IconName} />
+            </button>
+          ))}
+        </div>
+        <div class="tool-keys">
+          <button
+            type="button"
+            class="control danger"
+            onClick={() => {
+              back();
+              changeRows((rows) => void rows[row]!.splice(column, 1));
+            }}
+          >
+            {text.remove}
+          </button>
+          <button type="button" class="control" onClick={() => back()}>
+            {text.done}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+const KINDS = ["keys", "text", "launch", "focus", "media", "volume", "power", "command", "script", "http", "wait"] as const;
+
+const EMPTY: { [K in Action["do"]]: Extract<Action, { do: K }> } = {
+  keys: { do: "keys", keys: "" },
+  text: { do: "text", text: "" },
+  launch: { do: "launch", app: "" },
+  focus: { do: "focus", app: "" },
+  media: { do: "media", command: "play_pause" },
+  volume: { do: "volume", set: { mute: "toggle" } as VolumeChange },
+  power: { do: "power", action: "lock" },
+  command: { do: "command", argv: [] },
+  script: { do: "script", interpreter: "bash", source: "" },
+  http: { do: "http", method: "GET", url: "" },
+  wait: { do: "wait", ms: 500 },
+};
+
+interface StepsProps {
+  head: string;
+  steps: Action[];
+  onChange(steps: Action[]): void;
+  /** The steps may use what the person chose or wrote. */
+  hasValue?: boolean;
+}
+
+function Steps({ head, steps, onChange, hasValue = false }: StepsProps) {
+  const text = useText();
+  const put = (index: number, step: Action) => onChange(steps.map((old, i) => (i === index ? step : old)));
+  return (
+    <section class="steps">
+      <h2 class="list-head">{head}</h2>
+      {steps.map((step, index) => (
+        <div class="step" key={index}>
+          <div class="step-head">
+            <Select label={head} value={step.do} options={pick(KINDS, text.steps)} onChange={(kind) => put(index, EMPTY[kind])} />
+            <button
+              type="button"
+              class="round"
+              aria-label={`${text.remove}: ${text.steps[step.do]}`}
+              onClick={() => onChange(steps.filter((_, i) => i !== index))}
+            >
+              <Icon name="close" />
+            </button>
+          </div>
+          <Details of={step} put={(next) => put(index, next)} hasValue={hasValue} />
+        </div>
+      ))}
+      <button type="button" class="link" onClick={() => onChange([...steps, EMPTY.keys])}>
+        {text.addStep}
+      </button>
+    </section>
+  );
+}
+
+const METHODS: HttpMethod[] = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+const INTERPRETERS: Interpreter[] = ["bash", "sh", "python3"];
+const COMMANDS: MediaCommand[] = ["play_pause", "play", "pause", "stop", "next", "previous"];
+const LEVELS: Record<"louder" | "quieter" | "mute", VolumeChange> = {
+  louder: { delta: 0.05 } as VolumeChange,
+  quieter: { delta: -0.05 } as VolumeChange,
+  mute: { mute: "toggle" } as VolumeChange,
+};
+
+function Details({ of, put, hasValue }: { of: Action; put(next: Action): void; hasValue: boolean }) {
+  const text = useText();
+  switch (of.do) {
+    case "keys":
+      return <Bare label={text.steps.keys} example="ctrl+shift+t" value={of.keys} onChange={(keys) => put({ ...of, keys: keys.trim().toLowerCase() })} />;
+    case "text":
+      return <Bare label={text.steps.text} value={of.text} onChange={(value) => put({ ...of, text: value })} />;
+    case "launch":
+    case "focus":
+      return <App value={of.app} onChange={(app) => put({ ...of, app })} />;
+    case "media":
+      return <Select label={text.steps.media} value={of.command} options={pick(COMMANDS, text.mediaCommands)} onChange={(command) => put({ ...of, command })} />;
+    case "volume": {
+      const { delta, mute } = of.set;
+      const now = delta ? (delta > 0 ? "louder" : "quieter") : mute ? "mute" : "";
+      const names = pick(["louder", "quieter", "mute"] as const, text.levels);
+      return (
+        <Select
+          label={text.steps.volume}
+          value={now}
+          options={now ? names : [["", "–"], ...names]}
+          onChange={(level) => level && put({ ...of, set: LEVELS[level] })}
+        />
+      );
+    }
+    case "power":
+      return (
+        <Select
+          label={text.steps.power}
+          value={of.action}
+          options={pick(Object.keys(text.powerActions) as PowerAction[], text.powerActions)}
+          onChange={(action) => put({ ...of, action })}
+        />
+      );
+    case "command":
+      return <Command argv={of.argv} hasValue={hasValue} onChange={(argv) => put({ ...of, argv })} />;
+    case "script":
+      return (
+        <>
+          <Select
+            label={text.steps.script}
+            value={of.interpreter}
+            options={INTERPRETERS.map((name) => [name, name])}
+            onChange={(interpreter) => put({ ...of, interpreter })}
+          />
+          <Area label={text.steps.script} value={of.source} onChange={(source) => put({ ...of, source })} />
+        </>
+      );
+    case "http":
+      return (
+        <>
+          <Select label={text.steps.http} value={of.method} options={METHODS.map((name) => [name, name])} onChange={(method) => put({ ...of, method })} />
+          <Bare label={text.address} example="http://lamp.local/toggle" value={of.url} onChange={(url) => put({ ...of, url: url.trim() })} />
+          {of.method !== "GET" && <Area label={text.body} value={of.body ?? ""} onChange={(body) => put({ ...of, body: body || null })} />}
+        </>
+      );
+    case "wait":
+      return <NumberInput label={text.milliseconds} value={of.ms} onChange={(ms) => put({ ...of, ms: Math.min(10_000, Math.max(0, ms)) })} />;
+  }
+}
+
+/** Keeps what is written as it is; the parts would lose a space at the end. */
+function Command({ argv, hasValue, onChange }: { argv: string[]; hasValue: boolean; onChange(argv: string[]): void }) {
+  const text = useText();
+  const [line, setLine] = useState(join(argv));
+  return (
+    <Bare
+      label={text.steps.command}
+      example={hasValue ? "brightnessctl set {value}%" : "notify-send hello"}
+      value={line}
+      onChange={(value) => {
+        setLine(value);
+        onChange(split(value));
+      }}
+    />
+  );
+}
+
+function App({ value, onChange }: { value: string; onChange(app: string): void }) {
+  const canList = session.has("apps") && session.allows("launch");
+  return canList ? <KnownApp value={value} onChange={onChange} /> : <AppName value={value} onChange={onChange} />;
+}
+
+function AppName({ value, onChange }: { value: string; onChange(app: string): void }) {
+  const text = useText();
+  return <Bare label={text.application} example="org.kde.dolphin" value={value} onChange={onChange} />;
+}
+
+function KnownApp({ value, onChange }: { value: string; onChange(app: string): void }) {
+  const text = useText();
+  const [apps] = useAnswer({ type: "apps.list" }, "apps");
+  if (!apps) return null;
+  const known = apps.map(({ id, name }): [string, string] => [id, name]);
+  const missing: [string, string][] = known.some(([id]) => id === value) ? [] : [[value, value || "–"]];
+  return <Select label={text.application} value={value} options={[...missing, ...known]} onChange={onChange} />;
+}
+
+const pick = <K extends string>(names: readonly K[], labels: Record<K, string>): [K, string][] =>
+  names.map((name) => [name, labels[name]]);
+
+/** With a label only for screen readers, because the line above it says the same. */
+function Select<K extends string>(props: { label?: string; value: K; options: [K, string][]; onChange(value: K): void }) {
+  return (
+    <select aria-label={props.label} value={props.value} onChange={(event) => props.onChange(event.currentTarget.value as K)}>
+      {props.options.map(([value, name]) => (
+        <option key={value} value={value}>
+          {name}
+        </option>
+      ))}
+    </select>
+  );
+}
+
+function Line({ label, children }: { label: string; children: ComponentChildren }) {
+  return (
+    <label class="row">
+      <span>{label}</span>
+      {children}
+    </label>
+  );
+}
+
+interface InputProps {
+  label: string;
+  value: string;
+  example?: string;
+  onChange(value: string): void;
+}
+
+function Input({ label, ...rest }: InputProps) {
+  return (
+    <Line label={label}>
+      <Bare {...rest} />
+    </Line>
+  );
+}
+
+/** Its label is only for screen readers, because the line above it says the same. */
+function Bare({ label, value, example, onChange }: Omit<InputProps, "label"> & { label?: string }) {
+  return (
+    <input
+      type="text"
+      aria-label={label}
+      autocapitalize="off"
+      autocomplete="off"
+      spellcheck={false}
+      placeholder={example}
+      value={value}
+      onInput={(event) => onChange(event.currentTarget.value)}
+    />
+  );
+}
+
+function NumberInput({ label, value, onChange }: { label: string; value: number; onChange(value: number): void }) {
+  return (
+    <Line label={label}>
+      <input
+        type="number"
+        value={value}
+        onChange={(event) => Number.isFinite(event.currentTarget.valueAsNumber) && onChange(event.currentTarget.valueAsNumber)}
+      />
+    </Line>
+  );
+}
+
+function Area({ label, value, onChange }: InputProps) {
+  return (
+    <textarea
+      class="code"
+      rows={4}
+      aria-label={label}
+      autocapitalize="off"
+      spellcheck={false}
+      value={value}
+      onInput={(event) => onChange(event.currentTarget.value)}
+    />
+  );
+}

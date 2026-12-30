@@ -7,6 +7,7 @@ import { visit } from "../state/route.ts";
 import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { isAllowed, nameOf, offered } from "../tools/tools.ts";
+import { canEdit } from "./editor.tsx";
 import { Icon } from "../ui/icon.tsx";
 import { Row, Search } from "../ui/list.tsx";
 
@@ -68,6 +69,11 @@ export function Remotes() {
           <h2 class="list-head">{text.waitsForApproval}</h2>
           <List entries={waiting} />
         </section>
+      )}
+      {!query && is === "ready" && canEdit() && (
+        <button type="button" class="link" onClick={() => visit("edit")}>
+          {text.newRemote}
+        </button>
       )}
       {found.length === 0 && is === "ready" && <p class="nothing">{query ? text.nothingFound : text.noRemotes}</p>}
     </div>

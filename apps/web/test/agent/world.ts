@@ -1,4 +1,4 @@
-import type { Active, Player,  RemoteState, Reply, Request, Topic, View, Volume } from "../../src/protocol/messages.ts";
+import type { Active, Face, Player, Remote, RemoteState, Reply, Request, Topic, View, Volume } from "../../src/protocol/messages.ts";
 import { Failure } from "./agent.ts";
 import { Computer } from "./computer.ts";
 
@@ -64,6 +64,9 @@ export class World {
     }
   }
 
+  /** Written by a device. */
+  readonly saved = new Map<string, Remote>();
+
   perform(request: Request): Reply | null {
     const answer = this.computer.perform(request);
     if (answer !== undefined) return answer;
@@ -121,6 +124,23 @@ export class World {
             approved: !this.unapproved.includes(id),
           })),
         };
+      case "remotes.save": {
+        const { rows, ...rest } = request.remote;
+        this.saved.set(request.remote.id, request.remote);
+        const view = { ...rest, rows: rows.map(({ controls }) => ({ controls: controls as unknown as Face[] })) } as View;
+        this.remotes = [...this.remotes.filter(({ id }) => id !== view.id), view];
+        if (!this.unapproved.includes(view.id)) this.unapproved.push(view.id);
+        return null;
+      }
+      case "remotes.draft": {
+        const saved = this.saved.get(request.remote);
+        if (!saved || !this.unapproved.includes(saved.id)) throw new Failure("not_found");
+        return { draft: saved };
+      }
+      case "remotes.remove":
+        this.saved.delete(request.remote);
+        this.remotes = this.remotes.filter(({ id }) => id !== request.remote);
+        return null;
       case "remotes.get":
         if (this.unapproved.includes(request.remote)) throw new Failure("not_approved");
         return { remote: this.#remote(request.remote) };

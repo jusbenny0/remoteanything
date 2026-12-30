@@ -31,6 +31,7 @@ import pause from "@phosphor-icons/core/fill/pause-fill.svg";
 import phone from "@phosphor-icons/core/regular/device-mobile.svg";
 import play from "@phosphor-icons/core/fill/play-fill.svg";
 import playPause from "@phosphor-icons/core/fill/play-pause-fill.svg";
+import plus from "@phosphor-icons/core/regular/plus.svg";
 import power from "@phosphor-icons/core/regular/power.svg";
 import previous from "@phosphor-icons/core/fill/skip-back-fill.svg";
 import record from "@phosphor-icons/core/fill/record-fill.svg";
@@ -89,6 +90,7 @@ export const icons = {
   phone,
   play,
   playPause,
+  plus,
   power,
   previous,
   record,

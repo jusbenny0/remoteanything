@@ -42,5 +42,7 @@ const NAMES: Record<string, IconName> = {
   "zoom-out": "zoomOut",
 };
 
+export const iconNames = Object.keys(NAMES);
+
 export const iconFor = (name: string | null | undefined): IconName | null =>
   name && Object.hasOwn(NAMES, name) && NAMES[name]! in icons ? NAMES[name]! : null;

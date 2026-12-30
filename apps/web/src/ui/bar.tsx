@@ -26,7 +26,7 @@ export function Bar() {
   const title = id
     ? (list.find((remote) => remote.id === id)?.name ?? id)
     : own && (own.path.split("/").at(-1) || (isTool(own.tool) ? nameOf(own.tool, text) : null));
-  const page = here === "computers" ? text.computers : here.startsWith("actions") && titleOf(here.slice("actions/".length), text);
+  const page = here === "computers" ? text.computers : here.startsWith("edit") ? text.editRemote : here.startsWith("actions") && titleOf(here.slice("actions/".length), text);
   const lost = state.is === "connecting" && state.attempts >= PATIENCE;
   return (
     <header class="bar">

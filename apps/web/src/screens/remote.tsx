@@ -1,14 +1,19 @@
 import { useEffect, useMemo, useRef, useState } from "preact/hooks";
-import type { ErrorCode, View, ViewRow } from "../protocol/messages.ts";
+import type { ErrorCode, Remote as Definition, View, ViewRow } from "../protocol/messages.ts";
 import { Refused } from "../protocol/messages.ts";
-import { lastKnown, load } from "../remotes/catalogue.ts";
+import { setDraft } from "../editor/draft.ts";
+import { lastKnown, load, refresh } from "../remotes/catalogue.ts";
 import type { Panel } from "../remotes/controls.tsx";
 import { ControlView } from "../remotes/controls.tsx";
 import { useTopic } from "../state/feed.ts";
 import { computer, link } from "../state/link.ts";
+import { act } from "../state/act.ts";
+import { go, visit } from "../state/route.ts";
 import { sayWhy } from "../state/notice.ts";
 import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
+import { Sure } from "../ui/sure.tsx";
+import { canEdit } from "./editor.tsx";
 import { Icon } from "../ui/icon.tsx";
 
 const ASK_AGAIN = 3_000;
@@ -72,6 +77,7 @@ export function Remote({ id }: { id: string }) {
         <p>
           <code>ractl approve {id}</code>
         </p>
+        {canEdit() && <Own id={id} />}
       </div>
     );
   }
@@ -85,6 +91,47 @@ export function Remote({ id }: { id: string }) {
       {remote.rows.some(isExtra) && <Handle whole={whole} pull={setWhole} />}
     </div>
   );
+}
+
+/** For a remote that this device wrote and nobody has approved yet. */
+function Own({ id }: { id: string }) {
+  const text = useText();
+  const remote = useDraft(id);
+  if (!remote) return null;
+  return (
+    <p class="nothing-keys">
+      <button
+        type="button"
+        class="button"
+        onClick={() => {
+          setDraft(remote);
+          visit("edit");
+        }}
+      >
+        {text.edit}
+      </button>
+      <Sure
+        class="button danger"
+        label={text.remove}
+        ask={text.removeSure}
+        onSure={async () => {
+          if (!(await act({ type: "remotes.remove", remote: id }))) return;
+          await refresh();
+          go("remotes");
+        }}
+      />
+    </p>
+  );
+}
+
+/** Its definition, if this device may still change it. */
+function useDraft(id: string): Definition | null {
+  const [remote, setRemote] = useState<Definition | null>(null);
+  useEffect(() => {
+    // Refused for all remotes of others, which is no news for anybody.
+    computer()?.ask({ type: "remotes.draft", remote: id }, "draft").then(setRemote, () => {});
+  }, [id]);
+  return remote;
 }
 
 /** Finger travel that counts as a pull and not as a tap, in px. */

@@ -23,6 +23,24 @@ const open = (page: Page, route: string) =>
     dispatchEvent(new PopStateEvent("popstate"));
   }, route);
 
+/** A remote that is being written. */
+async function write(page: Page): Promise<void> {
+  const button = (id: string, label: string, more = {}) => ({ type: "button", id, label, actions: [{ do: "keys", keys: "f5" }], ...more });
+  const draft = {
+    format: 1,
+    id: "",
+    name: "Workshop",
+    rows: [
+      { controls: [{ type: "touchpad" }] },
+      { controls: [button("c1", "Refresh"), button("c2", "Louder", { icon: "volume-up" })] },
+      { controls: [{ type: "slider", id: "c3", label: "Light", min: 0, max: 100, step: 5, actions: [{ do: "command", argv: ["lamp", "{value}"] }] }] },
+    ],
+  };
+  await page.evaluate((text) => localStorage.setItem("draft", text), JSON.stringify(draft));
+  await page.reload();
+  await page.locator(".dock").waitFor();
+}
+
 const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unknown>> = {
   mouse: async () => {},
   keyboard: async (page) => {
@@ -96,6 +114,18 @@ const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unknown>> = 
     phone.agent.world.perform({ type: "links.create", name: "Lights off", remote: "lamp", control: "scene", valid_s: 60 });
     await page.goto(page.url().replace(/#.*/, "") + phone.agent.world.computer.links.at(-1)!.url!.slice(1));
     await page.locator(".run").waitFor();
+  },
+  "edit-whole": async (page) => {
+    await write(page);
+    await open(page, "edit");
+  },
+  "edit-button": async (page) => {
+    await write(page);
+    await open(page, "edit/1/0");
+  },
+  "edit-slider": async (page) => {
+    await write(page);
+    await open(page, "edit/2/0");
   },
   computers: async (page) => {
     await open(page, "computers");

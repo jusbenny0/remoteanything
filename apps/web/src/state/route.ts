@@ -1,9 +1,9 @@
 import { read, write } from "./storage.ts";
 import { Value } from "./value.ts";
 
-const TABS = ["mouse", "keyboard", "media", "remotes", "computers", "actions"] as const;
+const TABS = ["mouse", "keyboard", "media", "remotes", "computers", "actions", "edit"] as const;
 export type Tab = (typeof TABS)[number];
-export type Place = Tab | `actions/${string}` | `remote/${string}` | `own/${string}`;
+export type Place = Tab | `actions/${string}` | `edit/${string}` | `remote/${string}` | `own/${string}`;
 export type Overlay = "menu" | "computer" | "settings" | "status";
 
 /** Where the person is. It lives in the fragment, so that a bookmark can open it. */
@@ -19,6 +19,7 @@ function parse(fragment: string): Place | null {
   const name = fragment.replace(/^#/, "");
   if (/^remote\/[a-z0-9-]+$/.test(name)) return name as Place;
   if (/^actions\/(add(\/[a-z0-9-]+)?|\d+)$/.test(name)) return name as Place;
+  if (/^edit\/\d+\/\d+$/.test(name)) return name as Place;
   if (/^own\/[a-z]+(\/.+)?$/.test(name)) return name as Place;
   return TABS.find((tab) => tab === name) ?? null;
 }

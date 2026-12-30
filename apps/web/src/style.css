@@ -823,6 +823,65 @@ a.button {
   grid-column: span 6;
 }
 
+.editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap);
+}
+
+.editor .remote-row {
+  flex: none;
+  align-items: center;
+}
+
+.step {
+  padding: 4px 0 12px;
+  border-bottom: 1px solid var(--line);
+}
+
+.step-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.step-head select {
+  flex: 1;
+  min-width: 0;
+}
+
+.step > select,
+.step > input {
+  width: 100%;
+  margin-top: 8px;
+}
+
+.step > input {
+  height: var(--target);
+  padding: 0 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--panel);
+}
+
+.code {
+  width: 100%;
+  margin-top: 8px;
+  padding: 12px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--panel);
+  font: 0.9375rem ui-monospace, monospace;
+  resize: vertical;
+}
+
+.nothing-keys {
+  display: flex;
+  justify-content: center;
+  gap: var(--gap);
+  padding-top: 16px;
+}
+
 .scheduled {
   font-weight: 600;
 }
@@ -1185,7 +1244,8 @@ dialog::backdrop {
   box-shadow: none;
 }
 
-.row input[type="text"] {
+.row input[type="text"],
+.row input[type="number"] {
   flex: 0 1 230px;
   min-width: 0;
   height: var(--target);
