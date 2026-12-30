@@ -86,6 +86,21 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       assert.equal(await page.locator(".stranded").count(), 0);
     });
 
+    test("nothing gets stuck when many letters on their way are refused", async () => {
+      const { agent, page } = phone;
+      const { world } = agent;
+      await page.keyboard.type("abc");
+      await typed("abc");
+      let go = () => {};
+      agent.hold = new Promise((resolve) => (go = resolve));
+      await page.keyboard.type("defghijklmnop".repeat(6));
+      await key("Esc").click();
+      // Somebody has changed the layout meanwhile.
+      world.unwritable = /./;
+      go();
+      await phone.asked(() => world.typed.startsWith("abcde"), "the first letters through the clipboard");
+    });
+
     test("a modifier waits for the next key", async () => {
       const color = (name: string) => key(name).evaluate((node) => getComputedStyle(node).backgroundColor);
       assert.equal(await color("Ctrl"), await color("Esc"));

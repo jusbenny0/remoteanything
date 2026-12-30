@@ -5,7 +5,7 @@
 #
 # DIRECTORY holds the files of the draft, KEY.pem the private Ed25519 key. Writes
 # remoteanything-x86_64-linux.json.sig next to the description of the release,
-# which names the version and the sum of the archive. Writes nothing that an
+# which names the version and the sums of all files. Writes nothing that an
 # agent would refuse: the sums have to fit, and the signature has to fit a public
 # key in crates/daemon/src/update.rs.
 set -eu
@@ -18,13 +18,14 @@ for file in "$archive" "$archive.sha256" "$described" "$2"; do
     [ -f "$file" ] || fail "$file is missing"
 done
 
-# One line, exactly as scripts/release.sh writes it.
-line='{"version": "\([0-9]*\.[0-9]*\.[0-9]*\)", "sha256": "\([0-9a-f]\{64\}\)", "setup": [0-9]*}'
-[ "$(wc -l <"$described")" -eq 1 ] || fail "$described is not a description of a release"
-version=$(sed -n "s/^$line\$/\\1/p" "$described") sum=$(sed -n "s/^$line\$/\\2/p" "$described")
-[ -n "$version" ] && [ -n "$sum" ] || fail "$described is not a description of a release"
-[ "$(sha256sum <"$archive" | cut -c 1-64)" = "$sum" ] || fail "the archive is not the one in $described"
-[ "$(cut -c 1-64 "$archive.sha256")" = "$sum" ] || fail "$archive.sha256 is for another archive"
+# All files, no other ones, and the version of this source.
+[ "$(sh "$root/scripts/describe-release.sh" "$1")" = "$(cat "$described")" ] && [ "$(wc -l <"$described")" -eq 1 ] ||
+    fail "$described does not describe these files, or is of another version than this source"
+version=$(sed -n 's/^{"version": "\([0-9]*\.[0-9]*\.[0-9]*\)", .*/\1/p' "$described")
+[ -n "$version" ] || fail "$described has an odd version"
+for file in "$1"/*.sha256; do
+    [ "$(cut -c 1-64 "$file")" = "$(sha256sum <"${file%.sha256}" | cut -c 1-64)" ] || fail "$file is for another file"
+done
 
 work=$(mktemp -d)
 trap 'rm -rf "${work:?}"' EXIT
@@ -42,4 +43,4 @@ done
 cp "$work/signature" "$signature.new"
 mv -f "$signature.new" "$signature"
 echo "Version $version is signed: $signature"
-echo "Sum of the archive: $sum"
+sed 's/.*"files": {//; s/}}$//; s/, /\n/g; s/"//g' "$described"

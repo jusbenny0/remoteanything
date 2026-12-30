@@ -4092,6 +4092,10 @@
           "description": "An update is in progress. The connection ends when the agent restarts.",
           "type": "boolean"
         },
+        "package": {
+          "description": "The agent came as such a package, `rpm` or `deb`. Then the new package is\ninstalled at the computer.",
+          "type": "string"
+        },
         "possible": {
           "description": "Whether `update.install` can work here. Otherwise the update is made at\nthe computer, for example because the agent was built there.",
           "type": "boolean"

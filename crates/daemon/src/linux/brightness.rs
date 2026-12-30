@@ -7,7 +7,7 @@ use std::time::Duration;
 use futures_util::{Stream, StreamExt};
 
 use crate::error::Failure;
-use crate::power;
+use crate::sys::power;
 
 const SERVICE: &str = "org.kde.Solid.PowerManagement";
 const PATH: &str = "/org/kde/Solid/PowerManagement/Actions/BrightnessControl";

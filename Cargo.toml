@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/protocol", "crates/daemon", "crates/cli", "crates/mcp"]
+members = ["crates/protocol", "crates/local", "crates/daemon", "crates/cli", "crates/mcp", "crates/window"]
 
 [workspace.package]
 version = "0.2.0"
@@ -16,6 +16,7 @@ all = { level = "warn", priority = -1 }
 
 [workspace.dependencies]
 remoteanything-protocol = { path = "crates/protocol" }
+remoteanything-local = { path = "crates/local" }
 anyhow = "1"
 base64 = "0.22"
 clap = { version = "4", features = ["derive"] }
@@ -38,6 +39,7 @@ tokio-util = "0.7"
 tokio-tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }
 toml = "0.9"
 tracing = "0.1"
+windows = "0.62"
 
 [profile.dev]
 debug = 0

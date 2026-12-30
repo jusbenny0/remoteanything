@@ -47,6 +47,7 @@ case "$*" in
     *"connection.id connection show uuid $second") echo Second ;;
     *"GENERAL.DEVICES connection show uuid $home") [ ! -e "$etc/home0" ] || echo home0 ;;
     *"GENERAL.DEVICES connection show uuid $second") [ ! -e "$etc/home1" ] || echo home1 ;;
+    *"UUID,TYPE connection show --active") printf '%s:802-11-wireless\n' $home $open; echo 44444444-dddd:bridge ;;
     *"IP4.ROUTE,IP6.ROUTE device show home"[01])
         echo "dst = $(cat "$etc/$last"), nh = 0.0.0.0, mt = 600 | dst = 0.0.0.0/0, nh = 192.168.1.1, mt = 600 | dst = 203.0.113.0/24, nh = 0.0.0.0, mt = 600"
         echo "dst = fe80::/64, nh = ::, mt = 1024 | dst = fd00:1::/64, nh = ::, mt = 600 | dst = 2001:db8::/64, nh = ::, mt = 600" ;;
@@ -55,6 +56,13 @@ esac
 END
 stub sudo <<'END'
 #!/bin/sh
+exec "$@"
+END
+stub pkexec <<'END'
+#!/bin/sh
+# Takes the place of the window that asks for the password.
+printf '%s\n' "$*" >"$REMOTEANYTHING_ETC/pkexec"
+[ ! -e "$REMOTEANYTHING_ETC/refused" ] || exit 126
 exec "$@"
 END
 stub getent <<'END'
@@ -130,6 +138,13 @@ check "port 65535 is accepted" 'setup --print --port 65535 >/dev/null'
 : >"$work/etc/remoteanything.port"
 check "it says how to undo an early version" 'setup --print | grep -q "Early versions"'
 rm "$work/etc/remoteanything.port"
+plan=$(setup --plan)
+check "the plan names the networks and their subnets" 'echo "$plan" | grep -qx "network	11111111-aaaa	wifi	-	unknown	192.168.1.0/24 fd00:1::/64	Home"'
+check "and those that cannot be chosen" 'echo "$plan" | grep -q "^network	33333333-cccc	open	-	unknown		"'
+check "nothing but networks" '[ "$(echo "$plan" | grep -c ^network)" = 2 ]'
+check "what is missing, and the port" 'echo "$plan" | grep -qx "input	\(ok\|missing\)" && echo "$plan" | grep -qx "firewall	firewalld" && echo "$plan" | grep -qx "port	9797"'
+check "whether Tailscale is wanted" 'echo "$plan" | grep -qx "allowed	yes"'
+check "the plan writes nothing" '[ ! -e "$work/config/remoteanything/home-networks" ]'
 }
 
 if command -v firewall-offline-cmd >/dev/null && unshare -r true 2>/dev/null; then
@@ -172,6 +187,19 @@ fd00:1::/64 9797"
         once=$(cat $zones/public.xml "$ledger")
         check "a second run changes nothing" 'run --no-tailscale; [ "$once" = "$(cat $zones/public.xml "$ledger")" ] && ! grep "Opened\|Closed" "$work/out"'
         check "removing deletes it all" 'run --remove; exactly "" && [ ! -e "$ledger" ] && has $zones/public.xml 9512'
+        fresh; : >"$REMOTEANYTHING_ETC/refused"
+        check "without the password nothing in the system changes" '! run --graphical --home Home --no-tailscale 2>/dev/null; exactly "" && grep -q "stays as it was" "$work/out"'
+        rm "$REMOTEANYTHING_ETC/refused"
+        check "with it the same is done as in the terminal" 'run --graphical --home Home --no-tailscale; exactly "$home"'
+        check "the question for the password stays short" '[ "$(wc -c <"$REMOTEANYTHING_ETC/pkexec")" -lt 80 ]'
+        check "the plan knows what was opened" 'setup --plan | grep -q "^network	11111111-aaaa	wifi	chosen	opened	"'
+        : >"$REMOTEANYTHING_ETC/refused"
+        check "without the password no network is forgotten either" '! run --graphical --forget 11111111-aaaa --no-tailscale 2>/dev/null; exactly "$home" && has "$work/config/remoteanything/home-networks" 11111111-aaaa'
+        rm "$REMOTEANYTHING_ETC/refused"
+        check "a forgotten network is closed and leaves the list" 'run --graphical --forget 11111111-aaaa --no-tailscale; exactly "" && ! has "$work/config/remoteanything/home-networks" 11111111-aaaa'
+        check "only a UUID can be forgotten" '! setup --print --forget "Home;id" 2>/dev/null'
+        fresh; echo no >"$REMOTEANYTHING_ETC/no-firewalld"
+        check "nobody is asked twice who chose nothing" 'run --graphical; has "$work/config/remoteanything/home-networks" "^# no home network"'
         if [ $tailscale = yes ]; then
             fresh; run
             check "Tailscale is let in with both kinds of address, only to its addresses" 'exactly "100.64.0.0/10 9797

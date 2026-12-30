@@ -18,6 +18,8 @@ const ACTIVATED: u32 = 2;
 pub const NONE_CHOSEN: &str = "no home network is chosen";
 pub const ANOTHER: &str = "this network is not chosen as home";
 
+const NO_TAILSCALE: &str = "# no tailscale";
+
 pub struct HomeNetworks {
     path: PathBuf,
     bus: Option<zbus::Connection>,
@@ -26,6 +28,12 @@ pub struct HomeNetworks {
 impl HomeNetworks {
     pub fn new(config: &Path) -> HomeNetworks {
         HomeNetworks { path: config.join("home-networks"), bus: None }
+    }
+
+    /// `remoteanything-setup --no-tailscale` leaves a line in the same file.
+    pub fn refuses_tailscale(&self) -> bool {
+        let file = files::read_optional(&self.path).ok().flatten().unwrap_or_default();
+        String::from_utf8_lossy(&file).lines().any(|line| line == NO_TAILSCALE)
     }
 
     /// Interfaces that are in a home network right now, or why there is none.
@@ -111,6 +119,15 @@ mod tests {
     fn reads_the_chosen_networks() {
         let file = "# comment\n\n11111111-AAAA Home 5 GHz\n  22222222-bbbb\n#33333333-cccc\n";
         assert_eq!(chosen(file), BTreeSet::from(["11111111-aaaa".into(), "22222222-bbbb".into()]));
+    }
+
+    #[test]
+    fn tailscale_can_be_turned_off_there() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = HomeNetworks::new(dir.path());
+        assert!(!home.refuses_tailscale());
+        std::fs::write(dir.path().join("home-networks"), "11111111-aaaa Home\n# no tailscale\n").unwrap();
+        assert!(home.refuses_tailscale());
     }
 
     #[tokio::test]

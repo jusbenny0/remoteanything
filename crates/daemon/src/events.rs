@@ -406,6 +406,7 @@ mod tests {
     }
 
     #[tokio::test]
+    #[cfg_attr(windows, ignore = "there is no keyboard on Windows yet")]
     async fn a_button_looks_for_its_program_before_it_presses() {
         use crate::input::{Engine, InputHandle, Pace, layouts::Fixed, typing::LayoutName};
         let dir = tempfile::tempdir().unwrap();

@@ -36,6 +36,7 @@ export function Pair() {
           {problem}
         </p>
       )}
+      <img class="pair-icon" src="icon.svg" alt="" />
       <h1>{text.pairTitle}</h1>
       <div class="group">
         <p>

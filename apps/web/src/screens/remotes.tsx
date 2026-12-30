@@ -8,6 +8,7 @@ import type { Place } from "../state/route.ts";
 import { visit } from "../state/route.ts";
 import { useKeptScroll } from "../state/scroll.ts";
 import { language, useText } from "../state/text.ts";
+import { update, updating, useStatus } from "../state/update.ts";
 import { useValue } from "../state/value.ts";
 import { nameOf, offered } from "../tools/tools.ts";
 import { useCalm } from "../ui/calm.ts";
@@ -35,6 +36,9 @@ interface Entry {
 export function Remotes() {
   const text = useText();
   const { is } = useValue(link);
+  const status = useStatus();
+  const isUpdating = useValue(updating);
+  const newer = useValue(update)?.available;
   const known = useValue(remotes);
   const favourite = useValue(favourites);
   const active = useTopic("active");
@@ -97,9 +101,15 @@ export function Remotes() {
           </span>
           <span class="list-text">
             <span>{session.computer?.name ?? text.computer}</span>
-            <small>{is === "ready" ? text.connected : text.notConnected}</small>
+            <small>{status}</small>
           </span>
           <Icon name="caretUpDown" />
+        </button>
+      )}
+      {!query && newer && !isUpdating && (
+        <button type="button" class="home-newer" onClick={() => visit("settings")}>
+          <Icon name="down" />
+          {text.newVersion(newer.version)}
         </button>
       )}
       <List label={text.inUse} entries={first} />

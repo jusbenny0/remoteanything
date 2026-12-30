@@ -112,7 +112,7 @@ export function Remote({ id }: { id: string }) {
   return (
     <div class="remote">
       {output && <pre class="remote-output">{output.trim()}</pre>}
-      <div class="remote-rows" style={{ "--rows": remote.rows.length }}>
+      <div class="remote-rows" style={{ "--rows": remote.rows.filter((row) => !isExtra(row)).length }}>
         {remote.rows.map((row, index) => (whole || !isExtra(row)) && <RowView key={index} row={row} panel={panel} main={main} />)}
       </div>
       {remote.rows.some(isExtra) && <Handle whole={whole} pull={setWhole} />}
@@ -206,7 +206,7 @@ function mainOf(rows: ViewRow[]): Face | null {
 function RowView({ row, panel, main }: { row: ViewRow; panel: Panel; main: Face | null }) {
   const isMain = row.controls.some((control) => control === main);
   return (
-    <div class={`remote-row ${heightOf(row)}${isMain ? " apart" : ""}`}>
+    <div class={`remote-row ${heightOf(row)}${isMain ? " apart" : isJoined(row) ? " joined" : ""}`}>
       {row.controls.map((control, index) => (
         <div class="remote-cell" key={"id" in control ? control.id : index} style={{ flexGrow: control.width ?? 1 }}>
           <ControlView of={control} panel={panel} main={control === main} />
@@ -215,6 +215,9 @@ function RowView({ row, panel, main }: { row: ViewRow; panel: Panel; main: Face 
     </div>
   );
 }
+
+/** Buttons of one kind beside each other are one panel. The main one stands alone. */
+const isJoined = ({ controls }: ViewRow) => controls.length > 1 && controls.every(({ type }) => type === "button" || type === "toggle");
 
 /** A touchpad takes the room that is left, text only what it needs, keys share the rest. */
 function heightOf(row: ViewRow): "open" | "buttons" | "text" {

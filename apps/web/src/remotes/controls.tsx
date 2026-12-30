@@ -27,6 +27,12 @@ export interface Panel {
   keyboard(): void;
 }
 
+/** Only what is started or ended has a colour, the rest stays calm. */
+function toneOf(icon: string | null | undefined): string {
+  if (icon === "close" || icon === "power") return " harm";
+  return icon === "play" || icon === "play-pause" ? " play" : "";
+}
+
 const FIRST_REPEAT = 420;
 /** The computer takes at most ten in a second. */
 const REPEAT = 100;
@@ -103,7 +109,7 @@ function Button({ of, panel, main }: { of: Of<"button">; panel: Panel; main: boo
   return (
     <button
       type="button"
-      class={main ? "control main" : "control"}
+      class={`control${main ? " main" : toneOf(of.icon)}`}
       aria-label={of.label}
       aria-busy={busy}
       {...hold}

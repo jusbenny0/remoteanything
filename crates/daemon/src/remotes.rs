@@ -18,7 +18,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
-use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
@@ -32,6 +31,7 @@ use crate::devices::Devices;
 use crate::error::Failure;
 use crate::files;
 use crate::ready::{self, Ready};
+use crate::sys::programs::{command_name, home, is_executable, is_path, is_replaceable, program, stamp_of};
 
 const MAX_BYTES: u64 = 256 * 1024;
 /// Remotes that one device, or all assistants together, can have saved.
@@ -112,22 +112,10 @@ pub fn on_path(name: &str) -> bool {
     program(name, &std::env::var_os("PATH").unwrap_or_default()).is_some()
 }
 
-/// The file that is started for a name. Those that cannot be run are passed over.
-fn program(name: &str, search: &OsStr) -> Option<PathBuf> {
-    std::env::split_paths(search)
-        .map(|dir| home().join(dir).join(name))
-        .find(|file| file.is_file() && rustix::fs::access(file, rustix::fs::Access::EXEC_OK).is_ok())
-}
-
-/// Commands run there.
-fn home() -> PathBuf {
-    PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
-}
-
 /// Advisory only.
 pub fn missing_programs(remote: &Remote) -> BTreeSet<String> {
     let names = remote.commands().filter_map(|argv| argv.first());
-    names.filter(|name| !name.contains('/') && !on_path(name)).cloned().collect()
+    names.filter(|name| !is_path(name) && !on_path(name)).cloned().collect()
 }
 
 /// Files run by commands that this user, and so any program of the
@@ -138,7 +126,7 @@ fn watched(remote: &Remote, search: &OsStr) -> Vec<PathBuf> {
     let mut found = Vec::new();
     for argv in remote.commands() {
         for (i, word) in argv.iter().enumerate() {
-            let path = if i == 0 && !word.contains('/') {
+            let path = if i == 0 && !is_path(word) {
                 program(word, search)
             } else {
                 Some(home.join(word)).filter(|p| p.is_file())
@@ -148,7 +136,7 @@ fn watched(remote: &Remote, search: &OsStr) -> Vec<PathBuf> {
             }
         }
     }
-    found.retain(|p| std::fs::metadata(p).is_ok_and(|m| m.uid() != 0 || m.mode() & 0o022 != 0));
+    found.retain(|p| is_replaceable(p));
     found.sort();
     found.dedup();
     found
@@ -159,23 +147,19 @@ fn watched(remote: &Remote, search: &OsStr) -> Vec<PathBuf> {
 fn is_script(before: &[String], path: &Path) -> bool {
     const INTERPRETERS: [&str; 9] = ["sh", "bash", "zsh", "fish", "python", "node", "perl", "ruby", "make"];
     let interpreted = before.iter().any(|word| {
-        let name = word.rsplit('/').next().unwrap_or_default();
+        let name = command_name(word);
         // Without a version, as in `python3.14`.
         INTERPRETERS.contains(&name.trim_end_matches(|c: char| c.is_ascii_digit() || c == '.'))
     });
-    interpreted || std::fs::metadata(path).is_ok_and(|m| m.mode() & 0o111 != 0)
+    interpreted || is_executable(path)
 }
 
 /// Stands for the content of a file. Large ones are judged by size and times,
 /// because this is computed at every use.
 fn stamp(path: &Path) -> String {
-    match std::fs::metadata(path) {
-        Ok(m) if m.len() > 4 * 1024 * 1024 => {
-            format!("{} {} {}.{}", m.len(), m.ino(), m.ctime(), m.ctime_nsec())
-        }
-        Ok(_) => std::fs::read(path).map(|b| hash(&b)).unwrap_or_default(),
-        Err(_) => String::new(),
-    }
+    let is_large = std::fs::metadata(path).is_ok_and(|m| m.len() > 4 * 1024 * 1024);
+    let quick = is_large.then(|| stamp_of(path)).flatten();
+    quick.unwrap_or_else(|| std::fs::read(path).map(|b| hash(&b)).unwrap_or_default())
 }
 
 impl Remotes {
@@ -638,41 +622,41 @@ mod tests {
 
     #[test]
     fn approvals_of_ready_made_remotes_from_earlier_programs_stay() {
-        // The text hashes of `vlc` in 0.1.0 and in the first builds of 0.2.0.
-        let earlier = &ready::find("vlc").unwrap().earlier;
+        // The text hashes of `kodi` in 0.1.0 and in the first builds of 0.2.0.
+        let earlier = &ready::find("kodi").unwrap().earlier;
         assert_eq!(earlier.len(), 2);
         for text in earlier {
             let dir = tempfile::tempdir().unwrap();
-            let kept = format!(r#"{{"approved": {{"vlc": "{}"}}, "drafts": {{}}}}"#, hash(text.as_bytes()));
+            let kept = format!(r#"{{"approved": {{"kodi": "{}"}}, "drafts": {{}}}}"#, hash(text.as_bytes()));
             std::fs::write(dir.path().join("approvals.json"), &kept).unwrap();
             let r = store(dir.path());
-            assert!(r.get("vlc").unwrap().approved);
+            assert!(r.get("kodi").unwrap().approved);
             assert_eq!(std::fs::read_to_string(dir.path().join("approvals.json")).unwrap(), kept);
-            r.disable("vlc").unwrap();
-            assert!(!store(dir.path()).get("vlc").unwrap().approved);
+            r.disable("kodi").unwrap();
+            assert!(!store(dir.path()).get("kodi").unwrap().approved);
         }
         // Approved as something else.
         let dir = tempfile::tempdir().unwrap();
         let other = of_text(ready::find("mpv").unwrap().toml);
-        let kept = format!(r#"{{"approved": {{"vlc": "{other}"}}, "drafts": {{}}}}"#);
+        let kept = format!(r#"{{"approved": {{"kodi": "{other}"}}, "drafts": {{}}}}"#);
         std::fs::write(dir.path().join("approvals.json"), kept).unwrap();
-        assert!(!store(dir.path()).get("vlc").unwrap().approved);
+        assert!(!store(dir.path()).get("kodi").unwrap().approved);
     }
 
     #[test]
     fn a_file_in_the_place_of_a_ready_made_remote_is_approved_as_written() {
         let dir = tempfile::tempdir().unwrap();
         let r = store(dir.path());
-        let vlc = r.get("vlc").unwrap();
-        r.approve("vlc", &vlc.hash).unwrap();
+        let kodi = r.get("kodi").unwrap();
+        r.approve("kodi", &kodi.hash).unwrap();
         // It does the same and only looks different.
-        let text = vlc.toml.replacen("name = \"", "name = \"My ", 1);
-        assert_ne!(text, vlc.toml);
+        let text = kodi.toml.replacen("name = \"", "name = \"My ", 1);
+        assert_ne!(text, kodi.toml);
         let mine = r.import(&text).unwrap();
-        assert!(!mine.approved && !mine.is(&vlc.hash));
-        r.approve("vlc", &mine.hash).unwrap();
-        std::fs::write(dir.path().join("vlc.toml"), text.replacen("My ", "Our ", 1)).unwrap();
-        assert!(!r.get("vlc").unwrap().approved);
+        assert!(!mine.approved && !mine.is(&kodi.hash));
+        r.approve("kodi", &mine.hash).unwrap();
+        std::fs::write(dir.path().join("kodi.toml"), text.replacen("My ", "Our ", 1)).unwrap();
+        assert!(!r.get("kodi").unwrap().approved);
         // Approvals of files are kept as they always were.
         assert_eq!(mine.hash, of_text(&text));
     }
@@ -717,7 +701,7 @@ mod tests {
             ("input", r#"{ do = "text", text = "ls\n" }"#),
             ("media", r#"{ do = "media", command = "play_pause" }"#),
             ("audio", r#"{ do = "volume", set = { delta = 0.1 } }"#),
-            ("windows", r#"{ do = "focus", app = "vlc" }"#),
+            ("windows", r#"{ do = "focus", app = "kodi" }"#),
         ] {
             let made = with(permission, action);
             let own = made.permissions.first().copied().unwrap();
@@ -728,7 +712,7 @@ mod tests {
         for (permission, action) in [
             ("command", r#"{ do = "command", argv = ["true"] }"#),
             ("command", r#"{ do = "script", interpreter = "sh", source = "true" }"#),
-            ("launch", r#"{ do = "launch", app = "vlc" }"#),
+            ("launch", r#"{ do = "launch", app = "kodi" }"#),
             ("power", r#"{ do = "power", action = "lock" }"#),
         ] {
             assert!(!works(&with(permission, action), &all), "{action}");
@@ -753,7 +737,7 @@ mod tests {
         hidden.permissions.remove(&Command);
         assert!(hidden.validate().is_err(), "it has to be declared");
         // Keys for a certain window move windows too.
-        let mut aimed = remote("permissions = [\"input\"]\napps = [\"vlc\"]", &button(KEY));
+        let mut aimed = remote("permissions = [\"input\"]\napps = [\"kodi\"]", &button(KEY));
         assert!(works(&aimed, &[Input, Edit]));
         aimed.focus = true;
         assert!(!works(&aimed, &[Input, Edit]) && works(&aimed, &[Input, Windows, Edit]));
@@ -963,19 +947,19 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let r = store(dir.path());
         r.allow_ready(true).unwrap();
-        r.ready.pretend(&["vlc"]);
-        let own = r.get("vlc").unwrap().toml.replace("VLC", "Mine");
-        let path = dir.path().join("vlc.toml");
+        r.ready.pretend(&["kodi"]);
+        let own = r.get("kodi").unwrap().toml.replace("Kodi", "Mine");
+        let path = dir.path().join("kodi.toml");
         for text in [own.as_str(), "damaged"] {
-            assert!(r.get("vlc").unwrap().approved);
+            assert!(r.get("kodi").unwrap().approved);
             std::fs::write(&path, text).unwrap();
-            r.disable("vlc").unwrap();
+            r.disable("kodi").unwrap();
             std::fs::remove_file(&path).unwrap();
-            assert!(!r.get("vlc").unwrap().approved);
-            assert_eq!(r.turn("vlc", true).unwrap_err().code, ErrorCode::NotApproved);
+            assert!(!r.get("kodi").unwrap().approved);
+            assert_eq!(r.turn("kodi", true).unwrap_err().code, ErrorCode::NotApproved);
             let mine = r.import(&own).unwrap();
-            r.approve("vlc", &mine.hash).unwrap();
-            assert!(r.get("vlc").unwrap().approved);
+            r.approve("kodi", &mine.hash).unwrap();
+            assert!(r.get("kodi").unwrap().approved);
             std::fs::remove_file(&path).unwrap();
         }
     }
@@ -993,6 +977,8 @@ mod tests {
         assert!(r.get("projector").unwrap().approved, "one yes covers later versions");
     }
 
+    // Windows has a test of its own next to `program`.
+    #[cfg(unix)]
     #[test]
     fn the_program_that_would_run_is_the_one_watched() {
         use std::os::unix::fs::{PermissionsExt, symlink};
@@ -1011,6 +997,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg_attr(windows, ignore = "every file counts as a program on Windows so far")]
     fn changing_a_script_withdraws_the_approval() {
         let dir = tempfile::tempdir().unwrap();
         let r = store(dir.path());
@@ -1024,7 +1011,10 @@ mod tests {
             )
         };
         let loaded = r.import(&command(&["bash", script.to_str().unwrap()])).unwrap();
-        assert_eq!(loaded.watched, [script.display().to_string()], "bash itself belongs to the system");
+        // An administrator could replace even programs of the system.
+        let bash = |path: &String| cfg!(windows) && path.ends_with("bash.exe");
+        let watched: Vec<_> = loaded.watched.iter().filter(|path| !bash(path)).collect();
+        assert_eq!(watched, [script.to_str().unwrap()], "bash itself belongs to the system");
         r.approve("run", &loaded.hash).unwrap();
         assert!(r.get("run").unwrap().approved);
         std::fs::write(&script, "echo 2").unwrap();
@@ -1035,10 +1025,12 @@ mod tests {
             [&["env", "bash"][..], &["timeout", "5", "/bin/sh"], &["python3.14", "-I"], &["make", "-f"]]
         {
             let loaded = r.import(&command(&[before, &[script]].concat())).unwrap();
-            assert_eq!(loaded.watched, [script], "{before:?}");
+            assert!(loaded.watched.iter().any(|path| path == script), "{before:?}");
+            assert!(cfg!(windows) || loaded.watched.len() == 1, "{before:?}");
         }
 
         let loaded = r.import(&command(&["cat", note.to_str().unwrap()])).unwrap();
-        assert!(loaded.watched.is_empty(), "data may change");
+        assert!(!loaded.watched.iter().any(|path| note == Path::new(path)), "data may change");
+        assert!(cfg!(windows) || loaded.watched.is_empty());
     }
 }

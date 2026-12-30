@@ -1,11 +1,12 @@
 //! Record of who ran what. Typed text and command output are not stored.
 
 use std::io::Write;
-use std::os::unix::fs::OpenOptionsExt;
 use std::path::PathBuf;
 use std::sync::Mutex;
 
 use remoteanything_protocol::local::LogEntry;
+
+use crate::sys::private;
 
 const MAX_BYTES: u64 = 2 * 1024 * 1024;
 
@@ -32,7 +33,7 @@ impl RunLog {
         }
         let mut line = serde_json::to_vec(entry)?;
         line.push(b'\n');
-        std::fs::OpenOptions::new().append(true).create(true).mode(0o600).open(&self.path)?.write_all(&line)
+        private().append(true).create(true).open(&self.path)?.write_all(&line)
     }
 
     /// The newest entries, oldest first.
