@@ -33,8 +33,12 @@ foreach ($time in "installed", "updated") {
     Check "only for the agent" (($rule[0] | Get-NetFirewallApplicationFilter).Program -eq "$app\remoteanythingd.exe")
 }
 $null = Run "$app\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
-for ($i = 0; $i -lt 40 -and (Test-Path $app); $i++) { Start-Sleep -Milliseconds 500 }
-Check "nothing stays after the removal" (-not (Test-Path $app) -and -not (Test-Path $menu) -and -not (Entry) -and -not (Rule))
+# The first program ends early, and its copy deletes the rule last.
+for ($i = 0; $i -lt 40 -and ((Test-Path $app) -or (Rule)); $i++) { Start-Sleep -Milliseconds 500 }
+Check "the programs are gone" (-not (Test-Path $app))
+Check "the entry in Start too" (-not (Test-Path $menu))
+Check "and the start at login" (-not (Entry))
+Check "and the rule" (-not (Rule))
 Check "nothing runs any more" (-not (Get-Process remoteanything, remoteanythingd -ErrorAction SilentlyContinue))
 if (Test-Path $app) { Get-ChildItem $app }
 exit $script:failed
