@@ -644,12 +644,14 @@ mod tests {
         $writer.WriteBytes([byte[]](0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3))
         $null = $writer.StoreAsync()
         Start-Sleep 1
+        Write-Host "DEBUG stream $($file.Size) $($file.GetType())"
         $about = $controls.DisplayUpdater
         $about.Type = 'Music'
         $about.MusicProperties.Title = 'A title'
         $about.MusicProperties.Artist = 'Somebody'
         $about.MusicProperties.AlbumTitle = 'An album'
         $about.Thumbnail = [Windows.Storage.Streams.RandomAccessStreamReference]::CreateFromStream($file)
+        Write-Host "DEBUG set $($about.Thumbnail)"
         $about.Update()
         $time = [Windows.Media.SystemMediaTransportControlsTimelineProperties]::new()
         $time.EndTime = $time.MaxSeekTime = [TimeSpan]::FromMinutes(5)
@@ -687,6 +689,19 @@ mod tests {
             }
         };
         println!("{player:?}");
+        for _ in 0..3 {
+            for session in sessions(&media.manager().await.unwrap()).unwrap() {
+                let about = wait(session.TryGetMediaPropertiesAsync()).await.unwrap();
+                println!("DEBUG thumbnail {:?}", about.Thumbnail().map(|_| ()));
+                if let Some(stream) = open(&about) {
+                    match stream.await {
+                        Ok(s) => println!("DEBUG size {:?} type {:?}", s.Size(), s.ContentType()),
+                        Err(e) => println!("DEBUG open {e}"),
+                    }
+                }
+            }
+            tokio::time::sleep(Duration::from_secs(1)).await;
+        }
         assert_eq!((player.title.as_deref(), player.album.as_deref()), (Some("A title"), Some("An album")));
         assert_eq!(
             (player.artists.as_slice(), player.length_ms),
