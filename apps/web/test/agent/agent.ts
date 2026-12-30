@@ -12,6 +12,7 @@ import { WebSocketServer } from "ws";
 import * as handshake from "../../src/protocol/handshake.ts";
 import type { ErrorCode, Permission, Reply, Request, ServerMessage, Topic } from "../../src/protocol/messages.ts";
 import { PROTOCOL } from "../../src/protocol/messages.ts";
+import { desktop } from "./desktop.ts";
 import { REMOTES } from "./remotes.ts";
 import { World } from "./world.ts";
 
@@ -27,7 +28,7 @@ const TYPES: Record<string, string> = {
 const PICTURE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300"><path fill="#27435e" d="M0 0h300v300H0z"/>
 <circle cx="205" cy="92" r="38" fill="#f0c987"/><path fill="#8a5a3b" d="M0 190l90-60 70 50 60-34 80 56v98H0z"/>
 <path fill="#e9dfca" d="M0 236l120-30 180 40v54H0z"/><path stroke="#27435e" stroke-width="5" d="M20 268l260-16"/></svg>`;
-const ALL: Permission[] = ["input", "media", "audio", "power", "launch", "command", "http", "windows", "processes", "files", "clipboard"];
+const ALL: Permission[] = ["input", "media", "audio", "power", "launch", "command", "http", "windows", "processes", "files", "clipboard", "screen"];
 
 /** Thrown while handling a request, sent as an `error`. */
 export class Failure extends Error {
@@ -67,7 +68,7 @@ export class Agent {
   #sockets = new Set<WebSocket>();
 
   /** Groups of newer requests. Without `watch` the client has to ask again and again. */
-  features = ["watch", "windows", "player", "controls", "apps", "processes", "files", "clipboard", "audio", "power"];
+  features = ["watch", "windows", "player", "controls", "apps", "processes", "files", "clipboard", "audio", "power", "screen", "point"];
   /** Requests that it refuses, and with what. */
   readonly refuses = new Map<Request["type"], ErrorCode>();
   /** Topics it cannot report though it can report others. */
@@ -124,6 +125,7 @@ export class Agent {
       response.writeHead(200, { "Content-Type": "image/svg+xml" }).end(PICTURE);
       return;
     }
+    if (request.url?.startsWith("/t/screen")) return this.#show(request, response);
     const [, direction, name = ""] = /^\/t\/(up|down)\/(.+)$/.exec(request.url ?? "") ?? [];
     if (direction) {
       const path = decodeURIComponent(name);
@@ -152,6 +154,24 @@ export class Agent {
     } catch {
       response.writeHead(404).end();
     }
+  }
+
+  /** Waits for a newer picture like the real one, though not for as long. */
+  async #show(request: IncomingMessage, response: ServerResponse): Promise<void> {
+    const { computer } = this.world;
+    const after = Number(new URL(request.url!, "http://x").searchParams.get("after"));
+    for (let waited = 0; waited < 1_000; waited += 20) {
+      const { screen } = computer;
+      if (!screen || request.headers["x-key"] !== screen.key) return void response.writeHead(404).end();
+      if (computer.frame > after) {
+        const headers = { "Content-Type": "image/png", "X-Frame": computer.frame };
+        const height = Math.round((screen.width * 9) / 16);
+        response.writeHead(200, headers).end(desktop(screen.width, height, computer.pointer));
+        return;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    }
+    response.writeHead(204).end();
   }
 
   #watch(socket: WebSocket, send: (message: ServerMessage) => void, topics: Topic[], remote: string): void {
@@ -275,6 +295,7 @@ export class Agent {
       clearTimeout(silence);
       this.#sockets.delete(socket);
       this.#watching.delete(socket);
+      this.world.computer.screen = null;
       this.world.heldAtEnd = [...held];
     });
   }

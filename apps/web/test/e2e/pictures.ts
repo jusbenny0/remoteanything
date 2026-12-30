@@ -53,11 +53,15 @@ const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unknown>> = 
   },
   "remote-browser": (page) => open(page, "remote/browser"),
   ...Object.fromEntries(
-    ["apps", "windows", "tasks", "files/Downloads", "clipboard", "sound", "power"].map((tool) => [
+    ["apps", "windows", "screen", "tasks", "files/Downloads", "clipboard", "sound", "power"].map((tool) => [
       `own-${tool.split("/")[0]}`,
       (page: Page) => open(page, `own/${tool}`),
     ]),
   ),
+  "own-screen-writing": async (page) => {
+    await open(page, "own/screen");
+    await page.locator(".tool-foot").getByRole("button", { name: /^(Keyboard|Klávesnice)$/ }).click();
+  },
   "own-file-open": async (page) => {
     await open(page, "own/files/Downloads");
     await page.getByText("timetable.pdf").click();

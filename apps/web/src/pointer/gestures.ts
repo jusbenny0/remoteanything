@@ -5,8 +5,10 @@ export interface Hand {
   move(dx: number, dy: number): void;
   scroll(dx: number, dy: number): void;
   /** Steps of a wheel, positive is closer. `done` ends the gesture. */
-  zoom(steps: number): void;
-  zoomDone(): void;
+  zoom?(steps: number): void;
+  zoomDone?(): void;
+  /** Instead of `zoom`: closer by a factor, around the middle of the fingers. */
+  pinch?(factor: number, x: number, y: number): void;
   click(button: Button): void;
   press(button: Button): void;
   release(button: Button): void;
@@ -121,7 +123,7 @@ export class Gestures {
       this.#startFling(at);
       this.#doing = "leaving";
     } else if (this.#doing === "zooming") {
-      this.#hand.zoomDone();
+      this.#hand.zoomDone?.();
       this.#doing = "leaving";
     } else if (this.#doing === "waiting" && last && at - this.#began < TAP_TIME) {
       const button = BUTTONS[this.#most - 1];
@@ -140,7 +142,7 @@ export class Gestures {
     clearTimeout(this.#hold);
     this.stopFling();
     if (this.#doing === "dragging") this.#hand.release("left");
-    if (this.#doing === "zooming") this.#hand.zoomDone();
+    if (this.#doing === "zooming") this.#hand.zoomDone?.();
     this.#fingers.clear();
     this.#doing = "nothing";
   }
@@ -200,8 +202,15 @@ export class Gestures {
   }
 
   #zoom(): void {
+    if (this.#hand.pinch) {
+      const spread = this.#spread();
+      const { x, y } = this.#centre();
+      this.#hand.pinch(spread / this.#startSpread, x, y);
+      this.#startSpread = spread;
+      return;
+    }
     const steps = Math.trunc((this.#spread() - this.#startSpread) / PINCH_STEP);
-    if (steps !== this.#zoomed) this.#hand.zoom(steps - this.#zoomed);
+    if (steps !== this.#zoomed) this.#hand.zoom?.(steps - this.#zoomed);
     this.#zoomed = steps;
   }
 

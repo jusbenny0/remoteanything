@@ -58,6 +58,8 @@ export class Connection {
     "pointer.move": [0, 0],
     "pointer.scroll": [0, 0],
   };
+  /** Where the pointer has to be; only the last place counts. */
+  #place: Extract<Request, { type: "pointer.move_to" }> | null = null;
   #flushTimer: ReturnType<typeof setTimeout> | undefined;
 
   private constructor(socket: WebSocket) {
@@ -150,6 +152,13 @@ export class Connection {
     this.#add("pointer.scroll", dx, dy);
   }
 
+  /** Puts the pointer to a place on a monitor, both 0 to 1. */
+  moveTo(monitor: string, x: number, y: number): void {
+    const exact = (value: number) => Math.round(value * 1e5) / 1e5;
+    this.#place = { type: "pointer.move_to", monitor, x: exact(x), y: exact(y) };
+    this.#flushSoon();
+  }
+
   /** Presses a button until `up`, or until `release` if that never comes. */
   buttonDown(button: Button): void {
     this.#hold(button, { type: "pointer.button", button, action: "up" });
@@ -217,6 +226,10 @@ export class Connection {
     const sum = this.#motion[type];
     sum[0] += dx;
     sum[1] += dy;
+    this.#flushSoon();
+  }
+
+  #flushSoon(): void {
     if (this.#socket.bufferedAmount < CONGESTED) this.#flush();
     else this.#flushTimer ??= setTimeout(() => this.#flush(), 8);
   }
@@ -224,6 +237,8 @@ export class Connection {
   #flush(): void {
     clearTimeout(this.#flushTimer);
     this.#flushTimer = undefined;
+    if (this.#place && this.isOpen) this.#socket.send(JSON.stringify(this.#place));
+    this.#place = null;
     for (const type of ["pointer.move", "pointer.scroll"] as const) {
       const sum = this.#motion[type];
       const [dx, dy] = sum;

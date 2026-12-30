@@ -682,6 +682,31 @@ button {
   flex-direction: column;
 }
 
+.tool.wide {
+  max-width: none;
+}
+
+.screen-view {
+  background: var(--panel);
+}
+
+.screen-view > canvas {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+  pointer-events: none;
+}
+
+.screen-view > .touchpad {
+  position: absolute;
+  inset: 0;
+}
+
+.screen-view > .nothing {
+  position: relative;
+}
+
 .tool-room {
   flex: 1;
 }

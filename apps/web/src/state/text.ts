@@ -49,6 +49,7 @@ const en = {
   tools: {
     apps: "Applications",
     windows: "Windows",
+    screen: "Screen",
     tasks: "Running programs",
     files: "Files",
     clipboard: "Clipboard",
@@ -59,6 +60,7 @@ const en = {
   toolWords: {
     apps: "start launch programs",
     windows: "switch desktops",
+    screen: "desktop view picture monitor",
     tasks: "task manager processes kill",
     files: "folders download upload",
     clipboard: "copy paste",
@@ -75,6 +77,9 @@ const en = {
   minimize: "Minimize",
   maximize: "Maximize",
   fullscreen: "Full screen",
+  screenWaits: "The computer may be asking whether to show its screen",
+  screenStopped: "The picture was stopped on the computer",
+  startAgain: "Start again",
   end: "End",
   kill: "Force",
   processor: "Processor",
@@ -248,6 +253,7 @@ const cs: Text = {
   tools: {
     apps: "Aplikace",
     windows: "Okna",
+    screen: "Obrazovka",
     tasks: "Spuštěné programy",
     files: "Soubory",
     clipboard: "Schránka",
@@ -257,6 +263,7 @@ const cs: Text = {
   toolWords: {
     apps: "spustit programy",
     windows: "přepnout plochy",
+    screen: "plocha obraz monitor",
     tasks: "správce úloh procesy ukončit",
     files: "složky stáhnout nahrát",
     clipboard: "kopírovat vložit",
@@ -273,6 +280,9 @@ const cs: Text = {
   minimize: "Schovat",
   maximize: "Zvětšit",
   fullscreen: "Přes vše",
+  screenWaits: "Počítač se možná ptá, jestli má obrazovku ukázat",
+  screenStopped: "Obraz někdo na počítači zastavil",
+  startAgain: "Spustit znovu",
   end: "Ukončit",
   kill: "Vynutit",
   processor: "Procesor",

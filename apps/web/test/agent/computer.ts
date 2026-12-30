@@ -92,6 +92,10 @@ export class Computer {
     brightness: 0.7,
   };
   done: PowerAction[] = [];
+  /** The picture that is being sent. */
+  screen: { monitor: string; width: number; quality: number; key: string } | null = null;
+  frame = 1;
+  pointer = { x: 0.5, y: 0.5 };
 
   /** `undefined` if the request is not about any of this. */
   perform(request: Request): Reply | null | undefined {
@@ -184,6 +188,25 @@ export class Computer {
       case "brightness.set":
         this.power = { ...this.power, brightness: request.level ?? 0 };
         return { power_state: this.power };
+      case "screen.monitors":
+        return {
+          monitors: [
+            { id: "m1", name: "Desk", width: 1920, height: 1080, x: 0, y: 0 },
+            { id: "m2", name: "Laptop", width: 1920, height: 1080, x: 1920, y: 0 },
+          ],
+        };
+      case "screen.start": {
+        const width = Math.min(1920, request.max_width);
+        this.screen = { monitor: request.monitor, width, quality: request.quality, key: `key${++this.frame}` };
+        return { screen: { url: "/t/screen", key: this.screen.key, width, height: Math.round((width * 9) / 16) } };
+      }
+      case "screen.stop":
+        this.screen = null;
+        return null;
+      case "pointer.move_to":
+        this.pointer = { x: request.x, y: request.y };
+        this.frame++;
+        return null;
       default:
         return undefined;
     }

@@ -1,3 +1,4 @@
+import type { ComponentChildren } from "preact";
 import { useEffect, useLayoutEffect, useReducer, useRef, useState } from "preact/hooks";
 import type { Key } from "../keyboard/keys.ts";
 import { BAR, comboOf, fullKeyboard, isModifier } from "../keyboard/keys.ts";
@@ -16,11 +17,11 @@ const WIDE = matchMedia("(min-width: 640px)");
 
 export function Keyboard() {
   const { fullKeyboard: full } = useValue(settings);
-  return full ? <Full /> : <Phone />;
+  return full ? <Full /> : <Phone last={<Toggle />}><Touchpad /></Phone>;
 }
 
-/** The keyboard of the phone, with the keys it lacks in a bar above it. */
-function Phone() {
+/** The keyboard of the phone, with the keys it lacks in a bar above it. `children` fill the room that is left. */
+export function Phone({ last, children }: { last: ComponentChildren; children: ComponentChildren }) {
   const text = useText();
   const { is } = useValue(link);
   const field = useRef<HTMLTextAreaElement>(null);
@@ -82,7 +83,7 @@ function Phone() {
     <div class="keyboard">
       {/* Room that is left points at the next field to write into. */}
       <div class="writing-pad" onPointerDown={leave}>
-        <Touchpad />
+        {children}
       </div>
       {stranded && (
         <div class="stranded" role="status" onMouseDown={(event) => event.preventDefault()}>
@@ -126,7 +127,7 @@ function Phone() {
       <div class="keys" onPointerDown={leave}>
         {BAR.map((row, index) => (
           <Row key={index} keys={row}>
-            {index === BAR.length - 1 && <Toggle />}
+            {index === BAR.length - 1 && last}
           </Row>
         ))}
       </div>
@@ -166,7 +167,7 @@ function Full() {
   );
 }
 
-function Row({ keys, children }: { keys: Key[]; children?: preact.ComponentChildren }) {
+function Row({ keys, children }: { keys: Key[]; children?: ComponentChildren }) {
   return (
     <div class="key-row">
       {keys.map((key) => (

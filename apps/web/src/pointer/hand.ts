@@ -4,7 +4,7 @@ import { tick } from "../ui/feel.ts";
 import type { Hand } from "./gestures.ts";
 
 /** Way of the fingers that turns a wheel by one notch. */
-const NOTCH = 42;
+export const NOTCH = 42;
 
 /** Fingers on a touchpad, passed on to the computer without waiting for a frame. */
 export const hand: Hand = {

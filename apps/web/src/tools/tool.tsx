@@ -6,6 +6,7 @@ import { Apps } from "./apps.tsx";
 import { ClipboardTool } from "./clipboard.tsx";
 import { Files } from "./files.tsx";
 import { Power } from "./power.tsx";
+import { Screen } from "./screen.tsx";
 import { Sound } from "./sound.tsx";
 import { Tasks } from "./tasks.tsx";
 import type { Tool } from "./tools.ts";
@@ -15,6 +16,7 @@ import { Windows } from "./windows.tsx";
 const VIEWS: Record<Tool, ComponentType<{ path: string }>> = {
   apps: Apps,
   windows: Windows,
+  screen: Screen,
   tasks: Tasks,
   files: Files,
   clipboard: ClipboardTool,

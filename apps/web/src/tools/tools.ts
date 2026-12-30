@@ -3,7 +3,7 @@ import { session } from "../state/link.ts";
 import type { Text } from "../state/text.ts";
 
 /** What every computer can do without a remote being written for it. */
-export const TOOLS = ["apps", "windows", "tasks", "files", "clipboard", "sound", "power"] as const;
+export const TOOLS = ["apps", "windows", "screen", "tasks", "files", "clipboard", "sound", "power"] as const;
 export type Tool = (typeof TOOLS)[number];
 
 export const isTool = (name: string): name is Tool => (TOOLS as readonly string[]).includes(name);
@@ -12,6 +12,7 @@ export const isTool = (name: string): name is Tool => (TOOLS as readonly string[
 const NEEDS: Record<Tool, { permission: Permission; feature: string | null }> = {
   apps: { permission: "launch", feature: "apps" },
   windows: { permission: "windows", feature: "windows" },
+  screen: { permission: "screen", feature: "screen" },
   tasks: { permission: "processes", feature: "processes" },
   files: { permission: "files", feature: "files" },
   clipboard: { permission: "clipboard", feature: "clipboard" },
