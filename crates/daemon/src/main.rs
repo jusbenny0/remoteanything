@@ -19,6 +19,9 @@ struct Args {
     /// Only pretend to suspend, reboot and so on.
     #[arg(long)]
     power_dry_run: bool,
+    /// Serve the web client from this directory, for work on it.
+    #[arg(long, value_name = "DIR")]
+    web: Option<PathBuf>,
 }
 
 #[tokio::main]
@@ -30,6 +33,7 @@ async fn main() -> Result<()> {
     let dirs = Dirs::new(args.root.as_deref())?;
     let mut config = Config::load(&dirs.config)?;
     config.port = args.port.unwrap_or(config.port);
+    config.web = args.web;
     config.power_dry_run |= args.power_dry_run;
 
     let input = input::desktop(config.layouts.clone());
@@ -41,10 +45,11 @@ async fn main() -> Result<()> {
 
     let (mut term, mut int) = (signal(SignalKind::terminate())?, signal(SignalKind::interrupt())?);
     tokio::select! {
-        () = server::listen(app) => {}
+        () = server::listen(app.clone()) => {}
         _ = term.recv() => {}
         _ = int.recv() => {}
     }
+    app.desk.close().await;
     for socket in [dirs.host_socket(), dirs.agent_socket()] {
         let _ = std::fs::remove_file(socket);
     }

@@ -3,14 +3,15 @@
 Control your computer from your phone: mouse, keyboard, media, volume, power
 and your own remotes. Free and open source, with nothing behind a payment.
 
-Linux with KDE Plasma on Wayland is the first target. The phone app does not
-exist yet; this repository currently contains the computer side and a small
-command line client.
+Linux with KDE Plasma on Wayland is the first target. The phone uses a web page
+that the computer serves itself. That page is being written; so far there are
+the computer side and a small command line client.
 
 | | |
 |---|---|
 | [docs/SETUP.md](docs/SETUP.md) | installing, pairing, what needs the administrator |
 | [docs/PROTOCOL.md](docs/PROTOCOL.md) | messages, pairing, TypeScript types |
+| [docs/WEB.md](docs/WEB.md) | the web client: how it is served, what protects against what |
 | [docs/REMOTES.md](docs/REMOTES.md) | writing remotes and scripts, approval |
 | [docs/INPUT.md](docs/INPUT.md) | why uinput, how typing works |
 | [docs/PLAN.md](docs/PLAN.md) | milestones |
@@ -19,7 +20,8 @@ command line client.
 
 Tried on KDE Plasma 6.8 on Wayland: pairing, mouse, keyboard including Czech,
 media, volume, remotes, MCP. Power actions were only tried as dry runs.
-Missing: phone app, file manager, screen mirroring, Wake on LAN, Windows, macOS.
+Missing: web client, Windows, macOS. The agent already offers files, the screen,
+Wake on LAN and links, but nothing shows them yet.
 
 ## Install
 

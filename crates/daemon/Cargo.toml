@@ -21,12 +21,16 @@ anyhow.workspace = true
 clap.workspace = true
 ed25519-dalek.workspace = true
 evdev = "0.13"
+freedesktop-icons.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
 if-addrs = "0.16"
 mdns-sd = "0.23"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
-rustix = { version = "1", features = ["process", "fs"] }
+rustix = { version = "1", features = ["fs", "param", "process"] }
 remoteanything-protocol.workspace = true
 rustls.workspace = true
 serde.workspace = true
@@ -44,4 +48,5 @@ xkbcommon = { version = "0.9", default-features = false }
 zbus = { version = "5", default-features = false, features = ["tokio", "blocking-api"] }
 
 [dev-dependencies]
+tokio = { workspace = true, features = ["test-util"] }
 tempfile = "3"
