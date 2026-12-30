@@ -2,7 +2,7 @@
 //! without being shown or read from a file, never given as an argument, where
 //! other programs and the history of the shell would see them.
 
-use std::io::{BufRead, IsTerminal, Read, Write};
+use std::io::{IsTerminal, Read};
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
@@ -176,6 +176,8 @@ fn hidden(_: &str) -> Result<String> {
 /// leave a terminal that shows nothing.
 #[cfg(unix)]
 fn hidden(text: &str) -> Result<String> {
+    use std::io::Write;
+
     use rustix::termios::{LocalModes, OptionalActions, SpecialCodeIndex, Termios, tcgetattr, tcsetattr};
 
     struct Restore(Termios);
@@ -200,7 +202,7 @@ fn hidden(text: &str) -> Result<String> {
 
 /// A line without the help of the terminal.
 #[cfg(any(unix, test))]
-fn typed(input: impl BufRead) -> Result<String> {
+fn typed(input: impl std::io::BufRead) -> Result<String> {
     let mut line = Vec::new();
     for byte in input.bytes() {
         match byte? {
