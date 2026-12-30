@@ -48,11 +48,19 @@ while [ $n -gt 0 ]; do
     a=$1; shift; n=$((n - 1))
     case $a in --permanent | --quiet) ;; *) set -- "$@" "$a" ;; esac
 done
+[ -z "${BREAK-}" ] || case "$*" in $BREAK) echo "broken on purpose" >&2; exit 1 ;; esac
+case "$*" in
+    *--add-rich-rule=) echo "Error: INVALID_RULE: empty rule" >&2; exit 122 ;;
+    # Some versions print an empty line when there is no rule.
+    *--list-rich-rules) echo ;;
+esac
 exec unshare -r firewall-offline-cmd --system-config "$REMOTEANYTHING_ETC/firewalld" "$@"
 END
 export XDG_CONFIG_HOME="$work/config"
 export PATH="$work/bin:$PATH" CALLS="$work/calls" REMOTEANYTHING_ETC="$work/etc"
 export REMOTEANYTHING_ZONES="$work/vendor"
+# Writable, so that the setup never touches the real one.
+export REMOTEANYTHING_UINPUT="$work/uinput"; : >"$work/uinput"
 setup() { sh "$here/packaging/remoteanything-setup" "$@" </dev/null; }
 
 echo "DefaultZone=public" >"$work/etc/firewalld/firewalld.conf"
@@ -104,10 +112,23 @@ check "a strange directory never reaches a root shell" '! REMOTEANYTHING_ETC="$w
 check "port 65535 is accepted" 'setup --print --port 65535 >/dev/null'
 
 if command -v firewall-offline-cmd >/dev/null && unshare -r true 2>/dev/null; then
-    [ -w /dev/uinput ] || { echo "skip  /dev/uinput is not writable, the setup would change it"; exit $failed; }
-    : >"$CALLS"
-    setup --home Home >/dev/null
     zones=$work/etc/firewalld/zones
+    # It may stop anywhere, and the next run has to give the same as one that did not.
+    cp -r "$work/etc" "$work/etc-before"
+    for BREAK in "*--list-services*" "*--set-target*" "*--add-port=9512*" "*--add-port=9797*" "*--add-service=mdns*" "*--zone=public --add-rich-rule*"; do
+        rm -rf "$work/etc" "$work/config/remoteanything"; cp -r "$work/etc-before" "$work/etc"
+        if BREAK=$BREAK setup --home Home >/dev/null 2>&1; then
+            # Without Tailscale here, there is no such step.
+            [ -e /sys/class/net/tailscale0 ] && { echo "FAIL  $BREAK did not break"; failed=1; }
+            continue
+        fi
+        check "stopped at $BREAK, nothing is noted as open" '[ ! -e "$work/etc/remoteanything.port" ]'
+        check "and the next run finishes it" 'setup >/dev/null 2>&1 && grep -q "\"ssh\"" $zones/remoteanything.xml && grep -q "port=\"9512\"" $zones/remoteanything.xml && grep -q "port=\"9797\"" $zones/remoteanything.xml && [ "$(cat "$work/etc/zone")" = remoteanything ] && [ "$(state home0)" = open ]'
+    done
+    unset BREAK
+    rm -rf "$work/etc" "$work/config/remoteanything"; mv "$work/etc-before" "$work/etc"
+    : >"$CALLS"
+    check "a zone without rich rules can be copied" 'setup --home Home >"$work/out" 2>&1 || { cat "$work/out"; false; }'
     check "the new zone has the port and mDNS" 'grep -q "port=\"9797\" protocol=\"tcp\"" $zones/remoteanything.xml && grep -q "\"mdns\"" $zones/remoteanything.xml'
     check "the new zone keeps ssh and port 9512" 'grep -q "\"ssh\"" $zones/remoteanything.xml && grep -q "port=\"9512\"" $zones/remoteanything.xml'
     check "the shared zone has the port only in rules for Tailscale" '[ "$(sed "/<rule/,/<\/rule>/d" $zones/public.xml | grep -c "9797\|mdns")" = 0 ]'
@@ -126,6 +147,10 @@ if command -v firewall-offline-cmd >/dev/null && unshare -r true 2>/dev/null; th
 
     # On Fedora only root can look into /etc/firewalld.
     chmod a-rx "$work/etc/firewalld/zones"
+    mkdir -p "$work/vendor"; echo '<zone target="ACCEPT"></zone>' >"$work/vendor/other.xml"
+    echo other >"$work/etc/zone.other"; mv "$work/etc/zone" "$work/etc/zone-before"; mv "$work/etc/zone.other" "$work/etc/zone"
+    check "the file a zone came with does not count then" '[ "$(state home0)" = unseen ]'
+    mv "$work/etc/zone-before" "$work/etc/zone"; rm -r "$work/vendor"
     check "without a look inside, the check agrees too" '[ "$(state home0)" = open ] && [ "$(state home0 9000)" = unseen ]'
     check "and there is nothing to do" 'setup --no-tailscale | grep -q "^Nothing to do"'
     out=$(setup --print --port 9000 --no-tailscale)
@@ -146,12 +171,10 @@ if command -v firewall-offline-cmd >/dev/null && unshare -r true 2>/dev/null; th
     rm "$work/config/remoteanything/config.toml"
 fi
 
-if [ -w /dev/uinput ]; then
-    rm -rf "$work/config/remoteanything"; touch "$work/etc/no-firewalld"
-    check "without a firewall no administrator is needed for the home network" 'setup --home Home | grep -q "^Nothing to do"'
-    setup --home Home >/dev/null
-    check "the home network is noted once" '[ "$(cat "$work/config/remoteanything/home-networks")" = "11111111-aaaa Home" ]'
-fi
+rm -rf "$work/config/remoteanything"; touch "$work/etc/no-firewalld"
+check "without a firewall no administrator is needed for the home network" 'setup --home Home | grep -q "^Nothing to do"'
+setup --home Home >/dev/null
+check "the home network is noted once" '[ "$(cat "$work/config/remoteanything/home-networks")" = "11111111-aaaa Home" ]'
 
 rm -f "$work/etc/remoteanything.port"
 touch "$work/etc/no-firewalld"; echo "ENABLED=yes" >"$work/etc/ufw/ufw.conf"
@@ -160,6 +183,23 @@ echo 9001 >"$work/etc/remoteanything.port"
 check "ufw cannot be read, so the check says so" '[ "$(state home0) $(state tailscale0)" = "unseen unseen" ]'
 echo "9797 tailscale" >"$work/etc/remoteanything.port"
 check "ufw is not opened twice" '[ "$(state tailscale0)" = open ] && ! setup --print | grep -q "^ufw"'
-echo 9001 >"$work/etc/remoteanything.port"
+echo "9001 tailscale" >"$work/etc/remoteanything.port"
 check "ufw closes the previous port" 'setup --print | grep -q "^ufw delete allow in on tailscale0 to any port 9001 proto tcp"'
+echo 9001 >"$work/etc/remoteanything.port"
+check "but only if this opened it" '! setup --print | grep -q "ufw delete"'
+if [ -e /sys/class/net/tailscale0 ]; then
+    stub ufw <<'END'
+#!/bin/sh
+case "$*" in "show added") cat "$REMOTEANYTHING_ETC/ufw/added" ;; *) echo "ufw $*" >>"$CALLS" ;; esac
+END
+    rule="ufw allow in on tailscale0 to any port 9797 proto tcp"
+    : >"$work/etc/ufw/added"; : >"$CALLS"; rm "$work/etc/remoteanything.port"
+    setup >/dev/null
+    check "ufw is opened and that is noted" 'grep -q "^$rule" "$CALLS" && [ "$(cat "$work/etc/remoteanything.port")" = "9797 tailscale" ]'
+    echo "$rule comment 'mine'" >"$work/etc/ufw/added"; : >"$CALLS"; rm "$work/etc/remoteanything.port"
+    setup >/dev/null
+    check "a rule of the person is used" '[ ! -s "$CALLS" ] && [ "$(state tailscale0)" = open ]'
+    setup --port 9001 >/dev/null
+    check "and never deleted" 'grep -q "port 9001" "$CALLS" && ! grep -q delete "$CALLS"'
+fi
 exit $failed

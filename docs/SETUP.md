@@ -56,7 +56,8 @@ listens only there too, so this also holds without a firewall:
 The port is the one in `config.toml`. After changing it, run
 `remoteanything-setup` again: it opens the new port and closes the previous
 one, which it remembers in `/etc/remoteanything.port`. A network whose zone
-already lets phones in is left as it is.
+already lets phones in is left as it is, and so are rules that are not from the
+setup. If it stops halfway, run it again; it finishes what is missing.
 
 Later changes to the old zone are not copied. Creating the zone reloads
 firewalld, which drops rules that were set only until the next start.

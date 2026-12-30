@@ -26,6 +26,7 @@ etc=${REMOTEANYTHING_ETC:-/etc} # tests use another configuration
 case $etc in *[!A-Za-z0-9/._-]*) fail "unexpected characters in REMOTEANYTHING_ETC" ;; esac
 zones=$etc/firewalld/zones
 vendor=${REMOTEANYTHING_ZONES:-/usr/lib/firewalld/zones}
+uinput=${REMOTEANYTHING_UINPUT:-/dev/uinput}
 
 print=no port=config homes= tailscale=yes check=
 while [ $# -gt 0 ]; do
@@ -51,7 +52,8 @@ fi
 case $port in '' | 0* | *[!0-9]* | ??????*) fail "the port must be a number from 1 to 65535" ;; esac
 [ "$port" -le 65535 ] || fail "the port must be a number from 1 to 65535"
 
-# What this opened last time: the port, and "tailscale" if it was opened there too.
+# What this opened last time: the port, and "tailscale" if it was opened there too,
+# or "other" if a rule of the person did that already, which this never deletes.
 # It closes the port when it changes, and it is all that a person can read where
 # the configuration of the firewall belongs to root alone, as on Fedora.
 record=$etc/remoteanything.port
@@ -124,16 +126,18 @@ default_zone() { firewall-cmd --get-default-zone 2>/dev/null || echo public; }
 #   closed  they do not
 #   unseen  not opened by this script, and only root can tell the rest
 zone_state() {
-    file=$zones/$1.xml otherwise=closed
     if [ ! -r "$zones" ] || [ ! -x "$zones" ]; then
-        if [ "$recorded" = "$port" ]; then
-            case "$2 $1 $recorded_for" in "home remoteanything "* | "tailscale "*" tailscale") echo open; return ;; esac
-        fi
-        otherwise=unseen
+        # The file the zone came with may have been replaced, so it tells nothing.
+        case "$recorded $2 $1 $recorded_for" in
+            "$port home remoteanything "* | "$port tailscale "*" tailscale") echo open ;;
+            *) echo unseen ;;
+        esac
+        return
     fi
+    file=$zones/$1.xml
     [ -e "$file" ] || file=$vendor/$1.xml
-    [ -r "$file" ] || file=/dev/null
-    awk -v RS='<' -v port="$port" -v kind="$2" -v otherwise="$otherwise" '
+    [ -r "$file" ] || { echo unseen; return; }
+    awk -v RS='<' -v port="$port" -v kind="$2" '
         function value(name) {
             if (!match($0, " " name "=\"[^\"]*\"")) return ""
             return substr($0, RSTART + length(name) + 3, RLENGTH - length(name) - 4)
@@ -157,7 +161,7 @@ zone_state() {
                 tcp = tcp || (from["100.64.0.0/10"] && from["fd7a:115c:a1e0::/48"])
                 mdns = 1
             }
-            print !tcp ? otherwise : mdns ? "open" : "hidden"
+            print !tcp ? "closed" : mdns ? "open" : "hidden"
         }' "$file"
 }
 
@@ -169,14 +173,14 @@ if [ -n "$check" ]; then
             firewalld) zone=$(zone_of "$interface"); echo "$(zone_state "$zone" $kind) $interface $zone" ;;
             ufw)
                 state=unseen
-                [ "$kind $recorded $recorded_for" != "tailscale $port tailscale" ] || state=open
+                case "$kind $recorded $recorded_for" in "tailscale $port tailscale" | "tailscale $port other") state=open ;; esac
                 echo "$state $interface ufw" ;;
         esac
     done
     exit 0
 fi
 
-if [ ! -w /dev/uinput ]; then
+if [ ! -w "$uinput" ]; then
     echo "* allow the person at this computer to control mouse and keyboard"
     add "printf '%s\n' 'KERNEL==\"uinput\", SUBSYSTEM==\"misc\", TAG+=\"uaccess\", OPTIONS+=\"static_node=uinput\"' >/etc/udev/rules.d/60-remoteanything.rules"
     add "echo uinput >/etc/modules-load.d/remoteanything.conf"
@@ -265,17 +269,24 @@ END
     if [ -n "$old" ]; then
         echo "* close the previous TCP port $old"
         add "[ ! -e $zones/remoteanything.xml ] || firewall-cmd --quiet --permanent --zone=remoteanything --remove-port=$old/tcp || true"
-        tailscale_rules remove "$old"
+        [ "$recorded_for" != tailscale ] || tailscale_rules remove "$old"
     fi
     if [ -n "$wanted" ]; then
         from=${from:-$(default_zone)}
         echo "  A new zone keeps everything that zone $from allows today. The firewall is reloaded."
-        add "if [ ! -e $zones/remoteanything.xml ]; then"
-        add "firewall-cmd --quiet --permanent --new-zone=remoteanything"
-        add "firewall-cmd --quiet --permanent --zone=remoteanything --set-target=\"\$(firewall-cmd --permanent --zone=$from --get-target)\""
-        add "for s in \$(firewall-cmd --permanent --zone=$from --list-services); do firewall-cmd --quiet --permanent --zone=remoteanything --add-service=\"\$s\"; done"
-        add "for p in \$(firewall-cmd --permanent --zone=$from --list-ports); do firewall-cmd --quiet --permanent --zone=remoteanything --add-port=\"\$p\"; done"
-        add "firewall-cmd --permanent --zone=$from --list-rich-rules | grep -v 'destination address=\"\(100.64.0.0/10\|fd7a:115c:a1e0::/48\)\"' | while read -r r; do firewall-cmd --quiet --permanent --zone=remoteanything --add-rich-rule=\"\$r\"; done"
+        # Its short name is set last. Without that, an earlier run stopped halfway
+        # and the copy is made again.
+        add "if ! grep -qs '<short>RemoteAnything</short>' $zones/remoteanything.xml; then"
+        add "[ -e $zones/remoteanything.xml ] || firewall-cmd --quiet --permanent --new-zone=remoteanything"
+        add "target=\$(firewall-cmd --permanent --zone=$from --get-target)"
+        add "firewall-cmd --quiet --permanent --zone=remoteanything --set-target=\"\$target\""
+        add "services=\$(firewall-cmd --permanent --zone=$from --list-services)"
+        add "ports=\$(firewall-cmd --permanent --zone=$from --list-ports)"
+        add "rules=\$(firewall-cmd --permanent --zone=$from --list-rich-rules)"
+        add "for s in \$services; do firewall-cmd --quiet --permanent --zone=remoteanything --add-service=\"\$s\"; done"
+        add "for p in \$ports; do firewall-cmd --quiet --permanent --zone=remoteanything --add-port=\"\$p\"; done"
+        add "printf '%s\n' \"\$rules\" | grep -v 'destination address=\"\(100.64.0.0/10\|fd7a:115c:a1e0::/48\)\"' | while read -r r; do [ -z \"\$r\" ] || firewall-cmd --quiet --permanent --zone=remoteanything --add-rich-rule=\"\$r\"; done"
+        add "firewall-cmd --quiet --permanent --zone=remoteanything --set-short=RemoteAnything"
         add "fi"
         add "firewall-cmd --quiet --permanent --zone=remoteanything --add-port=$port/tcp"
         add "firewall-cmd --quiet --permanent --zone=remoteanything --add-service=mdns"
@@ -304,14 +315,17 @@ opened_for=
 if [ "$firewall" = firewalld ]; then
     firewalld
 elif [ "$firewall" = ufw ]; then
-    if [ -n "$old" ]; then
+    if [ -n "$old" ] && [ "$recorded_for" = tailscale ]; then
         echo "* close the previous TCP port $old"
         add "ufw delete allow in on tailscale0 to any port $old proto tcp || true"
     fi
-    if [ "$tailscale" = yes ] && [ -e /sys/class/net/tailscale0 ] && [ "$opened_for" != tailscale ]; then
+    if [ "$tailscale" = yes ] && [ -e /sys/class/net/tailscale0 ] && [ -z "$opened_for" ]; then
         echo "* let phones in over Tailscale (ufw, TCP port $port)"
-        add "ufw allow in on tailscale0 to any port $port proto tcp comment RemoteAnything"
-        opened_for=tailscale
+        rule="allow in on tailscale0 to any port $port proto tcp"
+        # Only root can see whether the person has the same rule already.
+        add "opened_for=tailscale"
+        add "if ufw show added | grep -F '$rule' | grep -qv RemoteAnything; then opened_for=other; else ufw $rule comment RemoteAnything; fi"
+        opened_for='$opened_for'
     fi
     echo "Note: ufw cannot tell your home network from others, so it stays closed for phones on the"
     echo "local network. docs/SETUP.md has the rule that opens it; the agent itself still listens at"
@@ -320,7 +334,7 @@ fi
 
 if [ "$commands" != "$before" ]; then
     # Readable for everyone, whatever the umask of root is.
-    add "echo $port $opened_for >'$record'"
+    add "echo \"$port $opened_for\" >'$record'"
     add "chmod 644 '$record'"
 fi
 
