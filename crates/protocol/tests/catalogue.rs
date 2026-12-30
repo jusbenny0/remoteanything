@@ -153,28 +153,21 @@ const SCREENS: [&str; 24] = [
     "Ovladače",
 ];
 
-/// Keys for any window, or for a page that cannot be told from others in a browser.
-const KEYS_ANYWHERE: [&str; 20] = [
+/// Keys for any window.
+const KEYS_ANYWHERE: [&str; 13] = [
     "digits",
     "function-keys",
-    "google-slides",
     "jriver",
     "magnifier",
     "minecraft",
-    "netflix-disney",
     "plasma-desktops",
     "plasma-windows",
-    "prime-video",
     "projector",
     "slides",
-    "stremio",
-    "teams",
-    "vimeo",
     "windows",
     "windows-desktops",
     "windows-snap",
     "workspaces",
-    "youtube",
 ];
 
 // Keys for one program must not end up in another.

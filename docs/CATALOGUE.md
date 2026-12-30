@@ -77,6 +77,10 @@ Linux, and those for KDE, GNOME and Linux programs do not show on Windows.
 | Streaming | [YouTube](../remotes/youtube.toml), [Netflix and Disney+](../remotes/netflix-disney.toml), [Prime Video](../remotes/prime-video.toml), [Vimeo review](../remotes/vimeo.toml) |
 | Home (templates) | [Home Assistant light](../remotes/home-assistant.toml), [Hue scenes](../remotes/hue.toml), [Home Assistant switch](../remotes/home-switch.toml), [Infrared volume](../remotes/ir-volume.toml) |
 
+Some generic remotes (browser, slide clicker, desktop shortcuts) are on but kept
+under "More remotes" on the phone. A search finds them, a favourite one stays in
+the list, and one that you switched on yourself does too.
+
 ## How the controls work
 
 The phone shows the main controls first and the rest under **More**. A
