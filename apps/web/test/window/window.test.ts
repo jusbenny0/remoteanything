@@ -53,7 +53,7 @@ class Computer {
     writeFileSync(join(this.root, "config/config.toml"), 'name = "studio"\nport = 29797\ninterfaces = ["home0"]\ndiscovery = "off"\npower_dry_run = true\n');
     this.#script("systemctl", `echo "$*" >>"${this.dir}/systemctl"\ncase "$*" in *remoteanything.service*) nohup "${BIN}/remoteanythingd" --root "${this.root}" >/dev/null 2>&1 & echo $! >"${this.dir}/agent" ;; esac`);
     if (plan !== undefined) {
-      this.#script("remoteanything-setup", `echo "$*" >>"${this.dir}/setup"\n[ "$1" != --plan ] || { cat "${this.dir}/plan"; exit; }\n[ ! -e "${this.dir}/refused" ] || { echo "remoteanything-setup: no password" >&2; exit 1; }\necho "11-aa Home" >"${this.root}/config/home-networks"`);
+      this.#script("remoteanything-setup", `echo "$*" >>"${this.dir}/setup"\n[ "$1" != --plan ] || { cat "${this.dir}/plan"; exit; }\n[ ! -e "${this.dir}/refused" ] || { echo "remoteanything-setup: no password" >&2; exit 1; }\n[ ! -e "${this.dir}/broken" ] || { rm "${this.dir}/broken"; mv "${this.root}/config/config.toml" "${this.dir}/config.toml"; mkdir "${this.root}/config/config.toml"; }\necho "11-aa Home" >"${this.root}/config/home-networks"`);
       this.plan(plan);
     }
     // No session bus: a notification falls back to opening the window.
@@ -195,6 +195,26 @@ test("a phone is connected, found again and removed", async () => {
   assert.match(computer.ctl("devices"), /Tablet.*files/);
   await press(p, "Hotovo");
   await look(p, "5-prehled");
+
+  // What a phone may do is changed at the computer, at once.
+  const more = (name: string) => p.locator("summary", { hasText: name }).click();
+  const files = p.getByRole("checkbox", { name: "Soubory" });
+  await more("Pixel 8");
+  assert.equal(await files.isChecked(), false);
+  assert.equal(await p.getByRole("checkbox", { name: "Myš a klávesnice" }).isChecked(), true);
+  await look(p, "10-prava");
+  await files.click();
+  await until(() => /Pixel.*files/.test(computer.ctl("devices")), "the permission");
+  assert.doesNotMatch(computer.ctl("devices"), /Pixel.*(clipboard|screen)/, "only that one");
+  await p.getByRole("checkbox", { name: "Myš a klávesnice" }).press("Space");
+  await until(() => !/Pixel.*input/.test(computer.ctl("devices")), "the permission to go");
+  assert.match(computer.ctl("devices"), /Tablet.*input/, "the other phone keeps its own");
+  await wait(300);
+  assert.ok((await files.isChecked()) && (await files.isVisible()), "the list stays open and tells what holds");
+  assert.match(await p.evaluate(() => document.activeElement?.id ?? ""), /^input-/, "so does the focus");
+  // Changed elsewhere.
+  computer.ctl("deny", computer.ctl("devices").match(/^(\S+)  Pixel/m)?.[1] ?? "", "files");
+  await until(async () => !(await files.isChecked()), "the change from elsewhere");
 
   // With the keyboard, and only after a question.
   await p.getByRole("button", { name: "Odebrat Pixel 8" }).press("Enter");
@@ -371,6 +391,19 @@ test("the page about the network", async () => {
   ).waitFor();
 
   const before = readFileSync(join(computer.root, "config/config.toml"), "utf8");
+  // Settings that cannot be written leave the firewall alone.
+  chmodSync(join(computer.root, "config"), 0o500);
+  await press(p, "Uložit");
+  await p.getByRole("alert").getByText("cannot write").waitFor();
+  assert.doesNotMatch(computer.read("setup"), /--graphical/);
+  chmodSync(join(computer.root, "config"), 0o700);
+  // And if that shows only afterwards, the firewall is as it was again.
+  writeFileSync(join(computer.dir, "broken"), "");
+  await press(p, "Uložit");
+  await p.getByRole("alert").getByText("cannot replace").waitFor();
+  assert.match(computer.read("setup"), /--forget 11-aa\n(--plan\n)*--graphical --port 29797 --tailscale --home 11-aa --forget 22-bb --forget 33-cc$/m);
+  rmSync(join(computer.root, "config/config.toml"), { recursive: true });
+  writeFileSync(join(computer.root, "config/config.toml"), before);
   writeFileSync(join(computer.dir, "refused"), "");
   await press(p, "Uložit");
   await p.getByRole("alert").getByText("no password").waitFor();

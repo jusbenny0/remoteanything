@@ -246,8 +246,9 @@ digits and you type them on the computer. The two ways exclude each other: a
 window for the QR code never accepts pairing by code.
 
 A new device may control the computer. Files, the clipboard and the screen are
-asked about separately; later `ractl allow ID files clipboard screen` allows
-them and `ractl deny ID …` takes any permission away, both at once.
+asked about separately. Later the window has a switch for each of them: click the
+phone in the list. `ractl allow ID files clipboard screen` and `ractl deny ID …`
+do the same. All of it takes effect at once.
 The clipboard also needs the package `wl-clipboard`.
 
 The picture of the screen needs GStreamer: `gst-launch-1.0`, the usual plugins

@@ -2,7 +2,7 @@
 //! `remoteanything-setup` keep them, `config.toml` and `home-networks`; here is no
 //! other copy.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Serialize};
@@ -56,9 +56,29 @@ pub fn load(config: &Path) -> Result<Settings> {
     Ok(read(&document(config)?))
 }
 
+/// The new `config.toml`, on the disk beside the one that holds.
+#[derive(Debug)]
+pub struct Ready {
+    new: PathBuf,
+    path: PathBuf,
+}
+
+impl Ready {
+    pub fn save(self) -> Result<()> {
+        std::fs::rename(&self.new, &self.path)
+            .with_context(|| format!("cannot replace {}", self.path.display()))
+    }
+}
+
+impl Drop for Ready {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.new);
+    }
+}
+
 /// Changes only what differs; the rest of the file stays as somebody wrote it.
-/// Tells whether the agent has to read it again.
-pub fn save(config: &Path, wanted: &Wanted) -> Result<bool> {
+/// Nothing if the agent does not have to read it again.
+pub fn prepare(config: &Path, wanted: &Wanted) -> Result<Option<Ready>> {
     let mut document = document(config)?;
     let now = read(&document);
     if wanted.port != now.port {
@@ -71,17 +91,17 @@ pub fn save(config: &Path, wanted: &Wanted) -> Result<bool> {
         document["discovery"] = value(if wanted.search { "home" } else { "off" });
     }
     if read(&document) == now {
-        return Ok(false);
+        return Ok(None);
     }
     let path = config.join("config.toml");
-    let new = path.with_extension("new");
-    std::fs::write(&new, document.to_string()).with_context(|| format!("cannot write {}", new.display()))?;
+    let ready = Ready { new: path.with_extension("new"), path };
+    let Ready { new, path } = &ready;
+    std::fs::write(new, document.to_string()).with_context(|| format!("cannot write {}", new.display()))?;
     // Permissions of a file that somebody made stay.
-    if let Ok(old) = std::fs::metadata(&path) {
-        std::fs::set_permissions(&new, old.permissions())?;
+    if let Ok(old) = std::fs::metadata(path) {
+        std::fs::set_permissions(new, old.permissions())?;
     }
-    std::fs::rename(&new, &path).with_context(|| format!("cannot replace {}", path.display()))?;
-    Ok(true)
+    Ok(Some(ready))
 }
 
 /// Below 1024 only the administrator may listen.
@@ -154,21 +174,30 @@ mod tests {
         Wanted { port, everywhere, search, tailscale: true, home: vec![], forget: vec![] }
     }
 
+    fn write(config: &Path, wanted: &Wanted) -> Result<bool> {
+        let ready = prepare(config, wanted)?;
+        ready.map(Ready::save).transpose().map(|done| done.is_some())
+    }
+
     #[test]
     fn only_what_changed_is_written() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.toml");
-        assert!(!save(dir.path(), &wanted(9797, false, true)).unwrap());
+        assert!(!write(dir.path(), &wanted(9797, false, true)).unwrap());
         assert!(!path.exists(), "defaults need no file");
         std::fs::write(&path, "# mine\nname = \"desk\" # here\ndiscovery = \"everywhere\"\n").unwrap();
-        assert!(!save(dir.path(), &wanted(9797, false, true)).unwrap(), "everywhere is on too");
-        assert!(save(dir.path(), &wanted(9001, true, true)).unwrap());
+        assert!(!write(dir.path(), &wanted(9797, false, true)).unwrap(), "everywhere is on too");
+        assert!(write(dir.path(), &wanted(9001, true, true)).unwrap());
         let text = std::fs::read_to_string(&path).unwrap();
         assert!(text.starts_with("# mine\nname = \"desk\" # here\ndiscovery = \"everywhere\"\n"), "{text}");
         assert!(text.contains("port = 9001") && text.contains("networks = \"everywhere\""));
         assert_eq!(load(dir.path()).unwrap().port, 9001);
+        // Until it is put in place nothing holds, and it leaves nothing behind.
+        drop(prepare(dir.path(), &wanted(9002, true, true)).unwrap().unwrap());
+        assert_eq!(load(dir.path()).unwrap().port, 9001);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1);
         std::fs::write(&path, "port = ").unwrap();
-        assert!(save(dir.path(), &wanted(9797, false, true)).is_err());
+        assert!(write(dir.path(), &wanted(9797, false, true)).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "port = ", "a broken file is left alone");
     }
 

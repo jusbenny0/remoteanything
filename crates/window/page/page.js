@@ -29,7 +29,24 @@ const words = {
     phones: "Phones",
     none: "No phone is connected yet.",
     since: (date) => `Paired ${date}`,
-    more: "files, clipboard, screen",
+    permissions: {
+      input: "Mouse and keyboard",
+      media: "Media",
+      audio: "Volume",
+      power: "Power",
+      launch: "Applications",
+      windows: "Windows",
+      processes: "Running programs",
+      files: "Files",
+      clipboard: "Clipboard",
+      screen: "Screen",
+      command: "Commands",
+      http: "Network requests",
+      edit: "Editing remotes",
+      links: "Quick actions",
+      wake: "Waking computers",
+      update: "Updating RemoteAnything",
+    },
     remove: "Remove",
     removeOne: (name) => `Remove ${name}`,
     removeTitle: (name) => `Remove “${name}”?`,
@@ -140,7 +157,24 @@ const words = {
     phones: "Telefony",
     none: "Zatím není připojený žádný telefon.",
     since: (date) => `Spárováno ${date}`,
-    more: "soubory, schránka, obrazovka",
+    permissions: {
+      input: "Myš a klávesnice",
+      media: "Média",
+      audio: "Hlasitost",
+      power: "Napájení",
+      launch: "Aplikace",
+      windows: "Okna",
+      processes: "Spuštěné programy",
+      files: "Soubory",
+      clipboard: "Schránka",
+      screen: "Obrazovka",
+      command: "Příkazy",
+      http: "Požadavky do sítě",
+      edit: "Úpravy ovladačů",
+      links: "Rychlé akce",
+      wake: "Buzení počítačů",
+      update: "Aktualizace RemoteAnything",
+    },
     remove: "Odebrat",
     removeOne: (name) => `Odebrat ${name}`,
     removeTitle: (name) => `Odebrat „${name}“?`,
@@ -478,10 +512,22 @@ const views = {
   home: ({ computer, devices, need }) => {
     const date = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: "medium" });
     const row = (d) => {
-      const note = [t.since(date.format(d.paired_at * 1000)), d.sensitive && t.more].filter(Boolean).join(" · ");
       const remove = button(t.remove, () => confirm(d), "danger");
       remove.setAttribute("aria-label", t.removeOne(d.name));
-      return el("li", { className: "row" }, el("span", {}, d.name, el("small", {}, note)), remove);
+      // Takes effect at once, so what is shown is always what holds.
+      const permit = (permission, text) => {
+        const input = choice(`${permission}-${d.id}`, text, null, d.permissions.includes(permission));
+        input.oninput = ({ target }) => send({ do: "permit", device: d.id, permission, allowed: target.checked });
+        input.lastChild.dataset.now = "";
+        return input;
+      };
+      const about = el("span", {}, d.name, el("small", {}, t.since(date.format(d.paired_at * 1000))));
+      const allowed = Object.entries(t.permissions).map(([permission, text]) => permit(permission, text));
+      return el(
+        "li",
+        {},
+        el("details", { id: `phone-${d.id}`, className: "more phone" }, el("summary", { className: "row" }, about), ...allowed, el("div", { className: "row" }, remove)),
+      );
     };
     const problem = { input: t.needInput, network: t.needNetwork, firewall: t.needFirewall }[need];
     return [
@@ -527,7 +573,7 @@ function render(state) {
   if (what === shown.what) return;
   const same = shown.kind === view;
   // What a person has set or opened, and where they are, stays.
-  const kept = same ? [...main.querySelectorAll("input")].filter((i) => i.checked !== i.defaultChecked || i.value !== i.defaultValue).map((i) => [i.id, i.checked, i.value]) : [];
+  const kept = same ? [...main.querySelectorAll("input")].filter((i) => i.dataset.now === undefined && (i.checked !== i.defaultChecked || i.value !== i.defaultValue)).map((i) => [i.id, i.checked, i.value]) : [];
   // By what it says, because others may appear before it.
   const name = (e) => e.id || e.textContent;
   const focus = same && main.contains(document.activeElement) && name(document.activeElement);

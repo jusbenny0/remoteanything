@@ -146,6 +146,36 @@ h1:focus {
   border-top: 1px solid var(--soft);
 }
 
+.phone > summary {
+  padding: 8px 0;
+  color: inherit;
+  font-weight: 400;
+  list-style: none;
+}
+
+.phone > summary::-webkit-details-marker {
+  display: none;
+}
+
+.phone > summary::after {
+  flex: none;
+  width: 9px;
+  height: 9px;
+  margin: 0 8px;
+  border: solid var(--ink-2);
+  border-width: 0 2px 2px 0;
+  content: "";
+  transform: rotate(45deg);
+}
+
+.phone[open] > summary::after {
+  transform: rotate(225deg);
+}
+
+.phone .danger {
+  flex: none;
+}
+
 .row input[type="checkbox"] {
   flex: none;
   width: 24px;
