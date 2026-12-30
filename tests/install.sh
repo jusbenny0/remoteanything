@@ -22,7 +22,7 @@ export REMOTEANYTHING_ETC="$work/etc" REMOTEANYTHING_UINPUT="$work/uinput" XDG_S
 mkdir -p "$work/etc" "$HOME" "$TMPDIR" "$work/release" "$work/remoteanything/bin"
 
 # A release whose programs only say their name.
-for p in remoteanythingd ractl remoteanything-mcp; do
+for p in remoteanythingd ractl remoteanything-mcp remoteanything; do
     printf '#!/bin/sh\necho %s$1\n' $p | sed 's/\$1/${1:+ 9.8.7}/' >"$work/remoteanything/bin/$p"
     chmod +x "$work/remoteanything/bin/$p"
 done
@@ -37,6 +37,7 @@ installed() { [ -e "$HOME/.local/bin/ractl" ]; }
 piped
 check "from a pipe, the download is installed" 'grep -q "^Downloading" "$work/out" && [ "$("$HOME/.local/bin/ractl")" = ractl ]'
 check "with the setup and the service" '[ -x "$HOME/.local/bin/remoteanything-setup" ] && grep -q "$HOME/.local/bin/remoteanythingd" "$XDG_CONFIG_HOME/systemd/user/remoteanything.service"'
+check "and an entry in the menu of applications" 'grep -qx "Exec=\"$HOME/.local/bin/remoteanything\" --pair" "$HOME/.local/share/applications/remoteanything.desktop" && [ -s "$HOME/.local/share/icons/hicolor/scalable/apps/remoteanything.svg" ]'
 check "it says how to call the programs" 'grep -q "$HOME/.local/bin/ractl instead" "$work/out"'
 check "nothing temporary stays" '[ -z "$(ls -A "$TMPDIR")" ]'
 piped --prefix "$work/other place"
@@ -63,6 +64,26 @@ sh "$work/remoteanything/install.sh" --no-start >"$work/out"
 check "an unpacked release downloads nothing" 'installed && ! grep -q Downloading "$work/out"'
 rm -r "$HOME/.local"
 
+# In front of a desktop the window does the rest, elsewhere the terminal.
+printf '#!/bin/sh\nexit\n' >"$work/stand-in/pkexec"; cp "$work/stand-in/pkexec" "$work/stand-in/nmcli"
+printf '#!/bin/sh\necho "opened $*" >"%s"\n' "$work/window" >"$work/stand-in/setsid"
+chmod +x "$work/stand-in/pkexec" "$work/stand-in/nmcli" "$work/stand-in/setsid"
+desktop() {
+    rm -f "$work/window" "$work/systemctl"
+    (unset DISPLAY SSH_CONNECTION
+    env PATH="$work/stand-in:$PATH" REMOTEANYTHING_ETC="$work/etc" REMOTEANYTHING_UINPUT="$work/out" "$@" >"$work/out" 2>&1 </dev/null)
+    sleep 0.2
+}
+desktop WAYLAND_DISPLAY=wayland-0 sh "$work/remoteanything/install.sh"
+check "with a desktop the window opens" 'grep -q "opened $HOME/.local/bin/remoteanything$" "$work/window"'
+check "and the agent and the icon run" 'grep -q "restart remoteanything.service remoteanything-tray.service" "$work/systemctl"'
+check "what it says fits a small terminal" '[ "$(wc -l <"$work/out")" -le 6 ] && ! grep -q "ractl" "$work/out"'
+desktop WAYLAND_DISPLAY= sh "$work/remoteanything/install.sh"
+check "without one the terminal asks as before" '[ ! -e "$work/window" ] && grep -q "^ractl" "$work/out" && ! grep -q tray "$work/systemctl"'
+desktop WAYLAND_DISPLAY=wayland-0 SSH_CONNECTION=x sh "$work/remoteanything/install.sh"
+check "over SSH too" '[ ! -e "$work/window" ] && grep -q "^ractl" "$work/out"'
+desktop WAYLAND_DISPLAY=wayland-0 sh "$work/remoteanything/install.sh" --terminal
+check "and when asked for" '[ ! -e "$work/window" ] && grep -q "^ractl" "$work/out"'
 # Updates: each version has its own directory, and the one before stays.
 lib=$HOME/.local/lib/remoteanything
 again() { sh "$work/remoteanything/install.sh" --no-start >"$work/out" 2>&1; }

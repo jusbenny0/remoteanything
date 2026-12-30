@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the archive that install.sh downloads. Runs in a clean Ubuntu 22.04, so
+# Builds the archive that install.sh downloads, and the packages. Runs in a clean Ubuntu 22.04, so
 # that the programs also work with older C libraries (glibc 2.35 and newer):
 #
 #   docker run --rm -v "$PWD:/src" \
@@ -12,7 +12,7 @@ cd "$(dirname "$0")/.."
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get -qq update
-apt-get -qq install -y --no-install-recommends ca-certificates curl gcc libc6-dev libxkbcommon-dev >/dev/null
+apt-get -qq install -y --no-install-recommends ca-certificates curl gcc libc6-dev libxkbcommon-dev rpm >/dev/null
 # Named exactly, so that every build of a tag uses the same Rust.
 rust=1.100.1 rustup=1.29.4
 sum=dd881cd289f588cae10e098b675fe77e2dc66cba7246a2ef2381f33a0f363c13
@@ -28,7 +28,7 @@ cargo build --release --locked --workspace
 out=target/release-files name=remoteanything-x86_64-linux
 top=/tmp/remoteanything
 mkdir -p "$out" "$top/bin"
-for p in remoteanythingd ractl remoteanything-mcp; do
+for p in remoteanythingd ractl remoteanything-mcp remoteanything; do
     cp "$CARGO_TARGET_DIR/release/$p" "$top/bin/"
 done
 cp -r install.sh uninstall.sh LICENSE README.md docs packaging examples "$top/"
@@ -49,5 +49,6 @@ printf '{"version": "%s", "sha256": "%s", "setup": %s}\n' \
     "$(sha256sum <"$out/$name.tar.gz" | cut -c 1-64)" \
     "$(sed -n 's/^level=//p' packaging/remoteanything-setup)" >"$out/$name.json"
 (cd "$out" && sha256sum "$name.tar.gz" >"$name.tar.gz.sha256")
+sh scripts/packages.sh "$top" "$out"
 [ -z "${OWNER-}" ] || chown -R "$OWNER" "$out"
 ls -l "$out"

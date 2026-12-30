@@ -1,29 +1,31 @@
 #!/bin/sh
-# Installs RemoteAnything for the current user and shows the pairing code.
+# Installs RemoteAnything for the current user and opens its window, which does
+# the rest. Without a desktop, or with --terminal, the questions come here.
 #
-#   install.sh [--build] [--prefix DIR] [--no-start]
+#   install.sh [--build] [--prefix DIR] [--no-start] [--terminal]
 #
 # Takes the programs from bin/ next to this script. Without them it downloads the
 # latest release, checks its sum and goes on with the install.sh in there. With
 # --build it builds the source it lies in. Only `remoteanything-setup`, called at
-# the end, may ask for the administrator password.
+# the end or by the window, may ask for the administrator password.
 
 # The braces make the shell read all of it before it starts, so that a broken
 # download does nothing.
 {
 set -eu
 
-prefix=$HOME/.local start=yes build=no
+prefix=$HOME/.local start=yes build=no terminal=no
 while [ $# -gt 0 ]; do
     case $1 in
         --build) build=yes ;;
         --prefix) prefix=$2; shift ;;
         --no-start) start=no ;;
-        *) echo "usage: install.sh [--build] [--prefix DIR] [--no-start]" >&2; exit 2 ;;
+        --terminal) terminal=yes ;;
+        *) echo "usage: install.sh [--build] [--prefix DIR] [--no-start] [--terminal]" >&2; exit 2 ;;
     esac
     shift
 done
-programs="remoteanythingd ractl remoteanything-mcp"
+programs="remoteanythingd ractl remoteanything-mcp remoteanything"
 project=https://github.com/jusbenny0/remoteanything
 fail() { printf '%s\n' "$@" >&2; exit 1; }
 has() { command -v "$1" >/dev/null 2>&1; }
@@ -55,6 +57,7 @@ download() {
     tar -xzf "$work/$name" -C "$work"
     set -- --prefix "$prefix"
     [ "$start" = yes ] || set -- "$@" --no-start
+    [ "$terminal" = no ] || set -- "$@" --terminal
     [ -x "$work/remoteanything/bin/remoteanythingd" ] || fail "The download holds no programs. Nothing was installed."
     # The questions need the terminal, not the pipe this script came from.
     if [ ! -t 0 ] && (: </dev/tty) 2>/dev/null; then
@@ -64,6 +67,12 @@ download() {
     fi
 }
 
+say_path() {
+    case :$PATH: in
+        *":$prefix/bin:"*) ;;
+        *) echo "Your shell does not look there yet. Until it does, write $prefix/bin/ractl instead of ractl." ;;
+    esac
+}
 newer() { [ "$(printf '%s\n' "$1" "$2" | sort -V | head -n 1)" = "$1" ]; }
 
 # Everything the build needs, before it starts. Installs nothing.
@@ -163,11 +172,13 @@ done
 install -m 755 "$here/packaging/remoteanything-setup" "$new/bin/remoteanything-setup"
 install -m 755 "$here/uninstall.sh" "$new/bin/remoteanything-uninstall"
 # Whole or not at all: the disk may be full.
-unit=$units/remoteanything.service
-sed "s|@BINDIR@|$prefix/bin|" "$here/packaging/remoteanything.service" >"$unit.new" || {
-    rm -rf "${unit:?}.new" "${new:?}"
-    fail "The service cannot be written to $units. Nothing was changed."
-}
+services="remoteanything.service remoteanything-tray.service"
+for unit in $services; do
+    sed "s|@BINDIR@|$prefix/bin|" "$here/packaging/$unit" >"$units/$unit.new" || {
+        rm -rf "${units:?}/remoteanything.service.new" "${units:?}/remoteanything-tray.service.new" "${new:?}"
+        fail "The service cannot be written to $units. Nothing was changed."
+    }
+done
 # Everything is on the disk before anything leads to it, also after a power cut.
 sync -f "$new/bin" "$units" 2>/dev/null || sync
 new=${new##*/} old=$(readlink "$lib/current" || true)
@@ -177,24 +188,37 @@ for p in $programs remoteanything-setup remoteanything-uninstall; do
     [ "$(readlink "$prefix/bin/$p")" = "../lib/remoteanything/current/bin/$p" ] ||
         link "../lib/remoteanything/current/bin/$p" "$prefix/bin/$p"
 done
-mv -f "$unit.new" "$unit"
+for unit in $services; do mv -f "$units/$unit.new" "$units/$unit"; done
 # Only the version from before stays.
 for dir in "$lib"/*; do
     case ${dir##*/} in current | "$new" | "$old") ;; *) [ ! -d "$dir/bin" ] || rm -rf "$dir" ;; esac
 done
 cp -r "$here/examples/remotes" "$prefix/share/remoteanything/"
-echo "Installed into $prefix/bin, remoteanything-uninstall removes it again"
-case :$PATH: in
-    *":$prefix/bin:"*) ;;
-    *) echo "Your shell does not look there yet. Until it does, write $prefix/bin/ractl instead of ractl." ;;
-esac
+# The menu of applications looks only here, whatever the prefix is.
+data=${XDG_DATA_HOME:-$HOME/.local/share}
+mkdir -p "$data/applications" "$data/icons/hicolor/scalable/apps"
+sed "s|@BINDIR@/remoteanything|\"$prefix/bin/remoteanything\"|" "$here/packaging/remoteanything.desktop" >"$data/applications/remoteanything.desktop"
+install -m 644 "$here/packaging/remoteanything.svg" "$data/icons/hicolor/scalable/apps/remoteanything.svg"
+echo "Installed into $prefix/bin, remoteanything-uninstall removes it again."
 
-[ "$start" = yes ] || exit 0
-"$prefix/bin/remoteanything-setup" || echo "Skipped the system part. Run $prefix/bin/remoteanything-setup later." >&2
+[ "$start" = yes ] || { say_path; exit 0; }
 # An update that was cut off ends with this version.
 rm -f "${units:?}/remoteanything-update.service" "${units:?}/graphical-session.target.wants/remoteanything-update.service"
 systemctl --user daemon-reload
-systemctl --user enable remoteanything.service
+# The window needs a desktop in front of the person, not one far away.
+if [ "$terminal" = no ] && [ -n "${WAYLAND_DISPLAY-}${DISPLAY-}" ] && [ -z "${SSH_CONNECTION-}" ] && has pkexec; then
+    systemctl --user --quiet enable remoteanything.service remoteanything-tray.service
+    systemctl --user restart remoteanything.service remoteanything-tray.service
+    echo "Running, now and after every login."
+    echo
+    echo "The rest is in the window that opens now: your home network and the phone."
+    echo "Later you find it in the menu of applications as RemoteAnything."
+    setsid "$prefix/bin/remoteanything" >/dev/null 2>&1 </dev/null &
+    exit 0
+fi
+say_path
+"$prefix/bin/remoteanything-setup" || echo "Skipped the system part. Run $prefix/bin/remoteanything-setup later." >&2
+systemctl --user --quiet enable remoteanything.service
 systemctl --user restart remoteanything.service
 sleep 1
 "$prefix/bin/ractl" doctor || true
