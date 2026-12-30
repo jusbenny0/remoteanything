@@ -103,6 +103,7 @@ async fn run(args: Args, dirs: Dirs) -> Result<()> {
         () = server::listen(app.clone()) => {}
         () = app.updates.watch() => {}
         () = end => {}
+        () = app.quit.notified() => {}
     }
     app.desk.close().await;
     for socket in [dirs.host_socket(), dirs.agent_socket()] {

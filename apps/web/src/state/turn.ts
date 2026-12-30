@@ -17,8 +17,26 @@ export const isLast = (turn: Turn): boolean => waiting.at(-1) === turn;
 export function enqueue(job: () => unknown, uses: readonly string[] = []): Turn {
   const turn = { uses };
   waiting.push(turn);
-  queue = queue.then(job).catch(() => {}).then(() => void waiting.shift());
+  queue = queue.then(caughtUp).then(job).catch(() => {}).then(() => leave(turn));
   return turn;
+}
+
+const leave = (turn: Turn): void => void waiting.splice(waiting.indexOf(turn), 1);
+
+/** What was sent already and has to be done in another way, before all that waits. */
+let again: Promise<unknown> = Promise.resolve();
+
+export function enqueueFirst<T>(job: () => Promise<T>): Promise<T> {
+  const turn = { uses: [] };
+  waiting.unshift(turn);
+  const done = again.then(job);
+  again = done.catch(() => {}).then(() => leave(turn));
+  return done;
+}
+
+/** Until nothing has to be done again. */
+export async function caughtUp(): Promise<void> {
+  for (let before; before !== again; ) await (before = again);
 }
 
 /**

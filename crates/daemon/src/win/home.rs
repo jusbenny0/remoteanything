@@ -37,6 +37,11 @@ impl HomeNetworks {
         HomeNetworks { path: config.join("home-networks") }
     }
 
+    /// There is no such choice here yet.
+    pub fn refuses_tailscale(&self) -> bool {
+        false
+    }
+
     /// Interfaces that are in a home network right now, or why there is none.
     pub async fn interfaces(&mut self) -> Result<BTreeSet<String>, String> {
         let file = files::read_optional(&self.path).map_err(|e| e.to_string())?.unwrap_or_default();

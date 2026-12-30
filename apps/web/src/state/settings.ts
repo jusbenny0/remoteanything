@@ -1,9 +1,12 @@
+import type { Colour } from "./colours.ts";
 import { read, write } from "./storage.ts";
 import { Value } from "./value.ts";
 
 export interface Settings {
   language: "auto" | "en" | "cs";
   theme: "auto" | "light" | "dark";
+  /** Of everything that has no colour of its own. */
+  colour: Colour;
   /** Multiplies the way of the finger, 0.4 to 5. */
   pointerSpeed: number;
   /** The same for pointing with the phone. It goes with `pointerSpeed`. */
@@ -27,6 +30,7 @@ export interface Settings {
 const DEFAULTS: Settings = {
   language: "auto",
   theme: "auto",
+  colour: "blue",
   pointerSpeed: 2,
   airSpeed: 1.4,
   scrollSpeed: 1,

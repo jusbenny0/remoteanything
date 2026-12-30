@@ -15,6 +15,8 @@ pub use linux::computer;
 #[cfg(windows)]
 pub use windows::computer;
 
+#[derive(serde::Serialize)]
+#[serde(rename_all = "snake_case")]
 pub enum Level {
     Ok,
     /// Works, but something is limited.
@@ -22,30 +24,33 @@ pub enum Level {
     Problem,
 }
 
+#[derive(serde::Serialize)]
 pub struct Finding {
     pub level: Level,
+    /// Names what was found, for programs that say it in other words.
+    pub key: &'static str,
     pub text: String,
     /// Commands that solve it.
     pub fix: Vec<String>,
 }
 
-fn ok(text: impl Into<String>) -> Finding {
-    Finding { level: Level::Ok, text: text.into(), fix: vec![] }
+fn ok(key: &'static str, text: impl Into<String>) -> Finding {
+    Finding { level: Level::Ok, key, text: text.into(), fix: vec![] }
 }
 
-fn note(text: impl Into<String>, fix: &[&str]) -> Finding {
-    Finding { level: Level::Note, text: text.into(), fix: fix.iter().map(|s| s.to_string()).collect() }
+fn note(key: &'static str, text: impl Into<String>, fix: &[&str]) -> Finding {
+    Finding { level: Level::Note, key, text: text.into(), fix: fix.iter().map(|s| s.to_string()).collect() }
 }
 
-fn problem(text: impl Into<String>, fix: &[&str]) -> Finding {
-    Finding { level: Level::Problem, ..note(text, fix) }
+fn problem(key: &'static str, text: impl Into<String>, fix: &[&str]) -> Finding {
+    Finding { level: Level::Problem, ..note(key, text, fix) }
 }
 
 /// Checks from another computer why `address` cannot be reached.
 pub async fn reach(address: &str) -> Finding {
     let target = match tokio::net::lookup_host(address).await.ok().and_then(|mut a| a.next()) {
         Some(t) => t,
-        None => return problem(format!("{address} is not an address in the form host:port"), &[]),
+        None => return problem("reach", format!("{address} is not an address in the form host:port"), &[]),
     };
     let attempt = tokio::net::TcpStream::connect(target);
     match tokio::time::timeout(Duration::from_secs(4), attempt).await {
@@ -53,11 +58,16 @@ pub async fn reach(address: &str) -> Finding {
             Ok(c) => {
                 let name = c.server_name.clone();
                 c.close().await;
-                ok(format!("{address} answers as {name:?}"))
+                ok("reach", format!("{address} answers as {name:?}"))
             }
-            Err(e) => problem(format!("something else than RemoteAnything answers on {address}: {e:#}"), &[]),
+            Err(e) => problem(
+                "reach",
+                format!("something else than RemoteAnything answers on {address}: {e:#}"),
+                &[],
+            ),
         },
         Ok(Err(e)) if e.kind() == ErrorKind::ConnectionRefused => problem(
+            "reach",
             format!("{target} is reachable, but the agent is not running there or uses another port"),
             &["ractl doctor   # on that computer"],
         ),
@@ -67,17 +77,19 @@ pub async fn reach(address: &str) -> Finding {
             if net::is_tailscale(target.ip()) {
                 return if tail {
                     problem(
+                        "reach",
                         format!(
                             "{target} does not answer over Tailscale: that computer is off, disconnected from Tailscale, or its firewall blocks it"
                         ),
                         &["tailscale ping <computer>"],
                     )
                 } else {
-                    problem("Tailscale is off on this device", &["sudo tailscale up"])
+                    problem("reach", "Tailscale is off on this device", &["sudo tailscale up"])
                 };
             }
             if !own.iter().any(|ip| same_network(*ip, target.ip())) {
                 return problem(
+                    "reach",
                     format!(
                         "{target} is in a different network than this device; join the same Wi-Fi or use Tailscale"
                     ),
@@ -85,10 +97,13 @@ pub async fn reach(address: &str) -> Finding {
                 );
             }
             match result {
-                Ok(Err(e)) if e.kind() != ErrorKind::TimedOut => {
-                    problem(format!("{target} cannot be reached, the computer is probably off: {e}"), &[])
-                }
+                Ok(Err(e)) if e.kind() != ErrorKind::TimedOut => problem(
+                    "reach",
+                    format!("{target} cannot be reached, the computer is probably off: {e}"),
+                    &[],
+                ),
                 _ => problem(
+                    "reach",
                     format!(
                         "{target} is in this network but ignores the connection: its firewall blocks it, or the Wi-Fi separates devices from each other"
                     ),

@@ -1,0 +1,17 @@
+[Unit]
+Description=RemoteAnything icon next to the clock
+PartOf=graphical-session.target
+After=graphical-session.target
+# Longer than it takes to go back from a version that does not work.
+StartLimitIntervalSec=300
+StartLimitBurst=10
+
+[Service]
+ExecStart=@BINDIR@/remoteanything --tray
+# The window outlives the icon.
+KillMode=process
+Restart=on-failure
+RestartSec=15
+
+[Install]
+WantedBy=graphical-session.target

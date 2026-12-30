@@ -27,7 +27,7 @@ pub fn is_on() -> bool {
     }
 }
 
-/// Of this very program file.
+/// Of this very program file, or of the window next to it, which starts the agent.
 pub fn set(on: bool) -> std::io::Result<()> {
     let forget = |key| match unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, key, NAME) } {
         ERROR_SUCCESS | ERROR_FILE_NOT_FOUND => Ok(()),
@@ -37,7 +37,13 @@ pub fn set(on: bool) -> std::io::Result<()> {
     if !on {
         return forget(RUN);
     }
-    let line = wide(format!("\"{}\"", std::env::current_exe()?.display()));
+    let me = std::env::current_exe()?;
+    let window = me.with_file_name("remoteanything.exe");
+    let line = match window.is_file() {
+        true => format!("\"{}\" --tray", window.display()),
+        false => format!("\"{}\"", me.display()),
+    };
+    let line = wide(line);
     let size = (line.len() * 2) as u32;
     let set =
         unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, RUN, NAME, REG_SZ.0, Some(line.as_ptr().cast()), size) };

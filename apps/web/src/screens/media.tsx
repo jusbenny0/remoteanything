@@ -37,7 +37,7 @@ export function Media() {
       ) : (
         known && <p class="nothing">{text.nothingPlays}</p>
       )}
-      <div class="tool-keys">
+      <div class="tool-keys joined">
         {player && <Order player={player} />}
         {session.has("audio") && session.allows("audio") && <Output />}
       </div>
