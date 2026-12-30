@@ -1,6 +1,6 @@
 {
   "name": "remoteanything-web",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -11,7 +11,8 @@
     "test": "node --test \"test/unit/*.test.ts\"",
     "e2e": "node --test --test-concurrency=2 \"test/e2e/*.test.ts\"",
     "window": "../../tests/window.sh",
-    "agent": "node test/agent/main.ts"
+    "agent": "node test/agent/main.ts",
+    "readme": "node test/e2e/readme.ts"
   },
   "dependencies": {
     "@noble/curves": "^2.5.2",

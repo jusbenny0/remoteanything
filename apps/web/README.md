@@ -10,6 +10,7 @@ npm run build   # dist, which is committed
 npm run e2e     # against dist; once: npx playwright-core install chromium firefox
 npm run agent   # serves dist with a stand-in agent, prints the address
 node test/e2e/pictures.ts   # every screen, in test/output
+npm run readme  # the picture of the README, in docs/images; again when the look changes
 ```
 
 Preact renders the screens, because lists and forms keep changing while the
