@@ -19,6 +19,14 @@ const DEVICES: Record<string, BrowserContextOptions> = {
 
 const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
   mouse: async () => {},
+  keyboard: async (page) => {
+    await page.getByRole("button", { name: /^(Keyboard|Klávesnice)$/ }).click();
+    await page.keyboard.type("Tak zítra v osm u nádraží, ten vlak jede jenom jednou");
+  },
+  "keyboard-whole": async (page) => {
+    await page.getByRole("button", { name: /^(Keyboard|Klávesnice)$/ }).click();
+    await page.getByRole("button", { name: /Whole|Celá/ }).click();
+  },
   menu: async (page) => {
     const button = page.locator(".menu-button");
     if (await button.isVisible()) await button.click();
@@ -29,6 +37,9 @@ const SCREENS: Record<string, (page: Page) => Promise<unknown>> = {
     await page.getByRole("button", { name: /Settings|Nastavení/ }).click();
   },
 };
+
+/** The screens above change settings; each one begins with none. */
+const RESET = () => localStorage.clear();
 
 const wanted = process.argv[2] ?? "";
 const browser = await launch("chromium");
@@ -42,6 +53,7 @@ for (const [device, options] of Object.entries(DEVICES)) {
     const phone = await Phone.open(browser, { ...options, colorScheme, locale });
     await phone.pair();
     for (const screen of names) {
+      await phone.page.evaluate(RESET);
       await phone.page.goto("about:blank");
       await phone.page.goto(phone.address);
       await phone.page.locator(".dock").waitFor();

@@ -11,6 +11,8 @@ export interface Settings {
   naturalScroll: boolean;
   mouseButtons: boolean;
   vibration: boolean;
+  /** Draw a whole keyboard instead of using the one of the phone. */
+  fullKeyboard: boolean;
 }
 
 const DEFAULTS: Settings = {
@@ -21,6 +23,7 @@ const DEFAULTS: Settings = {
   naturalScroll: true,
   mouseButtons: true,
   vibration: true,
+  fullKeyboard: false,
 };
 
 export const settings = new Value<Settings>({ ...DEFAULTS, ...read<Partial<Settings>>("settings") });

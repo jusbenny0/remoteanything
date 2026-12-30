@@ -1,10 +1,10 @@
 import { read, write } from "./storage.ts";
 import { Value } from "./value.ts";
 
-export type Place = "mouse";
+export type Place = "mouse" | "keyboard";
 export type Overlay = "menu" | "computer" | "settings" | "status";
 
-const PLACES: readonly Place[] = ["mouse"];
+const PLACES: readonly Place[] = ["mouse", "keyboard"];
 
 /** Where the person is. It lives in the fragment, so that a bookmark can open it. */
 export const place = new Value<Place>(parse(location.hash) ?? parse(read<string>("place") ?? "") ?? "mouse");

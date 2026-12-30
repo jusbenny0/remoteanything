@@ -1,7 +1,9 @@
+import type { Place } from "../state/route.ts";
 import { go, place } from "../state/route.ts";
 import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { tick } from "./feel.ts";
+import type { IconName } from "./icon.tsx";
 import { Icon } from "./icon.tsx";
 
 /** One touch away from anywhere. */
@@ -10,6 +12,9 @@ export function Dock() {
   const here = useValue(place);
   return (
     <nav class="dock">
+      <div class="dock-places">
+        <Entry to="keyboard" icon="keyboardFill" label={text.keyboard} />
+      </div>
       <button
         type="button"
         class="dock-mouse"
@@ -21,5 +26,21 @@ export function Dock() {
         <Icon name="mouse" />
       </button>
     </nav>
+  );
+}
+
+function Entry({ to, icon, label }: { to: Place; icon: IconName; label: string }) {
+  const here = useValue(place) === to;
+  return (
+    <button
+      type="button"
+      class="dock-place"
+      aria-current={here ? "page" : undefined}
+      onPointerDown={() => tick()}
+      onClick={() => go(to)}
+    >
+      <Icon name={icon} />
+      {label}
+    </button>
   );
 }

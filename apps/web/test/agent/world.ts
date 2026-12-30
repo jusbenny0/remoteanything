@@ -6,6 +6,8 @@ export class World {
   name = "studio";
   /** What a text field in the focused window would contain. */
   typed = "";
+  /** Characters that no keyboard layout has. */
+  unwritable: RegExp | null = null;
   pointer = { x: 0, y: 0 };
   /** Keys and buttons that were still down when a connection ended. */
   heldAtEnd: string[] = [];
@@ -33,6 +35,7 @@ export class World {
         this.pointer.y += request.dy;
         return null;
       case "text.type":
+        if (this.unwritable?.test(request.text)) throw new Failure("unsupported_text");
         this.typed += request.text;
         return null;
       case "key.event":

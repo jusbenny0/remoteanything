@@ -64,7 +64,8 @@ dd {
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -178,6 +179,36 @@ button {
   padding: var(--gap) var(--edge) var(--edge);
 }
 
+.dock-places {
+  flex: 1;
+  display: flex;
+  padding: 4px;
+  border-radius: 30px;
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.dock-place {
+  flex: 1;
+  height: 52px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 26px;
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
+.dock-place[aria-current] {
+  color: var(--accent);
+}
+
+.dock-place:active {
+  background: var(--key-down);
+}
+
 .dock-mouse {
   flex: none;
   width: 60px;
@@ -262,6 +293,110 @@ button {
 .mouse-button:active {
   background: var(--key-down);
   box-shadow: none;
+}
+
+/* Keyboard */
+
+.keyboard {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.writing-pad {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+}
+
+.writing {
+  position: relative;
+  flex: 0 1 auto;
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  font-size: 1.5rem;
+}
+
+.writing textarea {
+  flex: 0 1 auto;
+  width: 100%;
+  min-height: 56px;
+  resize: none;
+  border: 0;
+  outline: 0;
+  border-radius: 0;
+  padding: 8px 20px;
+  background: none;
+  caret-color: var(--accent);
+}
+
+.writing-hint {
+  position: absolute;
+  inset: auto 20px 14px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+.keys {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  width: 100%;
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 8px;
+}
+
+.keys.full {
+  flex: 1;
+  max-width: 1100px;
+  max-height: 640px;
+  margin: auto auto 0;
+}
+
+.key-row {
+  display: flex;
+  gap: 6px;
+}
+
+.full .key-row {
+  flex: 1;
+}
+
+.key {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: var(--key);
+  box-shadow: var(--shadow);
+  font-size: 1.125rem;
+  touch-action: none;
+}
+
+.full .key {
+  min-height: 36px;
+}
+
+.key.word {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.key:active {
+  background: var(--key-down);
+  box-shadow: none;
+}
+
+.key[aria-pressed] {
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* Menu */
@@ -568,7 +703,26 @@ code {
     padding: var(--edge) var(--edge) var(--edge) var(--gap);
   }
 
+  .dock-places {
+    flex-direction: column;
+  }
+
+  .dock-place {
+    width: 68px;
+  }
+
   .mouse-buttons {
     margin-bottom: var(--edge);
+  }
+
+  .keyboard {
+    padding: 8px 0 8px 56px;
+  }
+}
+
+/* The keyboard of the phone is open on a phone on its side. */
+@media (max-height: 260px) {
+  .dock {
+    display: none;
   }
 }

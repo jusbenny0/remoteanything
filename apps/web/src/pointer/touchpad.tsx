@@ -51,6 +51,8 @@ function attach(surface: HTMLElement): () => void {
     gestures.cancel();
     lift(event);
   });
+  // A text field that is being written into keeps the keyboard of the phone open.
+  on("mousedown", (event) => event.preventDefault());
   on("contextmenu", (event) => event.preventDefault());
   // The page in front of a real mouse or touchpad.
   on("wheel", (event) => {
