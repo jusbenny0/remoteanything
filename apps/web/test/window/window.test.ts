@@ -202,8 +202,29 @@ test("a phone is connected, found again and removed", async () => {
   await more("Pixel 8");
   assert.equal(await files.isChecked(), false);
   assert.equal(await p.getByRole("checkbox", { name: "Myš a klávesnice" }).isChecked(), true);
+  // The sensitive ones come after the others, below a heading, and say what they give.
+  const order = await p.locator("details[open] :is(input, h2)").evaluateAll((all) => all.map((e) => (e.tagName === "H2" ? "—" : e.id.split("-")[0])));
+  assert.equal(order.join(" "), "input media audio power launch windows processes wake — files clipboard screen command http edit links update");
+  assert.equal(await p.locator("details[open] label small").count(), 9, "a sentence for the mouse and each sensitive one");
+  await p.locator("details[open]").getByText("může na počítači udělat totéž co člověk u něj, tedy i změnit práva").waitFor();
   await look(p, "10-prava");
+  // A sensitive one is only given after a second press in the same row.
+  const give = p.getByRole("button", { name: "Povolit: Soubory" });
+  await files.press("Space");
+  await give.waitFor();
+  assert.equal(await p.evaluate(() => document.activeElement?.textContent), "Zrušit", "Enter gives nothing");
+  await p.getByRole("heading", { name: "Citlivá práva" }).evaluate((e) => e.scrollIntoView());
+  await look(p, "11-prava-potvrzeni");
+  // A change of another phone draws the list again, and the question stays.
+  computer.ctl("allow", computer.ctl("devices").match(/^(\S+)  Tablet/m)?.[1] ?? "", "screen");
+  await wait(2500);
+  assert.ok(await give.isVisible());
+  await p.getByRole("button", { name: "Zrušit: Soubory" }).click();
+  await files.waitFor();
+  assert.equal(await files.isChecked(), false);
+  assert.doesNotMatch(computer.ctl("devices"), /Pixel.*files/, "ticking alone gives nothing");
   await files.click();
+  await give.click();
   await until(() => /Pixel.*files/.test(computer.ctl("devices")), "the permission");
   assert.doesNotMatch(computer.ctl("devices"), /Pixel.*(clipboard|screen)/, "only that one");
   await p.getByRole("checkbox", { name: "Myš a klávesnice" }).press("Space");
@@ -341,6 +362,26 @@ test("an agent that was ended is shown and can be started", async () => {
   await look(p, "6-nebezi");
   await press(p, "Spustit");
   await title(p, "studio");
+});
+
+test("on Windows another port is told, because the firewall does not let it in", async () => {
+  computer = new Computer("en_US.UTF-8");
+  await computer.agent();
+  computer.open();
+  const p = await page("about:blank");
+  await p.addInitScript(() => {
+    const parse = JSON.parse;
+    JSON.parse = (text: string) => {
+      const state = parse(text);
+      if (state.network) state.network.unopened = 9001;
+      return state;
+    };
+  });
+  await p.goto(await computer.address());
+  await title(p, "Connect a phone");
+  await press(p, "Cancel");
+  await press(p, "Network");
+  await p.getByText("RemoteAnything uses 9001. Allow that port in the firewall yourself.").waitFor();
 });
 
 test("the page about the network", async () => {

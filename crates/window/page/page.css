@@ -172,8 +172,25 @@ h1:focus {
   transform: rotate(225deg);
 }
 
+.phone > h2 {
+  margin: 0;
+  padding: 24px 0 8px;
+}
+
 .phone .danger {
   flex: none;
+}
+
+.unsure {
+  flex-wrap: wrap;
+}
+
+.unsure > :first-child {
+  flex: 1 0 100%;
+}
+
+.group .unsure .main {
+  background: var(--accent);
 }
 
 .row input[type="checkbox"] {

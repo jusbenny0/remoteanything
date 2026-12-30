@@ -57,6 +57,8 @@ every login and opens the window at the end.
   Windows. It adds one rule to the firewall, `RemoteAnything`: TCP port 9797, only
   for the agent, only in networks marked as private. Without it the rest is
   installed, but the firewall keeps phones out. An update does not ask again.
+  If you set another `port` in `config.toml`, allow that one in the firewall
+  yourself; the window reminds you under Network.
 - **Removing** in the settings of Windows ends the programs and deletes them, the
   entry in Start, the start at login and, after the same question, the rule. It
   asks whether to delete paired phones and settings too.

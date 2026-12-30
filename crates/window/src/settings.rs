@@ -112,6 +112,12 @@ pub fn check(wanted: &Wanted) -> Result<()> {
     Ok(())
 }
 
+/// The port, if the installer for Windows left it closed: its rule is for the usual
+/// one, see `packaging/windows/setup.iss`.
+pub fn unopened(windows: bool, port: u16) -> Option<u16> {
+    (windows && port != remoteanything_protocol::DEFAULT_PORT).then_some(port)
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Tailscale {
     /// `missing`, `login`, `off` or `running`.
@@ -172,6 +178,12 @@ mod tests {
 
     fn wanted(port: u16, everywhere: bool, search: bool) -> Wanted {
         Wanted { port, everywhere, search, tailscale: true, home: vec![], forget: vec![] }
+    }
+
+    #[test]
+    fn only_another_port_on_windows_is_left_closed() {
+        assert_eq!(unopened(true, 9001), Some(9001));
+        assert_eq!((unopened(true, 9797), unopened(false, 9001)), (None, None));
     }
 
     fn write(config: &Path, wanted: &Wanted) -> Result<bool> {

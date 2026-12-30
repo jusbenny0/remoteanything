@@ -79,6 +79,8 @@ struct Setup {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 struct Network {
     settings: Settings,
+    /// A port that the firewall of Windows does not let in by itself.
+    unopened: Option<u16>,
     plan: Option<Plan>,
     tailscale: Tailscale,
     /// Where the agent listens now, without this computer itself.
@@ -265,9 +267,10 @@ impl Window {
         let settings = settings::load(&self.dirs.config)?;
         let (plan, tailscale) = tokio::join!(setup::plan(), settings::tailscale());
         let listening = agent::status(&self.dirs).await.map(|s| reachable(&s)).unwrap_or_default();
+        let unopened = settings::unopened(cfg!(windows), settings.port);
         self.change(|s| {
             let findings = s.network.take().and_then(|n| n.findings);
-            s.network = Some(Network { settings, plan, tailscale, listening, findings });
+            s.network = Some(Network { settings, unopened, plan, tailscale, listening, findings });
         });
         let findings = settings::doctor(self.root.as_deref()).await?;
         self.change(|s| {
