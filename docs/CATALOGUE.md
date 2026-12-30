@@ -78,13 +78,16 @@ VLC starts with volume, full screen, play/pause and two ten-second jumps.
 Expand it for playlist, subtitles, audio tracks, playback speed, sync and
 frame controls.
 
-**Focused apps.** On Plasma, a remote for one program brings its window to the
+**One program.** On Plasma, a remote for one program brings its window to the
 front before it presses a key, and presses nothing when the program is not
-running. Other desktops do not tell about windows: there, keys always go to the
-focused one. The same holds everywhere for web pages, which cannot be told from
-others in a browser: YouTube, Netflix and Disney+, Prime Video, Vimeo, Stremio
-Web, Teams web, Google Slides and the slide clicker. It also holds for Minecraft
-and JRiver Media Center. Focus these first. Use the documented default keymap. Number
+running. Other desktops do not tell about windows, and a web page cannot be told
+from others in a browser: YouTube, Netflix and Disney+, Prime Video, Vimeo,
+Stremio Web, Teams web, Google Slides and the slide clicker. These, Minecraft
+and JRiver Media Center have to be focused first.
+
+**Focused apps.** There, keys always go to the focused window. Application IDs are
+suggestion hints. They cannot select a tab or focus an app. Focus a web
+video before using its keys. Use the documented default keymap. Number
 and punctuation keys assume a US layout unless the file says otherwise.
 Enable Emulate Numpad for Blender views. Assign the three Discord bindings
 listed in its file. Keep only one VLC instance open when mixing shortcuts
