@@ -206,6 +206,10 @@ pub enum Request {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         value: Option<Value>,
     },
+    /// Brings the window that the keys of a remote go to in front, before the
+    /// phone types there itself. Does nothing for a remote without `focus`.
+    #[serde(rename = "remotes.aim")]
+    RemotesAim { remote: String },
     /// Saves a remote, new or in place of one that this device saved. The answer
     /// tells whether it works at once or waits for approval on the computer.
     #[serde(rename = "remotes.save")]

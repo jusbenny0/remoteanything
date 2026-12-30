@@ -23,6 +23,8 @@ export interface Panel {
   /** Performs a control; `null` while the computer is away. */
   run(control: string, value?: Value): Promise<void>;
   state: RemoteState | null;
+  /** The keyboard is about to open from this remote. */
+  keyboard(): void;
 }
 
 const FIRST_REPEAT = 420;
@@ -66,7 +68,7 @@ export function ControlView({ of, panel, main = false }: { of: Face; panel: Pane
         </div>
       );
     case "keyboard":
-      return <OpenKeyboard />;
+      return <OpenKeyboard panel={panel} />;
     case "now_playing":
       return <Playing prefix={of.player ?? ""} />;
     default:
@@ -214,10 +216,13 @@ function Shown({ of, panel }: { of: Of<"value">; panel: Panel }) {
   );
 }
 
-function OpenKeyboard() {
+function OpenKeyboard({ panel }: { panel: Panel }) {
   const text = useText();
   return (
-    <button type="button" class="control" aria-label={text.keyboard} onClick={() => visit("keyboard")}>
+    <button type="button" class="control" aria-label={text.keyboard} onClick={() => {
+      visit("keyboard");
+      panel.keyboard();
+    }}>
       <Sign icon="keyboard" label={text.keyboard} />
     </button>
   );

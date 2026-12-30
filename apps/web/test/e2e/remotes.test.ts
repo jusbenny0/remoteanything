@@ -489,6 +489,19 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       assert.equal(runs()[0]?.value, "vlaky");
     });
 
+    test("the keyboard of a remote asks for its window, and says once that it is not running", async () => {
+      await phone.pair("#remote/browser");
+      await button("Keyboard").click();
+      await phone.asked((log) => log.some((r) => r.type === "remotes.aim" && r.remote === "browser"), "the window");
+
+      phone.agent.refuses.set("remotes.aim", "not_found");
+      await phone.page.goto(`${phone.address}/#remote/browser`);
+      await button("Keyboard").click();
+      await phone.page.getByText("The program is not running.").waitFor();
+      await button("Keyboard").waitFor();
+      assert.equal(await phone.page.getByText("The program is not running.").count(), 1);
+    });
+
     test("a held button repeats, and a key is held as long as its button", async () => {
       await phone.pair("#remote/video");
       const { page, agent } = phone;

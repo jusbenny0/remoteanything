@@ -278,6 +278,10 @@ impl Remotes {
                     let mut summary = l.remote.summary(l.approved);
                     summary.unreviewed = l.unreviewed;
                     summary.own = l.author.is_some_and(|author| author == device);
+                    // The browser in front would bring up all pages at once.
+                    if l.ready && ready::is_page(&id) {
+                        summary.apps.retain(|app| !ready::is_browser(app));
+                    }
                     if l.approved {
                         summary.missing_programs = missing_programs(&l.remote);
                     }

@@ -1262,6 +1262,23 @@
           ]
         },
         {
+          "description": "Brings the window that the keys of a remote go to in front, before the\nphone types there itself. Does nothing for a remote without `focus`.",
+          "type": "object",
+          "properties": {
+            "remote": {
+              "type": "string"
+            },
+            "type": {
+              "type": "string",
+              "const": "remotes.aim"
+            }
+          },
+          "required": [
+            "type",
+            "remote"
+          ]
+        },
+        {
           "description": "Saves a remote, new or in place of one that this device saved. The answer\ntells whether it works at once or waits for approval on the computer.",
           "type": "object",
           "properties": {

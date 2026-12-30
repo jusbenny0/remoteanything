@@ -34,9 +34,22 @@ const PROGRAMS: [(&str, &[&str]); 3] =
 const PAGES: [&str; 7] =
     ["google-slides", "netflix-disney", "prime-video", "stremio", "teams", "vimeo", "youtube"];
 
-/// Browsers that show those pages, but do not take all keys of the remote
-/// `browser`.
-const OTHER_BROWSERS: [&str; 1] = ["org.kde.falkon"];
+/// What a ready-made remote did before it was made to do less: the same keys
+/// for fewer applications, or a control less. A person who approved that has
+/// approved this too, so approvals and links stay.
+const NARROWED: [(&str, &str); 11] = [
+    ("anki", "b1:7affa895df1a22703185a94d51f81a085d87ab36042f75bc1fdc994788f7bd00"),
+    ("browser", "b1:1c239f19c97eabebfceee3ad7344c9e1a8a00ad8b85e83576dcf5d0d663d1b90"),
+    ("google-slides", "b1:22fd0b5e32073d7228be228484bf15159f0e5a488a320358ae1d8aebcbab9260"),
+    ("impress", "b1:9db532ff8868ea1fc019d9758ea799f41b0e67c94439c4a0d37b2a709f0846f1"),
+    ("netflix-disney", "b1:17ce7f34458daf4080f10be118680d2d3fe755011f621f3aab296b9ea1b5de3c"),
+    ("okular", "b1:1841a32858e5921a9fe416780be5f3acf61ef1e68789a1b188f8c8face5e7b21"),
+    ("prime-video", "b1:a7a813b38f6bef617c94f0138cdd5f26929dddbff321b14067ff178f0b701f8d"),
+    ("stremio", "b1:3ef5e41b523fdcb946bd6fb04db3dac78b022c96a789eaa796711494aae19f15"),
+    ("teams", "b1:ef73d96a1649edd9cff09736922cc3c910dfe4d8c08d5282463ea5ae648c55a2"),
+    ("vimeo", "b1:888ec1b4767159231574290becf88b8b7c21fc4d942bcc3d0423a5f5d1330436"),
+    ("youtube", "b1:867e25e433bd8b08597ee1da15a21bddbaa2d313366c1748dba08817dee012d1"),
+];
 
 /// Programs that start Minecraft; the game itself has no desktop file.
 const MINECRAFT: [&str; 6] = [
@@ -130,8 +143,10 @@ static ALL: LazyLock<BTreeMap<String, Supplied>> = LazyLock::new(|| {
     let read = |toml: &&'static str| {
         let remote = Remote::from_toml(toml).expect("tests check every file");
         let behaviour = behaviour(&remote);
-        let earlier = EARLIER.lines().filter_map(|line| line.split_once(' '));
-        let earlier = earlier.filter(|(b, _)| *b == behaviour).map(|(_, text)| text).collect();
+        let narrowed = NARROWED.iter().find(|(id, _)| *id == remote.id).map(|(_, before)| *before);
+        let lines = EARLIER.lines().filter_map(|line| line.split_once(' '));
+        let texts = lines.filter(|(b, _)| *b == behaviour || Some(*b) == narrowed).map(|(_, text)| text);
+        let earlier = texts.chain(narrowed).collect();
         (remote.id.clone(), Supplied { remote, toml, behaviour, earlier })
     };
     texts.iter().map(read).collect()
@@ -143,6 +158,15 @@ pub fn find(id: &str) -> Option<&'static Supplied> {
 
 pub fn ids() -> impl Iterator<Item = &'static str> {
     ALL.keys().map(String::as_str)
+}
+
+/// A remote for a web page. No browser tells which page it shows.
+pub fn is_page(id: &str) -> bool {
+    PAGES.contains(&id)
+}
+
+pub fn is_browser(app: &str) -> bool {
+    app.ends_with("falkon") || find("browser").is_some_and(|r| r.remote.apps.contains(app))
 }
 
 pub fn is_template(id: &str) -> bool {
@@ -176,11 +200,6 @@ impl Found {
         self.apps.iter().any(|id| remote.apps.iter().any(|app| id == app || is_snap_of(id, app)))
     }
 
-    fn has_browser(&self) -> bool {
-        find("browser").is_some_and(|r| self.has_app(&r.remote))
-            || OTHER_BROWSERS.iter().any(|app| self.apps.contains(*app))
-    }
-
     fn is_desktop(&self, name: &str) -> bool {
         self.desktop.split(':').any(|d| d.eq_ignore_ascii_case(name))
     }
@@ -202,7 +221,8 @@ impl Found {
             "jriver" => (!starts_on_path("mediacenter")).then_some("mediacenter"),
             "brightness" => (!has_device("/sys/class/backlight", "")).then_some("backlight"),
             "disc" => (!has_device("/sys/class/block", "sr")).then_some("optical drive"),
-            id if PAGES.contains(&id) => (!self.has_browser()).then_some("browser"),
+            // A browser, or the program of the page itself.
+            id if is_page(id) => find(id).is_some_and(|r| !self.has_app(&r.remote)).then_some("browser"),
             _ => None,
         }
     }
@@ -214,7 +234,7 @@ impl Found {
         let programs = PROGRAMS.iter().find(|(id, _)| *id == remote.id).map(|(_, names)| *names);
         let absent = programs.filter(|names| !names.iter().any(|name| on_path(name)));
         names.extend(absent.map(|names| names.join(" / ")));
-        if programs.is_none() && !remote.apps.is_empty() && !self.has_app(remote) {
+        if programs.is_none() && !is_page(&remote.id) && !remote.apps.is_empty() && !self.has_app(remote) {
             names.extend(remote.apps.iter().min_by_key(|app| app.len()).cloned());
         }
         names
@@ -225,9 +245,10 @@ impl Found {
     fn suggests(&self, remote: &Remote) -> bool {
         let has = |id| find(id).is_some_and(|r| self.has_app(&r.remote));
         let fits = match remote.id.as_str() {
-            "cmus" => true,
+            "cmus" | "youtube" => true,
+            // Too many to offer all of them to everybody with a browser.
+            id if is_page(id) => false,
             "slides" => !has("impress"),
-            "youtube" => self.has_browser(),
             "plasma-desktops" | "plasma-windows" => self.is_desktop("KDE"),
             "windows" | "workspaces" => self.is_desktop("GNOME"),
             "sway" => self.is_desktop("sway"),
@@ -463,6 +484,26 @@ mod tests {
         let lines: Vec<_> = EARLIER.lines().map(|line| line.split_once(' ').unwrap()).collect();
         assert!(lines.iter().all(|(b, text)| b.len() == 67 && b.starts_with("b1:") && text.len() == 64));
         assert_eq!(lines.len(), 144, "72 remotes in 2 versions");
+    }
+
+    #[test]
+    fn what_was_approved_before_it_was_narrowed_stays() {
+        for (id, before) in NARROWED {
+            let r = find(id).unwrap();
+            assert_ne!(r.behaviour, before, "{id}");
+            assert!(r.earlier.contains(&before), "{id}");
+            assert_eq!(r.earlier.len(), 3, "{id}: and both texts of earlier programs");
+        }
+    }
+
+    #[test]
+    fn pages_take_every_browser_and_are_offered_once() {
+        let browsers = &find("browser").unwrap().remote.apps;
+        for id in PAGES {
+            let r = &find(id).unwrap().remote;
+            assert!(r.focus && browsers.is_subset(&r.apps) && r.apps.iter().any(|a| is_browser(a)), "{id}");
+        }
+        assert_eq!(on(&["firefox"], ""), ["browser", "slides", "youtube"]);
     }
 
     fn on(apps: &[&str], desktop: &str) -> Vec<&'static str> {

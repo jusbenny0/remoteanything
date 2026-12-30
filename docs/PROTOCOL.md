@@ -189,6 +189,7 @@ cannot, they stay with the address they were opened from.
 | `remotes.list` | | `remotes` | |
 | `remotes.get` | `remote`, approved | `remote`: how it looks, without what it does | |
 | `remotes.run` | `remote`, `control` | `run` | everything the remote declares |
+| `remotes.aim` | `remote` | | `input` and everything the remote declares |
 
 ### Newer requests
 
