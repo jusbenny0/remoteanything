@@ -4,6 +4,10 @@
 //! computer. Approval is tied to the hash of the file, so any later change,
 //! whoever makes it, switches the remote off again. The hash also covers the
 //! user's own programs and scripts that the remote names.
+//!
+//! The remotes in `ready.rs` come with the program. One approval covers them
+//! all, but only as they are there: a file with the same ID takes its place and
+//! needs its own approval.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::os::unix::fs::MetadataExt;
@@ -12,12 +16,13 @@ use std::sync::Mutex;
 
 use anyhow::{Context, Result};
 use remoteanything_protocol::message::ErrorCode;
-use remoteanything_protocol::remote::{Remote, RemoteSummary, valid_id};
+use remoteanything_protocol::remote::{CatalogueEntry, Remote, RemoteSummary, valid_id};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 use crate::error::Failure;
 use crate::files;
+use crate::ready::{self, Ready};
 
 const MAX_BYTES: u64 = 256 * 1024;
 /// Drafts of one device that wait for approval.
@@ -39,9 +44,10 @@ pub struct Remotes {
     dir: PathBuf,
     path: PathBuf,
     approvals: Mutex<Approvals>,
+    ready: Ready,
 }
 
-/// A remote as read from disk, together with the state of its approval.
+/// A remote as read from disk or from the program, together with the state of its approval.
 pub struct Loaded {
     pub remote: Remote,
     pub toml: String,
@@ -49,28 +55,26 @@ pub struct Loaded {
     pub approved: bool,
     /// Files outside the definition that the hash covers.
     pub watched: Vec<String>,
+    /// Exactly as it comes with the program.
+    pub ready: bool,
 }
 
 fn hash(bytes: &[u8]) -> String {
     Sha256::digest(bytes).iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// Advisory only. Never run a program to check whether it is available.
-fn missing_programs(remote: &Remote) -> BTreeSet<String> {
-    let path = std::env::var_os("PATH").unwrap_or_default();
-    let mut names: BTreeSet<_> = remote
-        .commands()
-        .filter_map(|argv| argv.first())
-        .filter(|name| !name.contains('/'))
-        .cloned()
-        .collect();
-    names.retain(|name| {
-        !std::env::split_paths(&path).any(|dir| {
-            let file = dir.join(name);
-            file.is_file() && rustix::fs::access(&file, rustix::fs::Access::EXEC_OK).is_ok()
-        })
-    });
-    names
+/// Whether the agent could start this program. It never tries.
+pub fn on_path(name: &str) -> bool {
+    std::env::split_paths(&std::env::var_os("PATH").unwrap_or_default()).any(|dir| {
+        let file = dir.join(name);
+        file.is_file() && rustix::fs::access(&file, rustix::fs::Access::EXEC_OK).is_ok()
+    })
+}
+
+/// Advisory only.
+pub fn missing_programs(remote: &Remote) -> BTreeSet<String> {
+    let names = remote.commands().filter_map(|argv| argv.first());
+    names.filter(|name| !name.contains('/') && !on_path(name)).cloned().collect()
 }
 
 /// Files run by commands that this user, and so any program of the
@@ -132,7 +136,7 @@ impl Remotes {
             }
             None => Approvals::default(),
         };
-        Ok(Remotes { dir, path, approvals: Mutex::new(approvals) })
+        Ok(Remotes { dir, path, approvals: Mutex::new(approvals), ready: Ready::load(state)? })
     }
 
     pub fn get(&self, id: &str) -> Result<Loaded, Failure> {
@@ -144,9 +148,16 @@ impl Remotes {
             return Err(Failure::failed(format!("{} is too large", path.display())));
         }
         // Checked and used from memory, so the file cannot change in between.
-        let toml =
-            std::fs::read_to_string(&path).map_err(|_| Failure::not_found(format!("no remote {id:?}")))?;
-        let remote = Remote::from_toml(&toml).map_err(|e| Failure::failed(format!("remote {id:?}: {e}")))?;
+        let (toml, remote) = match (std::fs::read_to_string(&path), ready::find(id)) {
+            (Ok(toml), _) => {
+                let remote = Remote::from_toml(&toml);
+                (toml, remote.map_err(|e| Failure::failed(format!("remote {id:?}: {e}")))?)
+            }
+            (Err(e), Some(ready)) if e.kind() == std::io::ErrorKind::NotFound => {
+                (ready.toml.to_string(), ready.remote.clone())
+            }
+            _ => return Err(Failure::not_found(format!("no remote {id:?}"))),
+        };
         if remote.id != id {
             return Err(Failure::failed(format!("{id}.toml contains a remote called {:?}", remote.id)));
         }
@@ -156,18 +167,31 @@ impl Remotes {
             content += &format!("\n{:?} {}", path, stamp(path));
         }
         let hash = hash(content.as_bytes());
-        let watched = watched.iter().map(|p| p.display().to_string()).collect();
-        let approved = self.approvals.lock().unwrap().approved.get(id) == Some(&hash);
-        Ok(Loaded { remote, toml, hash, approved, watched })
+        let watched: Vec<String> = watched.iter().map(|p| p.display().to_string()).collect();
+        let ready = ready::find(id).is_some_and(|r| r.toml == toml);
+        let by_hash = self.approvals.lock().unwrap().approved.get(id) == Some(&hash);
+        let approved = match ready {
+            true if self.ready.is_off(id) => false,
+            // What a program of the user does, only the user can approve.
+            true => {
+                by_hash || watched.is_empty() && self.ready.allowed() == Some(true) && self.ready.is_on(id)
+            }
+            false => by_hash,
+        };
+        Ok(Loaded { remote, toml, hash, approved, watched, ready })
     }
 
     pub fn list(&self) -> Vec<RemoteSummary> {
-        let mut found: Vec<RemoteSummary> = std::fs::read_dir(&self.dir)
-            .into_iter()
-            .flatten()
-            .flatten()
-            .filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".toml")?.to_string()))
+        let files = std::fs::read_dir(&self.dir).into_iter().flatten().flatten();
+        let mut ids: BTreeSet<String> =
+            files.filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".toml")?.to_string())).collect();
+        ids.extend(ready::ids().map(str::to_string));
+        // Approved once, but the program has another version now.
+        let old =
+            |id: &str| self.approvals.lock().unwrap().approved.contains_key(id) && !self.ready.is_off(id);
+        ids.into_iter()
             .filter_map(|id| match self.get(&id) {
+                Ok(l) if l.ready && !l.approved && !old(&id) => None,
                 Ok(l) => {
                     let mut summary = l.remote.summary(l.approved);
                     if l.approved {
@@ -180,14 +204,82 @@ impl Remotes {
                     None
                 }
             })
-            .collect();
-        found.sort_by(|a, b| a.id.cmp(&b.id));
-        found
+            .collect()
+    }
+
+    /// Whether the person lets devices use the remotes that come with the
+    /// program. `None` until they were asked.
+    pub fn ready_allowed(&self) -> Option<bool> {
+        self.ready.allowed()
+    }
+
+    pub fn allow_ready(&self, allowed: bool) -> Result<(), Failure> {
+        self.ready.allow(allowed)
+    }
+
+    pub fn need_ready(&self) -> Result<(), Failure> {
+        match self.ready.allowed() {
+            Some(true) => Ok(()),
+            _ => Err(Failure::unavailable("ready-made remotes are off, see `ractl catalogue`")),
+        }
+    }
+
+    /// The remotes that come with the program and can be used as they are.
+    /// Those of which the person has another version are left out.
+    pub fn catalogue(&self) -> Vec<CatalogueEntry> {
+        let usable = ready::ids().filter(|id| !ready::is_template(id));
+        let loaded = usable.filter_map(|id| self.get(id).ok()).filter(|l| l.ready);
+        loaded
+            .map(|l| {
+                let on = l.approved || l.watched.is_empty() && self.ready.is_on(&l.remote.id);
+                let missing_programs = self.ready.missing(&l.remote);
+                let summary = l.remote.summary(on);
+                CatalogueEntry {
+                    id: summary.id,
+                    name: summary.name,
+                    description: summary.description,
+                    translations: summary.translations,
+                    on,
+                    missing_programs,
+                }
+            })
+            .collect()
+    }
+
+    /// Turns a remote that comes with the program on or off for a device.
+    pub fn turn(&self, id: &str, on: bool) -> Result<(), Failure> {
+        self.need_ready()?;
+        if ready::find(id).is_none() {
+            return Err(Failure::not_found(format!("no ready-made remote {id:?}")));
+        }
+        if ready::is_template(id) {
+            let text = format!("remote {id:?} has to be filled in on the computer, see `ractl show {id}`");
+            return Err(Failure::unavailable(text));
+        }
+        let loaded = self.get(id)?;
+        if !loaded.ready {
+            let text = format!("the computer has its own version of the remote {id:?}");
+            return Err(Failure::new(ErrorCode::Forbidden, text));
+        }
+        let approved = || self.approvals.lock().unwrap().approved.get(id) == Some(&loaded.hash);
+        if on && !loaded.watched.is_empty() && !approved() {
+            let text = format!(
+                "remote {id:?} runs {}, which any program of the user can change; allow it on the \
+                 computer with `ractl approve {id}`",
+                loaded.watched.join(", ")
+            );
+            return Err(Failure::new(ErrorCode::NotApproved, text));
+        }
+        self.ready.turn(id, on)
     }
 
     /// Installs a file on behalf of the person at the computer.
     pub fn import(&self, toml: &str) -> Result<Loaded, Failure> {
         let remote = Remote::from_toml(toml).map_err(Failure::bad_request)?;
+        if self.get(&remote.id).is_ok_and(|l| l.ready && l.toml == toml) {
+            // A copy would stay behind when the program gets a newer version.
+            return self.get(&remote.id);
+        }
         let mut approvals = self.approvals.lock().unwrap();
         self.store(&mut approvals, &remote.id, toml, None, "")?;
         drop(approvals);
@@ -206,6 +298,10 @@ impl Remotes {
             Some(false) => {
                 let text =
                     format!("remote {:?} exists and belongs to somebody else, choose another id", remote.id);
+                return Err(Failure::new(ErrorCode::Forbidden, text));
+            }
+            None if ready::find(&remote.id).is_some() => {
+                let text = format!("remote {:?} comes with the program, choose another id", remote.id);
                 return Err(Failure::new(ErrorCode::Forbidden, text));
             }
             None if self.waiting(&approvals, author) >= MAX_DRAFTS => {
@@ -298,11 +394,14 @@ impl Remotes {
             a.drafts.remove(id);
             a.authors.remove(id);
             a.approved.insert(id.to_string(), loaded.hash);
-        })
+        })?;
+        if self.ready.is_off(id) { self.ready.turn(id, true) } else { Ok(()) }
     }
 
     pub fn disable(&self, id: &str) -> Result<(), Failure> {
-        self.get(id)?;
+        if self.get(id)?.ready {
+            self.ready.turn(id, false)?;
+        }
         self.change(&mut self.approvals.lock().unwrap(), |a| {
             a.drafts.remove(id);
             a.authors.remove(id);
@@ -458,6 +557,52 @@ mod tests {
         r.disable("disabled").unwrap();
         remote.id = "disabled".into();
         assert!(r.create(&remote, "").is_err());
+    }
+
+    #[test]
+    fn the_person_decides_about_ready_made_remotes_too() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        let get = |r: &Remotes| r.get("projector").unwrap();
+        let listed = |r: &Remotes| r.list().into_iter().find(|s| s.id == "projector").map(|s| s.approved);
+        // One by one also without allowing all, as any other file.
+        assert!(!get(&r).approved && listed(&r).is_none());
+        r.approve("projector", &get(&r).hash).unwrap();
+        assert_eq!(listed(&store(dir.path())), Some(true));
+        r.disable("projector").unwrap();
+        assert!(!get(&r).approved && listed(&r).is_none());
+
+        r.allow_ready(true).unwrap();
+        assert!(!get(&r).approved, "it was turned off");
+        r.turn("projector", true).unwrap();
+        assert_eq!(listed(&store(dir.path())), Some(true));
+        r.disable("projector").unwrap();
+        assert!(!get(&store(dir.path())).approved);
+        r.approve("projector", &get(&r).hash).unwrap();
+        assert!(get(&r).approved);
+
+        // An unchanged copy would only miss later versions.
+        let toml = get(&r).toml;
+        assert!(r.import(&toml).unwrap().ready && !dir.path().join("projector.toml").exists());
+        let mine = r.import(&toml.replace("Projector", "Mine")).unwrap();
+        assert!(!mine.ready && !mine.approved);
+        assert_eq!(listed(&r), Some(false));
+        r.approve("projector", &mine.hash).unwrap();
+        r.allow_ready(false).unwrap();
+        assert!(get(&r).approved && get(&r).remote.name == "Mine");
+    }
+
+    #[test]
+    fn another_version_of_a_ready_made_remote_waits_again() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        r.approve("projector", &r.get("projector").unwrap().hash).unwrap();
+        // As if an older program had approved an older text.
+        r.approvals.lock().unwrap().approved.insert("projector".into(), "old".into());
+        assert_eq!(r.list().iter().map(|s| s.approved).collect::<Vec<_>>(), [false]);
+        r.allow_ready(true).unwrap();
+        r.turn("projector", true).unwrap();
+        assert!(r.get("projector").unwrap().approved, "one yes covers later versions");
     }
 
     #[test]

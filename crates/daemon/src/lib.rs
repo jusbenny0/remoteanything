@@ -27,6 +27,7 @@ pub mod pairing;
 pub mod power;
 pub mod process;
 pub mod processes;
+pub mod ready;
 pub mod remotes;
 pub mod runlog;
 pub mod screen;

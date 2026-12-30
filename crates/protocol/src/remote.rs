@@ -525,6 +525,25 @@ pub struct RemoteSummary {
     pub translations: Translations,
 }
 
+/// A remote that comes with the agent.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
+pub struct CatalogueEntry {
+    pub id: String,
+    pub name: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub description: String,
+    /// Of the name and the description.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub translations: Translations,
+    /// Whether devices can use it now.
+    pub on: bool,
+    /// Commands that are not there, and the application if none that the
+    /// remote is for is installed.
+    #[serde(default, skip_serializing_if = "BTreeSet::is_empty")]
+    pub missing_programs: BTreeSet<String>,
+}
+
 impl Action {
     pub fn permission(&self) -> Option<Permission> {
         Some(match self {

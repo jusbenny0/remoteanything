@@ -43,8 +43,6 @@ for p in $programs; do
 done
 install -m 755 "$here/packaging/remoteanything-setup" "$prefix/bin/remoteanything-setup"
 cp -r "$here/examples/remotes" "$prefix/share/remoteanything/"
-mkdir -p "$prefix/share/remoteanything/catalogue"
-cp "$here"/remotes/*.toml "$prefix/share/remoteanything/catalogue/"
 sed "s|@BINDIR@|$prefix/bin|" "$here/packaging/remoteanything.service" >"$units/remoteanything.service"
 echo "Installed into $prefix/bin"
 
