@@ -5,6 +5,10 @@
 //! whoever makes it, switches the remote off again. The hash also covers the
 //! user's own programs and scripts that the remote names.
 //!
+//! A remote that a device saved needs no approval as long as it does only what
+//! this device may do by itself at that moment, and nothing that starts a
+//! program, opens an address or changes the power. See `obstacles`.
+//!
 //! The remotes in `ready.rs` come with the program. One approval covers them
 //! all, but only as they are there: a file with the same ID takes its place and
 //! needs its own approval. Devices can turn them on and off, except those that
@@ -14,30 +18,35 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use anyhow::{Context, Result};
-use remoteanything_protocol::message::ErrorCode;
+use remoteanything_protocol::message::{ErrorCode, Permission};
 use remoteanything_protocol::remote::{CatalogueEntry, Remote, RemoteSummary, valid_id};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
+use crate::devices::Devices;
 use crate::error::Failure;
 use crate::files;
 use crate::ready::{self, Ready};
 
 const MAX_BYTES: u64 = 256 * 1024;
-/// Drafts of one device that wait for approval.
-const MAX_DRAFTS: usize = 50;
+/// Remotes that one device, or all assistants together, can have saved.
+const MAX_SAVED: usize = 100;
+/// All that a remote may use without anybody looking at it on the computer.
+const HARMLESS: [Permission; 4] =
+    [Permission::Input, Permission::Media, Permission::Audio, Permission::Windows];
 
 #[derive(Default, Clone, Serialize, Deserialize)]
 struct Approvals {
     /// Remote ID to the approved hash.
     approved: BTreeMap<String, String>,
-    /// Drafts that nobody at the computer has touched, with the hash of the
-    /// text as an assistant or a device wrote it.
+    /// Remotes that nobody at the computer has changed or disabled, with the
+    /// hash of the text as an assistant or a device wrote it. Those of
+    /// assistants end with the approval.
     drafts: BTreeMap<String, String>,
-    /// Devices that wrote these drafts. Those of assistants are not here.
+    /// Devices that wrote these. Those of assistants are not here.
     #[serde(default)]
     authors: BTreeMap<String, String>,
 }
@@ -46,6 +55,7 @@ pub struct Remotes {
     dir: PathBuf,
     path: PathBuf,
     approvals: Mutex<Approvals>,
+    devices: Arc<Devices>,
     pub(crate) ready: Ready,
 }
 
@@ -55,12 +65,29 @@ pub struct Loaded {
     pub toml: String,
     pub hash: String,
     pub approved: bool,
+    /// Approved only because the device that saved it may do all this itself.
+    /// Assistants and links need more than that.
+    pub unreviewed: bool,
+    /// The device that saved it, unless somebody else changed or disabled it.
+    pub author: Option<String>,
     /// It would be approved if its application was installed.
     pub paused: bool,
     /// Files outside the definition that the hash covers.
     pub watched: Vec<String>,
     /// Exactly as it comes with the program.
     pub ready: bool,
+}
+
+/// What a remote needs. To bring a window to the front for its keys is not
+/// declared in the file; whoever approves it there reads that.
+fn needs(remote: &Remote) -> BTreeSet<Permission> {
+    let windows = remote.focus.then_some(Permission::Windows);
+    remote.permissions.iter().copied().chain(windows).collect()
+}
+
+/// Why a remote saved by a device with these permissions waits for approval.
+fn obstacles(remote: &Remote, own: &[Permission]) -> BTreeSet<Permission> {
+    needs(remote).into_iter().filter(|p| !HARMLESS.contains(p) || !own.contains(p)).collect()
 }
 
 fn hash(bytes: &[u8]) -> String {
@@ -139,7 +166,7 @@ fn stamp(path: &Path) -> String {
 }
 
 impl Remotes {
-    pub fn load(dir: PathBuf, state: &Path) -> Result<Remotes> {
+    pub fn load(dir: PathBuf, state: &Path, devices: Arc<Devices>) -> Result<Remotes> {
         let path = state.join("approvals.json");
         let approvals = match files::read_optional(&path)? {
             Some(b) => {
@@ -147,7 +174,7 @@ impl Remotes {
             }
             None => Approvals::default(),
         };
-        Ok(Remotes { dir, path, approvals: Mutex::new(approvals), ready: Ready::load(state)? })
+        Ok(Remotes { dir, path, approvals: Mutex::new(approvals), devices, ready: Ready::load(state)? })
     }
 
     pub fn get(&self, id: &str) -> Result<Loaded, Failure> {
@@ -173,6 +200,7 @@ impl Remotes {
             return Err(Failure::failed(format!("{id}.toml contains a remote called {:?}", remote.id)));
         }
         let mut content = hash(toml.as_bytes());
+        let own = content.clone();
         let watched = watched(&remote, &std::env::var_os("PATH").unwrap_or_default());
         for path in &watched {
             content += &format!("\n{:?} {}", path, stamp(path));
@@ -180,15 +208,35 @@ impl Remotes {
         let hash = hash(content.as_bytes());
         let watched: Vec<String> = watched.iter().map(|p| p.display().to_string()).collect();
         let ready = ready::find(id).is_some_and(|r| r.toml == toml);
-        let by_hash = self.approvals.lock().unwrap().approved.get(id) == Some(&hash);
+        let (by_hash, author) = {
+            let approvals = self.approvals.lock().unwrap();
+            // The content that was read here, not what the file may be by now.
+            let untouched = approvals.drafts.get(id) == Some(&own);
+            let author = approvals.authors.get(id).filter(|_| untouched).cloned();
+            (approvals.approved.get(id) == Some(&hash), author)
+        };
         let off = ready && self.ready.is_off(id);
         // What a program of the user does, only the user can approve.
         let allowed = ready && !off && watched.is_empty() && self.ready.allowed() == Some(true);
         let approved = !off && by_hash || allowed && self.ready.is_on(id);
-        Ok(Loaded { remote, toml, hash, approved, paused: allowed && !approved, watched, ready })
+        // Asked anew each time, so it ends with the permissions of the device.
+        let device = author.as_ref().filter(|_| !approved && !off).and_then(|a| self.devices.get(a));
+        let unreviewed = device.is_some_and(|d| {
+            d.permissions.contains(&Permission::Edit) && obstacles(&remote, &d.permissions).is_empty()
+        });
+        let paused = allowed && !approved;
+        let approved = approved || unreviewed;
+        Ok(Loaded { remote, toml, hash, approved, unreviewed, author, paused, watched, ready })
     }
 
-    pub fn list(&self) -> Vec<RemoteSummary> {
+    /// Why a remote of this device waits for approval, empty if it does not.
+    pub fn waits_for(&self, loaded: &Loaded) -> BTreeSet<Permission> {
+        let device = loaded.author.as_ref().filter(|_| !loaded.approved).and_then(|a| self.devices.get(a));
+        device.map_or_else(BTreeSet::new, |d| obstacles(&loaded.remote, &d.permissions))
+    }
+
+    /// As this device sees them; empty for the computer itself.
+    pub fn list(&self, device: &str) -> Vec<RemoteSummary> {
         let files = std::fs::read_dir(&self.dir).into_iter().flatten().flatten();
         let mut ids: BTreeSet<String> =
             files.filter_map(|e| Some(e.file_name().to_str()?.strip_suffix(".toml")?.to_string())).collect();
@@ -201,6 +249,8 @@ impl Remotes {
                 Ok(l) if l.ready && !l.approved && !old(&id) => None,
                 Ok(l) => {
                     let mut summary = l.remote.summary(l.approved);
+                    summary.unreviewed = l.unreviewed;
+                    summary.own = l.author.is_some_and(|author| author == device);
                     if l.approved {
                         summary.missing_programs = missing_programs(&l.remote);
                     }
@@ -327,13 +377,20 @@ impl Remotes {
 
     /// Stores a remote made by a device, or by an assistant if `author` is empty.
     /// It must not touch anything that somebody else wrote, or that a person
-    /// changed, approved or switched off.
+    /// changed or switched off. A device can replace what it saved also after the
+    /// approval, which belongs to the old content and ends.
     pub fn create(&self, remote: &Remote, author: &str) -> Result<Loaded, Failure> {
         remote.validate().map_err(Failure::bad_request)?;
         let toml = remote.to_toml().map_err(Failure::bad_request)?;
         let mut approvals = self.approvals.lock().unwrap();
         match self.untouched(&approvals, &remote.id, author)? {
-            Some(true) => {}
+            Some(true) => {
+                // The approval of the same content stays.
+                if approvals.drafts.get(&remote.id) == Some(&hash(toml.as_bytes())) {
+                    drop(approvals);
+                    return self.get(&remote.id);
+                }
+            }
             Some(false) => {
                 let text =
                     format!("remote {:?} exists and belongs to somebody else, choose another id", remote.id);
@@ -343,8 +400,8 @@ impl Remotes {
                 let text = format!("remote {:?} comes with the program, choose another id", remote.id);
                 return Err(Failure::new(ErrorCode::Forbidden, text));
             }
-            None if self.waiting(&approvals, author) >= MAX_DRAFTS => {
-                return Err(Failure::bad_request("too many remotes wait for approval"));
+            None if self.saved(&approvals, author) >= MAX_SAVED => {
+                return Err(Failure::bad_request("there are too many remotes, remove some"));
             }
             None => {}
         }
@@ -353,13 +410,13 @@ impl Remotes {
         self.get(&remote.id)
     }
 
-    /// Drafts of this author. A person may have deleted some of the files.
-    fn waiting(&self, approvals: &Approvals, author: &str) -> usize {
+    /// Remotes of this author. A person may have deleted some of the files.
+    fn saved(&self, approvals: &Approvals, author: &str) -> usize {
         let its = approvals.authors.iter().filter(|(_, a)| *a == author);
         its.filter(|(id, _)| self.dir.join(format!("{id}.toml")).exists()).count()
     }
 
-    /// Whether the file is still the draft of this author. `None` without a file.
+    /// Whether the file is still as this author saved it. `None` without a file.
     fn untouched(&self, approvals: &Approvals, id: &str, author: &str) -> Result<Option<bool>, Failure> {
         let file = files::read_optional(&self.dir.join(format!("{id}.toml"))).map_err(Failure::failed)?;
         let Some(bytes) = file else { return Ok(None) };
@@ -367,28 +424,29 @@ impl Remotes {
         Ok(Some(its && approvals.drafts.get(id) == Some(&hash(&bytes))))
     }
 
-    /// A draft of this device, complete.
+    /// A remote that this device saved, complete.
     pub fn draft(&self, id: &str, author: &str) -> Result<Remote, Failure> {
         let loaded = self.get(id)?;
         let approvals = self.approvals.lock().unwrap();
         if self.untouched(&approvals, id, author)? != Some(true) {
-            return Err(Failure::not_found(format!("this device has no draft {id:?}")));
+            return Err(Failure::not_found(format!("this device has no remote {id:?} of its own")));
         }
         Ok(loaded.remote)
     }
 
-    /// Deletes a draft of this device.
+    /// Deletes a remote that this device saved.
     pub fn remove(&self, id: &str, author: &str) -> Result<(), Failure> {
         // Also checks the ID, before it becomes a path.
         self.draft(id, author)?;
         let mut approvals = self.approvals.lock().unwrap();
         if self.untouched(&approvals, id, author)? != Some(true) {
-            return Err(Failure::not_found(format!("this device has no draft {id:?}")));
+            return Err(Failure::not_found(format!("this device has no remote {id:?} of its own")));
         }
         std::fs::remove_file(self.dir.join(format!("{id}.toml")))?;
         self.change(&mut approvals, |a| {
             a.drafts.remove(id);
             a.authors.remove(id);
+            a.approved.remove(id);
         })
     }
 
@@ -431,8 +489,10 @@ impl Remotes {
         }
         let mut approvals = self.approvals.lock().unwrap();
         self.change(&mut approvals, |a| {
-            a.drafts.remove(id);
-            a.authors.remove(id);
+            if loaded.author.is_none() {
+                a.drafts.remove(id);
+                a.authors.remove(id);
+            }
             a.approved.insert(id.to_string(), loaded.hash);
         })?;
         match self.ready.is_off(id) {
@@ -472,6 +532,8 @@ impl Remotes {
 
 #[cfg(test)]
 mod tests {
+    use remoteanything_protocol::local::Device;
+
     use super::*;
 
     const TOML: &str = r#"
@@ -483,7 +545,7 @@ mod tests {
     "#;
 
     fn store(dir: &Path) -> Remotes {
-        Remotes::load(dir.to_path_buf(), dir).unwrap()
+        Remotes::load(dir.to_path_buf(), dir, Devices::load(dir).unwrap().into()).unwrap()
     }
 
     #[test]
@@ -499,9 +561,9 @@ mod tests {
             ] }"#,
         );
         let loaded = r.import(&file).unwrap();
-        assert!(r.list()[0].missing_programs.is_empty());
+        assert!(r.list("")[0].missing_programs.is_empty());
         r.approve("demo", &loaded.hash).unwrap();
-        assert_eq!(r.list()[0].missing_programs, ["remoteanything-no-such-tool".to_string()].into());
+        assert_eq!(r.list("")[0].missing_programs, ["remoteanything-no-such-tool".to_string()].into());
     }
 
     #[test]
@@ -534,7 +596,156 @@ mod tests {
         assert!(!second.approved);
         r.approve("draft", &second.hash).unwrap();
         assert!(r.create(&remote, "").is_err(), "approved by a person");
-        assert_eq!(r.list().len(), 2);
+        assert_eq!(r.list("").len(), 2);
+    }
+
+    fn device(r: &Remotes, id: &str, permissions: &[Permission]) {
+        let (id, permissions) = (id.to_string(), permissions.to_vec());
+        r.devices
+            .add(Device { name: id.clone(), key: String::new(), id, permissions, paired_at: 0 })
+            .unwrap();
+    }
+
+    fn remote(head: &str, control: &str) -> Remote {
+        let toml =
+            format!("format = 1\nid = \"demo\"\nname = \"Demo\"\n{head}\n[[rows]]\ncontrols = [{control}]");
+        Remote::from_toml(&toml).unwrap()
+    }
+
+    fn button(action: &str) -> String {
+        format!("{{ type = \"button\", id = \"b\", label = \"B\", actions = [{action}] }}")
+    }
+
+    const KEY: &str = r#"{ do = "keys", keys = "a" }"#;
+
+    #[test]
+    fn what_a_device_may_do_itself_needs_no_approval() {
+        use Permission::*;
+        let works = |remote: &Remote, own: &[Permission]| {
+            let dir = tempfile::tempdir().unwrap();
+            let r = store(dir.path());
+            device(&r, "a", own);
+            let loaded = r.create(remote, "a").unwrap();
+            assert_eq!(loaded.approved, loaded.unreviewed);
+            assert_eq!(loaded.approved, r.waits_for(&loaded).is_empty());
+            loaded.approved
+        };
+        let with = |permission: &str, action: &str| {
+            remote(&format!("permissions = [\"{permission}\"]"), &button(action))
+        };
+        let all = Permission::ALL;
+        for (permission, action) in [
+            ("input", KEY),
+            ("input", r#"{ do = "text", text = "ls\n" }"#),
+            ("media", r#"{ do = "media", command = "play_pause" }"#),
+            ("audio", r#"{ do = "volume", set = { delta = 0.1 } }"#),
+            ("windows", r#"{ do = "focus", app = "vlc" }"#),
+        ] {
+            let made = with(permission, action);
+            let own = made.permissions.first().copied().unwrap();
+            assert!(works(&made, &[own, Edit]), "{action}");
+            let others: Vec<_> = all.into_iter().filter(|p| *p != own).collect();
+            assert!(!works(&made, &others), "{action} without {permission}");
+        }
+        for (permission, action) in [
+            ("command", r#"{ do = "command", argv = ["true"] }"#),
+            ("command", r#"{ do = "script", interpreter = "sh", source = "true" }"#),
+            ("launch", r#"{ do = "launch", app = "vlc" }"#),
+            ("power", r#"{ do = "power", action = "lock" }"#),
+        ] {
+            assert!(!works(&with(permission, action), &all), "{action}");
+        }
+        let http = remote(
+            "permissions = [\"http\"]\nhttp_hosts = [\"a.example\"]",
+            &button(r#"{ do = "http", method = "GET", url = "http://a.example/" }"#),
+        );
+        assert!(!works(&http, &all));
+        // Runs without anybody pressing it.
+        let source = r#"{ type = "value", id = "v", state = { from = "command", argv = ["id"] } }"#;
+        assert!(!works(&remote("permissions = [\"command\"]", source), &all));
+        // Hidden behind `more`, behind another control, or only declared.
+        let mut hidden = remote("permissions = [\"input\"]", &button(KEY));
+        hidden.permissions.insert(Command);
+        assert!(!works(&hidden, &all));
+        hidden.rows.push(with("command", r#"{ do = "command", argv = ["true"] }"#).rows.remove(0));
+        hidden.rows[1].more = true;
+        let toggle = r#"{ type = "toggle", id = "t", label = "T", on = [{ do = "wait", ms = 1 }], off = [{ do = "command", argv = ["true"] }] }"#;
+        hidden.rows[1].controls = remote("permissions = [\"command\"]", toggle).rows.remove(0).controls;
+        assert!(!works(&hidden, &all));
+        hidden.permissions.remove(&Command);
+        assert!(hidden.validate().is_err(), "it has to be declared");
+        // Keys for a certain window move windows too.
+        let mut aimed = remote("permissions = [\"input\"]\napps = [\"vlc\"]", &button(KEY));
+        assert!(works(&aimed, &[Input, Edit]));
+        aimed.focus = true;
+        assert!(!works(&aimed, &[Input, Edit]) && works(&aimed, &[Input, Windows, Edit]));
+    }
+
+    #[test]
+    fn the_trust_ends_with_the_permission_and_with_any_change() {
+        use Permission::*;
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        device(&r, "a", &[Input, Edit]);
+        let mut made = remote("permissions = [\"input\"]", &button(KEY));
+        r.create(&made, "a").unwrap();
+        let works = || r.get("demo").unwrap().approved;
+        for lost in [Input, Edit] {
+            r.devices.permit("a", &[lost], false).unwrap();
+            assert!(!works(), "{lost:?}");
+            r.devices.permit("a", &[lost], true).unwrap();
+            assert!(works());
+        }
+        r.devices.remove("a").unwrap();
+        assert!(!works());
+        device(&r, "a", &[Input, Edit, Command]);
+        assert!(works());
+        // The hash belongs to what was saved, so a file changed later waits.
+        let path = dir.path().join("demo.toml");
+        let text = std::fs::read_to_string(&path).unwrap();
+        std::fs::write(&path, text.replace("\"a\"", "\"b\"")).unwrap();
+        assert!(!works() && r.create(&made, "a").is_err());
+        std::fs::write(&path, &text).unwrap();
+        assert!(works());
+        // A command waits, also under another name, and what was there ends.
+        made.permissions.insert(Command);
+        let waits = r.create(&made, "a").unwrap();
+        assert!(!waits.approved && r.waits_for(&waits) == BTreeSet::from([Command]));
+        // The same content that an assistant writes waits too.
+        made.permissions.remove(&Command);
+        made.id = "other".into();
+        assert!(!r.create(&made, "").unwrap().approved);
+    }
+
+    #[test]
+    fn a_device_keeps_its_remote_after_the_approval_but_not_the_approval() {
+        use Permission::*;
+        let dir = tempfile::tempdir().unwrap();
+        let r = store(dir.path());
+        device(&r, "a", &[Input, Edit]);
+        let mut made =
+            remote("permissions = [\"command\"]", &button(r#"{ do = "command", argv = ["true"] }"#));
+        let approve = || r.approve("demo", &r.get("demo").unwrap().hash).unwrap();
+        r.create(&made, "a").unwrap();
+        approve();
+        let loaded = r.create(&made, "a").unwrap();
+        assert!(loaded.approved && !loaded.unreviewed, "the same content");
+        assert!(r.create(&made, "b").is_err() && r.remove("demo", "b").is_err());
+        assert!(r.list("a")[0].own && !r.list("b")[0].own && !r.list("")[0].own);
+        made.name = "Renamed".into();
+        assert!(!r.create(&made, "a").unwrap().approved);
+        approve();
+        r.remove("demo", "a").unwrap();
+        assert!(!r.create(&made, "a").unwrap().approved, "the approval was removed too");
+        // What is switched off at the computer stays off.
+        let keys = remote("permissions = [\"input\"]", &button(KEY));
+        assert!(r.create(&keys, "a").unwrap().unreviewed);
+        r.disable("demo").unwrap();
+        assert!(!r.get("demo").unwrap().approved && !store(dir.path()).get("demo").unwrap().approved);
+        assert!(r.create(&keys, "a").is_err() && r.remove("demo", "a").is_err());
+        // An approval makes it one that everything may use.
+        approve();
+        assert!(!r.get("demo").unwrap().unreviewed);
     }
 
     #[test]
@@ -551,10 +762,13 @@ mod tests {
         assert!(r.get("demo").is_err() && r.remove("../demo", "a").is_err());
 
         let loaded = r.create(&remote, "a").unwrap();
-        r.approve("demo", &loaded.hash).unwrap();
+        r.disable("demo").unwrap();
         assert!(r.draft("demo", "a").is_err() && r.remove("demo", "a").is_err());
-        assert!(r.create(&remote, "a").is_err());
-        for i in 0..MAX_DRAFTS {
+        assert!(r.create(&remote, "a").is_err(), "switched off by a person");
+        let text = loaded.toml.replace("hi", "ho");
+        r.import(&text).unwrap();
+        assert!(r.create(&remote, "a").is_err(), "written by a person");
+        for i in 0..MAX_SAVED {
             remote.id = format!("d{i}");
             r.create(&remote, "a").unwrap();
         }
@@ -615,7 +829,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let r = store(dir.path());
         let get = |r: &Remotes| r.get("projector").unwrap();
-        let listed = |r: &Remotes| r.list().into_iter().find(|s| s.id == "projector").map(|s| s.approved);
+        let listed = |r: &Remotes| r.list("").into_iter().find(|s| s.id == "projector").map(|s| s.approved);
         // One by one also without allowing all, as any other file.
         assert!(!get(&r).approved && listed(&r).is_none());
         r.approve("projector", &get(&r).hash).unwrap();
@@ -681,7 +895,7 @@ mod tests {
         r.approve("projector", &r.get("projector").unwrap().hash).unwrap();
         // As if an older program had approved an older text.
         r.approvals.lock().unwrap().approved.insert("projector".into(), "old".into());
-        assert_eq!(r.list().iter().map(|s| s.approved).collect::<Vec<_>>(), [false]);
+        assert_eq!(r.list("").iter().map(|s| s.approved).collect::<Vec<_>>(), [false]);
         r.allow_ready(true).unwrap();
         r.turn("projector", true).unwrap();
         assert!(r.get("projector").unwrap().approved, "one yes covers later versions");

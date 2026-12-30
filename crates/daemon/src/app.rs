@@ -13,7 +13,7 @@ use futures_util::future::BoxFuture;
 use hyper::{Method, StatusCode};
 use remoteanything_protocol::local::{Device, LogEntry, Status};
 use remoteanything_protocol::message::{
-    ErrorCode, Permission, PowerAction, PowerReport, Reply, Request, RunReport,
+    ErrorCode, Permission, PowerAction, PowerReport, Reply, Request, RunReport, Saved,
 };
 use remoteanything_protocol::remote::{Action, Value};
 use remoteanything_protocol::{computer, handshake};
@@ -21,7 +21,7 @@ use tokio_util::sync::CancellationToken;
 
 use crate::admission::Admission;
 use crate::config::Config;
-use crate::controls::Controls;
+use crate::controls::{Controls, Usable};
 use crate::devices::Devices;
 use crate::error::Failure;
 use crate::events::Known;
@@ -67,7 +67,7 @@ const MAX_ICON: u64 = 512 * 1024;
 pub struct App {
     pub config: Config,
     pub identity: Identity,
-    pub devices: Devices,
+    pub devices: Arc<Devices>,
     pub pairing: Arc<Pairing>,
     pub limiter: Limiter,
     pub input: InputHandle,
@@ -218,10 +218,11 @@ impl App {
     pub fn new(dirs: &Dirs, config: Config, input: InputHandle) -> Result<App> {
         let folders = Folders::new(config.folders.as_deref());
         dirs.create()?;
+        let devices = Arc::new(Devices::load(&dirs.state)?);
         Ok(App {
             identity: Identity::load_or_create(&dirs.state)?,
-            devices: Devices::load(&dirs.state)?,
-            remotes: Remotes::load(dirs.remotes(), &dirs.state)?,
+            remotes: Remotes::load(dirs.remotes(), &dirs.state, devices.clone())?,
+            devices,
             log: RunLog::new(&dirs.state),
             web: config.web.clone().map_or(web::Client::Embedded, web::Client::Directory),
             config,
@@ -516,13 +517,15 @@ impl App {
                 let result = self.remotes.create(&remote, &caller.device);
                 let outcome = result.as_ref().map(|_| remote.id.clone()).map_err(Clone::clone);
                 self.record(&caller, "remotes/save".into(), Instant::now(), &outcome);
-                result?;
-                Reply::Empty
+                self.check_links();
+                let loaded = result?;
+                Reply::Saved(Saved { approved: loaded.approved, waits_for: self.remotes.waits_for(&loaded) })
             }
             Request::RemotesRemove { remote } => {
                 let result = self.remotes.remove(&remote, &caller.device);
                 let outcome = result.as_ref().map(|()| remote).map_err(Clone::clone);
                 self.record(&caller, "remotes/remove".into(), Instant::now(), &outcome);
+                self.check_links();
                 result?;
                 Reply::Empty
             }
@@ -645,7 +648,7 @@ impl App {
                 brightness::set(level, delta).await?;
                 Reply::PowerState(self.power_state().await)
             }
-            Request::RemotesList => Reply::Remotes(self.remotes.list()),
+            Request::RemotesList => Reply::Remotes(self.remotes.list(&caller.device)),
             Request::RemotesGet { remote } => {
                 let loaded = self.remotes.get(&remote)?;
                 if !loaded.approved {
@@ -696,15 +699,21 @@ impl App {
         control: &str,
         value: Option<&Value>,
     ) -> Result<RunReport, Failure> {
-        let (control, apps) = self.control(caller, remote, control, value).await?;
+        let Usable { control, apps, unreviewed } = self.control(caller, remote, control, value).await?;
         let (actions, value) = control.actions_with(value).map_err(Failure::bad_request)?;
         let mut report = RunReport::default();
         for action in &actions {
             let step = async {
+                // The device that saved it may have lost a permission meanwhile.
+                if let Some(hash) = &unreviewed
+                    && !self.remotes.get(remote).is_ok_and(|now| now.approved && now.hash == *hash)
+                {
+                    return Err(not_approved(remote));
+                }
                 if let (Some(apps), Action::Keys { .. } | Action::Text { .. }) = (&apps, action) {
                     self.aim(apps).await?;
                 }
-                self.act(caller, action, value.as_deref()).await
+                self.act(caller, action, value.as_deref(), unreviewed.is_none()).await
             };
             let output =
                 step.await.map_err(|e| Failure::new(e.code, format!("step {}: {e}", report.steps + 1)))?;
@@ -715,7 +724,13 @@ impl App {
         Ok(report)
     }
 
-    async fn act(&self, caller: &Caller, action: &Action, value: Option<&str>) -> Result<String, Failure> {
+    async fn act(
+        &self,
+        caller: &Caller,
+        action: &Action,
+        value: Option<&str>,
+        reviewed: bool,
+    ) -> Result<String, Failure> {
         let nothing = |()| String::new();
         match action {
             Action::Keys { keys } => {
@@ -724,7 +739,7 @@ impl App {
             Action::Text { text } => {
                 self.input.perform(caller.owner, Input::Text(text.clone()), &caller.gone).await.map(nothing)
             }
-            Action::Focus { app } => self.focus(caller, app).await.map(nothing),
+            Action::Focus { app } => self.focus(caller, app, reviewed).await.map(nothing),
             Action::Media { command, player } => {
                 self.media.control(player.as_deref().map(Target::App), *command).await.map(nothing)
             }

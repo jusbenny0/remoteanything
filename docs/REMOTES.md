@@ -192,7 +192,8 @@ older than this field refuse a file that has it.
 ## Approval
 
 The [ready-made remotes](CATALOGUE.md) are allowed all at once, as they are. Any
-other remote runs only after a person approved it on the computer:
+other remote runs only after a person approved it on the computer, except for
+simple ones made on a phone (below):
 
 ```sh
 ractl import lights.toml     # installs, shows it and asks
@@ -200,6 +201,23 @@ ractl approve lights         # asks again later
 ractl disable lights
 ractl log
 ```
+
+A remote that a phone saves works at once if it only presses keys, types,
+controls players, the volume or windows, and that phone may do all this itself.
+It could do the same without a remote. Anything that runs a command, starts a
+program, contacts a host or changes the power waits for the approval, also when
+it is added later. So does a remote made by an assistant. What works this way
+
+- stops when the phone that saved it is removed or loses the permission `edit` or
+  one that the remote uses,
+- runs on another phone only if that one has the permissions too,
+- cannot be used by assistants and links before you approve it,
+- is marked in `ractl remotes`. `ractl disable` turns it off, and phones cannot
+  turn it on or replace it. A phone with `edit` can still save another one; take
+  `edit` from it to prevent that.
+
+The phone can change and delete what it saved, also after your approval. A changed
+remote needs a new one if it does more than the above.
 
 The approval belongs to the exact content. Whoever changes the file, in an
 editor or through MCP, switches the remote off until it is approved again. A
