@@ -1,52 +1,73 @@
 # RemoteAnything
 
-Control your computer from your phone: mouse, keyboard, media, volume, power
-and your own remotes. Free and open source, with nothing behind a payment.
+RemoteAnything turns your phone into a remote control for your computer.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.webp">
+  <img src="docs/images/phone-light.webp" alt="Three screens on a phone: the list of remotes, the touchpad, and a music player with volume">
+</picture>
+
+## What it does
+
+- **Mouse and keyboard.** Move the pointer with a finger, scroll with two, and
+  type with the keyboard of the phone.
+- **Music and films.** Play, pause, skip and change the volume.
+- **Remotes for your programs.** 72 come with it, for example for VLC, Firefox
+  and LibreOffice Impress. You can make your own on the phone.
+- **The computer itself.** Start programs, switch windows, send files both ways,
+  copy text between the two, see the screen, lock it or shut it down.
+
+It is free and open source. There is no account and no paid version. Nothing is
+installed on the phone: it opens a page that your computer serves.
 
 ## Install
 
-On the computer, in a terminal, as yourself and not as root:
+1. **On the computer**, open a terminal and run this as yourself, not as root:
 
-```sh
-curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/install.sh | sh
-```
+   ```sh
+   curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/install.sh | sh
+   ```
 
-It asks which network is your home and at most once for your password, then
-shows a QR code. Scan it with the camera of the phone. Nothing is installed on
-the phone: it opens a page that the computer serves itself.
+2. **Answer its questions.** Choose your home network. It may ask for your
+   password once.
+3. **Scan the code** it shows with the camera of the phone, which has to be on the
+   same Wi-Fi. The browser warns once; [this is why](docs/TROUBLESHOOTING.md#the-browser-warns-about-the-certificate).
+   Then confirm the phone on the computer.
 
-Linux with KDE Plasma on Wayland is the first target. The ready made programs
-are for x86_64 with glibc 2.35 or newer: Fedora, Arch, Debian from 12, Ubuntu
-from 22.04. [docs/SETUP.md](docs/SETUP.md) has the rest:
-building it yourself, what the password is for, removing it.
+To connect another phone later, run `ractl pair`. To remove everything, run
+`remoteanything-uninstall`.
 
-## Documentation
+## Where it works today
 
 | | |
 |---|---|
-| [docs/SETUP.md](docs/SETUP.md) | installing, pairing, what needs the administrator |
-| [docs/PROTOCOL.md](docs/PROTOCOL.md) | messages, pairing, TypeScript types |
-| [docs/WEB.md](docs/WEB.md) | the web client: how it is served, what protects against what |
-| [docs/REMOTES.md](docs/REMOTES.md) | writing remotes and scripts, approval |
-| [docs/CATALOGUE.md](docs/CATALOGUE.md) | the ready-made remotes and what they control |
-| [docs/INPUT.md](docs/INPUT.md) | why uinput, how typing works |
-| [docs/PLAN.md](docs/PLAN.md) | milestones |
+| Linux with KDE Plasma on Wayland | Yes. It is made and tried here. |
+| Linux with another desktop | Partly, and not tried much. Switching windows, logging out and noticing which program you use need Plasma. Typing needs [one setting](docs/SETUP.md#settings). |
+| Windows, macOS | No. |
+| Phone | A browser on Android. |
+| iPhone | Not tried. Safari may refuse the connection without [a certificate from Tailscale](docs/TAILSCALE.md#without-the-browser-warning). |
 
-## Status
+The ready-made programs need a 64-bit Intel or AMD computer with Fedora, Arch,
+Debian 12 or newer, or Ubuntu 22.04 or newer. You have to be logged in on the
+computer, and it must not be asleep.
 
-Tried on KDE Plasma 6.8 on Wayland: pairing, mouse, keyboard including Czech,
-media, volume, remotes, MCP. Power actions were only tried as dry runs.
-Missing: Windows, macOS.
+This is a young project. The latest release is 0.1.0; the pictures show 0.2.0,
+which is being prepared.
 
-## Parts
+## Security
 
-| Crate | Job |
-|---|---|
-| `crates/protocol` | messages, pairing maths, remote format |
-| `crates/daemon` | `remoteanythingd`, the agent on the computer |
-| `crates/cli` | `ractl`: pairing window, devices, approvals, check, test client |
-| `crates/mcp` | `remoteanything-mcp`, lets an assistant use and draft remotes |
+A phone can connect only after you allow it on the computer, and `ractl revoke`
+removes it at once. The connection is encrypted, and the computer listens only in
+the networks you chose as home and on Tailscale, never on the open internet. A
+connected phone can do almost everything you can do at the keyboard, so connect
+only your own, and do it at home.
 
-## Licence
+## More
 
-MIT
+- [Control it away from home](docs/TAILSCALE.md)
+- [When something does not work](docs/TROUBLESHOOTING.md)
+- [Installing, settings and removing in detail](docs/SETUP.md)
+- [Ready-made remotes](docs/CATALOGUE.md) and [making your own](docs/REMOTES.md)
+- [All documentation](docs/README.md), also for developers
+
+Licence: [MIT](LICENSE)

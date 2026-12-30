@@ -166,18 +166,18 @@ watches the same topics again, asks for new addresses below `/t/` and, if it had
 one, for a wake lock. Presses that got no answer are not repeated: nobody knows
 whether they happened.
 
-A page cannot tell a refused certificate from a computer that is off. So after
-three failures without a single `hello`, the client stops saying "connecting" and
-shows what to check: is the computer on, is the phone in the same network, and,
-if it knows one, the address with a trusted certificate as a link.
+A page cannot tell a refused certificate from a computer that is off. So after two
+failures in a row the client only says that the computer does not answer, and
+offers to try at once. What to check is in
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md#the-phone-does-not-reach-the-computer).
 
 `auth.ok.addresses` is of no use to a page: another address is another origin,
 with its own certificate question, storage and pairing, and the agent refuses
 the origin of the first one. For the same reason one page controls one
 computer. The list of computers consists of links to their own pages.
 
-The client offers to bookmark its address or put it on the home screen, which is
-the way back to this computer.
+The way back to this computer is a bookmark or an icon on the home screen. Where the
+browser allows it, the settings of the client offer *Add to home screen*.
 
 If the computer gets another address, the old one stops working. The new one is a
 new origin, and a browser gives it neither the key nor anything else stored for
@@ -230,7 +230,8 @@ Off by default, `tailscale_https = true` in `config.toml` turns it on. The agent
 asks the local Tailscale service for the certificate of its own name, keeps it
 in memory and renews it. It needs
 
-- HTTPS certificates allowed for the tailnet in the Tailscale admin console,
+- HTTPS certificates allowed for the tailnet in the Tailscale admin console, see
+  [the steps](TAILSCALE.md#without-the-browser-warning),
 - the right to ask: `sudo tailscale set --operator=$USER`, once. This also lets
   the user change other Tailscale settings without a password.
 
@@ -260,6 +261,7 @@ With the own certificate, after accepting the warning, on a computer:
 | Clipboard, wake lock, motion and microphone interfaces | present | present |
 | Request to another server | blocked by the policy | blocked by the policy |
 
-Not tried yet: any phone. Chrome for Android has the same engine as above.
+On a phone there was only a first try, without notes on each of these points. Chrome
+for Android has the same engine as above.
 **Safari on iPhones is doubtful:** it is said to refuse `wss:` with such a
 certificate. If so, iPhones need the certificate from Tailscale.

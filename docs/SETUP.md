@@ -1,5 +1,11 @@
 # Setup
 
+For the first steps see the [README](../README.md#install), for use away from home
+[TAILSCALE.md](TAILSCALE.md), and when something fails
+[TROUBLESHOOTING.md](TROUBLESHOOTING.md). This page has the details.
+
+## Installing
+
 ```sh
 curl -fsSL https://github.com/jusbenny0/remoteanything/releases/latest/download/install.sh | sh
 ```
@@ -93,8 +99,8 @@ Each time it adds what is missing and deletes its own rules that are not wanted
 any more, both in the saved configuration and in the one in force. It notes its
 rules in `/etc/remoteanything.firewall` and deletes nothing else: a rule that
 was there before stays, even if it is the same. If yours held only until the next
-start of firewalld, it still does after the setup removes its own. Only root can see the rules, so
-the setup asks for the password in every run. If it stops halfway, run it again.
+start of firewalld, that does not change. Only root can see the rules, so the
+setup asks for the password in every run. If it stops halfway, run it again.
 
 A rule of yours that rejects the port, or a zone bound to the subnet itself,
 goes first; the setup does not look for those.
@@ -143,12 +149,16 @@ Then run `remoteanything-setup` again.
 ## Pairing
 
 `ractl pair` shows a QR code for two minutes. The camera of the phone opens it
-in the browser, nothing has to be installed. It fits a
-window of 80 by 24 characters; if its top is cut off, make the letters smaller. The browser warns once, because
-the computer made its certificate itself; what that means and how to check it is
-in [WEB.md](WEB.md). The code holds an address, a one-time secret and the
-fingerprint of the certificate. Only a device that knows the secret can ask;
-compare the number on both screens and confirm it in the terminal.
+in the browser, nothing has to be installed. The code fits a window of 80 by 24
+characters. If its top is cut off, make the letters smaller.
+
+The browser warns once, because the computer made its certificate itself.
+[Troubleshooting](TROUBLESHOOTING.md#the-browser-warns-about-the-certificate) says
+how to check it.
+
+The code holds an address, a one-time secret and the fingerprint of the
+certificate. Only a device that knows the secret can ask. Compare the number on
+both screens and confirm it in the terminal.
 
 The code leads to the first address in the local network.
 `ractl pair --address HOST` takes another one, for example the Tailscale name.
@@ -161,14 +171,12 @@ The first time, `ractl pair` also asks whether phones get the
 `ractl catalogue on` or `off` changes that later.
 
 `ractl pair --pin` is for devices that cannot scan. Open the printed address
-there. The device shows six
-digits and you type them on the computer. The two ways exclude each other: a
-window for the QR code never accepts pairing by code.
+there. The device shows six digits and you type them on the computer. The two
+ways exclude each other: while the QR code is shown, digits are not accepted.
 
 A new device may control the computer. Files, the clipboard and the screen are
-asked about separately; later `ractl allow ID files clipboard screen` allows
-them and `ractl deny ID …` takes any permission away, both at once.
-The clipboard also needs the package `wl-clipboard`.
+one separate question. Later `ractl allow ID files clipboard screen` allows them,
+and `ractl deny ID …` takes any permission away. Both work at once. The clipboard also needs the package `wl-clipboard`.
 
 The picture of the screen needs GStreamer: `gst-launch-1.0`, the usual plugins
 (base and good) and the one for PipeWire (`gst-plugin-pipewire` on Arch,
@@ -177,17 +185,27 @@ The first time, the desktop asks on the computer which monitors may be shared.
 Choose all that you want to see and let it remember the answer, or it asks every
 time. While a phone looks, Plasma shows that the screen is shared and can stop it.
 
-`ractl devices` lists devices with their permissions. `ractl revoke ID` removes one: its connections
-end and whatever it was typing or running stops at once.
+`ractl devices` lists devices with their permissions. `ractl revoke ID` removes
+one: its connections end, and whatever it was typing or running stops at once.
+
+## Waking other computers
+
+One computer with the agent can wake others in its home network (Wake on LAN). On
+the phone open Computers, add one with its name and MAC address, and choose Wake.
+This has to be turned on in the other computer, usually in its BIOS or UEFI. The
+computer that sends has to be on; one that sleeps cannot wake itself.
 
 ## When it does not work
 
-`ractl doctor` names the cause and prints the command that fixes it: agent not
-running, no access to `/dev/uinput`, port taken, firewall, Tailscale off or not
-signed in, no network. `ractl doctor --connect HOST` on another computer tells
-apart a firewall, a different network, Tailscale being off and an agent that is
-not running. Only root can see the rules of the firewall, so
-about those it tells what the setup did, never that they are fine now.
+Step by step: [TROUBLESHOOTING.md](TROUBLESHOOTING.md).
+
+`ractl doctor` names the cause and prints the command that fixes it. It knows about
+the agent not running, no access to `/dev/uinput`, a port in use, the firewall,
+Tailscale off or not signed in, and no network. Only root can see the rules of the
+firewall. So about those it tells what the setup did, never that they are fine now.
+
+`ractl doctor --connect HOST` on another computer tells apart a firewall, a
+different network, Tailscale being off and an agent that is not running.
 
 ## Network
 
@@ -202,7 +220,8 @@ It never listens on public addresses and refuses peers with one. A
 foreign network cannot reach the address of the home network either while the
 computer is in both, because the agent answers there only what arrives through
 an interface in a home network. If a cable and Wi-Fi both lead to your home,
-choose both; with only one, phones may be refused, and `ractl doctor` says so. Programs on the computer itself use `127.0.0.1`.
+choose both. With only one, phones may be refused, and `ractl doctor` says so.
+Programs on the computer itself use `127.0.0.1`.
 
 That needs Linux 5.7 or newer. On an older one the agent works only on the
 computer itself, and its log and `ractl doctor` say why.
@@ -222,12 +241,14 @@ Two settings change that:
   cards, in foreign networks too. Containers and virtual machines are left out.
 
 The agent also refuses connections whose `Host` is neither the address they
-arrived at nor its full Tailscale name. Short names, `name.local`, forwarded ports and other DNS names therefore do not work in a browser.
+arrived at nor its full Tailscale name. So short names, `name.local`, forwarded
+ports and other DNS names do not work in a browser.
 
 **Tailscale subnet routes** of another device: use the computer's local address.
-The subnet router normally replaces the sender by its own local address, so nothing has to be
-set. Without that (`--snat-subnet-routes=false`) the phone appears with its
-Tailscale address, which the agent accepts, but the firewall rules do not. Not tested on a real subnet route yet.
+The subnet router normally replaces the sender by its own local address, so nothing
+has to be set. Without that (`--snat-subnet-routes=false`) the phone appears with
+its Tailscale address. The agent accepts it, but the firewall rules do not. This was
+not tested on a real subnet route yet.
 
 ## Settings
 
@@ -260,7 +281,7 @@ change of network, the choice is made again within five seconds.
 
 ## Making a release
 
-For maintainers. Set `version` in `Cargo.toml`, commit it, and push a tag with the same
-number, such as `v0.2.0`. GitHub builds the web client, checks that it is the
+For maintainers. Set `version` in `Cargo.toml`, commit it, and push a tag with the
+same number, such as `v0.2.0`. GitHub builds the web client, checks that it is the
 one in the repository, builds the programs in Ubuntu 22.04 and attaches them to
 a draft of the release. Nobody can download it until you publish the draft.
