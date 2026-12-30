@@ -19,7 +19,7 @@ const words = {
     same: "Allow it only if the phone shows the same number.",
     means: "It will act as you: move the mouse, type and start programs. Allow only phones of people who may sit at this computer.",
     from: (address) => `Address ${address}`,
-    sensitive: "Also allow files, the clipboard and the screen",
+    sensitive: "Also allow files, the clipboard, the screen and the lights",
     remotes: "Add ready-made remotes for the programs on this computer",
     allow: "Allow",
     refuse: "Refuse",
@@ -29,7 +29,31 @@ const words = {
     phones: "Phones",
     none: "No phone is connected yet.",
     since: (date) => `Paired ${date}`,
-    more: "files, clipboard, screen",
+    permissions: {
+      input: ["Mouse and keyboard", "Whoever has this can do on the computer what a person sitting at it can, also change permissions."],
+      media: ["Media"],
+      audio: ["Volume"],
+      power: ["Power", "Locks, suspends, restarts or turns off the computer."],
+      launch: ["Applications"],
+      windows: ["Windows"],
+      processes: ["Running programs", "Sees what is running and can end it."],
+      wake: ["Waking computers"],
+    },
+    sensitivePermissions: "Sensitive",
+    sensitiveOnes: {
+      files: ["Files", "Browses, opens and downloads files in the shared folders and uploads new ones."],
+      clipboard: ["Clipboard", "Reads and changes what is copied, passwords too."],
+      screen: ["Screen", "Sees everything on the screen."],
+      lights: ["Lights", "Sees and controls the lights at home."],
+      command: ["Commands", "Runs commands and scripts of remotes that are allowed on the computer."],
+      http: ["Network requests", "Contacts other devices and sites through remotes that are allowed on the computer."],
+      edit: ["Editing remotes", "Saves and changes remotes and turns on ready-made ones."],
+      links: ["Quick actions", "Makes links that press one button without a paired phone."],
+      update: ["Updating RemoteAnything", "Starts the installation of a newer signed version."],
+    },
+    allowOne: (name) => `Allow: ${name}`,
+    cancelOne: (name) => `Cancel: ${name}`,
+    otherPort: (port) => `The installer opened only port 9797 in the firewall of Windows, but RemoteAnything uses ${port}. Allow that port in the firewall yourself.`,
     remove: "Remove",
     removeOne: (name) => `Remove ${name}`,
     removeTitle: (name) => `Remove “${name}”?`,
@@ -130,7 +154,7 @@ const words = {
     same: "Povol, jen když telefon ukazuje stejné číslo.",
     means: "Bude jednat za tebe: hýbat myší, psát a spouštět programy. Povoluj jen telefony lidí, kteří smějí sedět u tohohle počítače.",
     from: (address) => `Adresa ${address}`,
-    sensitive: "Povolit i soubory, schránku a obrazovku",
+    sensitive: "Povolit i soubory, schránku, obrazovku a světla",
     remotes: "Přidat hotové ovladače pro programy v počítači",
     allow: "Povolit",
     refuse: "Odmítnout",
@@ -140,7 +164,31 @@ const words = {
     phones: "Telefony",
     none: "Zatím není připojený žádný telefon.",
     since: (date) => `Spárováno ${date}`,
-    more: "soubory, schránka, obrazovka",
+    permissions: {
+      input: ["Myš a klávesnice", "Kdo má tohle právo, může na počítači udělat totéž co člověk u něj, tedy i změnit práva."],
+      media: ["Média"],
+      audio: ["Hlasitost"],
+      power: ["Napájení", "Zamkne, uspí, restartuje nebo vypne počítač."],
+      launch: ["Aplikace"],
+      windows: ["Okna"],
+      processes: ["Spuštěné programy", "Vidí, co běží, a může to ukončit."],
+      wake: ["Buzení počítačů"],
+    },
+    sensitivePermissions: "Citlivá práva",
+    sensitiveOnes: {
+      files: ["Soubory", "Prohlíží, otevírá a stahuje soubory ve sdílených složkách a nahrává nové."],
+      clipboard: ["Schránka", "Čte a mění, co je zkopírované, i hesla."],
+      screen: ["Obrazovka", "Vidí všechno, co je na obrazovce."],
+      lights: ["Světla", "Vidí a ovládá světla doma."],
+      command: ["Příkazy", "Spouští příkazy a skripty z ovladačů povolených na počítači."],
+      http: ["Požadavky do sítě", "Přes ovladače povolené na počítači se spojuje s jinými zařízeními a weby."],
+      edit: ["Úpravy ovladačů", "Ukládá a mění ovladače a zapíná hotové."],
+      links: ["Rychlé akce", "Vytváří odkazy, které zmáčknou jedno tlačítko i bez spárovaného telefonu."],
+      update: ["Aktualizace RemoteAnything", "Spustí instalaci novější podepsané verze."],
+    },
+    allowOne: (name) => `Povolit: ${name}`,
+    cancelOne: (name) => `Zrušit: ${name}`,
+    otherPort: (port) => `Instalace otevřela v bráně firewall ve Windows jen port 9797, RemoteAnything ale používá ${port}. Povol ho v ní sám.`,
     remove: "Odebrat",
     removeOne: (name) => `Odebrat ${name}`,
     removeTitle: (name) => `Odebrat „${name}“?`,
@@ -262,6 +310,49 @@ function findings(found) {
       repair[f.key] && button(repair[f.key] === "start" ? t.start : t.repair, () => send({ do: repair[f.key] })),
     );
   return found.length > 0 && el("ul", { className: "group" }, ...found.map(row));
+}
+
+/** Sensitive permissions that somebody ticked and has not confirmed. */
+const unsure = new Set();
+
+/** One permission of a phone. What is shown is always what holds. */
+function permit(device, permission, [name, note], sensitive) {
+  const id = `${permission}-${device.id}`;
+  const holds = device.permissions.includes(permission);
+  const set = (allowed) => send({ do: "permit", device: device.id, permission, allowed });
+  if (holds) unsure.delete(id);
+  const again = (row, focus) => {
+    row.replaceWith(permit(device, permission, [name, note], sensitive));
+    document.getElementById(focus).focus();
+  };
+  if (unsure.has(id)) {
+    const answer = (text, label, key, kind, then) => {
+      const b = button(text, () => {
+        unsure.delete(id);
+        then?.();
+        again(row, id);
+      }, kind);
+      b.id = `${key}-${id}`;
+      b.setAttribute("aria-label", label);
+      return b;
+    };
+    const row = el(
+      "div",
+      { className: "row unsure", role: "group", "aria-label": name },
+      el("span", {}, name, el("small", {}, note)),
+      answer(t.allow, t.allowOne(name), "yes", "main", () => set(true)),
+      answer(t.cancel, t.cancelOne(name), "no"),
+    );
+    return row;
+  }
+  const row = choice(id, name, note, holds);
+  row.oninput = ({ target }) => {
+    if (!sensitive || !target.checked) return set(target.checked);
+    unsure.add(id);
+    again(row, `no-${id}`);
+  };
+  row.lastChild.dataset.now = "";
+  return row;
 }
 
 const picked = (id) => document.getElementById(id)?.checked ?? false;
@@ -428,6 +519,7 @@ const views = {
     check.disabled = busy;
     return [
       heading(t.network),
+      n.unopened && el("p", { className: "problem" }, t.otherPort(n.unopened)),
       el("div", { role: "status" }, findings(found.filter(isUrgent))),
       first.length > 0 && el("h2", {}, t.networkWhere),
       first.length > 0 && el("div", { className: "group", oninput: show }, ...first.map(row)),
@@ -478,10 +570,15 @@ const views = {
   home: ({ computer, devices, need }) => {
     const date = new Intl.DateTimeFormat(document.documentElement.lang, { dateStyle: "medium" });
     const row = (d) => {
-      const note = [t.since(date.format(d.paired_at * 1000)), d.sensitive && t.more].filter(Boolean).join(" · ");
       const remove = button(t.remove, () => confirm(d), "danger");
       remove.setAttribute("aria-label", t.removeOne(d.name));
-      return el("li", { className: "row" }, el("span", {}, d.name, el("small", {}, note)), remove);
+      const about = el("span", {}, d.name, el("small", {}, t.since(date.format(d.paired_at * 1000))));
+      const list = (of, sensitive) => Object.entries(of).map(([permission, text]) => permit(d, permission, text, sensitive));
+      return el(
+        "li",
+        {},
+        el("details", { id: `phone-${d.id}`, className: "more phone" }, el("summary", { className: "row" }, about), ...list(t.permissions, false), el("h2", {}, t.sensitivePermissions), ...list(t.sensitiveOnes, true), el("div", { className: "row" }, remove)),
+      );
     };
     const problem = { input: t.needInput, network: t.needNetwork, firewall: t.needFirewall }[need];
     return [
@@ -527,7 +624,7 @@ function render(state) {
   if (what === shown.what) return;
   const same = shown.kind === view;
   // What a person has set or opened, and where they are, stays.
-  const kept = same ? [...main.querySelectorAll("input")].filter((i) => i.checked !== i.defaultChecked || i.value !== i.defaultValue).map((i) => [i.id, i.checked, i.value]) : [];
+  const kept = same ? [...main.querySelectorAll("input")].filter((i) => i.dataset.now === undefined && (i.checked !== i.defaultChecked || i.value !== i.defaultValue)).map((i) => [i.id, i.checked, i.value]) : [];
   // By what it says, because others may appear before it.
   const name = (e) => e.id || e.textContent;
   const focus = same && main.contains(document.activeElement) && name(document.activeElement);
@@ -541,6 +638,7 @@ function render(state) {
   }
   for (const e of main.querySelectorAll("details")) e.open = opened.includes(name(e.id ? e : e.firstChild));
   if (!same) {
+    unsure.clear();
     if (dialog.open) dialog.close();
     scrollTo(0, 0);
     main.querySelector("h1").focus();

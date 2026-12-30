@@ -104,8 +104,10 @@ mod linux {
         output.status.success().then(|| super::read(&String::from_utf8_lossy(&output.stdout)))
     }
 
-    pub async fn apply(arguments: &[&str]) -> Result<()> {
-        let output = run(&[&["--graphical"], arguments].concat()).await?;
+    pub async fn apply(arguments: &[String]) -> Result<()> {
+        let mut all = vec!["--graphical"];
+        all.extend(arguments.iter().map(String::as_str));
+        let output = run(&all).await?;
         if output.status.success() {
             return Ok(());
         }
@@ -124,7 +126,7 @@ pub async fn plan() -> Option<Plan> {
 }
 
 #[cfg(not(target_os = "linux"))]
-pub async fn apply(_arguments: &[&str]) -> Result<()> {
+pub async fn apply(_arguments: &[String]) -> Result<()> {
     Ok(())
 }
 
