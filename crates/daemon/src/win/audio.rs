@@ -29,11 +29,14 @@ use windows::core::{GUID, HRESULT, HSTRING, IUnknown, Interface, Owned, PCWSTR, 
 use super::with_com;
 use crate::audio::State;
 use crate::error::Failure;
+use crate::process;
 
 pub const OFFERED: bool = true;
 
 /// Between two looks for changes, while somebody listens.
 const PACE: Duration = Duration::from_millis(500);
+/// How long the helper may take to change the output.
+const SWITCH: Duration = Duration::from_secs(5);
 /// Of names that are kept.
 const MAX_NAMES: usize = 200;
 
@@ -257,21 +260,31 @@ fn description(path: &str) -> Option<String> {
     }
     let mut data = vec![0u8; size as usize];
     unsafe { GetFileVersionInfoW(&path, None, size, data.as_mut_ptr().cast()) }.ok()?;
-    // The answers point into `data`. Lengths are in characters for texts.
-    let query = |what: &str| {
+    described(&data)
+}
+
+/// The description in the version of a program file. Anybody can write such a
+/// file, so no length in it is believed.
+fn described(data: &[u8]) -> Option<String> {
+    // In bytes for the languages, in characters for texts.
+    let query = |what: &str, unit: usize| {
         let (mut found, mut length) = (std::ptr::null_mut::<c_void>(), 0u32);
         let ok =
             unsafe { VerQueryValueW(data.as_ptr().cast(), &HSTRING::from(what), &mut found, &mut length) };
-        (ok.as_bool() && !found.is_null() && length > 0).then_some((found, length as usize))
+        ok.as_bool().then(|| part(data, found as usize, (length as usize).checked_mul(unit)?)).flatten()
     };
-    let (language, length) = query("\\VarFileInfo\\Translation")?;
-    if length < 4 {
-        return None;
-    }
-    let [language, page] = unsafe { language.cast::<[u16; 2]>().read_unaligned() };
-    let (text, length) = query(&format!("\\StringFileInfo\\{language:04x}{page:04x}\\FileDescription"))?;
-    let text = unsafe { std::slice::from_raw_parts(text.cast::<u16>(), length) };
-    Some(String::from_utf16_lossy(text.split(|c| *c == 0).next().unwrap_or_default()))
+    let number = |b: &[u8]| u16::from_le_bytes([b[0], b[1]]);
+    let first = query("\\VarFileInfo\\Translation", 1)?.get(..4)?;
+    let (language, page) = (number(first), number(&first[2..]));
+    let text = query(&format!("\\StringFileInfo\\{language:04x}{page:04x}\\FileDescription"), 2)?;
+    let text: Vec<u16> = text.chunks_exact(2).map(number).take_while(|c| *c != 0).collect();
+    Some(String::from_utf16_lossy(&text))
+}
+
+/// What lies at an address, if all of it is in `data`.
+fn part(data: &[u8], address: usize, length: usize) -> Option<&[u8]> {
+    let start = address.checked_sub(data.as_ptr() as usize)?;
+    data.get(start..start.checked_add(length)?)
 }
 
 /// Core Audio waits for its service, so it does not belong on a thread of tokio.
@@ -326,23 +339,33 @@ pub async fn change_sound(id: &str, change: &VolumeChange) -> Result<Audio, Fail
 }
 
 pub async fn use_output(id: &str) -> Result<Audio, Failure> {
-    let id = id.to_string();
-    ask(move |system| {
-        let outputs = system.outputs().map_err(failed)?;
-        if !outputs.iter().any(|(_, o)| o.sound.id == id) {
-            return Err(Failure::not_found("there is no such output"));
-        }
-        // Calls keep the output that was chosen for them.
-        for role in [eConsole, eMultimedia] {
-            choose(&id, role).map_err(failed)?;
-        }
-        let audio = system.state().map_err(failed)?.audio;
-        if !audio.outputs.iter().any(|o| o.id == id && o.active) {
-            return Err(Failure::failed("the output was not changed"));
-        }
-        Ok(audio)
-    })
-    .await
+    let wanted = id.to_string();
+    let known = ask(move |system| {
+        Ok(system.outputs().map_err(failed)?.iter().any(|(_, output)| output.sound.id == wanted))
+    });
+    if !known.await? {
+        return Err(Failure::not_found("there is no such output"));
+    }
+    let refused = |e: &dyn std::fmt::Display| {
+        tracing::warn!("the output was not changed: {e}");
+        Failure::failed("the output was not changed")
+    };
+    let agent = std::env::current_exe().map_err(|e| refused(&e))?;
+    let helper = [&agent.to_string_lossy(), "--use-output", id];
+    process::run(&helper, SWITCH).await.map_err(|e| refused(&e))?;
+    let audio = list().await?;
+    if !audio.outputs.iter().any(|o| o.id == id && o.active) {
+        return Err(refused(&"Windows uses another one"));
+    }
+    Ok(audio)
+}
+
+/// What the helper process does. If Windows ever changes what `choose` relies
+/// on, only the helper crashes, and the agent says that it did not work.
+pub fn switch_output(id: &str) -> Answer<()> {
+    with_com();
+    // Calls keep the output that was chosen for them.
+    [eConsole, eMultimedia].into_iter().try_for_each(|role| choose(id, role))
 }
 
 /// `IPolicyConfig`, which the settings of Windows use. There is no documented
@@ -452,6 +475,30 @@ mod tests {
         assert!(!is_app(me, "Spotify.exe") && !is_app(0, ""));
     }
 
+    /// A file can claim any length.
+    #[test]
+    fn a_forged_description_reads_nothing_else() {
+        let file = HSTRING::from(format!("{}\\explorer.exe", std::env::var("SystemRoot").unwrap()));
+        let size = unsafe { GetFileVersionInfoSizeW(&file, None) };
+        let mut data = vec![0u8; size as usize];
+        unsafe { GetFileVersionInfoW(&file, None, size, data.as_mut_ptr().cast()) }.unwrap();
+        assert_eq!(described(&data).unwrap(), "Windows Explorer");
+        // Before the name of a value is its kind, and before that its length.
+        for (name, length) in [("FileDescription", u16::MAX), ("FileDescription", 0), ("Translation", 1)] {
+            let key: Vec<u8> = name.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            let at = data.windows(key.len()).position(|w| w == key).unwrap() - 4;
+            let mut forged = data.clone();
+            forged[at..at + 2].copy_from_slice(&length.to_le_bytes());
+            let read = described(&forged).unwrap_or_default();
+            assert!(read.is_empty() || read == "Windows Explorer", "{name} {length}: {read:?}");
+        }
+        let start = data.as_ptr() as usize;
+        assert_eq!(part(&data, start + 2, 4), Some(&data[2..6]));
+        assert!(part(&data, start, data.len()).is_some() && part(&data, start, data.len() + 1).is_none());
+        assert!(part(&data, start + data.len(), 1).is_none() && part(&data, start - 1, 1).is_none());
+        assert!(part(&data, 0, 1).is_none() && part(&data, start + 1, usize::MAX).is_none());
+    }
+
     /// Computers without a sound card also get here, so little is certain.
     #[tokio::test]
     async fn answers_with_and_without_an_output() {
@@ -468,11 +515,21 @@ mod tests {
         assert_eq!(use_output("no such").await.unwrap_err().code, ErrorCode::NotFound);
         assert_eq!(change(&VolumeChange::default()).await.unwrap_err().code, ErrorCode::BadRequest);
         assert_eq!(player("no such.exe", None).await.unwrap(), None);
-        if let Some(used) = used {
-            let before = VolumeChange { level: Some(used.volume.level), ..Default::default() };
-            assert_eq!(change(&half).await.unwrap().level, 0.5);
-            change_sound(&used.id, &before).await.unwrap();
-            assert!(use_output(&used.id).await.unwrap().outputs.iter().any(|o| o.active && o.id == used.id));
+        if used.is_some() {
+            // The volume of this test alone; whoever uses the computer hears nothing.
+            ask(move |system| {
+                let used = system.used().map_err(failed)?;
+                let manager: IAudioSessionManager2 =
+                    unsafe { used.Activate(CLSCTX_ALL, None) }.map_err(failed)?;
+                let own =
+                    unsafe { manager.GetSimpleAudioVolume(None, 0) }.map(Knob::Program).map_err(failed)?;
+                let before = own.volume().map_err(failed)?;
+                own.change(&half).map_err(failed)?;
+                assert_eq!(own.volume().map_err(failed)?, Volume { level: 0.5, ..before });
+                own.change(&VolumeChange { level: Some(before.level), ..Default::default() }).map_err(failed)
+            })
+            .await
+            .unwrap();
         }
     }
 

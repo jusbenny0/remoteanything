@@ -190,19 +190,31 @@ impl User {
     }
 }
 
-/// What it takes to end a process, if this user may.
-fn hold(p: &Found, above: &HashSet<u32>) -> Option<Owned<HANDLE>> {
+/// What it takes to end a process, or why this user may not.
+fn hold(p: &Found, above: &HashSet<u32>) -> Result<Owned<HANDLE>, Failure> {
+    let no = |why: &str| Failure::new(ErrorCode::Forbidden, format!("{} {why}", p.name));
+    let session = || no("belongs to the system or the session");
     if above.contains(&p.pid) || SESSION.contains(&p.name.to_lowercase().as_str()) {
-        return None;
+        return Err(session());
     }
-    let process = open(p.pid, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE)?;
+    let process = open(p.pid, PROCESS_QUERY_LIMITED_INFORMATION | PROCESS_TERMINATE)
+        .ok_or_else(|| no("belongs to another user or runs as administrator"))?;
     // From here on the number cannot go to another process.
-    let same = look(*process).is_some_and(|now| Some(now.start) == p.start());
-    let own = User::of(*process)?.is(&User::of(unsafe { GetCurrentProcess() })?);
+    if look(*process).is_none_or(|now| Some(now.start) != p.start()) {
+        return Err(gone());
+    }
+    let me = User::of(unsafe { GetCurrentProcess() });
+    if !User::of(*process).zip(me).is_some_and(|(user, me)| user.is(&me)) {
+        return Err(no("belongs to another user"));
+    }
     let mut critical = BOOL(1);
     // Windows itself stops when one of these ends.
     let known = unsafe { IsProcessCritical(*process, &mut critical) }.is_ok();
-    (same && own && known && !critical.as_bool()).then_some(process)
+    if known && !critical.as_bool() { Ok(process) } else { Err(session()) }
+}
+
+fn gone() -> Failure {
+    Failure::not_found("this process does not run any more")
 }
 
 pub async fn list(search: &str) -> Result<Processes, Failure> {
@@ -226,7 +238,7 @@ pub async fn list(search: &str) -> Result<Processes, Failure> {
                     let old = *old.get(&(p.pid, s.start)).unwrap_or(&s.ticks);
                     (share(s.ticks.saturating_sub(old)), s.memory)
                 });
-                let can_end = hold(&p, &above).is_some();
+                let can_end = hold(&p, &above).is_ok();
                 Process { id: p.id(), cpu, can_end, pid: p.pid, memory, name: p.name }
             })
             .collect();
@@ -242,12 +254,9 @@ pub async fn list(search: &str) -> Result<Processes, Failure> {
 
 /// Asks a program to end, or ends it. Returns its name.
 pub fn end(id: &str, force: bool) -> Result<String, Failure> {
-    let missing = || Failure::not_found("this process does not run any more");
     let all = all().map_err(|e| Failure::failed(format!("processes cannot be read: {e}")))?;
-    let found = all.iter().find(|p| p.seen.is_some() && p.id() == id).ok_or_else(missing)?;
-    let process = hold(found, &above(&all)).ok_or_else(|| {
-        Failure::new(ErrorCode::Forbidden, format!("{} belongs to the system or the session", found.name))
-    })?;
+    let found = all.iter().find(|p| p.id() == id).ok_or_else(gone)?;
+    let process = hold(found, &above(&all))?;
     if force {
         unsafe { TerminateProcess(*process, 1) }.map_err(Failure::failed)?;
     } else if !close(found.pid) {
@@ -345,9 +354,12 @@ mod tests {
         for p in &all {
             let kept = above.contains(&p.pid) || SESSION.contains(&p.name.to_lowercase().as_str());
             if kept {
-                assert!(hold(p, &above).is_none(), "{}", p.name);
+                assert!(hold(p, &above).is_err(), "{}", p.name);
             }
         }
+        // Services run as another user, and it says so.
+        let others = all.iter().filter_map(|p| hold(p, &above).err());
+        assert!(others.into_iter().any(|e| e.message.contains("belongs to another user")));
         assert!(all.iter().any(|p| p.name.eq_ignore_ascii_case("csrss.exe")));
         let me = all.iter().find(|p| p.pid == std::process::id()).unwrap();
         assert_eq!(end(&me.id(), true).unwrap_err().code, ErrorCode::Forbidden);

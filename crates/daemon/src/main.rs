@@ -21,6 +21,10 @@ struct Args {
     /// Serve the web client from this directory, for work on it.
     #[arg(long, value_name = "DIR")]
     web: Option<PathBuf>,
+    /// Change the sound output, and do nothing else.
+    #[cfg(windows)]
+    #[arg(long, value_name = "ID", hide = true)]
+    use_output: Option<String>,
 }
 
 #[tokio::main]
@@ -29,6 +33,10 @@ async fn main() -> Result<()> {
         .unwrap_or_else(|_| "info,mdns_sd=error".into());
     tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
     let args = Args::parse();
+    #[cfg(windows)]
+    if let Some(id) = &args.use_output {
+        return Ok(sys::audio::switch_output(id)?);
+    }
     let dirs = Dirs::new(args.root.as_deref())?;
     let mut config = Config::load(&dirs.config)?;
     config.port = args.port.unwrap_or(config.port);
