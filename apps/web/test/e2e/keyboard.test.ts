@@ -93,12 +93,87 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await typed("abc");
       let go = () => {};
       agent.hold = new Promise((resolve) => (go = resolve));
-      await page.keyboard.type("defghijklmnop".repeat(6));
+      const text = "defghijklmnop".repeat(6);
+      await page.keyboard.type(text);
       await key("Esc").click();
       // Somebody has changed the layout meanwhile.
       world.unwritable = /./;
+      const start = Date.now();
       go();
-      await phone.asked(() => world.typed.startsWith("abcde"), "the first letters through the clipboard");
+      await phone.asked((log) => log.some((r) => r.type === "key.event" && r.key === "esc"), "the key behind it");
+      assert.equal(world.typed, `abc${text}`);
+      assert.ok(Date.now() - start < 2_000, "what was refused goes in at once");
+      await phone.asked(() => world.computer.clipboard.text === "Meet at the station at 8:05", "what was copied before");
+      assert.equal(await page.locator(".stranded").count(), 0);
+    });
+
+    for (const lag of [0, 120]) test(`keys between letters stay where they were pressed once some were refused, ${lag} ms away`, async () => {
+      const { agent, page } = phone;
+      const { world } = agent;
+      const perform = world.perform.bind(world);
+      const marks: Record<string, string> = { left: "<", tab: ">", "ctrl+b": "|" };
+      world.perform = (request) => {
+        const isKey = (request.type === "key.event" && request.action !== "up") || request.type === "key.combo";
+        const mark = isKey && marks[request.type === "key.event" ? request.key : request.keys];
+        const answer = perform(request);
+        if (mark) world.typed += mark;
+        return answer;
+      };
+      await page.keyboard.type("abc");
+      await typed("abc");
+      agent.lag = lag;
+      const write = async () => {
+        await page.keyboard.type("defg");
+        await page.keyboard.press("Enter");
+        await page.keyboard.type("hijk");
+        await page.keyboard.press("Backspace");
+        await page.keyboard.type("lm");
+        await key("Tab").click();
+        await page.keyboard.type("no");
+        await page.keyboard.press("Control+KeyB");
+        await page.keyboard.type("pq");
+      };
+      await write();
+      const line = "defg\nhijlm>no|pq";
+      await typed(`abc${line}`);
+      world.unwritable = /./;
+      await page.keyboard.type("r");
+      await page.waitForTimeout(lag + 20);
+      await write();
+      // Every piece between two keys takes its own way through the clipboard.
+      const whole = `abc${line}r${line}`;
+      for (let i = 0; i < 400 && world.typed.length < whole.length; i++) await page.waitForTimeout(20);
+      await page.waitForTimeout(600);
+      assert.equal(world.typed, whole);
+      assert.equal(await page.locator(".stranded").count(), 0);
+    });
+
+    test("refused letters are neither lost nor written twice when the connection ends", async () => {
+      const { agent, page } = phone;
+      const { world } = agent;
+      await page.keyboard.type("abc");
+      await typed("abc");
+      let go = () => {};
+      agent.hold = new Promise((resolve) => (go = resolve));
+      const text = "defghijklmnop".repeat(3);
+      await page.keyboard.type(text);
+      world.unwritable = /./;
+      agent.ignores.add("clipboard.set");
+      go();
+      await phone.asked((log) => log.some((r) => r.type === "clipboard.get"), "the clipboard");
+      await page.waitForTimeout(100);
+      agent.disconnect();
+      agent.ignores.clear();
+      const send = key("Send");
+      await send.waitFor();
+      assert.equal(world.typed, "abc");
+      assert.ok((await page.locator(".stranded").innerText()).includes(text));
+      await page.waitForTimeout(1_000);
+      await send.click();
+      await typed(`abc${text}`);
+      await page.waitForTimeout(600);
+      assert.equal(world.typed, `abc${text}`);
+      assert.equal(await page.locator(".stranded").count(), 0);
     });
 
     test("a modifier waits for the next key", async () => {
@@ -179,28 +254,88 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       assert.deepEqual(agent.world.heldAtEnd, []);
     });
 
-    test("a tap waits for the text before it, the pointer does not", async () => {
+    test("neither a tap nor a drag waits for text without an answer", async () => {
+      const { agent, page } = phone;
+      agent.ignores.add("text.type");
+      await page.keyboard.type("hi");
+      const pad = (await page.getByRole("application").boundingBox())!;
+      const [x, y] = [pad.x + pad.width / 2, pad.y + pad.height / 2];
+      const buttons = () => agent.log.flatMap((r) => (r.type === "pointer.button" ? [r.action] : []));
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.up();
+      // The tap is certain once it could no longer become a double tap.
+      await page.waitForTimeout(500);
+      assert.deepEqual(buttons(), ["click"]);
+      await page.mouse.down();
+      await page.waitForTimeout(700);
+      await page.mouse.move(x + 60, y, { steps: 5 });
+      await page.mouse.up();
+      await page.waitForTimeout(100);
+      assert.deepEqual(buttons().slice(-2), ["down", "up"]);
+    });
+
+    test("keys do not wait for the answer to letters that the computer types", async () => {
+      const { agent, page } = phone;
+      await page.keyboard.type("abc");
+      await typed("abc");
+      agent.ignores.add("text.type");
+      await page.keyboard.type("de");
+      await page.keyboard.press("Backspace");
+      await key("Esc").click();
+      await page.keyboard.press("Control+KeyS");
+      await page.waitForTimeout(200);
+      const keys = agent.log.flatMap((r) => (r.type === "key.event" ? [r.key] : r.type === "key.combo" ? [r.keys] : []));
+      assert.deepEqual([...new Set(keys)], ["backspace", "esc", "ctrl+s"]);
+    });
+
+    test("a key waits while the computer types a long text over a selection", async () => {
+      const { agent, page } = phone;
+      await page.keyboard.type("abcd");
+      await typed("abcd");
+      agent.typing = 6;
+      const text = "word ".repeat(50);
+      await page.getByRole("textbox").evaluate((field: HTMLTextAreaElement) => field.setSelectionRange(field.value.length - 2, field.value.length));
+      await page.keyboard.insertText(text);
+      await page.waitForTimeout(150);
+      await page.keyboard.press("Enter");
+      await typed(`ab${text}\n`);
+      assert.equal(await page.getByText("Did not arrive").count(), 0);
+    });
+
+    test("a key waits longer for a computer that is far away", async () => {
+      const { agent, page } = phone;
+      agent.lag = 1_500;
+      agent.disconnect();
+      await page.getByText("studio does not answer").waitFor({ timeout: 2_000 }).catch(() => {});
+      await page.waitForTimeout(6_000);
+      await page.keyboard.type("hi");
+      await page.keyboard.press("Enter");
+      await page.waitForTimeout(3_500);
+      assert.equal(agent.world.typed, "hi\n");
+      assert.equal(await page.getByText("Did not arrive").count(), 0);
+    });
+
+    test("a key behind text without an answer is given up soon and never pressed late", async () => {
       const { agent, page } = phone;
       let answer = () => {};
       agent.hold = new Promise((resolve) => (answer = resolve));
       await page.keyboard.type("hi");
-      const pad = (await page.getByRole("application").boundingBox())!;
-      const [x, y] = [pad.x + pad.width / 2, pad.y + pad.height / 2];
-      await page.mouse.move(x, y);
-      await page.mouse.down();
-      await page.mouse.up();
-      await page.mouse.down();
-      await page.mouse.move(x + 30, y, { steps: 5 });
-      await page.mouse.up();
-      // The tap is certain once it could no longer become a double tap.
-      await page.waitForTimeout(500);
-      assert.equal(agent.log.length, 0);
+      await page.keyboard.press("Enter");
+      await key("Tab").click();
+      await page.keyboard.press("Control+KeyS");
+      await page.getByText("Did not arrive", { exact: true }).waitFor({ timeout: 1_900 });
       answer();
-      await phone.asked((log) => log.some((r) => r.type === "pointer.button"), "the tap");
-      const types = agent.log.map((r) => (r.type === "text.type" ? r.text : r.type));
-      assert.ok(types.indexOf("i") < types.indexOf("pointer.button"), String(types));
-      assert.ok(types.indexOf("pointer.move") < types.indexOf("pointer.button"), String(types));
-      assert.ok(types.indexOf("pointer.move") >= 0);
+      await typed("hi");
+      await page.waitForTimeout(500);
+      assert.equal(agent.world.typed, "hi");
+      assert.ok(!agent.log.some((r) => r.type === "key.event" || r.type === "key.combo"), "a late key");
+      // The line that did not end is still in the field.
+      await key("Send").click();
+      await typed("hi\n");
+      await key("Tab").click();
+      await phone.asked((log) => log.some((r) => r.type === "key.event" && r.key === "tab" && r.action === "up"), "the next key");
+      assert.deepEqual(agent.world.heldAtEnd, []);
     });
 
     test("a key that waits is not left down when the connection ends", async () => {
