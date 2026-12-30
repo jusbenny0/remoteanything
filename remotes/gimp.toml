@@ -1,11 +1,12 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://docs.gimp.org/3.0/en/key-reference-view.html
 # https://flathub.org/apps/org.gimp.GIMP
+# https://gitlab.gnome.org/GNOME/gimp/-/blob/master/meson.build
 format = 1
 id = "gimp"
 name = "GIMP"
 description = "Inspect an image without editing it."
-apps = ["org.gimp.GIMP"]
+apps = ["org.gimp.GIMP", "gimp"]
 permissions = ["input"]
 
 [[rows]]

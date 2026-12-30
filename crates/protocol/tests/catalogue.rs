@@ -62,8 +62,14 @@ fn check_controls(remote: &Remote) -> BTreeSet<Vec<String>> {
             assert!(controls.insert(steps), "{id}: repeated control actions");
         }
     }
-    // A numeric keypad needs its full grid on one screen.
-    assert!(primary <= 6 || id == "digits", "{id}: put secondary controls in More");
+    // A numeric keypad needs its full grid on one screen. Kodi needs a direction
+    // pad with OK and Back, next to volume and play/pause.
+    let limit = match id.as_str() {
+        "digits" => usize::MAX,
+        "kodi" => 8,
+        _ => 6,
+    };
+    assert!(primary <= limit, "{id}: put secondary controls in More");
     assert!(!controls.is_empty(), "{id}: no usable controls");
     assert_eq!(permissions, remote.permissions, "{id}: excess permissions");
     controls

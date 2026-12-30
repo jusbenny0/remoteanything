@@ -1,14 +1,23 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://github.com/jellyfin/jellyfin-web/blob/bd1c34c91469485f750a612b18b50f6fb70918c8/src/apps/legacy/controllers/playback/video/index.js
+# https://github.com/jellyfin/jellyfin-desktop/blob/v2.0.0/src/ui/EventFilter.cpp
+# https://github.com/jellyfin/jellyfin-desktop/blob/v2.0.0/resources/meta/org.jellyfin.JellyfinDesktop.desktop
+# Jellyfin Desktop in its default desktop layout passes these keys to the web player.
+# Its TV layout uses another key map. Volume is system-wide.
 format = 1
 id = "jellyfin"
-name = "Jellyfin Web"
-description = "Control the focused desktop web video player."
-permissions = ["input"]
+name = "Jellyfin"
+description = "Control video in Jellyfin Web or Jellyfin Desktop."
+apps = ["org.jellyfin.JellyfinDesktop"]
+permissions = ["input", "audio"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "volume" },
+]
+
+[[rows]]
+controls = [
   { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
 ]
 
@@ -22,8 +31,9 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "keys", keys = "down" }] },
-  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "up" }] },
+  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "restart", label = "Restart", actions = [{ do = "keys", keys = "home" }] },
+  { type = "button", id = "controls", label = "Controls", actions = [{ do = "keys", keys = "enter" }] },
 ]
 
 [[rows]]
@@ -52,11 +62,4 @@ more = true
 controls = [
   { type = "button", id = "slower", label = "Slower", actions = [{ do = "keys", keys = "shift+," }] },
   { type = "button", id = "faster", label = "Faster", actions = [{ do = "keys", keys = "shift+." }] },
-]
-
-[[rows]]
-more = true
-controls = [
-  { type = "button", id = "restart", label = "Restart", actions = [{ do = "keys", keys = "home" }] },
-  { type = "button", id = "controls", label = "Controls", actions = [{ do = "keys", keys = "enter" }] },
 ]

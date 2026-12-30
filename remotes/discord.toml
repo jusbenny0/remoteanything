@@ -4,11 +4,12 @@
 # https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
 # https://flathub.org/apps/com.discordapp.Discord
 # Assign Toggle Deafen to Ctrl+Shift+D, Toggle Mute to Ctrl+Shift+M and Push to Talk to F13 in the desktop app. These are configured bindings. Volume is system-wide.
+# https://discord.com/api/download?platform=linux&format=deb
 format = 1
 id = "discord"
 name = "Discord voice"
 description = "Configure the three Discord Desktop keybinds before using voice controls."
-apps = ["com.discordapp.Discord"]
+apps = ["com.discordapp.Discord", "discord"]
 permissions = ["input", "audio"]
 
 [[rows]]

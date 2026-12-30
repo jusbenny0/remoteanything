@@ -2,16 +2,21 @@
 # https://mpv.io/manual/stable/
 # https://flathub.org/apps/io.mpv.Mpv
 # Number and symbol shortcuts assume a US layout. Audio track uses #.
+# Volume is system-wide.
 format = 1
 id = "mpv"
 name = "mpv"
 description = "Watch a video with the default input bindings."
 apps = ["io.mpv.Mpv", "mpv"]
-permissions = ["input"]
+permissions = ["input", "audio"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "subtitles", label = "Subtitles", actions = [{ do = "keys", keys = "v" }] },
+  { type = "volume" },
+]
+
+[[rows]]
+controls = [
   { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
 ]
 
@@ -25,9 +30,8 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "keys", keys = "9" }] },
+  { type = "button", id = "subtitles", label = "Subtitles", actions = [{ do = "keys", keys = "v" }] },
   { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
-  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "0" }] },
 ]
 
 [[rows]]

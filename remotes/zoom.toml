@@ -1,11 +1,12 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://support.zoom.com/hc/en/article?id=zm_kb&sysparm_article=KB0067050
 # https://flathub.org/apps/us.zoom.Zoom
+# https://zoom.us/client/latest/zoom_amd64.deb
 format = 1
 id = "zoom"
 name = "Zoom meeting"
 description = "Control your microphone, hand and camera in a Linux meeting."
-apps = ["us.zoom.Zoom"]
+apps = ["us.zoom.Zoom", "Zoom", "zoom"]
 permissions = ["input"]
 
 [[rows]]

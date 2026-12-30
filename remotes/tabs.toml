@@ -4,11 +4,15 @@
 # https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
 # https://flathub.org/apps/org.mozilla.firefox
 # https://flathub.org/apps/com.google.Chrome
+# https://packages.debian.org/sid/amd64/chromium/filelist
+# https://src.fedoraproject.org/rpms/chromium/blob/rawhide/f/chromium.spec
+# https://github.com/flathub/org.chromium.Chromium
+# https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
 format = 1
 id = "tabs"
 name = "Browser tabs"
 description = "Switch between tabs in Chrome or Firefox."
-apps = ["org.mozilla.firefox", "com.google.Chrome", "firefox"]
+apps = ["org.mozilla.firefox", "com.google.Chrome", "firefox", "google-chrome", "org.chromium.Chromium", "chromium", "chromium-browser"]
 permissions = ["input"]
 
 [[rows]]

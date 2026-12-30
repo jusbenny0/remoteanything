@@ -1,6 +1,8 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://github.com/KDE/kwin/blob/master/src/virtualdesktops.cpp
 # https://github.com/KDE/kwin/blob/master/src/useractions.cpp
+# https://invent.kde.org/plasma/kwin/-/blob/Plasma/5.27/src/virtualdesktops.cpp
+# https://invent.kde.org/plasma/kwin/-/blob/Plasma/6.6/src/virtualdesktops.cpp
 format = 1
 id = "plasma-desktops"
 name = "Plasma desktops"
@@ -36,8 +38,8 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "desktop-1", label = "Desktop 1", actions = [{ do = "keys", keys = "meta+f1" }] },
-  { type = "button", id = "desktop-2", label = "Desktop 2", actions = [{ do = "keys", keys = "meta+f2" }] },
-  { type = "button", id = "desktop-3", label = "Desktop 3", actions = [{ do = "keys", keys = "meta+f3" }] },
-  { type = "button", id = "desktop-4", label = "Desktop 4", actions = [{ do = "keys", keys = "meta+f4" }] },
+  { type = "button", id = "desktop-1", label = "Desktop 1", actions = [{ do = "keys", keys = "ctrl+f1" }] },
+  { type = "button", id = "desktop-2", label = "Desktop 2", actions = [{ do = "keys", keys = "ctrl+f2" }] },
+  { type = "button", id = "desktop-3", label = "Desktop 3", actions = [{ do = "keys", keys = "ctrl+f3" }] },
+  { type = "button", id = "desktop-4", label = "Desktop 4", actions = [{ do = "keys", keys = "ctrl+f4" }] },
 ]

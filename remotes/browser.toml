@@ -9,27 +9,34 @@
 # https://flathub.org/apps/com.google.Chrome
 # https://flathub.org/apps/com.opera.Opera
 # https://flathub.org/apps/com.microsoft.Edge
+# https://packages.debian.org/sid/amd64/chromium/filelist
+# https://src.fedoraproject.org/rpms/chromium/blob/rawhide/f/chromium.spec
+# https://github.com/flathub/org.chromium.Chromium
+# https://dl.google.com/linux/direct/google-chrome-stable_current_amd64.deb
+# https://packages.microsoft.com/repos/edge/
+# https://deb.opera.com/opera-stable/
 format = 1
 id = "browser"
 name = "Browser"
-description = "Navigate Firefox, Chrome, Edge or Opera with the browser focused."
-apps = ["org.mozilla.firefox", "com.google.Chrome", "com.opera.Opera", "com.microsoft.Edge", "firefox"]
+description = "Navigate Firefox, Chrome, Chromium, Edge or Opera with the browser focused."
+apps = ["org.mozilla.firefox", "com.google.Chrome", "com.opera.Opera", "com.microsoft.Edge", "firefox", "google-chrome", "org.chromium.Chromium", "chromium", "chromium-browser", "microsoft-edge", "opera"]
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "reload", label = "Reload", actions = [{ do = "keys", keys = "ctrl+r" }] },
-  { type = "button", id = "forward", label = "Forward", actions = [{ do = "keys", keys = "alt+right" }] },
+  { type = "touchpad" },
 ]
 
 [[rows]]
 controls = [
   { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "alt+left" }] },
+  { type = "button", id = "reload", label = "Reload", actions = [{ do = "keys", keys = "ctrl+r" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
+  { type = "button", id = "forward", label = "Forward", actions = [{ do = "keys", keys = "alt+right" }] },
   { type = "button", id = "address", label = "Address", actions = [{ do = "keys", keys = "ctrl+l" }] },
   { type = "button", id = "find", label = "Find", actions = [{ do = "keys", keys = "ctrl+f" }] },
   { type = "keyboard" },
@@ -41,10 +48,4 @@ controls = [
   { type = "button", id = "new-tab", label = "New tab", actions = [{ do = "keys", keys = "ctrl+t" }] },
   { type = "button", id = "reopen", label = "Reopen", actions = [{ do = "keys", keys = "ctrl+shift+t" }] },
   { type = "button", id = "close-tab", label = "Close tab", actions = [{ do = "keys", keys = "ctrl+w" }] },
-]
-
-[[rows]]
-more = true
-controls = [
-  { type = "touchpad" },
 ]

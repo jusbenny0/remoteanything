@@ -2,10 +2,14 @@
 # https://docs.kde.org/stable_kf6/en/konsole/konsole/commandreference.html
 # https://github.com/jusbenny0/remoteanything/blob/a7c00ba6ca8037943f79ba3148ad7387f86ae0d9/docs/REMOTES.md
 # https://flathub.org/apps/org.kde.konsole
+# https://invent.kde.org/utilities/konsole/-/blob/master/src/session/SessionController.cpp
+# https://invent.kde.org/utilities/konsole/-/blob/master/src/settings/konsole.kcfg
+# Earlier and Later need the search bar open and assume the default backward search.
+# Watch prompt works only after shell integration has marked a prompt.
 format = 1
 id = "konsole"
 name = "Konsole"
-description = "Switch terminal tabs and maximize a split pane."
+description = "Switch terminal tabs and maximize a split pane. Watch prompt needs shell integration."
 apps = ["org.kde.konsole"]
 permissions = ["input"]
 
@@ -32,8 +36,8 @@ controls = [
 more = true
 controls = [
   { type = "button", id = "find", label = "Find", actions = [{ do = "keys", keys = "ctrl+shift+f" }] },
-  { type = "button", id = "earlier", label = "Earlier", actions = [{ do = "keys", keys = "shift+f3" }] },
-  { type = "button", id = "later", label = "Later", actions = [{ do = "keys", keys = "f3" }] },
+  { type = "button", id = "earlier", label = "Earlier", actions = [{ do = "keys", keys = "f3" }] },
+  { type = "button", id = "later", label = "Later", actions = [{ do = "keys", keys = "shift+f3" }] },
 ]
 
 [[rows]]

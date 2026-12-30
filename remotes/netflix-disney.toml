@@ -1,16 +1,21 @@
 # Checked 2026-12-30 against documentation or source. Live testing: none.
 # https://help.netflix.com/en/node/24855
 # https://help.disneyplus.com/en-GB/article/disneyplus-en-bh-accessibility
+# Volume is system-wide.
 format = 1
 id = "netflix-disney"
 name = "Netflix and Disney+"
 description = "Control playback in either web player."
-permissions = ["input"]
+permissions = ["input", "audio"]
+
+[[rows]]
+controls = [
+  { type = "volume" },
+]
 
 [[rows]]
 controls = [
   { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
-  { type = "button", id = "exit-full", label = "Exit full", actions = [{ do = "keys", keys = "esc" }] },
   { type = "button", id = "skip-intro", label = "Skip intro", actions = [{ do = "keys", keys = "s" }] },
 ]
 
@@ -24,7 +29,6 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "keys", keys = "down" }] },
+  { type = "button", id = "exit-full", label = "Exit full", actions = [{ do = "keys", keys = "esc" }] },
   { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
-  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "up" }] },
 ]

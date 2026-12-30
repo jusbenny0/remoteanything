@@ -9,8 +9,12 @@ permissions = ["input", "audio"]
 
 [[rows]]
 controls = [
+  { type = "volume" },
+]
+
+[[rows]]
+controls = [
   { type = "button", id = "captions", label = "Captions", actions = [{ do = "keys", keys = "c" }] },
-  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
   { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
 ]
 
@@ -26,6 +30,12 @@ more = true
 controls = [
   { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+p" }] },
   { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "shift+n" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
   { type = "button", id = "mini-player", label = "Mini player", actions = [{ do = "keys", keys = "i" }] },
 ]
 
@@ -41,10 +51,4 @@ more = true
 controls = [
   { type = "button", id = "frame-back", label = "Frame back", actions = [{ do = "keys", keys = "," }] },
   { type = "button", id = "frame-next", label = "Frame next", actions = [{ do = "keys", keys = "." }] },
-]
-
-[[rows]]
-more = true
-controls = [
-  { type = "volume" },
 ]
