@@ -1,7 +1,9 @@
 package io.github.jusbenny0.remoteanything
 
 import android.annotation.SuppressLint
+import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.Proxy
 import java.net.URL
 import java.security.cert.CertificateException
 import java.security.cert.X509Certificate
@@ -31,8 +33,8 @@ object Pinned {
     private fun factory(check: (X509Certificate) -> Boolean): SSLSocketFactory =
         SSLContext.getInstance("TLS").apply { init(null, arrayOf(Only(check)), null) }.socketFactory
 
-    fun open(url: URL, fingerprint: Fingerprint): HttpsURLConnection =
-        (url.openConnection() as HttpsURLConnection).apply {
+    fun open(url: URL, fingerprint: Fingerprint, way: Proxy = Proxy.NO_PROXY): HttpsURLConnection =
+        (url.openConnection(way) as HttpsURLConnection).apply {
             sslSocketFactory = factory { fingerprint.fits(it.encoded) }
             // The certificate itself was compared, the name in it says nothing.
             setHostnameVerifier { _, _ -> true }
@@ -45,13 +47,13 @@ object Pinned {
      * The certificate that is shown at an address, for a person to compare. The
      * connection is refused during the handshake and nothing is sent over it.
      */
-    fun look(ip: String, port: Int): Fingerprint {
+    fun look(ip: InetAddress, port: Int, patience: Int = PATIENCE): Fingerprint {
         var seen: Fingerprint? = null
         val sockets = factory { seen = Fingerprint.of(it.encoded); false }
         try {
             (sockets.createSocket() as SSLSocket).use {
-                it.soTimeout = PATIENCE
-                it.connect(InetSocketAddress(ip, port), PATIENCE)
+                it.soTimeout = patience
+                it.connect(InetSocketAddress(ip, port), patience)
                 it.startHandshake()
             }
         } catch (error: java.io.IOException) {
