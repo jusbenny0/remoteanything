@@ -4,14 +4,14 @@
 format = 1
 id = "volume"
 name = "Volume"
-description = "Adjust the system output level."
+description = "Volume of the computer"
 permissions = ["audio"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "volume", set = { delta = -0.05 } }] },
-  { type = "button", id = "mute", label = "Mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
-  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "volume", set = { delta = 0.05 } }] },
+  { type = "button", id = "quieter", label = "Quieter", icon = "volume-down", repeat = true, actions = [{ do = "volume", set = { delta = -0.05 } }] },
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
+  { type = "button", id = "louder", label = "Louder", icon = "volume-up", repeat = true, actions = [{ do = "volume", set = { delta = 0.05 } }] },
 ]
 
 [[rows]]
@@ -21,7 +21,7 @@ controls = [
 
 [translations.cs]
 "Volume" = "Hlasitost"
-"Adjust the system output level." = "Mění hlasitost výstupu systému."
+"Volume of the computer" = "Hlasitost počítače"
 "Quieter" = "Tišeji"
 "Mute" = "Ztlumit"
 "Louder" = "Hlasitěji"

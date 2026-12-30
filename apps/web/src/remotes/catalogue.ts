@@ -12,7 +12,9 @@ type Entry = RemoteSummary & { own?: boolean; unreviewed?: boolean };
 
 /** Kept from the last time, so that the list is there before the connection. */
 export const remotes = new Value<Entry[]>(read<Entry[]>("remotes") ?? []);
-export const favourites = new Value<readonly string[]>(read<string[]>("favourites") ?? []);
+/** What almost everybody needs is there from the beginning. */
+const BASIC = ["own:mouse", "own:keyboard", "own:media"];
+export const favourites = new Value<readonly string[]>(read<string[]>("starred") ?? [...BASIC, ...(read<string[]>("favourites") ?? [])]);
 
 export async function refresh(): Promise<void> {
   const connection = computer();
@@ -29,7 +31,7 @@ export async function refresh(): Promise<void> {
 export function toggleFavourite(id: string): void {
   const now = favourites.get();
   favourites.set(now.includes(id) ? now.filter((other) => other !== id) : [...now, id]);
-  write("favourites", favourites.get());
+  write("starred", favourites.get());
 }
 
 const definitions = new Map<string, View>();

@@ -1,4 +1,4 @@
-import type { Browser, BrowserContextOptions, CDPSession, Page } from "playwright-core";
+import type { Browser, BrowserContextOptions, CDPSession, Locator, Page } from "playwright-core";
 import { chromium, firefox } from "playwright-core";
 import { Agent } from "../agent/agent.ts";
 
@@ -31,7 +31,10 @@ export class Phone {
     const address = await agent.listen();
     const context = await browser.newContext({ viewport: PHONE, hasTouch: true, locale: "en-GB", ...options });
     context.setDefaultTimeout(5_000);
-    return new Phone(agent, await context.newPage(), address);
+    const page = await context.newPage();
+    // Somebody who has opened the mouse before.
+    await page.addInitScript(() => location.protocol === "http:" && localStorage.setItem("knowsGestures", "true"));
+    return new Phone(agent, page, address);
   }
 
   /** Opens the client the way the QR code does and waits until it is connected. */
@@ -39,6 +42,16 @@ export class Phone {
     await this.page.goto(`${this.address}/${this.agent.invite()}`);
     await this.page.locator(".stage").waitFor();
     if (place) await this.page.goto(`${this.address}/${place}`);
+  }
+
+  /** A line of a list by its name, whatever is written below it. */
+  row(name: string): Locator {
+    return this.page.locator(".list-main", { has: this.page.getByText(name, { exact: true }) });
+  }
+
+  /** Settings of somebody who has been here before. */
+  async prefer(settings: object): Promise<void> {
+    await this.page.addInitScript((text) => localStorage.setItem("settings", text), JSON.stringify(settings));
   }
 
   /** Picks from what opens at the bottom when there are many, else from what stands there. */

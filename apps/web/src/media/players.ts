@@ -20,6 +20,19 @@ export function pick(players: Player[], wanted: string | null): Player | null {
   );
 }
 
+const SHORT = 30;
+
+/** Names for people. Those that repeat give way to what is playing there, or to numbers. */
+export function namesOf(players: Player[]): string[] {
+  const isAlone = (name: string, _: number, all: string[]) => all.filter((other) => other === name).length === 1;
+  const short = (title: string) => ([...title].length > SHORT ? `${[...title].slice(0, SHORT - 1).join("").trimEnd()}…` : title);
+  const names = players.map(({ name }) => name);
+  const alone = names.map(isAlone);
+  const told = players.map(({ name, title }, i) => (alone[i] || !title ? name : short(title)));
+  const clear = told.map(isAlone);
+  return told.map((name, i) => (clear[i] ? name : `${name} ${told.slice(0, i + 1).filter((other) => other === name).length}`));
+}
+
 /** `prefix` narrows it to one application, for remotes that belong to one. */
 export function usePlayer(prefix = ""): { player: Player | null; players: Player[] } | null {
   const all = useTopic("players");

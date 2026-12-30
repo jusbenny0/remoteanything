@@ -8,7 +8,7 @@
 format = 1
 id = "discord"
 name = "Discord voice"
-description = "Configure the three Discord Desktop keybinds before using voice controls."
+description = "Set its shortcuts first"
 apps = ["com.discordapp.Discord", "discord"]
 focus = true
 permissions = ["input", "audio"]
@@ -21,7 +21,7 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "mute-unmute", label = "Mute/unmute", actions = [{ do = "keys", keys = "ctrl+shift+m" }] },
+  { type = "button", id = "mute-unmute", label = "Mute/unmute", icon = "mute", actions = [{ do = "keys", keys = "ctrl+shift+m" }] },
 ]
 
 [[rows]]
@@ -32,7 +32,7 @@ controls = [
 
 [translations.cs]
 "Discord voice" = "Discord: hovor"
-"Configure the three Discord Desktop keybinds before using voice controls." = "Nejdřív v Discordu nastav tři klávesové zkratky pro hovor."
+"Set its shortcuts first" = "Nejdřív nastav zkratky hovoru"
 "Deafen" = "Vypnout zvuk"
 "Mute/unmute" = "Mikrofon"
 "Hold to talk" = "Mluvit držením"

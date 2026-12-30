@@ -5,7 +5,7 @@
 format = 1
 id = "cmus"
 name = "cmus"
-description = "Control a running cmus build with MPRIS enabled."
+description = "Music in the terminal"
 permissions = ["media", "audio"]
 
 [[rows]]
@@ -16,22 +16,22 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [
+  { type = "button", id = "previous", label = "Previous", icon = "previous", actions = [
     { do = "media", command = "previous", player = "cmus" },
   ] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 3, actions = [
     { do = "media", command = "play_pause", player = "cmus" },
   ] },
-  { type = "button", id = "next", label = "Next", actions = [{ do = "media", command = "next", player = "cmus" }] },
+  { type = "button", id = "next", label = "Next", icon = "next", actions = [{ do = "media", command = "next", player = "cmus" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "back-10s", label = "Back 10s", actions = [
+  { type = "button", id = "back-10s", label = "Back 10s", icon = "rewind", actions = [
     { do = "media_seek", offset_ms = -10000, player = "cmus" },
   ] },
-  { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [
+  { type = "button", id = "ahead-10s", label = "Ahead 10s", icon = "forward", actions = [
     { do = "media_seek", offset_ms = 10000, player = "cmus" },
   ] },
 ]
@@ -39,12 +39,12 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "mute", label = "Mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
-  { type = "button", id = "stop", label = "Stop", actions = [{ do = "media", command = "stop", player = "cmus" }] },
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
+  { type = "button", id = "stop", label = "Stop", icon = "stop", actions = [{ do = "media", command = "stop", player = "cmus" }] },
 ]
 
 [translations.cs]
-"Control a running cmus build with MPRIS enabled." = "Ovládá spuštěný cmus sestavený s podporou MPRIS."
+"Music in the terminal" = "Hudba v terminálu"
 "Previous" = "Předchozí"
 "Play/pause" = "Přehrát/pauza"
 "Next" = "Další"

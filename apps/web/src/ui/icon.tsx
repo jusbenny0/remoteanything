@@ -1,3 +1,40 @@
+import question from "@phosphor-icons/core/regular/question.svg";
+import leftClick from "@phosphor-icons/core/regular/mouse-left-click.svg";
+import rightClick from "@phosphor-icons/core/regular/mouse-right-click.svg";
+import middleClick from "@phosphor-icons/core/regular/mouse-middle-click.svg";
+import wheel from "@phosphor-icons/core/regular/mouse-scroll.svg";
+import grab from "@phosphor-icons/core/regular/hand-grabbing.svg";
+import tap from "@phosphor-icons/core/regular/hand-tap.svg";
+import copy from "@phosphor-icons/core/regular/copy.svg";
+import link from "@phosphor-icons/core/regular/link.svg";
+import logOut from "@phosphor-icons/core/regular/sign-out.svg";
+import maximize from "@phosphor-icons/core/regular/square.svg";
+import minimize from "@phosphor-icons/core/regular/minus.svg";
+import sleep from "@phosphor-icons/core/regular/moon.svg";
+import share from "@phosphor-icons/core/regular/share-network.svg";
+import snow from "@phosphor-icons/core/regular/snowflake.svg";
+import tag from "@phosphor-icons/core/regular/contactless-payment.svg";
+import trash from "@phosphor-icons/core/regular/trash.svg";
+import book from "@phosphor-icons/core/regular/book-open.svg";
+import browsers from "@phosphor-icons/core/regular/browsers.svg";
+import caretUpDown from "@phosphor-icons/core/regular/caret-up-down.svg";
+import chat from "@phosphor-icons/core/regular/chat-circle.svg";
+import check from "@phosphor-icons/core/regular/check-circle.svg";
+import clipboard from "@phosphor-icons/core/regular/clipboard-text.svg";
+import code from "@phosphor-icons/core/regular/code.svg";
+import disc from "@phosphor-icons/core/regular/disc.svg";
+import film from "@phosphor-icons/core/regular/film-strip.svg";
+import game from "@phosphor-icons/core/regular/game-controller.svg";
+import globe from "@phosphor-icons/core/regular/globe.svg";
+import image from "@phosphor-icons/core/regular/image.svg";
+import note from "@phosphor-icons/core/regular/music-note.svg";
+import numbers from "@phosphor-icons/core/regular/numpad.svg";
+import pointer from "@phosphor-icons/core/regular/mouse-simple.svg";
+import pulse from "@phosphor-icons/core/regular/pulse.svg";
+import slides from "@phosphor-icons/core/regular/presentation-chart.svg";
+import sound from "@phosphor-icons/core/regular/speaker-high.svg";
+import tasks from "@phosphor-icons/core/regular/list-checks.svg";
+import terminal from "@phosphor-icons/core/regular/terminal-window.svg";
 import app from "@phosphor-icons/core/regular/app-window.svg";
 import file from "@phosphor-icons/core/regular/file.svg";
 import speaker from "@phosphor-icons/core/regular/speaker-hifi.svg";
@@ -16,13 +53,11 @@ import forward from "@phosphor-icons/core/fill/fast-forward-fill.svg";
 import fullscreen from "@phosphor-icons/core/regular/corners-out.svg";
 import home from "@phosphor-icons/core/regular/house.svg";
 import keyboard from "@phosphor-icons/core/regular/keyboard.svg";
-import keyboardFill from "@phosphor-icons/core/fill/keyboard-fill.svg";
 import left from "@phosphor-icons/core/regular/arrow-left.svg";
 import light from "@phosphor-icons/core/regular/lightbulb.svg";
 import list from "@phosphor-icons/core/regular/list.svg";
 import lock from "@phosphor-icons/core/regular/lock.svg";
 import media from "@phosphor-icons/core/regular/music-notes.svg";
-import mediaFill from "@phosphor-icons/core/fill/music-notes-fill.svg";
 import microphone from "@phosphor-icons/core/fill/microphone-fill.svg";
 import mouse from "@phosphor-icons/core/fill/mouse-fill.svg";
 import muted from "@phosphor-icons/core/fill/speaker-slash-fill.svg";
@@ -37,7 +72,6 @@ import previous from "@phosphor-icons/core/fill/skip-back-fill.svg";
 import record from "@phosphor-icons/core/fill/record-fill.svg";
 import reload from "@phosphor-icons/core/regular/arrow-clockwise.svg";
 import remotes from "@phosphor-icons/core/regular/squares-four.svg";
-import remotesFill from "@phosphor-icons/core/fill/squares-four-fill.svg";
 import repeat from "@phosphor-icons/core/regular/repeat.svg";
 import repeatOne from "@phosphor-icons/core/regular/repeat-once.svg";
 import rewind from "@phosphor-icons/core/fill/rewind-fill.svg";
@@ -57,6 +91,43 @@ import zoomIn from "@phosphor-icons/core/regular/magnifying-glass-plus.svg";
 import zoomOut from "@phosphor-icons/core/regular/magnifying-glass-minus.svg";
 
 export const icons = {
+  question,
+  leftClick,
+  rightClick,
+  middleClick,
+  wheel,
+  grab,
+  tap,
+  copy,
+  link,
+  logOut,
+  maximize,
+  minimize,
+  sleep,
+  share,
+  snow,
+  tag,
+  trash,
+  book,
+  browsers,
+  caretUpDown,
+  chat,
+  check,
+  clipboard,
+  code,
+  disc,
+  film,
+  game,
+  globe,
+  image,
+  note,
+  numbers,
+  pointer,
+  pulse,
+  slides,
+  sound,
+  tasks,
+  terminal,
   app,
   file,
   speaker,
@@ -75,13 +146,11 @@ export const icons = {
   fullscreen,
   home,
   keyboard,
-  keyboardFill,
   left,
   light,
   list,
   lock,
   media,
-  mediaFill,
   microphone,
   mouse,
   muted,
@@ -96,7 +165,6 @@ export const icons = {
   record,
   reload,
   remotes,
-  remotesFill,
   repeat,
   repeatOne,
   rewind,

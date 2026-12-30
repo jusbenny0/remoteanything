@@ -6,7 +6,7 @@
 format = 1
 id = "steam"
 name = "Steam"
-description = "Open a view in the running Steam client."
+description = "Library, store and friends"
 apps = ["com.valvesoftware.Steam", "steam"]
 permissions = ["command"]
 
@@ -50,7 +50,7 @@ controls = [
 ]
 
 [translations.cs]
-"Open a view in the running Steam client." = "Otevře zvolenou část spuštěného Steamu."
+"Library, store and friends" = "Knihovna, obchod a přátelé"
 "Store" = "Obchod"
 "Library" = "Knihovna"
 "Friends" = "Přátelé"

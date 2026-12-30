@@ -7,35 +7,35 @@
 format = 1
 id = "video"
 name = "Video"
-description = "Seek within the active MPRIS video and adjust system sound."
+description = "Any video that is playing"
 permissions = ["audio", "media"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "mute", label = "Mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [{ do = "volume", set = { mute = "toggle" } }] },
   { type = "volume", width = 2 },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "back-10s", label = "Back 10s", actions = [{ do = "media_seek", offset_ms = -10000 }] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 4, actions = [{ do = "media", command = "play_pause" }] },
-  { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [{ do = "media_seek", offset_ms = 10000 }] },
+  { type = "button", id = "back-10s", label = "Back 10s", icon = "rewind", actions = [{ do = "media_seek", offset_ms = -10000 }] },
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 4, actions = [{ do = "media", command = "play_pause" }] },
+  { type = "button", id = "ahead-10s", label = "Ahead 10s", icon = "forward", actions = [{ do = "media_seek", offset_ms = 10000 }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "back-1-min", label = "Back 1 min", actions = [{ do = "media_seek", offset_ms = -60000 }] },
-  { type = "button", id = "ahead-1-min", label = "Ahead 1 min", actions = [{ do = "media_seek", offset_ms = 60000 }] },
+  { type = "button", id = "back-1-min", label = "Back 1 min", icon = "rewind", actions = [{ do = "media_seek", offset_ms = -60000 }] },
+  { type = "button", id = "ahead-1-min", label = "Ahead 1 min", icon = "forward", actions = [{ do = "media_seek", offset_ms = 60000 }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "media", command = "previous" }] },
-  { type = "button", id = "next", label = "Next", actions = [{ do = "media", command = "next" }] },
-  { type = "button", id = "stop", label = "Stop", actions = [{ do = "media", command = "stop" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "previous", actions = [{ do = "media", command = "previous" }] },
+  { type = "button", id = "next", label = "Next", icon = "next", actions = [{ do = "media", command = "next" }] },
+  { type = "button", id = "stop", label = "Stop", icon = "stop", actions = [{ do = "media", command = "stop" }] },
 ]
 
 [[rows]]
@@ -45,7 +45,7 @@ controls = [
 ]
 
 [translations.cs]
-"Seek within the active MPRIS video and adjust system sound." = "Posouvá právě přehrávané video a mění hlasitost systému."
+"Any video that is playing" = "Jakékoli běžící video"
 "Mute" = "Ztlumit"
 "Back 10s" = "Zpět 10 s"
 "Play/pause" = "Přehrát/pauza"

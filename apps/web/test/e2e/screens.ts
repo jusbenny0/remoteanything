@@ -28,23 +28,36 @@ async function write(page: Page): Promise<void> {
 /** Chooses something for the quick actions, the way a person does it. */
 async function choose(page: Page, remote: RegExp, control: RegExp): Promise<void> {
   await open(page, "actions");
-  await page.locator(".tool-foot .control").click();
+  await page.getByRole("button", { name: /^(Add|Přidat)$/ }).click();
   await page.getByRole("button", { name: remote }).click();
   await page.getByRole("button", { name: control }).click();
-  await page.locator(".tool-foot .control").waitFor();
+  await page.getByRole("button", { name: /^(Add|Přidat)$/ }).waitFor();
 }
+
+/** What cannot be seen on a screen. */
+const help = (route: string) => async (page: Page) => {
+  await open(page, route);
+  await page.getByRole("button", { name: /^(Help|Nápověda)$/ }).click();
+  await page.locator(".help li").first().waitFor();
+};
 
 /** How to get to every screen from the first one. */
 export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unknown>> = {
-  mouse: async () => {},
+  mouse: (page) => open(page, "mouse"),
   keyboard: async (page) => {
     await open(page, "keyboard");
     await page.locator(".writing textarea").focus();
     await page.keyboard.type("Tak zítra v osm u nádraží, ten vlak jede jenom jednou");
   },
+  "mouse-help": help("mouse"),
+  "keyboard-help": help("keyboard"),
+  "screen-help": help("own/screen"),
+  "actions-help": help("actions"),
+  "edit-help": help("edit"),
   "mouse-air": async (page) => {
-    await page.evaluate(() => localStorage.setItem("settings", '{"airMouse":true}'));
+    await page.evaluate(() => localStorage.setItem("settings", '{"airMouse":true,"clickButtons":true}'));
     await page.reload();
+    await open(page, "mouse");
     await page.locator(".air").waitFor();
   },
   "keyboard-stranded": async (page, phone) => {
@@ -62,6 +75,15 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
     await page.getByRole("button", { name: /Whole|Celá/ }).click();
   },
   media: (page) => open(page, "media"),
+  "media-two": async (page, phone) => {
+    const { players, computer } = phone.agent.world;
+    const [one] = players;
+    players.push({ ...one!, id: "second", title: "How a wooden bridge is built across a river step by step" });
+    computer.audio.outputs[0]!.name = "Vestavěný zvukový adaptér Analogové stereo";
+    await page.reload();
+    await open(page, "media");
+    await page.locator(".media-player").waitFor();
+  },
   "media-muted": async (page, phone) => {
     await open(page, "media");
     await page.locator(".mute").click();
@@ -179,9 +201,7 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
     if (await button.isVisible()) await button.click();
   },
   settings: async (page) => {
-    const button = page.locator(".menu-button");
-    if (await button.isVisible()) await button.click();
-    await page.getByRole("button", { name: /Settings|Nastavení/ }).click();
+    await open(page, "settings");
   },
 };
 
@@ -203,5 +223,9 @@ export async function show(phone: Phone, name: string): Promise<void> {
 /** Puts back what a screen took away from the computer. */
 export async function leave(phone: Phone, name: string): Promise<void> {
   if (name === "media-muted") phone.agent.world.volume.muted = false;
+  if (name === "media-two") {
+    phone.agent.world.players.pop();
+    phone.agent.world.computer.audio.outputs[0]!.name = "Speakers";
+  }
   if (name === "keyboard-stranded") await phone.agent.listen(Number(new URL(phone.address).port));
 }

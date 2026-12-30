@@ -4,22 +4,22 @@
 format = 1
 id = "kdenlive"
 name = "Kdenlive"
-description = "Review a cut in the active monitor."
+description = "Reviewing a cut"
 apps = ["org.kde.kdenlive"]
 focus = true
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "rewind", label = "Rewind", actions = [{ do = "keys", keys = "j" }] },
-  { type = "button", id = "pause", label = "Pause", actions = [{ do = "keys", keys = "k" }] },
-  { type = "button", id = "forward", label = "Forward", actions = [{ do = "keys", keys = "l" }] },
+  { type = "button", id = "rewind", label = "Rewind", icon = "rewind", actions = [{ do = "keys", keys = "j" }] },
+  { type = "button", id = "pause", label = "Pause", icon = "pause", actions = [{ do = "keys", keys = "k" }] },
+  { type = "button", id = "forward", label = "Forward", icon = "forward", actions = [{ do = "keys", keys = "l" }] },
 ]
 
 [[rows]]
 controls = [
   { type = "button", id = "frame-back", label = "Frame back", repeat = true, actions = [{ do = "keys", keys = "left" }] },
-  { type = "button", id = "play-stop", label = "Play/stop", width = 3, actions = [{ do = "keys", keys = "space" }] },
+  { type = "button", id = "play-stop", label = "Play/stop", icon = "play-pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
   { type = "button", id = "frame-next", label = "Frame next", repeat = true, actions = [{ do = "keys", keys = "right" }] },
 ]
 
@@ -40,12 +40,12 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "back-1s", label = "Back 1s", actions = [{ do = "keys", keys = "shift+left" }] },
-  { type = "button", id = "ahead-1s", label = "Ahead 1s", actions = [{ do = "keys", keys = "shift+right" }] },
+  { type = "button", id = "back-1s", label = "Back 1s", icon = "rewind", actions = [{ do = "keys", keys = "shift+left" }] },
+  { type = "button", id = "ahead-1s", label = "Ahead 1s", icon = "forward", actions = [{ do = "keys", keys = "shift+right" }] },
 ]
 
 [translations.cs]
-"Review a cut in the active monitor." = "Prohlížení střihu v aktivním monitoru."
+"Reviewing a cut" = "Prohlížení střihu"
 "Rewind" = "Přetočit zpět"
 "Pause" = "Pauza"
 "Forward" = "Přetočit vpřed"

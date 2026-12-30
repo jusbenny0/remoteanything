@@ -1,39 +1,100 @@
+import { useEffect } from "preact/hooks";
 import { canPoint, follow } from "../pointer/air.ts";
-import { hand } from "../pointer/hand.ts";
+import { hand, point } from "../pointer/hand.ts";
 import { Touchpad } from "../pointer/touchpad.tsx";
-import type { Button } from "../protocol/messages.ts";
+import type { Button, Request } from "../protocol/messages.ts";
+import { act } from "../state/act.ts";
 import { useHold } from "../state/letgo.ts";
-import { settings } from "../state/settings.ts";
+import { link, session } from "../state/link.ts";
+import { open, visit } from "../state/route.ts";
+import { change, settings } from "../state/settings.ts";
+import { read, write } from "../state/storage.ts";
 import { useText } from "../state/text.ts";
-import { tick } from "../ui/feel.ts";
 import { useValue } from "../state/value.ts";
+import { useTopic } from "../state/feed.ts";
+import { tick } from "../ui/feel.ts";
+import type { IconName } from "../ui/icon.tsx";
+import { Icon } from "../ui/icon.tsx";
 
 export function Mouse() {
   const text = useText();
-  const { mouseButtons, airMouse } = useValue(settings);
+  const { clickButtons, airMouse, mediaRow } = useValue(settings);
+  // Nothing on the surface tells what the fingers can do.
+  useEffect(() => {
+    if (read<boolean>("knowsGestures")) return;
+    write("knowsGestures", true);
+    open("help");
+  }, []);
   return (
     <div class="mouse">
-      <Touchpad />
+      {mediaRow && <MediaRow />}
+      <div class="mouse-surface">
+        <Touchpad />
+      </div>
       {airMouse && canPoint && <Air />}
-      {mouseButtons && (
+      {clickButtons && (
         <div class="mouse-buttons">
           <MouseButton button="left" label={text.leftButton} />
           <MouseButton button="right" label={text.rightButton} />
         </div>
       )}
+      <div class="mouse-foot">
+        <button type="button" class="mouse-way" aria-label={text.keyboard} onClick={() => visit("keyboard")}>
+          <Icon name="keyboard" />
+        </button>
+        <button
+          type="button"
+          class="mouse-way"
+          aria-label={text.media}
+          aria-pressed={mediaRow}
+          onClick={() => change({ mediaRow: !mediaRow })}
+        >
+          <Icon name="media" />
+        </button>
+      </div>
     </div>
   );
 }
 
-/** Way of the pointer for one degree, before the speed that the person chose. */
-const DEGREE = 16;
+function MediaRow() {
+  const text = useText();
+  const volume = useTopic("volume");
+  useValue(link);
+  const control = (command: "previous" | "play_pause" | "next"): Request => ({ type: "media.control", command });
+  return (
+    <div class="mouse-media">
+      {session.allows("media") && (
+        <>
+          <Small icon="previous" label={text.previous} request={control("previous")} />
+          <Small icon="playPause" label={text.play} request={control("play_pause")} />
+          <Small icon="next" label={text.next} request={control("next")} />
+        </>
+      )}
+      {session.allows("audio") && (
+        <>
+          <Small icon="muted" label={text.mute} on={!!volume?.muted} request={{ type: "volume.set", mute: "toggle" }} />
+          <Small icon="volumeLow" label={text.quieter} request={{ type: "volume.set", delta: -0.05 }} />
+          <Small icon="volumeHigh" label={text.louder} request={{ type: "volume.set", delta: 0.05 }} />
+        </>
+      )}
+    </div>
+  );
+}
+
+function Small({ icon, label, on, request }: { icon: IconName; label: string; on?: boolean; request: Request }) {
+  return (
+    <button type="button" aria-label={label} aria-pressed={on} onPointerDown={() => tick()} onClick={() => void act(request)}>
+      <Icon name={icon} />
+    </button>
+  );
+}
 
 /** While it is held, the pointer goes where the phone points. */
 function Air() {
   const text = useText();
   const hold = useHold(() => {
     tick();
-    return { end: follow((right, down) => hand.move(right * DEGREE, down * DEGREE)) };
+    return { end: follow(point) };
   });
   return (
     <div class="mouse-buttons air">

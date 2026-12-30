@@ -85,8 +85,10 @@ for (const engine of ["chromium", "firefox"] as const) {
       await page.waitForTimeout(100);
       await page.keyboard.type("ahoj");
       await page.getByText("Did not arrive: ahoj").waitFor();
-      await button("Media").click();
-      await button("Keyboard").click();
+      await button("Back").click();
+      await phone.row("Media").click();
+      await button("Back").click();
+      await phone.row("Keyboard").click();
       await page.getByText("Did not arrive: ahoj").waitFor();
       await agent.listen(port);
       await page.getByRole("button", { name: "Send", exact: true }).and(page.locator(":enabled")).click();
@@ -135,9 +137,11 @@ for (const engine of ["chromium", "firefox"] as const) {
       await button("Whole keyboard").click();
       await button("Esc").waitFor();
       assert.equal(await button("Ctrl").getAttribute("aria-pressed"), "false");
-      await button("Media").focus();
+      await button("Back").focus();
       await page.keyboard.press("Tab");
-      assert.equal(await page.evaluate(() => document.activeElement?.textContent), "Remotes");
+      assert.notEqual(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Back");
+      await page.keyboard.press("Shift+Tab");
+      assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Back");
       await page.keyboard.press("Enter");
       await page.getByRole("searchbox").waitFor();
       assert.ok(!phone.agent.log.some((r) => r.type === "key.event" || r.type === "key.combo"));

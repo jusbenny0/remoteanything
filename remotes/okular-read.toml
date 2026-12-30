@@ -4,21 +4,21 @@
 format = 1
 id = "okular-read"
 name = "Okular reading"
-description = "Turn pages or scroll a line at a time in normal view."
+description = "Pages and lines"
 apps = ["org.kde.okular"]
 focus = true
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "line-up", label = "Line up", repeat = true, actions = [{ do = "keys", keys = "k" }] },
-  { type = "button", id = "line-down", label = "Line down", repeat = true, actions = [{ do = "keys", keys = "j" }] },
+  { type = "button", id = "line-up", label = "Line up", icon = "up", repeat = true, actions = [{ do = "keys", keys = "k" }] },
+  { type = "button", id = "line-down", label = "Line down", icon = "down", repeat = true, actions = [{ do = "keys", keys = "j" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "h" }] },
-  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "l" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "left", actions = [{ do = "keys", keys = "h" }] },
+  { type = "button", id = "next", label = "Next", icon = "right", width = 3, actions = [{ do = "keys", keys = "l" }] },
 ]
 
 [[rows]]
@@ -31,14 +31,14 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "scroll-up", label = "Scroll up", actions = [{ do = "keys", keys = "shift+up" }] },
+  { type = "button", id = "scroll-up", label = "Scroll up", icon = "up", actions = [{ do = "keys", keys = "shift+up" }] },
   { type = "button", id = "pause-scroll", label = "Pause scroll", actions = [{ do = "keys", keys = "shift" }] },
-  { type = "button", id = "scroll-down", label = "Scroll down", actions = [{ do = "keys", keys = "shift+down" }] },
+  { type = "button", id = "scroll-down", label = "Scroll down", icon = "down", actions = [{ do = "keys", keys = "shift+down" }] },
 ]
 
 [translations.cs]
 "Okular reading" = "Okular: čtení"
-"Turn pages or scroll a line at a time in normal view." = "Listuje stránkami nebo posouvá po řádcích v běžném zobrazení."
+"Pages and lines" = "Stránky a řádky"
 "Line up" = "O řádek výš"
 "Line down" = "O řádek níž"
 "Previous" = "Předchozí"

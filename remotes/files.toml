@@ -7,27 +7,27 @@
 format = 1
 id = "files"
 name = "File manager"
-description = "Browse folders in Dolphin or GNOME Files (Nautilus, left-to-right)."
+description = "Dolphin and GNOME Files"
 apps = ["org.gnome.Nautilus", "org.kde.dolphin"]
 focus = true
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "home", label = "Home", actions = [{ do = "keys", keys = "alt+home" }] },
-  { type = "button", id = "up", label = "Up", actions = [{ do = "keys", keys = "alt+up" }] },
+  { type = "button", id = "home", label = "Home", icon = "home", actions = [{ do = "keys", keys = "alt+home" }] },
+  { type = "button", id = "up", label = "Up", icon = "up", actions = [{ do = "keys", keys = "alt+up" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "back", label = "Back", width = 2, actions = [{ do = "keys", keys = "alt+left" }] },
-  { type = "button", id = "forward", label = "Forward", actions = [{ do = "keys", keys = "alt+right" }] },
+  { type = "button", id = "back", label = "Back", icon = "left", width = 2, actions = [{ do = "keys", keys = "alt+left" }] },
+  { type = "button", id = "forward", label = "Forward", icon = "right", actions = [{ do = "keys", keys = "alt+right" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "refresh", label = "Refresh", actions = [{ do = "keys", keys = "f5" }] },
+  { type = "button", id = "refresh", label = "Refresh", icon = "reload", actions = [{ do = "keys", keys = "f5" }] },
   { type = "button", id = "hidden-files", label = "Hidden files", actions = [{ do = "keys", keys = "ctrl+h" }] },
 ]
 
@@ -45,7 +45,7 @@ controls = [
 
 [translations.cs]
 "File manager" = "Správce souborů"
-"Browse folders in Dolphin or GNOME Files (Nautilus, left-to-right)." = "Prochází složky v Dolphinu nebo Souborech GNOME (Nautilus, psaní zleva doprava)."
+"Dolphin and GNOME Files" = "Dolphin a Soubory GNOME"
 "Home" = "Domů"
 "Up" = "O úroveň výš"
 "Back" = "Zpět"

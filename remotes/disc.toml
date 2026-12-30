@@ -4,12 +4,12 @@
 format = 1
 id = "disc"
 name = "Disc tray"
-description = "Open or close the default optical drive with util-linux eject."
+description = "Open and close the drive"
 permissions = ["command"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "close", label = "Close", actions = [
+  { type = "button", id = "close", label = "Close", icon = "close", actions = [
     { do = "command", argv = ["eject", "--trayclose"], timeout_s = 5 },
   ] },
   { type = "button", id = "eject", label = "Eject", width = 2, actions = [
@@ -19,6 +19,6 @@ controls = [
 
 [translations.cs]
 "Disc tray" = "Mechanika"
-"Open or close the default optical drive with util-linux eject." = "Otevře nebo zavře výchozí optickou mechaniku příkazem eject z util-linux."
+"Open and close the drive" = "Otevření a zavření mechaniky"
 "Close" = "Zavřít"
 "Eject" = "Vysunout"

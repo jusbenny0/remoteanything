@@ -14,6 +14,7 @@ import { Ready } from "./screens/ready.tsx";
 import { Remote } from "./screens/remote.tsx";
 import { Remotes } from "./screens/remotes.tsx";
 import { parseRun, Run } from "./screens/run.tsx";
+import { Settings } from "./screens/settings.tsx";
 import { Sheets } from "./screens/sheets.tsx";
 import { startDevice } from "./state/device.ts";
 import { feed } from "./state/feed.ts";
@@ -25,11 +26,10 @@ import { useValue } from "./state/value.ts";
 import { ToolView } from "./tools/tool.tsx";
 import { isTool } from "./tools/tools.ts";
 import { Bar } from "./ui/bar.tsx";
-import { Dock } from "./ui/dock.tsx";
 import { Menu } from "./ui/menu.tsx";
 import { followKeyboard } from "./ui/viewport.ts";
 
-const SCREENS = { mouse: Mouse, keyboard: Keyboard, media: Media, remotes: Remotes, computers: Computers };
+const SCREENS = { mouse: Mouse, keyboard: Keyboard, media: Media, remotes: Remotes, computers: Computers, settings: Settings };
 
 function Screen() {
   const here = useValue(place);
@@ -62,7 +62,6 @@ function App() {
         <main class="screen">
           <Screen />
         </main>
-        <Dock />
       </div>
       <Sheets />
     </>
@@ -75,6 +74,8 @@ function dress(): void {
   const { theme } = settings.get();
   const root = document.documentElement;
   root.lang = language();
+  // The surface of the mouse is one with the page around it.
+  root.toggleAttribute("data-plain", place.get() === "mouse");
   root.dataset.theme = theme === "auto" ? (dark.matches ? "dark" : "light") : theme;
   const colour = getComputedStyle(root).getPropertyValue("--ground");
   document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')!.content = colour;
@@ -82,6 +83,7 @@ function dress(): void {
 
 dress();
 settings.subscribe(dress);
+place.subscribe(dress);
 dark.addEventListener("change", dress);
 const secret = parseRun(location.hash);
 if (secret) render(<Run secret={secret} />, document.body);

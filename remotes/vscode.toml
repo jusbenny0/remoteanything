@@ -6,7 +6,7 @@
 format = 1
 id = "vscode"
 name = "VS Code"
-description = "Review navigation history on Linux."
+description = "Moving through code"
 apps = ["com.visualstudio.code", "code", "com.microsoft.VSCode"]
 focus = true
 permissions = ["input"]
@@ -14,13 +14,13 @@ permissions = ["input"]
 [[rows]]
 controls = [
   { type = "button", id = "sidebar", label = "Sidebar", actions = [{ do = "keys", keys = "ctrl+b" }] },
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f11" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "back", label = "Back", width = 2, actions = [{ do = "keys", keys = "ctrl+alt+-" }] },
-  { type = "button", id = "forward", label = "Forward", actions = [{ do = "keys", keys = "ctrl+shift+-" }] },
+  { type = "button", id = "back", label = "Back", icon = "left", width = 2, actions = [{ do = "keys", keys = "ctrl+alt+-" }] },
+  { type = "button", id = "forward", label = "Forward", icon = "right", actions = [{ do = "keys", keys = "ctrl+shift+-" }] },
 ]
 
 [[rows]]
@@ -45,7 +45,7 @@ controls = [
 ]
 
 [translations.cs]
-"Review navigation history on Linux." = "Prochází historii míst v kódu na Linuxu."
+"Moving through code" = "Pohyb v kódu"
 "Sidebar" = "Postranní panel"
 "Full screen" = "Celá obrazovka"
 "Back" = "Zpět"

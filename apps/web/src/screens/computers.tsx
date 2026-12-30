@@ -8,7 +8,7 @@ import { useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { useAnswer } from "../tools/answer.ts";
 import { Icon } from "../ui/icon.tsx";
-import { Row } from "../ui/list.tsx";
+import { AddRow, Row } from "../ui/list.tsx";
 
 /** This computer, the way to others, and those that it can wake. */
 export function Computers() {
@@ -42,66 +42,66 @@ function List({ wakes }: { wakes?: Wakes }) {
     await wakes?.refresh();
   };
   return (
-    <div class="tool">
-      <div class="list-page">
-        <ul class="list">
-          <Row
-            name={session.computer?.name ?? text.computer}
-            note={is === "ready" ? text.connected : text.notConnected}
-            current
-            onPress={() => open("computer")}
-          />
-          {names.map((name) => {
-            const address = known.find((each) => each.name === name)?.address;
-            const machine = machines.find((each) => each.name === name);
-            return (
-              <Row
-                key={name}
-                name={name}
-                note={address}
-                onPress={address ? () => location.assign(`https://${address}/`) : undefined}
+    <div class="list-page">
+      <ul class="list">
+        <Row
+          name={session.computer?.name ?? text.computer}
+          note={is === "ready" ? text.connected : text.notConnected}
+          picture={
+            <span class={is === "ready" ? "list-check" : "list-picture"}>
+              <Icon name={is === "ready" ? "check" : "computer"} />
+            </span>
+          }
+          onPress={() => open("computer")}
+        />
+        {names.map((name) => {
+          const address = known.find((each) => each.name === name)?.address;
+          const machine = machines.find((each) => each.name === name);
+          return (
+            <Row
+              key={name}
+              name={name}
+              note={address}
+              picture={
+                <span class="list-picture">
+                  <Icon name="computer" />
+                </span>
+              }
+              onPress={address ? () => location.assign(`https://${address}/`) : undefined}
+            >
+              <button
+                type="button"
+                class="round"
+                aria-label={text.change(name)}
+                aria-expanded={isOpen === name}
+                onClick={() => setOpen(isOpen === name ? null : name)}
               >
-                <button
-                  type="button"
-                  class="round"
-                  aria-label={text.change(name)}
-                  aria-expanded={isOpen === name}
-                  onClick={() => setOpen(isOpen === name ? null : name)}
-                >
-                  <Icon name="edit" />
-                </button>
-                {isOpen === name && (
-                  <span class="list-actions below">
-                    {machine && (
-                      <button
-                        type="button"
-                        class="button"
-                        onClick={async () => {
-                          if (await act({ type: "wake.send", machine: machine.id })) say((text) => text.woken(name));
-                        }}
-                      >
-                        {text.wake}
-                      </button>
-                    )}
-                    <button type="button" class="button danger" onClick={() => void drop(name)}>
-                      {text.remove}
+                <Icon name="edit" />
+              </button>
+              {isOpen === name && (
+                <span class="list-actions below">
+                  {machine && (
+                    <button
+                      type="button"
+                      class="button"
+                      onClick={async () => {
+                        if (await act({ type: "wake.send", machine: machine.id })) say((text) => text.woken(name));
+                      }}
+                    >
+                      {text.wake}
                     </button>
-                  </span>
-                )}
-              </Row>
-            );
-          })}
-        </ul>
-      </div>
-      <div class="tool-foot">
-        {isAdding ? (
-          <Add taken={names} wakes={wakes} done={() => setAdding(false)} />
-        ) : (
-          <button type="button" class="control" onClick={() => setAdding(true)}>
-            {text.add}
-          </button>
-        )}
-      </div>
+                  )}
+                  <button type="button" class="button danger" onClick={() => void drop(name)}>
+                    {text.remove}
+                  </button>
+                </span>
+              )}
+            </Row>
+          );
+        })}
+        {!isAdding && <AddRow name={text.add} onPress={() => setAdding(true)} />}
+      </ul>
+      {isAdding && <Add taken={names} wakes={wakes} done={() => setAdding(false)} />}
     </div>
   );
 }
@@ -129,9 +129,11 @@ function Add({ taken, wakes, done }: { taken: string[]; wakes: Wakes | undefined
         void save();
       }}
     >
-      <Field label={text.name} value={name} onChange={setName} names={taken} />
-      <Field label={text.address} value={address} onChange={setAddress} isWrong={address !== "" && !where} />
-      {wakes && <Field label={text.mac} value={mac} onChange={setMac} isWrong={mac !== "" && !card} />}
+      <div class="group">
+        <Field label={text.name} value={name} onChange={setName} names={taken} />
+        <Field label={text.address} value={address} onChange={setAddress} isWrong={address !== "" && !where} />
+        {wakes && <Field label={text.mac} value={mac} onChange={setMac} isWrong={mac !== "" && !card} />}
+      </div>
       <div class="tool-keys">
         <button type="button" class="control" onClick={done}>
           {text.cancel}

@@ -12,20 +12,20 @@
 format = 1
 id = "tabs"
 name = "Browser tabs"
-description = "Switch between tabs in Chrome or Firefox."
+description = "Chrome and Firefox"
 apps = ["org.mozilla.firefox", "com.google.Chrome", "firefox", "google-chrome", "org.chromium.Chromium", "chromium", "chromium-browser", "brave-browser", "com.brave.Browser"]
 focus = true
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "ctrl+pageup" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "left", actions = [{ do = "keys", keys = "ctrl+pageup" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "ctrl+pagedown" }] },
+  { type = "button", id = "next", label = "Next", icon = "right", actions = [{ do = "keys", keys = "ctrl+pagedown" }] },
 ]
 
 [[rows]]
@@ -33,7 +33,7 @@ more = true
 controls = [
   { type = "button", id = "new", label = "New", actions = [{ do = "keys", keys = "ctrl+t" }] },
   { type = "button", id = "reopen", label = "Reopen", actions = [{ do = "keys", keys = "ctrl+shift+t" }] },
-  { type = "button", id = "close", label = "Close", actions = [{ do = "keys", keys = "ctrl+w" }] },
+  { type = "button", id = "close", label = "Close", icon = "close", actions = [{ do = "keys", keys = "ctrl+w" }] },
 ]
 
 [[rows]]
@@ -45,7 +45,7 @@ controls = [
 
 [translations.cs]
 "Browser tabs" = "Karty prohlížeče"
-"Switch between tabs in Chrome or Firefox." = "Přepíná karty v Chromu nebo Firefoxu."
+"Chrome and Firefox" = "Chrome a Firefox"
 "Full screen" = "Celá obrazovka"
 "Previous" = "Předchozí"
 "Next" = "Další"

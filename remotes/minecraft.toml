@@ -5,19 +5,19 @@
 format = 1
 id = "minecraft"
 name = "Minecraft movement"
-description = "Hold to move with default keyboard controls in a focused game."
+description = "Hold to move"
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "left", label = "Left", hold = "a" },
-  { type = "button", id = "forward", label = "Forward", width = 2, hold = "w" },
-  { type = "button", id = "right", label = "Right", hold = "d" },
+  { type = "button", id = "left", label = "Left", icon = "left", hold = "a" },
+  { type = "button", id = "forward", label = "Forward", icon = "right", width = 2, hold = "w" },
+  { type = "button", id = "right", label = "Right", icon = "right", hold = "d" },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "back", label = "Back", hold = "s" },
+  { type = "button", id = "back", label = "Back", icon = "left", hold = "s" },
   { type = "button", id = "jump", label = "Jump", width = 2, hold = "space" },
 ]
 
@@ -37,7 +37,7 @@ controls = [
 
 [translations.cs]
 "Minecraft movement" = "Minecraft: pohyb"
-"Hold to move with default keyboard controls in a focused game." = "Podrž pro pohyb. Výchozí ovládání klávesnicí, hra musí být aktivní."
+"Hold to move" = "Podržením se pohybuješ"
 "Left" = "Doleva"
 "Forward" = "Dopředu"
 "Right" = "Doprava"

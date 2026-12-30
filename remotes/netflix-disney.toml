@@ -5,7 +5,7 @@
 format = 1
 id = "netflix-disney"
 name = "Netflix and Disney+"
-description = "Control playback in either web player."
+description = "Playing video on the web"
 permissions = ["input", "audio"]
 
 [[rows]]
@@ -15,27 +15,27 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f" }] },
   { type = "button", id = "skip-intro", label = "Skip intro", actions = [{ do = "keys", keys = "s" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "back-10s", label = "Back 10s", actions = [{ do = "keys", keys = "left" }] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
-  { type = "button", id = "ahead-10s", label = "Ahead 10s", actions = [{ do = "keys", keys = "right" }] },
+  { type = "button", id = "back-10s", label = "Back 10s", icon = "rewind", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
+  { type = "button", id = "ahead-10s", label = "Ahead 10s", icon = "forward", actions = [{ do = "keys", keys = "right" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
   { type = "button", id = "exit-full", label = "Exit full", actions = [{ do = "keys", keys = "esc" }] },
-  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [{ do = "keys", keys = "m" }] },
 ]
 
 [translations.cs]
 "Netflix and Disney+" = "Netflix a Disney+"
-"Control playback in either web player." = "Ovládá přehrávání na webu obou služeb."
+"Playing video on the web" = "Přehrávání videa na webu"
 "Full screen" = "Celá obrazovka"
 "Skip intro" = "Přeskočit úvod"
 "Back 10s" = "Zpět 10 s"

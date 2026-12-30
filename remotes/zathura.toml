@@ -5,20 +5,20 @@
 format = 1
 id = "zathura"
 name = "Zathura"
-description = "Turn pages in normal or full-screen mode."
+description = "Turning pages"
 apps = ["org.pwmt.zathura", "zathura"]
 focus = true
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+k" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "left", actions = [{ do = "keys", keys = "shift+k" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "shift+j" }] },
+  { type = "button", id = "next", label = "Next", icon = "right", actions = [{ do = "keys", keys = "shift+j" }] },
 ]
 
 [[rows]]
@@ -44,7 +44,7 @@ controls = [
 ]
 
 [translations.cs]
-"Turn pages in normal or full-screen mode." = "Listuje stránkami v běžném režimu i na celé obrazovce."
+"Turning pages" = "Listování stránkami"
 "Full screen" = "Celá obrazovka"
 "Previous" = "Předchozí"
 "Next" = "Další"

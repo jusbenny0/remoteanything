@@ -4,25 +4,25 @@
 format = 1
 id = "ir-volume"
 name = "Infrared volume"
-description = "Change receiver volume through lircd with a configured IR transmitter."
+description = "Volume of a receiver"
 permissions = ["command"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "quieter", label = "Quieter", actions = [
+  { type = "button", id = "quieter", label = "Quieter", icon = "volume-down", actions = [
     { do = "command", argv = ["irsend", "send_once", "receiver", "KEY_VOLUMEDOWN"], timeout_s = 5 },
   ] },
-  { type = "button", id = "mute", label = "Mute", actions = [
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [
     { do = "command", argv = ["irsend", "send_once", "receiver", "KEY_MUTE"], timeout_s = 5 },
   ] },
-  { type = "button", id = "louder", label = "Louder", width = 2, actions = [
+  { type = "button", id = "louder", label = "Louder", icon = "volume-up", width = 2, actions = [
     { do = "command", argv = ["irsend", "send_once", "receiver", "KEY_VOLUMEUP"], timeout_s = 5 },
   ] },
 ]
 
 [translations.cs]
 "Infrared volume" = "Hlasitost přes infračervený port"
-"Change receiver volume through lircd with a configured IR transmitter." = "Mění hlasitost přijímače přes lircd a nastavený infračervený vysílač."
+"Volume of a receiver" = "Hlasitost přijímače"
 "Quieter" = "Tišeji"
 "Mute" = "Ztlumit"
 "Louder" = "Hlasitěji"

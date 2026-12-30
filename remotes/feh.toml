@@ -3,29 +3,29 @@
 format = 1
 id = "feh"
 name = "feh slideshow"
-description = "Show images in a timed slideshow."
+description = "Slideshow of pictures"
 apps = ["feh"]
 focus = true
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
-  { type = "button", id = "play-pause", label = "Play/pause", actions = [{ do = "keys", keys = "h" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", actions = [{ do = "keys", keys = "h" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "left" }] },
-  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "right" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "left", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "next", label = "Next", icon = "right", width = 3, actions = [{ do = "keys", keys = "right" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "zoom-out", label = "Zoom out", actions = [{ do = "keys", keys = "down" }] },
+  { type = "button", id = "zoom-out", label = "Zoom out", icon = "zoom-out", actions = [{ do = "keys", keys = "down" }] },
   { type = "button", id = "fit", label = "Fit", actions = [{ do = "keys", keys = "/" }] },
-  { type = "button", id = "zoom-in", label = "Zoom in", actions = [{ do = "keys", keys = "up" }] },
+  { type = "button", id = "zoom-in", label = "Zoom in", icon = "zoom-in", actions = [{ do = "keys", keys = "up" }] },
 ]
 
 [[rows]]
@@ -38,7 +38,7 @@ controls = [
 
 [translations.cs]
 "feh slideshow" = "feh: promítání"
-"Show images in a timed slideshow." = "Promítá obrázky po určité době."
+"Slideshow of pictures" = "Promítání obrázků"
 "Full screen" = "Celá obrazovka"
 "Play/pause" = "Přehrát/pauza"
 "Previous" = "Předchozí"

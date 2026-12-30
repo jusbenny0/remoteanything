@@ -5,7 +5,7 @@
 format = 1
 id = "calibre"
 name = "Calibre reader"
-description = "Read by screen or section in the e-book viewer."
+description = "Reading e-books"
 apps = ["com.calibre_ebook.calibre", "calibre-ebook-viewer", "ebook-viewer"]
 focus = true
 permissions = ["input"]
@@ -19,14 +19,14 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "pageup" }] },
-  { type = "button", id = "forward", label = "Forward", width = 3, actions = [{ do = "keys", keys = "pagedown" }] },
+  { type = "button", id = "back", label = "Back", icon = "left", actions = [{ do = "keys", keys = "pageup" }] },
+  { type = "button", id = "forward", label = "Forward", icon = "right", width = 3, actions = [{ do = "keys", keys = "pagedown" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "start", label = "Start", actions = [{ do = "keys", keys = "ctrl+home" }] },
+  { type = "button", id = "start", label = "Start", icon = "play", actions = [{ do = "keys", keys = "ctrl+home" }] },
   { type = "button", id = "end", label = "End", actions = [{ do = "keys", keys = "ctrl+end" }] },
 ]
 
@@ -40,7 +40,7 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "find", label = "Find", actions = [{ do = "keys", keys = "ctrl+f" }] },
+  { type = "button", id = "find", label = "Find", icon = "search", actions = [{ do = "keys", keys = "ctrl+f" }] },
   { type = "button", id = "earlier", label = "Earlier", actions = [{ do = "keys", keys = "shift+f3" }] },
   { type = "button", id = "later", label = "Later", actions = [{ do = "keys", keys = "f3" }] },
 ]
@@ -48,9 +48,9 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "smaller", label = "Smaller", actions = [{ do = "keys", keys = "ctrl+-" }] },
+  { type = "button", id = "smaller", label = "Smaller", icon = "zoom-out", actions = [{ do = "keys", keys = "ctrl+-" }] },
   { type = "button", id = "reset", label = "Reset", actions = [{ do = "keys", keys = "ctrl+0" }] },
-  { type = "button", id = "larger", label = "Larger", actions = [{ do = "keys", keys = "ctrl+shift+=" }] },
+  { type = "button", id = "larger", label = "Larger", icon = "zoom-in", actions = [{ do = "keys", keys = "ctrl+shift+=" }] },
 ]
 
 [[rows]]
@@ -61,7 +61,7 @@ controls = [
 
 [translations.cs]
 "Calibre reader" = "Calibre: čtečka"
-"Read by screen or section in the e-book viewer." = "Čtení po obrazovkách nebo oddílech v prohlížeči knih."
+"Reading e-books" = "Čtení elektronických knih"
 "Contents" = "Obsah"
 "Previous section" = "Předchozí oddíl"
 "Next section" = "Další oddíl"

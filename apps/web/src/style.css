@@ -1,14 +1,18 @@
 :root {
   color-scheme: light;
-  --ground: #e4e5e7;
+  --ground: #f1f1f4;
   --panel: #fff;
-  --key: #fbfbfc;
-  --key-down: #cfd1d5;
+  --key: #fff;
+  --key-down: #dcdde2;
+  --soft: #ebecef;
+  --search: #e2e3e8;
+  --chosen: #fff;
   --ink: #17181a;
   --ink-2: #595c62;
   --line: #d2d4d8;
   --track: #c3c6cb;
-  --accent: #b53a08;
+  --accent: #1f60b8;
+  --strip: #1f60b8;
   --on-accent: #fff;
   --danger: #b3101f;
   --finger: rgb(0 0 0 / 0.1);
@@ -27,19 +31,32 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --ground: #131416;
-  --panel: #202225;
+  --ground: #0f1012;
+  --panel: #1c1d20;
   --key: #2e3034;
   --key-down: #494c52;
+  --soft: #2a2c30;
+  --search: #232528;
+  --chosen: #3b3e44;
   --ink: #f2f3f4;
   --ink-2: #a3a6ac;
   --line: #36383d;
   --track: #44474d;
-  --accent: #ff7a3d;
-  --on-accent: #1d0a00;
+  --accent: #7fb2f5;
+  --strip: #1b4c8f;
+  --on-accent: #06182f;
   --danger: #ff6961;
   --finger: rgb(255 255 255 / 0.13);
   --shadow: 0 1px 2px rgb(0 0 0 / 0.5);
+}
+
+:root[data-plain]:not([data-theme="dark"]) {
+  --ground: #fff;
+}
+
+/* White groups lie on it. */
+:root[data-plain]:not([data-theme="dark"]) .sheet {
+  --ground: #f1f1f4;
 }
 
 *,
@@ -98,10 +115,9 @@ button {
 .button {
   min-height: var(--target);
   padding: 12px 20px;
-  border-radius: 12px;
+  border-radius: 24px;
   background: var(--key);
-  box-shadow: var(--shadow);
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .button:active {
@@ -136,7 +152,7 @@ button {
   font-weight: 600;
 }
 
-/* The stage: bar, screen, dock */
+/* The stage: bar and screen */
 
 .stage {
   flex: 1;
@@ -148,7 +164,7 @@ button {
 
 .bar {
   flex: none;
-  min-height: var(--target);
+  min-height: 56px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
@@ -165,11 +181,16 @@ button {
   margin-left: auto;
 }
 
+.bar-more + .bar-more {
+  margin-left: 0;
+}
+
 .bar-title {
   flex: 1;
   max-width: 100%;
   padding: 0 4px;
-  font-size: 1.125rem;
+  /* The longest one stays on a line with its buttons. */
+  font-size: min(1.125rem, 9.5vw);
   font-weight: 650;
   overflow-wrap: break-word;
 }
@@ -193,67 +214,6 @@ button {
   flex-direction: column;
 }
 
-.dock {
-  flex: none;
-  display: flex;
-  justify-content: flex-end;
-  gap: var(--gap);
-  width: 100%;
-  max-width: 480px;
-  margin: 0 auto;
-  padding: var(--gap) var(--edge) var(--edge);
-}
-
-.dock-places {
-  flex: 1;
-  display: flex;
-  padding: 4px;
-  border-radius: 30px;
-  background: var(--panel);
-  box-shadow: var(--shadow);
-}
-
-.dock-place {
-  flex: 1;
-  height: 52px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  border-radius: 26px;
-  font-size: min(0.75rem, 4vmin);
-  font-weight: 600;
-  line-height: 1.2;
-}
-
-.dock-place[aria-current] {
-  color: var(--accent);
-}
-
-.dock-place:active {
-  background: var(--key-down);
-}
-
-.dock-mouse {
-  flex: none;
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  display: grid;
-  place-items: center;
-  background: var(--ink);
-  color: var(--ground);
-}
-
-.dock-mouse[aria-current] {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-.dock-mouse:active {
-  transform: scale(0.94);
-}
-
 /* Mouse */
 
 .mouse {
@@ -261,6 +221,72 @@ button {
   min-height: 0;
   display: flex;
   flex-direction: column;
+}
+
+.mouse-surface {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.mouse-media {
+  flex: none;
+  display: flex;
+  gap: 6px;
+  width: calc(100% - 2 * var(--edge));
+  max-width: 480px;
+  margin: 4px auto 0;
+}
+
+.mouse-media:empty {
+  display: none;
+}
+
+.mouse-media button {
+  flex: 1;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  background: var(--soft);
+}
+
+.mouse-media .icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.mouse-media button:active {
+  background: var(--key-down);
+}
+
+.mouse-media [aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.mouse-foot {
+  flex: none;
+  display: flex;
+  justify-content: center;
+  gap: 24px;
+  padding: 8px var(--edge) 16px;
+}
+
+.mouse-way {
+  width: 56px;
+  height: var(--target);
+  display: grid;
+  place-items: center;
+  border-radius: 24px;
+}
+
+.mouse-way:active {
+  background: var(--key-down);
+}
+
+.mouse-way[aria-pressed="true"] {
+  color: var(--accent);
 }
 
 .touchpad {
@@ -308,9 +334,8 @@ button {
 .mouse-button {
   flex: 1;
   border-radius: 12px;
-  background: var(--key);
-  box-shadow: var(--shadow);
-  font-weight: 600;
+  background: var(--soft);
+  font-weight: 500;
   touch-action: none;
 }
 
@@ -325,7 +350,6 @@ button {
 
 .mouse-button:active {
   background: var(--key-down);
-  box-shadow: none;
 }
 
 /* Keyboard */
@@ -418,7 +442,7 @@ button {
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
-  padding: 0 8px;
+  padding: 0 8px 12px;
 }
 
 .keys.full {
@@ -460,6 +484,12 @@ button {
   font-weight: 600;
 }
 
+@media (max-width: 359px) {
+  .key.word {
+    font-size: min(0.8125rem, 3vw);
+  }
+}
+
 @media (min-width: 700px) {
   .keys.full {
     max-height: 420px;
@@ -488,15 +518,40 @@ button {
   width: 100%;
   max-width: 480px;
   margin: 0 auto;
-  padding: 0 var(--edge);
+  padding: 0 var(--edge) var(--edge);
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   gap: 16px;
+  overflow-y: auto;
+}
+
+/* Only the picture gives way. What still does not fit is scrolled to. */
+.media > * {
+  flex: none;
+}
+
+.media > .now {
+  display: contents;
+}
+
+.media > .now > :not(.now-picture) {
+  flex: none;
 }
 
 .media-player {
   display: flex;
+}
+
+/* Names of sound cards can be long. */
+.control.media-output {
+  min-width: 6.5rem;
+}
+
+.media-output span {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
 }
 
 .now {
@@ -518,6 +573,7 @@ button {
 
 .now-picture img {
   display: block;
+  border-radius: 20px;
   width: 100%;
   height: 100%;
   object-fit: contain;
@@ -559,39 +615,12 @@ button {
   font-variant-numeric: tabular-nums;
 }
 
-.transport {
-  flex: none;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
+.transport .control {
+  min-height: 88px;
 }
 
-.transport-step,
-.transport-play {
-  flex: 1;
-  height: 72px;
-  display: grid;
-  place-items: center;
-  border-radius: 12px;
-}
-
-.transport-step .icon svg {
-  width: 32px;
-  height: 32px;
-}
-
-.transport-play .icon svg {
-  width: 52px;
-  height: 52px;
-}
-
-.transport-step:active,
-.transport-play:active {
-  background: var(--key-down);
-}
-
-.round[aria-pressed="true"] {
-  color: var(--accent);
+.transport .main {
+  flex-grow: 2;
 }
 
 .volume {
@@ -608,9 +637,12 @@ button {
   height: var(--target);
   display: grid;
   place-items: center;
-  border-radius: 12px;
+  border-radius: 50%;
   background: var(--key);
-  box-shadow: var(--shadow);
+}
+
+.list .mute {
+  background: var(--soft);
 }
 
 .mute:active {
@@ -638,19 +670,81 @@ button {
   width: 100%;
   max-width: 640px;
   margin: 0 auto;
-  padding: 0 var(--edge) var(--gap);
+  padding: 0 var(--edge) 24px;
   overflow-y: auto;
   overscroll-behavior: contain;
+}
+
+/* What belongs together lies on one white sheet. */
+.list,
+.group {
+  margin: 0;
+  overflow: hidden;
+  border-radius: 20px;
+  background: var(--panel);
+}
+
+.list-page > * + .list,
+.list-page > * + .group,
+.list-page > * + .tiles,
+.list-page > * + .button,
+.list-page > * + .fields,
+.fields .tool-keys,
+.sheet-body > * + .button {
+  margin-top: 16px;
+}
+
+.list-page > .list-head + .list,
+.list-page > .list-head + .group,
+.steps > .list-head + .group {
+  margin-top: 0;
+}
+
+.group {
+  padding: 4px 16px;
+}
+
+.group > * + * {
+  border-top: 1px solid var(--soft);
+}
+
+/* Buttons that are as large as each other, and what matters most larger. */
+.tiles {
+  display: grid;
+  /* Never more than three beside each other, fewer where the words would not fit. */
+  grid-template-columns: repeat(auto-fit, minmax(min(max(6rem, (100% - 2 * var(--gap)) / 3), 100%), 1fr));
+  gap: var(--gap);
+}
+
+.tiles .control {
+  min-height: 92px;
+}
+
+.tiles .wide {
+  grid-column: 1 / -1;
 }
 
 .search {
   width: 100%;
   height: var(--target);
-  margin-bottom: 8px;
-  padding: 0 16px;
+  margin-bottom: 16px;
+  padding: 0 20px;
   border: 0;
-  border-radius: 12px;
-  background: var(--panel);
+  border-radius: 24px;
+  background: var(--search);
+}
+
+.search::placeholder {
+  color: var(--ink-2);
+  opacity: 1;
+}
+
+.home .search::placeholder {
+  font-size: min(1rem, 9cqw);
+}
+
+.search + .list {
+  margin-top: 0;
 }
 
 /* Nothing is above it where a ring around it could be seen. */
@@ -658,39 +752,43 @@ button {
   outline-offset: -2px;
 }
 
-.list.apart {
-  margin-top: 20px;
-}
-
-.list + .volume {
-  margin-top: 12px;
-}
-
 .list-head {
-  padding: 12px 0 4px;
+  padding: 20px 16px 8px;
   color: var(--ink-2);
   font-size: 0.9375rem;
-  font-weight: 600;
+  font-weight: 500;
 }
 
 .list {
-  margin: 0;
   padding: 0;
   list-style: none;
 }
 
 .list li {
   display: flex;
+  position: relative;
   flex-wrap: wrap;
   align-items: center;
-  border-bottom: 1px solid var(--line);
 }
 
-.list .row {
-  flex: 1;
-  min-width: 0;
-  min-height: 56px;
-  font-size: 1.125rem;
+/* The line begins where the names do. */
+.list li + li::before {
+  content: "";
+  position: absolute;
+  inset: 0 16px auto 16px;
+  border-top: 1px solid var(--soft);
+}
+
+.list li:has(> .list-main > :is(.disc, .list-picture, .list-check)) + li::before {
+  left: 64px;
+}
+
+.list li > .round {
+  margin-right: 8px;
+}
+
+.list li > :is(.list-number, .list-check) {
+  margin-right: 16px;
 }
 
 /* Buttons that do not fit next to it go below. */
@@ -700,10 +798,9 @@ button {
   min-height: 56px;
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 4px 0;
+  gap: 16px;
+  padding: 8px 16px;
   text-align: left;
-  font-size: 1.125rem;
   overflow-wrap: anywhere;
 }
 
@@ -715,7 +812,33 @@ button {
 
 .list-main[aria-current] {
   color: var(--accent);
-  font-weight: 600;
+}
+
+.list-check {
+  width: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--accent);
+}
+
+/* A switch goes below a name that needs the whole line. */
+label.list-main {
+  flex-wrap: wrap;
+  overflow-wrap: break-word;
+}
+
+label.list-main > .list-text {
+  flex: 1;
+  min-width: min-content;
+}
+
+label.list-main > input {
+  margin-left: auto;
+}
+
+.list-main:focus-visible {
+  outline-offset: -3px;
+  border-radius: 20px;
 }
 
 .list-picture {
@@ -734,6 +857,29 @@ button {
   white-space: nowrap;
 }
 
+.list .button,
+.group .button {
+  background: var(--soft);
+}
+
+.list-page > .link {
+  padding: 0 16px;
+  color: var(--ink-2);
+  font-weight: 500;
+}
+
+/* The last line of a group, which adds another. */
+.steps .link {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0;
+  color: inherit;
+  font-weight: 400;
+  text-align: left;
+}
+
 .list-actions {
   max-width: 100%;
   margin-left: auto;
@@ -741,7 +887,7 @@ button {
   flex-wrap: wrap;
   justify-content: flex-end;
   gap: var(--gap);
-  padding: 4px 0;
+  padding: 4px 16px 12px;
 }
 
 .list-actions.below {
@@ -750,7 +896,8 @@ button {
 
 .list-main small {
   color: var(--ink-2);
-  font-size: 0.875rem;
+  font-size: 0.8125rem;
+  line-height: 1.35;
 }
 
 .list li:has(.list-main:active) {
@@ -759,6 +906,139 @@ button {
 
 .star {
   color: var(--ink-2);
+}
+
+/* Large text on a small phone: a sign that has no room beside the words goes above them. */
+.list-page {
+  container-type: inline-size;
+}
+
+@container (max-width: 12rem) {
+  .list-main,
+  label.list-main {
+    flex-wrap: wrap;
+    gap: 0 8px;
+    padding: 8px 12px;
+    overflow-wrap: break-word;
+  }
+
+  .list-main > .list-text {
+    flex: 1;
+    min-width: min-content;
+    max-width: 100%;
+  }
+
+  /* What can be done with a line stays on it. */
+  li:has(> .round) > .list-main {
+    flex: 1 1 calc(100% - 64px);
+    min-width: 0;
+  }
+}
+
+/* The first page */
+
+.home-search {
+  position: relative;
+}
+
+.home-search > .icon {
+  position: absolute;
+  top: 12px;
+  left: 14px;
+  color: var(--ink-2);
+  pointer-events: none;
+}
+
+.home-search .search {
+  margin: 0;
+  padding: 0 8px 0 46px;
+}
+
+.card {
+  border-radius: 20px;
+  background: var(--panel);
+}
+
+.home-search + section {
+  margin-top: 16px;
+}
+
+.home-computer {
+  width: 100%;
+  min-height: 60px;
+  margin: 16px 0 8px;
+  padding: 8px 16px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.home-computer .list-text {
+  flex: 1;
+}
+
+.home-computer small {
+  color: var(--ink-2);
+  font-size: 0.8125rem;
+}
+
+.home-computer > .icon {
+  color: var(--ink-2);
+}
+
+.home-computer:active {
+  background: var(--key-down);
+}
+
+.home-state {
+  width: 32px;
+  display: grid;
+  place-items: center;
+  color: var(--ink-2);
+}
+
+.home-state.on {
+  color: var(--accent);
+}
+
+.home .list li {
+  flex-wrap: nowrap;
+}
+
+/* What people wrote may be as long as they like. */
+.list-main small {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+
+.home .star {
+  flex: none;
+  margin: 0 8px 0 -12px;
+  color: var(--accent);
+}
+
+.home .star svg {
+  width: 18px;
+  height: 18px;
+}
+
+.disc {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: #fff;
+}
+
+.disc svg {
+  width: 18px;
+  height: 18px;
 }
 
 /* What every computer can do */
@@ -804,21 +1084,16 @@ button {
   position: relative;
 }
 
-.tool-room {
-  flex: 1;
-}
-
-.tool-room:has(.qr) {
-  min-height: 0;
-  padding: var(--gap) var(--edge);
+.screen-view .button {
+  background: var(--soft);
 }
 
 .qr {
   border-radius: 12px;
   display: block;
-  width: 100%;
-  height: 100%;
-  max-width: 420px;
+  width: min(100%, 420px, 56dvh);
+  height: auto;
+  aspect-ratio: 1;
   margin: 0 auto;
 }
 
@@ -826,7 +1101,7 @@ button {
   width: 100%;
   min-height: 160px;
   padding: 20px;
-  border-radius: 24px;
+  border-radius: 20px;
   background: var(--accent);
   color: var(--on-accent);
   font-size: 1.75rem;
@@ -843,7 +1118,7 @@ button {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
-  padding: var(--gap) var(--edge) 0;
+  padding: var(--gap) var(--edge) var(--edge);
 }
 
 .tool-foot > .control {
@@ -858,11 +1133,6 @@ button {
 
 .control:disabled {
   color: var(--ink-2);
-  box-shadow: none;
-}
-
-.control.danger {
-  color: var(--danger);
 }
 
 .control.asked {
@@ -870,25 +1140,14 @@ button {
   color: var(--ground);
 }
 
-.power-keys {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--gap);
-}
-
-.power-keys + .power-keys {
-  margin-top: 24px;
-}
-
-.power-keys .control {
-  flex: 1 1 6.5rem;
-  min-height: 64px;
-}
-
 .editor {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
+}
+
+.editor .search {
+  background: var(--panel);
 }
 
 .editor .remote-row {
@@ -908,13 +1167,13 @@ button {
 .more summary {
   min-height: var(--target);
   align-content: center;
-  color: var(--accent);
-  font-weight: 600;
+  padding: 0 16px;
+  color: var(--ink-2);
+  font-weight: 500;
 }
 
 .step {
-  padding: 4px 0 12px;
-  border-bottom: 1px solid var(--line);
+  padding: 8px 0 12px;
 }
 
 .step-head {
@@ -935,7 +1194,7 @@ button {
   padding: 0 12px;
   border: 0;
   border-radius: 10px;
-  background: var(--panel);
+  background: var(--soft);
 }
 
 .code {
@@ -944,13 +1203,26 @@ button {
   padding: 12px;
   border: 0;
   border-radius: 10px;
-  background: var(--panel);
+  background: var(--soft);
   font: 0.9375rem ui-monospace, monospace;
   resize: vertical;
 }
 
+.nothing > * + * {
+  margin-top: 12px;
+}
+
+.nothing .button {
+  color: var(--ink);
+}
+
+.nothing .button.danger {
+  color: var(--danger);
+}
+
 .nothing-keys {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
   gap: var(--gap);
   padding-top: 16px;
@@ -966,29 +1238,15 @@ button {
   margin: 0 var(--edge);
   padding: 16px;
   border: 0;
-  border-radius: 12px;
+  border-radius: 20px;
   background: var(--panel);
   resize: none;
 }
 
-.sound {
-  padding-top: 8px;
-}
-
-.media-volume {
-  flex: none;
-  display: flex;
-  align-items: center;
-}
-
-.media-volume > .volume {
-  flex: 1;
-  min-width: 0;
-}
-
-.media-volume > .round {
-  flex: none;
-  margin-right: -12px;
+.list .sound {
+  flex-direction: column;
+  align-items: stretch;
+  padding: 8px 16px;
 }
 
 .upload {
@@ -1012,7 +1270,7 @@ button {
   width: 100%;
   max-width: 720px;
   margin: 0 auto;
-  padding: 0 var(--edge);
+  padding: 0 var(--edge) var(--edge);
   display: flex;
   flex-direction: column;
   overflow-y: auto;
@@ -1029,11 +1287,15 @@ button {
 }
 
 .remote-rows {
-  flex: 1;
+  flex: none;
   display: flex;
   flex-direction: column;
-  justify-content: flex-end;
   gap: var(--gap);
+}
+
+/* The touchpad takes what the buttons leave. */
+.remote-rows:has(.open) {
+  flex: 1;
 }
 
 .remote-handle {
@@ -1045,7 +1307,7 @@ button {
   touch-action: none;
 }
 
-.remote-handle[aria-expanded="false"] svg {
+.remote-handle[aria-expanded="true"] svg {
   transform: rotate(180deg);
 }
 
@@ -1057,7 +1319,7 @@ button {
 }
 
 .remote-row.buttons {
-  --height: clamp(56px, calc((100dvh - 200px) / var(--rows, 6)), 104px);
+  --height: clamp(56px, calc((100dvh - 200px) / var(--rows, 6)), 120px);
   flex: none;
 }
 
@@ -1065,11 +1327,7 @@ button {
   min-height: var(--height);
 }
 
-/* Larger, and away from what must not be touched by mistake. */
-.remote-row.apart {
-  margin-top: 16px;
-}
-
+/* Larger, to be found without looking. */
 .remote-row.apart .control {
   min-height: calc(var(--height) * 1.3);
 }
@@ -1096,35 +1354,46 @@ button {
   flex: 1;
   min-width: min-content;
   max-width: 100%;
-  min-height: 52px;
-  padding: 4px 8px;
-  border-radius: 12px;
+  min-height: 56px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px;
+  border-radius: 16px;
   background: var(--key);
-  box-shadow: var(--shadow);
-  font-size: 1.0625rem;
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.2;
+  text-align: center;
   overflow-wrap: break-word;
+}
+
+.control > span {
+  max-width: 100%;
+}
+
+.control > .icon + span {
+  font-size: 0.8125rem;
 }
 
 /* The one that has to be found without looking. */
 .control.main {
-  background: var(--ink);
-  color: var(--ground);
-}
-
-.control.main:active {
-  background: var(--ink-2);
+  font-size: 1.25rem;
 }
 
 .control .icon svg {
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
+}
+
+.control.main .icon svg {
+  width: 36px;
+  height: 36px;
 }
 
 .control:active {
   background: var(--key-down);
-  box-shadow: none;
 }
 
 .control[aria-pressed="true"] {
@@ -1152,9 +1421,14 @@ button {
 
 .control-labelled {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
+  gap: 0 16px;
   min-height: 56px;
+}
+
+.control-labelled > input {
+  flex-basis: 5rem;
 }
 
 .control-labelled > span {
@@ -1163,7 +1437,7 @@ button {
 }
 
 .control-labelled .pick {
-  flex: 1;
+  flex: 1 1 8rem;
 }
 
 .control-value {
@@ -1196,7 +1470,7 @@ button {
 
 .control-field {
   display: flex;
-  border-radius: 12px;
+  border-radius: 24px;
   background: var(--panel);
 }
 
@@ -1210,11 +1484,15 @@ button {
   background: none;
 }
 
+.control-field input::placeholder {
+  font-size: min(1rem, 8cqw);
+}
+
 .control-touchpad {
   flex: 1;
   min-height: 0;
   display: flex;
-  border-radius: 12px;
+  border-radius: 20px;
   overflow: hidden;
   background: var(--panel);
 }
@@ -1232,8 +1510,11 @@ button {
   padding: 8px 12px;
   border-radius: 10px;
   background: var(--key);
-  box-shadow: var(--shadow);
   text-align: left;
+}
+
+.group .pick {
+  background: var(--soft);
 }
 
 .pick:active {
@@ -1253,7 +1534,7 @@ button {
   gap: 4px;
   padding: 4px;
   border-radius: 12px;
-  background: var(--key);
+  background: var(--soft);
 }
 
 .segments label {
@@ -1272,6 +1553,7 @@ button {
 }
 
 .segments span {
+  height: 100%;
   min-height: 44px;
   display: grid;
   place-items: center;
@@ -1281,8 +1563,8 @@ button {
 }
 
 .segments :checked + span {
-  background: var(--ink);
-  color: var(--ground);
+  background: var(--chosen);
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -1294,12 +1576,15 @@ button {
 .pick-list {
   display: flex;
   flex-direction: column;
+  padding: 4px;
+  border-radius: 20px;
+  background: var(--panel);
 }
 
 .pick-list button {
   min-height: 52px;
   padding: 8px 12px;
-  border-radius: 10px;
+  border-radius: 16px;
   text-align: left;
   overflow-wrap: anywhere;
 }
@@ -1309,8 +1594,8 @@ button {
 }
 
 .pick-list [aria-selected="true"] {
-  background: var(--ink);
-  color: var(--ground);
+  background: var(--soft);
+  color: var(--accent);
   font-weight: 600;
 }
 
@@ -1330,13 +1615,6 @@ button {
   grid-column: 1 / -1;
 }
 
-.sheet .search,
-.sheet .pick,
-.sheet .segments {
-  background: var(--ground);
-  box-shadow: none;
-}
-
 /* Menu */
 
 .menu {
@@ -1349,17 +1627,16 @@ button {
   flex: none;
   width: 264px;
   border-right: 1px solid var(--line);
-  padding: 8px;
 }
 
 .menu-drawer {
-  width: min(304px, 84vw);
+  width: min(304px, 80vw);
   max-width: none;
   height: 100dvh;
   max-height: none;
   margin: 0;
   border: 0;
-  padding: calc(8px + env(safe-area-inset-top)) 8px 8px calc(8px + env(safe-area-inset-left));
+  padding: 0;
 }
 
 .menu-computer,
@@ -1368,17 +1645,28 @@ button {
   min-height: 52px;
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 8px 12px;
-  border-radius: 10px;
+  gap: 24px;
+  padding: 8px 20px;
   text-align: left;
 }
 
+/* As wide as the drawer, and up to the edge of the screen. */
 .menu-computer {
-  min-height: 64px;
-  margin-bottom: 8px;
-  font-weight: 650;
-  font-size: 1.125rem;
+  min-height: calc(64px + env(safe-area-inset-top));
+  padding-top: calc(8px + env(safe-area-inset-top));
+  background: var(--strip);
+  color: #fff;
+  font-size: min(1.125rem, 8vw);
+  font-weight: 600;
+}
+
+.menu-computer:focus-visible,
+.menu-entry:focus-visible {
+  outline-offset: -4px;
+}
+
+.menu-computer:focus-visible {
+  outline-color: #fff;
 }
 
 .menu-computer-name {
@@ -1387,39 +1675,29 @@ button {
   overflow-wrap: anywhere;
 }
 
-.menu-computer > svg {
+.menu-entries {
+  padding: 8px 0;
+}
+
+.menu-entry {
+  font-weight: 500;
+}
+
+.menu-entry .icon {
   color: var(--ink-2);
 }
 
-.menu-computer small {
-  display: block;
-  font-size: 0.875rem;
-  font-weight: 400;
-  color: var(--ink-2);
-}
-
-.menu-computer:active,
 .menu-entry[aria-current] {
+  background: var(--soft);
+}
+
+.menu-entry[aria-current],
+.menu-entry[aria-current] .icon {
   color: var(--accent);
-  font-weight: 600;
 }
 
 .menu-entry:active {
-  background: var(--ground);
-}
-
-.lamp {
-  flex: none;
-  width: 10px;
-  height: 10px;
-  margin: 0 7px;
-  border-radius: 50%;
-  border: 2px solid var(--ink-2);
-}
-
-.lamp.on {
-  border: 0;
-  background: var(--accent);
+  background: var(--key-down);
 }
 
 .menu-edge {
@@ -1443,7 +1721,7 @@ dialog::backdrop {
   border: 0;
   border-radius: 20px 20px 0 0;
   padding: 0;
-  background: var(--panel);
+  background: var(--ground);
   color: var(--ink);
   overscroll-behavior: contain;
 }
@@ -1465,19 +1743,51 @@ dialog::backdrop {
 }
 
 .sheet h2 {
+  outline: 0;
   font-size: 1.25rem;
   font-weight: 650;
-}
-
-.sheet .button {
-  margin-top: 16px;
-  background: var(--ground);
-  box-shadow: none;
 }
 
 /* What is chosen or written stands in one column; what does not fit goes below, as wide as it can. */
 .row > span:first-child {
   flex: 1 1 7rem;
+}
+
+.row small {
+  display: block;
+  color: var(--ink-2);
+  font-size: 0.875rem;
+}
+
+.help {
+  list-style: none;
+}
+
+.help li {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 6px 0;
+}
+
+.help .icon {
+  flex: none;
+  color: var(--ink-2);
+}
+
+/* What it does stands at the end of the line, or below where there is no room. */
+.help p {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 16px;
+}
+
+.help p > :last-child {
+  color: var(--ink-2);
 }
 
 .row:has(> [role="switch"]) {
@@ -1492,12 +1802,17 @@ dialog::backdrop {
   padding: 0 12px;
   border: 0;
   border-radius: 10px;
-  background: var(--panel);
+  background: var(--soft);
 }
 
 .missing,
 .row input[aria-invalid="true"] {
   outline: 2px solid var(--danger);
+}
+
+/* An address stays whole. */
+.sheet dd {
+  font-size: min(1rem, 7.5vw);
 }
 
 .row {
@@ -1603,15 +1918,29 @@ input[role="switch"]:checked::after {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  justify-content: center;
+  justify-content: safe center;
   gap: 20px;
   overflow-y: auto;
 }
 
+.pair > * {
+  flex: none;
+}
+
 .pair h1 {
-  font-size: 1.75rem;
-  line-height: 1.2;
+  font-size: min(1.5rem, 10.5vw);
+  line-height: 1.25;
   font-weight: 700;
+}
+
+.pair .group,
+.pair .button {
+  width: 100%;
+}
+
+.pair .group p {
+  padding: 16px 0;
+  line-height: 1.6;
 }
 
 .pair-problem {
@@ -1630,7 +1959,14 @@ code {
   border-radius: 6px;
   background: var(--panel);
   font: 0.9375em ui-monospace, monospace;
-  white-space: nowrap;
+  /* Whole where a line can hold it. */
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.group code {
+  background: var(--soft);
 }
 
 /* Movement only where it tells where something came from */
@@ -1672,13 +2008,8 @@ code {
   }
 
   .menu-button,
-  .menu-edge,
-  .dock {
+  .menu-edge {
     display: none;
-  }
-
-  .stage {
-    padding-bottom: var(--edge);
   }
 
   .bar {
@@ -1707,9 +2038,9 @@ code {
   }
 }
 
-/* A phone on its side has no height to give away: the dock stands at the right. */
+/* A phone on its side has no height to give away. */
 @media (max-height: 480px) {
-  /* The dock takes width from the keys, and some fonts are wide. */
+  /* Some fonts are wide. */
   .full .key.word {
     font-size: min(0.8125rem, 1.3vw);
   }
@@ -1717,15 +2048,11 @@ code {
   .stage {
     position: relative;
     display: grid;
-    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) auto;
+    grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   }
 
   .screen {
     grid-area: 2 / 1;
-  }
-
-  .dock {
-    grid-area: 1 / 2 / 3 / 3;
   }
 
   .stage.tall .screen {
@@ -1754,22 +2081,6 @@ code {
     white-space: nowrap;
   }
 
-  .dock {
-    flex-direction: column;
-    align-items: center;
-    width: auto;
-    margin: 0;
-    padding: var(--edge) var(--edge) var(--edge) var(--gap);
-  }
-
-  .dock-places {
-    flex-direction: column;
-  }
-
-  .dock-place {
-    width: 68px;
-  }
-
   .mouse-buttons {
     margin-bottom: var(--edge);
   }
@@ -1789,7 +2100,7 @@ code {
 
   .media {
     max-width: 720px;
-    padding: 8px 0 8px 56px;
+    padding: 8px var(--edge) 8px 56px;
     gap: 4px;
   }
 
@@ -1798,16 +2109,12 @@ code {
     display: grid;
     grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
     grid-auto-rows: auto;
-    align-content: center;
+    align-content: safe center;
     column-gap: 24px;
   }
 
   .media:has(.now-picture) > * {
     grid-column: 2;
-  }
-
-  .media > .now:has(.now-picture) {
-    display: contents;
   }
 
   .media > .now > * {
@@ -1817,12 +2124,5 @@ code {
   .media > .now > .now-picture {
     grid-area: 1 / 1 / span 5;
     align-self: center;
-  }
-}
-
-/* The keyboard of the phone is open on a phone on its side. */
-@media (max-height: 260px) {
-  .dock {
-    display: none;
   }
 }

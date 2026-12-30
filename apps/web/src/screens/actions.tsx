@@ -14,14 +14,16 @@ import { useValue } from "../state/value.ts";
 import { useAnswer } from "../tools/answer.ts";
 import { dayOf } from "../tools/units.ts";
 import { tick } from "../ui/feel.ts";
+import { Disc } from "../ui/disc.tsx";
+import { Sign } from "../ui/sign.tsx";
 import { Icon } from "../ui/icon.tsx";
-import { Row, Search } from "../ui/list.tsx";
+import { AddRow, Row, Search } from "../ui/list.tsx";
 import { Pick } from "../ui/pick.tsx";
 import { Qr } from "../ui/qr.tsx";
 
 const DAY = 86_400;
 
-const canLink = (): boolean => session.has("links") && session.allows("links");
+export const canLink = (): boolean => session.has("links") && session.allows("links");
 
 /** `path` is what follows `actions/` in the address. */
 export function Actions({ path }: { path: string }) {
@@ -37,37 +39,32 @@ function All() {
   const known = useValue(actions);
   useValue(link);
   return (
-    <div class="tool">
-      <div class="list-page">
-        <ul class="list">
-          {known.map((action, index) => (
-            <Row
-              key={index}
-              name={action.name}
-              note={action.of}
-              onPress={() => {
-                tick();
-                void perform(action);
-              }}
+    <div class="list-page">
+      <ul class="list">
+        {known.map((action, index) => (
+          <Row
+            key={index}
+            name={action.name}
+            note={action.of}
+            picture={<Disc id={action.remote} />}
+            onPress={() => {
+              tick();
+              void perform(action);
+            }}
+          >
+            <button
+              type="button"
+              class="round"
+              aria-label={text.change(action.name)}
+              onClick={() => visit(`actions/${index}`)}
             >
-              <button
-                type="button"
-                class="round"
-                aria-label={text.change(action.name)}
-                onClick={() => visit(`actions/${index}`)}
-              >
-                <Icon name="edit" />
-              </button>
-            </Row>
-          ))}
-        </ul>
-        {canLink() && <Links />}
-      </div>
-      <div class="tool-foot">
-        <button type="button" class="control" onClick={() => visit("actions/add")}>
-          {text.add}
-        </button>
-      </div>
+              <Icon name="edit" />
+            </button>
+          </Row>
+        ))}
+        <AddRow name={text.add} onPress={() => visit("actions/add")} />
+      </ul>
+      {canLink() && <Links />}
     </div>
   );
 }
@@ -127,7 +124,7 @@ function AddFrom() {
       <Search value={query} onChange={setQuery} />
       <ul class="list">
         {sort(ready, []).map(({ id, name }) => (
-          <Row key={id} name={name} onPress={() => visit(`actions/add/${id}`)} />
+          <Row key={id} name={name} picture={<Disc id={id} />} onPress={() => visit(`actions/add/${id}`)} />
         ))}
       </ul>
       {ready.length === 0 && <Nothing />}
@@ -176,6 +173,7 @@ function One({ action }: { action: Action }) {
   const [isWriting, setWriting] = useState(false);
   // Whoever has the link has no permissions of their own, so a person has to have approved the remote.
   const isReviewed = !useValue(remotes).find(({ id }) => id === action.remote)?.unreviewed;
+  const mayLink = canLink() && isReviewed;
   const create = async () => {
     const { name, remote, control, value } = action;
     try {
@@ -199,60 +197,59 @@ function One({ action }: { action: Action }) {
     setWriting(false);
   };
   return (
-    <div class="tool">
-      <div class="tool-room">{url && <Qr text={url} label={text.qrOf(action.name)} />}</div>
-      <div class="tool-foot">
-        {url ? (
-          <div class="tool-keys">
-            <button
-              type="button"
-              class="control"
-              onClick={async () => say((await copy(url)) ? (text) => text.copied : (text) => text.failed)}
-            >
-              {text.copyLink}
-            </button>
-            {"share" in navigator && (
-              <button
-                type="button"
-                class="control"
-                onClick={() => void navigator.share({ title: action.name, url }).catch(() => {})}
-              >
-                {text.share}
-              </button>
-            )}
-            {canWriteTag && (
-              <button type="button" class="control" aria-busy={isWriting} onClick={() => void tag()}>
-                {isWriting ? text.holdTag : text.writeTag}
-              </button>
-            )}
+    <div class="list-page">
+      {url && <Qr text={url} label={text.qrOf(action.name)} />}
+      {!url && mayLink && (
+        <div class="group">
+          <div class="row">
+            <span aria-hidden="true">{text.validFor}</span>
+            <Pick
+              label={text.validFor}
+              value={String(days)}
+              options={([1, 7, 30, 365] as const).map((count) => ({ value: String(count), label: text.validDays[count] }))}
+              onChange={(count) => setDays(Number(count))}
+            />
           </div>
-        ) : (
-          canLink() && isReviewed && (
-            <>
-              <div class="row">
-                <span aria-hidden="true">{text.validFor}</span>
-                <Pick
-                  label={text.validFor}
-                  value={String(days)}
-                  options={([1, 7, 30, 365] as const).map((count) => ({ value: String(count), label: text.validDays[count] }))}
-                  onChange={(count) => setDays(Number(count))}
-                />
-              </div>
-              <button type="button" class="control" onClick={() => void create()}>
-                {text.createLink}
-              </button>
-            </>
-          )
+        </div>
+      )}
+      <div class="tiles">
+        {!url && mayLink && (
+          <button type="button" class="control" onClick={() => void create()}>
+            <Sign icon="link" label={text.createLink} />
+          </button>
+        )}
+        {url && (
+          <button
+            type="button"
+            class="control"
+            onClick={async () => say((await copy(url)) ? (text) => text.copied : (text) => text.failed)}
+          >
+            <Sign icon="copy" label={text.copyLink} />
+          </button>
+        )}
+        {url && "share" in navigator && (
+          <button
+            type="button"
+            class="control"
+            onClick={() => void navigator.share({ title: action.name, url }).catch(() => {})}
+          >
+            <Sign icon="share" label={text.share} />
+          </button>
+        )}
+        {url && canWriteTag && (
+          <button type="button" class="control" aria-busy={isWriting} onClick={() => void tag()}>
+            <Sign icon="tag" label={isWriting ? text.holdTag : text.writeTag} />
+          </button>
         )}
         <button
           type="button"
-          class="control danger"
+          class="control"
           onClick={() => {
             remove(action);
             back();
           }}
         >
-          {text.removeAction}
+          <Sign icon="trash" label={text.removeAction} />
         </button>
       </div>
     </div>

@@ -13,6 +13,7 @@ describe("what is held ends", () => {
   after(() => browser.close());
   beforeEach(async () => {
     phone = await Phone.open(browser);
+    await phone.prefer({ clickButtons: true });
   });
   afterEach(async () => {
     await phone.close();
@@ -138,7 +139,7 @@ describe("what is held ends", () => {
     assert.ok(count >= 5 && count <= 7, String(count));
   });
 
-  test("the dock takes the first touch after a movement", async () => {
+  test("a button takes the first touch after a movement", async () => {
     await phone.pair("#mouse");
     await phone.touch("touchStart", [150, 300]);
     for (let i = 1; i <= 8; i++) await phone.touch("touchMove", [150 + i * 8, 300]);

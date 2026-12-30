@@ -261,6 +261,6 @@ change of network, the choice is made again within five seconds.
 ## Making a release
 
 For maintainers. Set `version` in `Cargo.toml`, commit it, and push a tag with the same
-number, such as `v0.1.0`. GitHub builds the web client, checks that it is the
+number, such as `v0.2.0`. GitHub builds the web client, checks that it is the
 one in the repository, builds the programs in Ubuntu 22.04 and attaches them to
 a draft of the release. Nobody can download it until you publish the draft.

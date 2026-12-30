@@ -5,33 +5,33 @@
 format = 1
 id = "navigation"
 name = "Navigation"
-description = "Navigate Kodi menus. More includes the Kodi sidebar and queue."
+description = "Menus of Kodi"
 apps = ["kodi", "tv.kodi.Kodi"]
 focus = true
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "backspace" }] },
-  { type = "button", id = "up", label = "Up", repeat = true, actions = [{ do = "keys", keys = "up" }] },
+  { type = "button", id = "back", label = "Back", icon = "back", actions = [{ do = "keys", keys = "backspace" }] },
+  { type = "button", id = "up", label = "Up", icon = "up", repeat = true, actions = [{ do = "keys", keys = "up" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "left", label = "Left", repeat = true, actions = [{ do = "keys", keys = "left" }] },
-  { type = "button", id = "down", label = "Down", repeat = true, actions = [{ do = "keys", keys = "down" }] },
-  { type = "button", id = "right", label = "Right", repeat = true, actions = [{ do = "keys", keys = "right" }] },
+  { type = "button", id = "left", label = "Left", icon = "left", repeat = true, actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "down", label = "Down", icon = "down", repeat = true, actions = [{ do = "keys", keys = "down" }] },
+  { type = "button", id = "right", label = "Right", icon = "right", repeat = true, actions = [{ do = "keys", keys = "right" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "select", label = "Select", actions = [{ do = "keys", keys = "enter" }] },
+  { type = "button", id = "select", label = "Select", icon = "enter", actions = [{ do = "keys", keys = "enter" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "menu", label = "Menu", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "menu", label = "Menu", icon = "menu", actions = [{ do = "keys", keys = "m" }] },
   { type = "button", id = "context", label = "Context", actions = [{ do = "keys", keys = "c" }] },
   { type = "button", id = "info", label = "Info", actions = [{ do = "keys", keys = "i" }] },
 ]
@@ -40,7 +40,7 @@ controls = [
 more = true
 controls = [
   { type = "button", id = "queue", label = "Queue", actions = [{ do = "keys", keys = "q" }] },
-  { type = "button", id = "play", label = "Play", actions = [{ do = "keys", keys = "p" }] },
+  { type = "button", id = "play", label = "Play", icon = "play", actions = [{ do = "keys", keys = "p" }] },
   { type = "button", id = "top", label = "Top", actions = [{ do = "keys", keys = "home" }] },
 ]
 
@@ -52,7 +52,7 @@ controls = [
 
 [translations.cs]
 "Navigation" = "Navigace"
-"Navigate Kodi menus. More includes the Kodi sidebar and queue." = "Pohyb v nabídkách Kodi. V dalších tlačítkách je postranní panel a fronta."
+"Menus of Kodi" = "Nabídky Kodi"
 "Back" = "Zpět"
 "Up" = "Nahoru"
 "Left" = "Vlevo"

@@ -2,6 +2,7 @@ import { useState } from "preact/hooks";
 import { copy } from "../actions/share.ts";
 import { say } from "../state/notice.ts";
 import { useText } from "../state/text.ts";
+import { Sign } from "../ui/sign.tsx";
 import { act } from "../state/act.ts";
 import { useAnswer } from "./answer.ts";
 
@@ -36,10 +37,10 @@ export function ClipboardTool() {
             disabled={!shown}
             onClick={async () => say((await copy(shown)) ? (text) => text.copied : (text) => text.failed)}
           >
-            {text.copyHere}
+            <Sign icon="phone" label={text.copyHere} />
           </button>
           <button type="button" class="control" disabled={draft === null} onClick={() => void send()}>
-            {text.sendThere}
+            <Sign icon="computer" label={text.sendThere} />
           </button>
         </div>
       </div>

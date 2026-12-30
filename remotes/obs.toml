@@ -8,23 +8,23 @@
 format = 1
 id = "obs"
 name = "OBS Studio"
-description = "Control recording, streaming and scenes via obs-cmd and OBS WebSocket v5."
+description = "Recording and streaming"
 apps = ["com.obsproject.Studio", "obs"]
 permissions = ["command"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "stop", label = "Stop", actions = [
+  { type = "button", id = "stop", label = "Stop", icon = "stop", actions = [
     { do = "command", argv = ["obs-cmd", "recording", "stop"], timeout_s = 5 },
   ] },
-  { type = "button", id = "start", label = "Start", actions = [
+  { type = "button", id = "start", label = "Start", icon = "play", actions = [
     { do = "command", argv = ["obs-cmd", "recording", "start"], timeout_s = 5 },
   ] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "pause-resume", label = "Pause/resume", actions = [
+  { type = "button", id = "pause-resume", label = "Pause/resume", icon = "play-pause", actions = [
     { do = "command", argv = ["obs-cmd", "recording", "toggle-pause"], timeout_s = 5 },
   ] },
 ]
@@ -66,7 +66,7 @@ controls = [
 ]
 
 [translations.cs]
-"Control recording, streaming and scenes via obs-cmd and OBS WebSocket v5." = "Ovládá nahrávání, vysílání a scény přes obs-cmd a OBS WebSocket v5."
+"Recording and streaming" = "Nahrávání a vysílání"
 "Stop" = "Zastavit nahrávání"
 "Start" = "Začít nahrávat"
 "Pause/resume" = "Pauza/pokračovat"

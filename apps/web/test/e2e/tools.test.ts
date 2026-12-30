@@ -26,7 +26,7 @@ for (const engine of ["chromium", "firefox"] as const) {
       await phone.pair("#remotes");
       const { page } = phone;
       await page.getByRole("searchbox").fill("shut down");
-      await button("Power").click();
+      await phone.row("Power").click();
       await button("Lock").waitFor();
       await page.goBack();
       await page.getByRole("searchbox").waitFor();
@@ -72,7 +72,7 @@ for (const engine of ["chromium", "firefox"] as const) {
       await button(/^Downloads/).click();
       await button(/^Trip to the lake/).click();
       await page.getByText("map 1.png").waitFor();
-      await button("Downloads").click();
+      await button("Back").click();
       await button(/^timetable.pdf/).click();
       await button("Open there").click();
       await page.getByText("Opening timetable.pdf").waitFor();
@@ -160,7 +160,7 @@ for (const engine of ["chromium", "firefox"] as const) {
 
     test("sound goes to another output, and a program is quieter", async () => {
       await phone.pair("#media");
-      await button("Sound").click();
+      await button("Sound: Speakers").click();
       await button("Headphones").click();
       await phone.asked(() => computer().audio.outputs[1]!.active === true, "the output");
       await phone.page.getByRole("slider", { name: "Firefox" }).fill("0.3");
@@ -240,13 +240,13 @@ for (const engine of ["chromium", "firefox"] as const) {
       await page.getByRole("heading", { name: "Confirm on the computer if it shows the same number" }).waitFor();
       assert.equal(await page.locator(".pair-code").innerText(), number);
       decide(true);
-      await page.locator(".dock").waitFor();
+      await page.locator(".stage").waitFor();
     });
 
     test("what is not allowed says how to allow it", async () => {
       phone.agent.permissions = ["input"];
       await phone.pair("#remotes");
-      await button("Files").click();
+      await phone.row("Files").click();
       await phone.page.getByText("ractl allow ID files").waitFor();
     });
   });

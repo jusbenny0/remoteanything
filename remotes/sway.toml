@@ -4,15 +4,15 @@
 format = 1
 id = "sway"
 name = "Sway workspaces"
-description = "Switch workspaces in the running Sway session."
+description = "Switching workspaces"
 permissions = ["command"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [
+  { type = "button", id = "previous", label = "Previous", icon = "left", actions = [
     { do = "command", argv = ["swaymsg", "workspace", "prev"], timeout_s = 5 },
   ] },
-  { type = "button", id = "next", label = "Next", actions = [
+  { type = "button", id = "next", label = "Next", icon = "right", actions = [
     { do = "command", argv = ["swaymsg", "workspace", "next"], timeout_s = 5 },
   ] },
 ]
@@ -48,7 +48,7 @@ controls = [
 
 [translations.cs]
 "Sway workspaces" = "Sway: plochy"
-"Switch workspaces in the running Sway session." = "Přepíná plochy v běžící relaci Sway."
+"Switching workspaces" = "Přepínání ploch"
 "Previous" = "Předchozí"
 "Next" = "Další"
 "Last used" = "Naposledy použitá"

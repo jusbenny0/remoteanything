@@ -1,8 +1,10 @@
 import type { Button } from "../protocol/messages.ts";
+import { Pace } from "./pace.ts";
 
 /** What the fingers do to the computer. Distances are in CSS pixels. */
 export interface Hand {
-  move(dx: number, dy: number): void;
+  /** `speed` is that of the finger, in pixels per millisecond. */
+  move(dx: number, dy: number, speed: number): void;
   scroll(dx: number, dy: number): void;
   /** Steps of a wheel, positive is closer. `done` ends the gesture. */
   zoom?(steps: number): void;
@@ -14,9 +16,14 @@ export interface Hand {
   release(button: Button): void;
 }
 
-interface Finger {
+interface Spot {
   x: number;
   y: number;
+}
+
+interface Finger extends Spot {
+  /** When it was last heard of. */
+  at: number;
 }
 
 type Doing =
@@ -54,10 +61,11 @@ export class Gestures {
   #doing: Doing = "nothing";
   #began = 0;
   #most = 0;
-  #start: Finger = { x: 0, y: 0 };
+  #start: Spot = { x: 0, y: 0 };
   /** Fingers that moved since the gesture was last judged. */
   readonly #moved = new Set<number>();
   #startSpread = 0;
+  readonly #pace = new Pace();
   #zoomed = 0;
   #hold: ReturnType<typeof setTimeout> | undefined;
   #speed = { x: 0, y: 0, at: 0 };
@@ -73,11 +81,12 @@ export class Gestures {
 
   down(id: number, x: number, y: number, at: number): void {
     this.stopFling();
-    this.#fingers.set(id, { x, y });
+    this.#fingers.set(id, { x, y, at });
     const count = this.#fingers.size;
     if (count === 1) {
       this.#doing = "waiting";
       this.#began = at;
+      this.#pace.reset();
       this.#most = 1;
       this.#hold = setTimeout(() => this.#startDrag(), HOLD_TIME);
     } else if (this.#doing === "waiting" || this.#doing === "moving") {
@@ -98,6 +107,8 @@ export class Gestures {
     const dy = y - finger.y;
     finger.x = x;
     finger.y = y;
+    this.#pace.add(Math.hypot(dx, dy), at - finger.at);
+    finger.at = at;
     const centre = this.#centre();
 
     if (this.#doing === "waiting") {
@@ -107,7 +118,7 @@ export class Gestures {
       this.#moved.add(id);
       if (again || this.#moved.size === this.#fingers.size) this.#decide(at);
     }
-    else if (this.#doing === "moving" || this.#doing === "dragging") this.#hand.move(dx, dy);
+    else if (this.#doing === "moving" || this.#doing === "dragging") this.#hand.move(dx, dy, this.#pace.speed);
     else if (this.#doing === "scrolling") this.#scroll(centre.x - before.x, centre.y - before.y, at);
     else if (this.#doing === "zooming") this.#zoom();
   }
@@ -165,7 +176,7 @@ export class Gestures {
       // One finger that is left of two or three must not move the pointer.
       this.#doing = this.#most === 1 ? "moving" : "leaving";
       const beyond = 1 - SLOP / distance;
-      if (this.#doing === "moving") this.#hand.move(x * beyond, y * beyond);
+      if (this.#doing === "moving") this.#hand.move(x * beyond, y * beyond, this.#pace.speed);
       return;
     }
     const spread = this.#spread() - this.#startSpread;
@@ -237,7 +248,7 @@ export class Gestures {
     this.#startSpread = this.#spread();
   }
 
-  #centre(): Finger {
+  #centre(): Spot {
     let x = 0;
     let y = 0;
     for (const finger of this.#fingers.values()) {

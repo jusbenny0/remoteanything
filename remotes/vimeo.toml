@@ -3,47 +3,47 @@
 format = 1
 id = "vimeo"
 name = "Vimeo review"
-description = "Review a video frame by frame in the focused player."
+description = "Video frame by frame"
 permissions = ["input"]
 
 [[rows]]
 controls = [
-  { type = "button", id = "captions", label = "Captions", actions = [{ do = "keys", keys = "c" }] },
+  { type = "button", id = "captions", label = "Captions", icon = "subtitles", actions = [{ do = "keys", keys = "c" }] },
   { type = "button", id = "transcript", label = "Transcript", actions = [{ do = "keys", keys = "shift+t" }] },
 ]
 
 [[rows]]
 controls = [
   { type = "button", id = "frame-back", label = "Frame back", actions = [{ do = "keys", keys = "shift+left" }] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "k" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 3, actions = [{ do = "keys", keys = "k" }] },
   { type = "button", id = "frame-next", label = "Frame next", actions = [{ do = "keys", keys = "shift+right" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "j" }] },
-  { type = "button", id = "ahead", label = "Ahead", actions = [{ do = "keys", keys = "l" }] },
+  { type = "button", id = "back", label = "Back", icon = "rewind", actions = [{ do = "keys", keys = "j" }] },
+  { type = "button", id = "ahead", label = "Ahead", icon = "forward", actions = [{ do = "keys", keys = "l" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "quieter", label = "Quieter", repeat = true, actions = [{ do = "keys", keys = "down" }] },
-  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
-  { type = "button", id = "louder", label = "Louder", repeat = true, actions = [{ do = "keys", keys = "up" }] },
+  { type = "button", id = "quieter", label = "Quieter", icon = "volume-down", repeat = true, actions = [{ do = "keys", keys = "down" }] },
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "louder", label = "Louder", icon = "volume-up", repeat = true, actions = [{ do = "keys", keys = "up" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f" }] },
   { type = "button", id = "settings", label = "Settings", actions = [{ do = "keys", keys = "h" }] },
 ]
 
 [translations.cs]
 "Vimeo review" = "Vimeo: kontrola videa"
-"Review a video frame by frame in the focused player." = "Prohlížení videa po snímcích v aktivním přehrávači."
+"Video frame by frame" = "Video po snímcích"
 "Captions" = "Titulky"
 "Transcript" = "Přepis"
 "Frame back" = "Snímek zpět"

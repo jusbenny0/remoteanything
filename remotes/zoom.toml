@@ -5,7 +5,7 @@
 format = 1
 id = "zoom"
 name = "Zoom meeting"
-description = "Control your microphone, hand and camera in a Linux meeting."
+description = "Microphone, camera and hand"
 apps = ["us.zoom.Zoom", "Zoom", "zoom"]
 focus = true
 permissions = ["input"]
@@ -18,7 +18,7 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "mute-unmute", label = "Mute/unmute", actions = [{ do = "keys", keys = "alt+a" }] },
+  { type = "button", id = "mute-unmute", label = "Mute/unmute", icon = "mute", actions = [{ do = "keys", keys = "alt+a" }] },
 ]
 
 [[rows]]
@@ -37,7 +37,7 @@ controls = [
 
 [translations.cs]
 "Zoom meeting" = "Zoom: schůzka"
-"Control your microphone, hand and camera in a Linux meeting." = "Mikrofon, ruka a kamera ve schůzce Zoom na Linuxu."
+"Microphone, camera and hand" = "Mikrofon, kamera a ruka"
 "Camera" = "Kamera"
 "Hand" = "Ruka"
 "Mute/unmute" = "Mikrofon"

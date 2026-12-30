@@ -4,7 +4,7 @@
 format = 1
 id = "kde-launcher"
 name = "KDE launcher"
-description = "Open a terminal or file manager using the installed desktop entries."
+description = "Terminal and file manager"
 permissions = ["launch"]
 
 [[rows]]
@@ -15,4 +15,4 @@ controls = [
 
 [translations.cs]
 "KDE launcher" = "KDE: spouštění"
-"Open a terminal or file manager using the installed desktop entries." = "Otevře terminál nebo správce souborů."
+"Terminal and file manager" = "Terminál a správce souborů"

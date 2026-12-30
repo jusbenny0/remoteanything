@@ -7,7 +7,7 @@
 format = 1
 id = "plex-desktop"
 name = "Plex Desktop"
-description = "Control video in the Plex app for Linux."
+description = "Playing video"
 apps = ["tv.plex.PlexDesktop"]
 focus = true
 permissions = ["input", "audio"]
@@ -19,40 +19,40 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "back-10s", label = "Back 10s", actions = [{ do = "keys", keys = "left" }] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
-  { type = "button", id = "ahead-30s", label = "Ahead 30s", actions = [{ do = "keys", keys = "right" }] },
-]
-
-[[rows]]
-more = true
-controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+left" }] },
-  { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "shift+right" }] },
+  { type = "button", id = "back-10s", label = "Back 10s", icon = "rewind", actions = [{ do = "keys", keys = "left" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 3, actions = [{ do = "keys", keys = "space" }] },
+  { type = "button", id = "ahead-30s", label = "Ahead 30s", icon = "forward", actions = [{ do = "keys", keys = "right" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "back-10m", label = "Back 10 min", actions = [{ do = "keys", keys = "[" }] },
-  { type = "button", id = "ahead-10m", label = "Ahead 10 min", actions = [{ do = "keys", keys = "]" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "previous", actions = [{ do = "keys", keys = "shift+left" }] },
+  { type = "button", id = "next", label = "Next", icon = "next", actions = [{ do = "keys", keys = "shift+right" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "close-player", label = "Close player", actions = [{ do = "keys", keys = "x" }] },
-  { type = "button", id = "search", label = "Search", actions = [{ do = "keys", keys = "/" }] },
+  { type = "button", id = "back-10m", label = "Back 10 min", icon = "rewind", actions = [{ do = "keys", keys = "[" }] },
+  { type = "button", id = "ahead-10m", label = "Ahead 10 min", icon = "forward", actions = [{ do = "keys", keys = "]" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "close-player", label = "Close player", icon = "close", actions = [{ do = "keys", keys = "x" }] },
+  { type = "button", id = "search", label = "Search", icon = "search", actions = [{ do = "keys", keys = "/" }] },
   { type = "keyboard" },
 ]
 
 [translations.cs]
-"Control video in the Plex app for Linux." = "Ovládá video v aplikaci Plex pro Linux."
+"Playing video" = "Přehrávání videa"
 "Full screen" = "Celá obrazovka"
 "Back 10s" = "Zpět 10 s"
 "Play/pause" = "Přehrát/pauza"

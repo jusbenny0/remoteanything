@@ -41,6 +41,16 @@ export function Row({ name, note, picture, current, open, onPress, children }: R
   );
 }
 
+/** The last line of a list, which makes a new one. */
+export function AddRow({ name, onPress }: { name: string; onPress(): void }) {
+  const picture = (
+    <span class="list-picture">
+      <Icon name="plus" />
+    </span>
+  );
+  return <Row name={name} picture={picture} onPress={onPress} />;
+}
+
 /** Picture of an application, or a plain sign where it has none. */
 export function Picture({ url: given, instead }: { url?: string | null | undefined; instead: IconName }) {
   const url = ticket(given);
@@ -55,14 +65,14 @@ export function Picture({ url: given, instead }: { url?: string | null | undefin
   return <img class="list-picture" src={url} alt="" loading="lazy" onError={() => setBroken(url)} />;
 }
 
-export function Search({ value, onChange }: { value: string; onChange(value: string): void }) {
+export function Search({ value, label, onChange }: { value: string; label?: string; onChange(value: string): void }) {
   const text = useText();
   return (
     <input
       type="search"
       class="search"
-      aria-label={text.search}
-      placeholder={text.search}
+      aria-label={label ?? text.search}
+      placeholder={label ?? text.search}
       enterkeyhint="search"
       autocomplete="off"
       value={value}

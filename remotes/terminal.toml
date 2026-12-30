@@ -5,7 +5,7 @@
 format = 1
 id = "terminal"
 name = "GNOME Terminal"
-description = "Switch terminal tabs and expand the view."
+description = "Tabs and search"
 apps = ["org.gnome.Terminal"]
 focus = true
 permissions = ["input"]
@@ -13,26 +13,26 @@ permissions = ["input"]
 [[rows]]
 controls = [
   { type = "button", id = "new-tab", label = "New tab", actions = [{ do = "keys", keys = "ctrl+shift+t" }] },
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f11" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "ctrl+pageup" }] },
-  { type = "button", id = "next", label = "Next", width = 2, actions = [{ do = "keys", keys = "ctrl+pagedown" }] },
-]
-
-[[rows]]
-more = true
-controls = [
-  { type = "button", id = "move-left", label = "Move left", actions = [{ do = "keys", keys = "ctrl+shift+pageup" }] },
-  { type = "button", id = "move-right", label = "Move right", actions = [{ do = "keys", keys = "ctrl+shift+pagedown" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "left", actions = [{ do = "keys", keys = "ctrl+pageup" }] },
+  { type = "button", id = "next", label = "Next", icon = "right", width = 2, actions = [{ do = "keys", keys = "ctrl+pagedown" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "find", label = "Find", actions = [{ do = "keys", keys = "ctrl+shift+f" }] },
+  { type = "button", id = "move-left", label = "Move left", icon = "left", actions = [{ do = "keys", keys = "ctrl+shift+pageup" }] },
+  { type = "button", id = "move-right", label = "Move right", icon = "right", actions = [{ do = "keys", keys = "ctrl+shift+pagedown" }] },
+]
+
+[[rows]]
+more = true
+controls = [
+  { type = "button", id = "find", label = "Find", icon = "search", actions = [{ do = "keys", keys = "ctrl+shift+f" }] },
   { type = "button", id = "earlier", label = "Earlier", actions = [{ do = "keys", keys = "ctrl+shift+h" }] },
   { type = "button", id = "later", label = "Later", actions = [{ do = "keys", keys = "ctrl+shift+g" }] },
 ]
@@ -45,7 +45,7 @@ controls = [
 
 [translations.cs]
 "GNOME Terminal" = "Terminál GNOME"
-"Switch terminal tabs and expand the view." = "Přepíná karty terminálu a zvětší zobrazení."
+"Tabs and search" = "Karty a hledání"
 "New tab" = "Nová karta"
 "Full screen" = "Celá obrazovka"
 "Previous" = "Předchozí"

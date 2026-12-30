@@ -23,12 +23,14 @@ describe("the phone itself", () => {
     await button("Menu").click();
     await button("Settings").click();
     await phone.page.getByRole("switch", { name }).click();
-    await button("Close").click();
+    await phone.page.goBack();
+    await phone.page.getByRole("heading", { name: "Remotes" }).waitFor();
   };
 
   test("the pointer goes where the phone points, only while it is held", async () => {
-    await phone.pair("#mouse");
+    await phone.pair();
     await turnOn("Point with the phone");
+    await phone.row("Mouse").click();
     const { page, agent } = phone;
     const turn = () =>
       page.evaluate(async () => {

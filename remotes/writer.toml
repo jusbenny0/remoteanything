@@ -5,7 +5,7 @@
 format = 1
 id = "writer"
 name = "LibreOffice Writer"
-description = "Review a document page by page."
+description = "Reading a document"
 apps = ["org.libreoffice.LibreOffice", "libreoffice-writer"]
 focus = true
 permissions = ["input"]
@@ -18,22 +18,22 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "alt+pageup" }] },
-  { type = "button", id = "next", label = "Next", width = 3, actions = [{ do = "keys", keys = "alt+pagedown" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "left", actions = [{ do = "keys", keys = "alt+pageup" }] },
+  { type = "button", id = "next", label = "Next", icon = "right", width = 3, actions = [{ do = "keys", keys = "alt+pagedown" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "screen-up", label = "Screen up", actions = [{ do = "keys", keys = "pageup" }] },
-  { type = "button", id = "screen-down", label = "Screen down", actions = [{ do = "keys", keys = "pagedown" }] },
+  { type = "button", id = "screen-up", label = "Screen up", icon = "up", actions = [{ do = "keys", keys = "pageup" }] },
+  { type = "button", id = "screen-down", label = "Screen down", icon = "down", actions = [{ do = "keys", keys = "pagedown" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "paragraph-up", label = "Paragraph up", actions = [{ do = "keys", keys = "ctrl+up" }] },
-  { type = "button", id = "paragraph-down", label = "Paragraph down", actions = [{ do = "keys", keys = "ctrl+down" }] },
+  { type = "button", id = "paragraph-up", label = "Paragraph up", icon = "up", actions = [{ do = "keys", keys = "ctrl+up" }] },
+  { type = "button", id = "paragraph-down", label = "Paragraph down", icon = "down", actions = [{ do = "keys", keys = "ctrl+down" }] },
 ]
 
 [[rows]]
@@ -44,7 +44,7 @@ controls = [
 ]
 
 [translations.cs]
-"Review a document page by page." = "Prohlížení dokumentu po stránkách."
+"Reading a document" = "Čtení dokumentu"
 "First" = "První"
 "Last" = "Poslední"
 "Previous" = "Předchozí"

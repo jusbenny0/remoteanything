@@ -95,7 +95,7 @@ The client
 3. pairs with the method `qr` as in the protocol, with `fp` as the fingerprint,
 4. shows the number from the protocol, which the computer shows next to the name
    of the phone, while the person compares both and confirms on the computer,
-5. sends `auth` and opens the mouse at once.
+5. sends `auth` and opens the list of remotes at once.
 
 Before step 2 it checks that the browser can do what is needed: a secure context,
 random numbers, a key, storing it, reading it back and signing with it. If not,

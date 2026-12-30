@@ -3,7 +3,7 @@
 format = 1
 id = "teams"
 name = "Teams web"
-description = "Participate in a meeting in the focused Teams tab."
+description = "Microphone, hand and chats"
 permissions = ["input"]
 
 [[rows]]
@@ -14,13 +14,13 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "mute-unmute", label = "Mute/unmute", actions = [{ do = "keys", keys = "ctrl+shift+m" }] },
+  { type = "button", id = "mute-unmute", label = "Mute/unmute", icon = "mute", actions = [{ do = "keys", keys = "ctrl+shift+m" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f11" }] },
   { type = "button", id = "chats", label = "Chats", actions = [{ do = "keys", keys = "ctrl+alt+b" }] },
 ]
 
@@ -33,7 +33,7 @@ controls = [
 
 [translations.cs]
 "Teams web" = "Teams na webu"
-"Participate in a meeting in the focused Teams tab." = "Účast na schůzce v aktivní kartě Teams."
+"Microphone, hand and chats" = "Mikrofon, ruka a chaty"
 "Hand" = "Ruka"
 "Speaker" = "Reproduktor"
 "Mute/unmute" = "Mikrofon"

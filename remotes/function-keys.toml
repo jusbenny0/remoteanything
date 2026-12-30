@@ -3,7 +3,7 @@
 format = 1
 id = "function-keys"
 name = "Function keys"
-description = "Send the top row of a physical keyboard."
+description = "F1 to F12"
 permissions = ["input"]
 
 [[rows]]
@@ -38,4 +38,4 @@ controls = [
 
 [translations.cs]
 "Function keys" = "Funkční klávesy"
-"Send the top row of a physical keyboard." = "Posílá horní řadu kláves skutečné klávesnice."
+"F1 to F12" = "F1 až F12"

@@ -16,7 +16,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
     beforeEach(async () => {
       phone = await Phone.open(browser);
       await phone.pair();
-      await phone.page.getByRole("button", { name: "Keyboard" }).click();
+      await phone.row("Keyboard").click();
     });
     afterEach(async () => {
       await phone.close();
@@ -45,6 +45,45 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
         field.dispatchEvent(new Event("input", { bubbles: true }));
       });
       await typed("");
+    });
+
+    test("on a slow computer nothing overflows, however fast it is written", async () => {
+      const { agent, page } = phone;
+      await page.keyboard.type("abc");
+      await typed("abc");
+      agent.delay = 25;
+      const text = "abcdefghij".repeat(90);
+      const field = page.getByRole("textbox");
+      // Letter by letter, and now and then a word that is written anew.
+      await field.evaluate((area: HTMLTextAreaElement, text) => {
+        const put = (value: string) => {
+          area.value = value;
+          area.dispatchEvent(new Event("input", { bubbles: true }));
+        };
+        const before = area.value;
+        for (let end = 1; end <= text.length; end++) {
+          if (end % 5 === 0) put(`${before}${text.slice(0, end - 5)}XXXXX`);
+          put(before + text.slice(0, end));
+        }
+      }, text);
+      agent.log.length = 0;
+      await page.waitForTimeout(500);
+      assert.equal(await page.locator(".stranded").count(), 0);
+      agent.delay = 0;
+      await typed(`abc${text}`);
+      assert.equal(await page.locator(".stranded").count(), 0);
+    });
+
+    test("nine hundred letters one after another arrive on a slow computer", async () => {
+      const { agent, page } = phone;
+      await page.keyboard.type("abc");
+      await typed("abc");
+      agent.delay = 40;
+      const text = "abcdefghij".repeat(90);
+      await page.keyboard.type(text);
+      agent.delay = 5;
+      await typed(`abc${text}`);
+      assert.equal(await page.locator(".stranded").count(), 0);
     });
 
     test("a modifier waits for the next key", async () => {

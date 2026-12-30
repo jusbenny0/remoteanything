@@ -7,7 +7,7 @@
 format = 1
 id = "jellyfin"
 name = "Jellyfin"
-description = "Control video in Jellyfin Desktop."
+description = "Playing video"
 apps = ["org.jellyfin.JellyfinDesktop"]
 focus = true
 permissions = ["input", "audio"]
@@ -19,20 +19,20 @@ controls = [
 
 [[rows]]
 controls = [
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "j" }] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "k" }] },
-  { type = "button", id = "ahead", label = "Ahead", actions = [{ do = "keys", keys = "l" }] },
+  { type = "button", id = "back", label = "Back", icon = "rewind", actions = [{ do = "keys", keys = "j" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 3, actions = [{ do = "keys", keys = "k" }] },
+  { type = "button", id = "ahead", label = "Ahead", icon = "forward", actions = [{ do = "keys", keys = "l" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "mute", label = "Mute", actions = [{ do = "keys", keys = "m" }] },
+  { type = "button", id = "mute", label = "Mute", icon = "mute", actions = [{ do = "keys", keys = "m" }] },
   { type = "button", id = "restart", label = "Restart", actions = [{ do = "keys", keys = "home" }] },
   { type = "button", id = "controls", label = "Controls", actions = [{ do = "keys", keys = "enter" }] },
 ]
@@ -47,8 +47,8 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "previous", label = "Previous", actions = [{ do = "keys", keys = "shift+p" }] },
-  { type = "button", id = "next", label = "Next", actions = [{ do = "keys", keys = "shift+n" }] },
+  { type = "button", id = "previous", label = "Previous", icon = "previous", actions = [{ do = "keys", keys = "shift+p" }] },
+  { type = "button", id = "next", label = "Next", icon = "next", actions = [{ do = "keys", keys = "shift+n" }] },
 ]
 
 [[rows]]
@@ -66,7 +66,7 @@ controls = [
 ]
 
 [translations.cs]
-"Control video in Jellyfin Desktop." = "Ovládá video v Jellyfin Desktop."
+"Playing video" = "Přehrávání videa"
 "Full screen" = "Celá obrazovka"
 "Back" = "Zpět"
 "Play/pause" = "Přehrát/pauza"

@@ -5,7 +5,7 @@
 format = 1
 id = "home-assistant"
 name = "Home Assistant light"
-description = "Switch one light via a configured local HTTP relay."
+description = "One light, on and off"
 permissions = ["http"]
 http_hosts = ["127.0.0.1"]
 
@@ -21,6 +21,6 @@ controls = [
 
 [translations.cs]
 "Home Assistant light" = "Home Assistant: světlo"
-"Switch one light via a configured local HTTP relay." = "Zapne nebo vypne jedno světlo přes nastavený místní prostředník HTTP."
+"One light, on and off" = "Zapnutí a vypnutí světla"
 "Off" = "Vypnout"
 "On" = "Zapnout"

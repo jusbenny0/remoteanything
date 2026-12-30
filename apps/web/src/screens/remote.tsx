@@ -148,7 +148,7 @@ function Own({ id }: { id: string }) {
 /** Finger travel that counts as a pull and not as a tap, in px. */
 const PULL = 16;
 
-/** Pulled up or tapped it brings the other rows, pulled down or tapped again it puts them away. */
+/** Pulled down or tapped it brings the other rows, pulled up or tapped again it puts them away. */
 function Handle({ whole, pull }: { whole: boolean; pull(whole: boolean): void }) {
   const text = useText();
   const start = useRef(0);
@@ -168,7 +168,7 @@ function Handle({ whole, pull }: { whole: boolean; pull(whole: boolean): void })
         const travel = event.clientY - start.current;
         if (Math.abs(travel) < PULL) return;
         pulled.current = true;
-        pull(travel < 0);
+        pull(travel > 0);
       }}
       onClick={() => {
         if (!pulled.current) pull(!whole);

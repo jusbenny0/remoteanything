@@ -7,9 +7,10 @@ import { Touchpad } from "../pointer/touchpad.tsx";
 import type { Face, RemoteState, Value } from "../protocol/messages.ts";
 import { computer } from "../state/link.ts";
 import { useHold } from "../state/letgo.ts";
-import { go } from "../state/route.ts";
+import { visit } from "../state/route.ts";
 import { useText } from "../state/text.ts";
 import { tick } from "../ui/feel.ts";
+import { Sign } from "../ui/sign.tsx";
 import { Icon } from "../ui/icon.tsx";
 import { BESIDE, Pick } from "../ui/pick.tsx";
 import { Slider } from "../ui/slider.tsx";
@@ -74,11 +75,6 @@ export function ControlView({ of, panel, main = false }: { of: Face; panel: Pane
   }
 }
 
-function Sign({ icon, label }: { icon?: string | null | undefined; label: string }) {
-  const name = iconFor(icon);
-  return name ? <Icon name={name} /> : <span>{label}</span>;
-}
-
 function Button({ of, panel, main }: { of: Of<"button">; panel: Panel; main: boolean }) {
   const [busy, setBusy] = useState(false);
   const press = async () => {
@@ -111,7 +107,7 @@ function Button({ of, panel, main }: { of: Of<"button">; panel: Panel; main: boo
       {...hold}
       onClick={(event) => (!of.repeat || event.detail === 0) && void press()}
     >
-      <Sign icon={of.icon} label={of.label} />
+      <Sign icon={iconFor(of.icon)} label={of.label} />
     </button>
   );
 }
@@ -131,7 +127,7 @@ function HoldButton({ of, hold: key }: { of: Of<"button">; hold: string }) {
       {...hold}
       onClick={(event) => event.detail === 0 && computer()?.tell({ type: "key.event", key, action: "click" })}
     >
-      <Sign icon={of.icon} label={of.label} />
+      <Sign icon={iconFor(of.icon)} label={of.label} />
     </button>
   );
 }
@@ -154,7 +150,7 @@ function Toggle({ of, panel }: { of: Of<"toggle">; panel: Panel }) {
         void panel.run(of.id, !on);
       }}
     >
-      <Sign icon={of.icon} label={of.label} />
+      <Sign icon={iconFor(of.icon)} label={of.label} />
     </button>
   );
 }
@@ -221,8 +217,8 @@ function Shown({ of, panel }: { of: Of<"value">; panel: Panel }) {
 function OpenKeyboard() {
   const text = useText();
   return (
-    <button type="button" class="control" aria-label={text.keyboard} onClick={() => go("keyboard")}>
-      <Icon name="keyboard" />
+    <button type="button" class="control" aria-label={text.keyboard} onClick={() => visit("keyboard")}>
+      <Sign icon="keyboard" label={text.keyboard} />
     </button>
   );
 }

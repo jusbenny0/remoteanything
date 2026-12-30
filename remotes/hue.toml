@@ -6,7 +6,7 @@
 format = 1
 id = "hue"
 name = "Hue scenes"
-description = "Recall two Hue scenes through Home Assistant and a local HTTP relay."
+description = "Two scenes of lights"
 permissions = ["http"]
 http_hosts = ["127.0.0.1"]
 
@@ -22,6 +22,6 @@ controls = [
 
 [translations.cs]
 "Hue scenes" = "Hue: scény"
-"Recall two Hue scenes through Home Assistant and a local HTTP relay." = "Vyvolá dvě scény Hue přes Home Assistant a místní prostředník HTTP."
+"Two scenes of lights" = "Dvě scény osvětlení"
 "Read" = "Čtení"
 "Relax" = "Odpočinek"

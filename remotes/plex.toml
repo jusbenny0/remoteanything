@@ -6,7 +6,7 @@
 format = 1
 id = "plex"
 name = "Plex Media Player"
-description = "Control video in the classic Plex Media Player TV interface."
+description = "The older Plex on a TV"
 apps = ["plexmediaplayer"]
 focus = true
 permissions = ["input", "audio"]
@@ -14,23 +14,23 @@ permissions = ["input", "audio"]
 [[rows]]
 controls = [
   { type = "button", id = "audio", label = "Audio", actions = [{ do = "keys", keys = "a" }] },
-  { type = "button", id = "subtitles", label = "Subtitles", actions = [{ do = "keys", keys = "s" }] },
-  { type = "button", id = "full-screen", label = "Full screen", actions = [{ do = "keys", keys = "f11" }] },
+  { type = "button", id = "subtitles", label = "Subtitles", icon = "subtitles", actions = [{ do = "keys", keys = "s" }] },
+  { type = "button", id = "full-screen", label = "Full screen", icon = "fullscreen", actions = [{ do = "keys", keys = "f11" }] },
 ]
 
 [[rows]]
 controls = [
-  { type = "button", id = "back", label = "Back", actions = [{ do = "keys", keys = "pageup" }] },
-  { type = "button", id = "play-pause", label = "Play/pause", width = 3, actions = [{ do = "keys", keys = "p" }] },
-  { type = "button", id = "ahead", label = "Ahead", actions = [{ do = "keys", keys = "pagedown" }] },
+  { type = "button", id = "back", label = "Back", icon = "rewind", actions = [{ do = "keys", keys = "pageup" }] },
+  { type = "button", id = "play-pause", label = "Play/pause", icon = "play-pause", width = 3, actions = [{ do = "keys", keys = "p" }] },
+  { type = "button", id = "ahead", label = "Ahead", icon = "forward", actions = [{ do = "keys", keys = "pagedown" }] },
 ]
 
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "subtitle-track", label = "Subtitle track", actions = [{ do = "keys", keys = "l" }] },
+  { type = "button", id = "subtitle-track", label = "Subtitle track", icon = "subtitles", actions = [{ do = "keys", keys = "l" }] },
   { type = "button", id = "aspect", label = "Aspect", actions = [{ do = "keys", keys = "z" }] },
-  { type = "button", id = "stop", label = "Stop", actions = [{ do = "keys", keys = "x" }] },
+  { type = "button", id = "stop", label = "Stop", icon = "stop", actions = [{ do = "keys", keys = "x" }] },
 ]
 
 [[rows]]
@@ -50,8 +50,8 @@ controls = [
 [[rows]]
 more = true
 controls = [
-  { type = "button", id = "home", label = "Home", actions = [{ do = "keys", keys = "h" }] },
-  { type = "button", id = "search", label = "Search", actions = [{ do = "keys", keys = "ctrl+f" }] },
+  { type = "button", id = "home", label = "Home", icon = "home", actions = [{ do = "keys", keys = "h" }] },
+  { type = "button", id = "search", label = "Search", icon = "search", actions = [{ do = "keys", keys = "ctrl+f" }] },
   { type = "keyboard" },
 ]
 
@@ -62,7 +62,7 @@ controls = [
 ]
 
 [translations.cs]
-"Control video in the classic Plex Media Player TV interface." = "Ovládá video v televizním rozhraní staršího Plex Media Playeru."
+"The older Plex on a TV" = "Starší Plex na televizi"
 "Audio" = "Zvuk"
 "Subtitles" = "Titulky"
 "Full screen" = "Celá obrazovka"
