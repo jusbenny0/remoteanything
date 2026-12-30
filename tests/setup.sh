@@ -85,7 +85,7 @@ case "$*" in
 esac
 exec unshare -r firewall-offline-cmd --system-config "$config" "$@"
 END
-export XDG_CONFIG_HOME="$work/config"
+export XDG_CONFIG_HOME="$work/config" XDG_STATE_HOME="$work/state"
 export PATH="$work/bin:$PATH" CALLS="$work/calls" REMOTEANYTHING_ETC="$work/etc"
 # Writable, so that the setup never touches the real one.
 export REMOTEANYTHING_UINPUT="$work/uinput"; : >"$work/uinput"

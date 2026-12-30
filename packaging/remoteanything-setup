@@ -25,6 +25,8 @@
 # "opened" is what the last run did; whether it still holds only root can see.
 # "refused" is Tailscale after --no-tailscale.
 set -eu
+# Grows when everybody has to run this again after an update. The agent reads it.
+level=1
 
 usage() {
     echo "usage: remoteanything-setup [--home CONNECTION]... [--no-tailscale | --tailscale] [--print] [--port PORT]" >&2
@@ -429,6 +431,11 @@ finish() {
         echo "Not all is removed. These rules belong to a firewall that is off now and stay saved in it."
         printf 'To delete them, run this while it is off:\n\n%s  sudo rm %s\n\n' "$left" "$ledger"
         exit 3
+    fi
+    # For the agent, which says when a newer version needs this again.
+    if [ "$print$remove" = nono ] && [ "$(id -u)" != 0 ]; then
+        state=${XDG_STATE_HOME:-$HOME/.local/state}/remoteanything
+        { mkdir -p "$state" && chmod 700 "$state" && echo $level >"$state/setup"; } || true
     fi
     echo "$1"
     exit 0

@@ -31,7 +31,10 @@ export class Phone {
     const address = await agent.listen();
     const context = await browser.newContext({ viewport: PHONE, hasTouch: true, locale: "en-GB", ...options });
     context.setDefaultTimeout(5_000);
-    return new Phone(agent, await context.newPage(), address);
+    const page = await context.newPage();
+    // Somebody who has opened the mouse before.
+    await page.addInitScript(() => location.protocol === "http:" && localStorage.setItem("knowsGestures", "true"));
+    return new Phone(agent, page, address);
   }
 
   /** Opens the client the way the QR code does and waits until it is connected. */

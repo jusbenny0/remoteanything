@@ -9,10 +9,12 @@ import { link, session } from "../state/link.ts";
 import { notice } from "../state/notice.ts";
 import type { Place } from "../state/route.ts";
 import { leave, open, overlay, parentOf, partsOf, place, sectionOf, visit } from "../state/route.ts";
+import { settings } from "../state/settings.ts";
 import type { Text } from "../state/text.ts";
 import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { isAllowed, isTool, nameOf } from "../tools/tools.ts";
+import { helpFor } from "./help.tsx";
 import { Icon } from "./icon.tsx";
 import { Star } from "./star.tsx";
 
@@ -100,6 +102,7 @@ export function Bar() {
   const problem = useValue(notice);
   useValue(remotes);
   useValue(actions);
+  useValue(settings);
   const title = titleOf(here, text);
   const lost = state.is === "connecting" && state.attempts >= PATIENCE;
   return (
@@ -138,6 +141,20 @@ export function Bar() {
         <button type="button" class="round" aria-label={text.newRemote} onClick={() => void add()}>
           <Icon name="plus" />
         </button>
+      )}
+      {title && helpFor(here, text).length > 0 && (
+        <div class="bar-more">
+          <button
+            type="button"
+            class="round"
+            aria-label={text.help}
+            // The keyboard of the phone comes back with the focus.
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => open("help")}
+          >
+            <Icon name="question" />
+          </button>
+        </div>
       )}
       {title && state.is === "ready" && sectionOf(here) === "remotes" && <About key={here} here={here} name={title} />}
     </header>

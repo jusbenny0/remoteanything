@@ -1,5 +1,6 @@
 package io.github.jusbenny0.remoteanything
 
+import android.annotation.SuppressLint
 import android.app.AlertDialog
 import android.content.ActivityNotFoundException
 import android.content.Intent
@@ -21,6 +22,7 @@ import android.webkit.WebStorage
 import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -106,6 +108,8 @@ class MainActivity : ComponentActivity(), Client.Events {
     }
 
     /** The buttons on the side change the volume of the computer while its page wants them. */
+    // Public in Android. Only the class from AndroidX in between marks it as its own.
+    @SuppressLint("RestrictedApi")
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val way = when (event.keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> 1
@@ -434,6 +438,9 @@ class MainActivity : ComponentActivity(), Client.Events {
             setPadding(0, 0, 0, dp(12))
             list.addView(this, MATCH_PARENT, WRAP_CONTENT)
         }
+        if (title == R.string.welcome) list.addView(ImageView(this).apply {
+            setImageResource(R.mipmap.icon)
+        }, LinearLayout.LayoutParams(dp(72), dp(72)).apply { bottomMargin = dp(20) })
         ViewCompat.setAccessibilityHeading(line(getString(title), 24f, R.color.ink), true)
         line(text, 16f, R.color.ink_2)
         list.fill()
