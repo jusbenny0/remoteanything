@@ -37,6 +37,8 @@ foreach ($time in "installed", "updated") {
     Check "only for one port" ($port.Protocol -eq "TCP" -and $port.LocalPort -eq "9797")
     Check "only for the agent" (($rule[0] | Get-NetFirewallApplicationFilter).Program -eq "$app\remoteanythingd.exe")
 }
+& "$PSScriptRoot\windows-runtime.ps1" -Folder $app
+Check "nothing has to be installed besides" ($LASTEXITCODE -eq 0)
 $null = Run "$app\unins000.exe" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART"
 # The first program ends early, and its copy deletes the rule last.
 for ($i = 0; $i -lt 40 -and ((Test-Path $app) -or (Rule)); $i++) { Start-Sleep -Milliseconds 500 }

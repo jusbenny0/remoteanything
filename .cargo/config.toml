@@ -1,0 +1,4 @@
+# Nobody has to install the runtime of the compiler on Windows. The variable
+# RUSTFLAGS would replace this; tests/windows-runtime.ps1 notices.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

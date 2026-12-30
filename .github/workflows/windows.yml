@@ -29,13 +29,22 @@ jobs:
           persist-credentials: false
       - shell: bash
         run: cargo test --locked --no-fail-fast $(printf -- '-p %s ' $PACKAGES)
+  clippy:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      AWS_LC_SYS_PREBUILT_NASM: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - run: rustup component add clippy
+      - run: cargo clippy --locked --workspace --all-targets -- -D warnings
   programs:
     runs-on: windows-latest
     timeout-minutes: 20
     env:
       AWS_LC_SYS_PREBUILT_NASM: 1
-      # Nobody has to install the runtime of the compiler.
-      RUSTFLAGS: -C target-feature=+crt-static
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
