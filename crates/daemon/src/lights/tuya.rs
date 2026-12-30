@@ -23,11 +23,13 @@ pub const ANNOUNCE_PORT: u16 = 6667;
 const CONNECT: Duration = Duration::from_millis(1500);
 const ANSWER: Duration = Duration::from_millis(2500);
 /// These lights take one connection only, so it is given back soon.
-const IDLE: Duration = Duration::from_secs(10);
+const IDLE: Duration = Duration::from_secs(2);
 /// One that did not answer is left alone for this long, unless a person wants something from it.
 const REST: Duration = Duration::from_secs(8);
 /// More devices than any home has.
 const MAX_HEARD: usize = 500;
+/// Lights announce themselves about every five seconds, so one that stopped is gone.
+const FORGOTTEN: Duration = Duration::from_secs(60);
 
 /// Values by the number that the maker gave them.
 type Points = Map<String, Value>;
@@ -209,7 +211,7 @@ struct Live {
 pub struct Target {
     pub device: String,
     pub key: Key,
-    /// Where it may be, the best guess first.
+    /// Where it may be, first where it has answered before.
     pub places: Vec<Place>,
 }
 
@@ -232,11 +234,11 @@ impl Lamp {
         self: &Arc<Self>,
         target: &Target,
         change: &LightChange,
-    ) -> (Points, Result<(), Trouble>) {
+    ) -> (Points, Result<Place, Trouble>) {
         let mut live = self.0.lock().await;
         let result = live.work(target, Some(change)).await;
         self.rest_later(&live);
-        (live.points.clone(), result.map(|_| ()))
+        (live.points.clone(), result)
     }
 
     fn rest_later(self: &Arc<Self>, live: &Live) {
@@ -375,8 +377,32 @@ fn hsv(text: &str) -> Option<(Color, f64)> {
     Some((Color { hue: part(0)?.min(360.0), saturation: share(part(4)?) }, share(part(8)?)))
 }
 
-/// Devices that announced themselves, by their ID.
-pub type Heard = Arc<Mutex<HashMap<String, Place>>>;
+/// Devices that announced themselves, by their ID. Anybody in the network can
+/// say this, so it is only a hint where to look.
+#[derive(Clone, Default)]
+pub struct Heard(Arc<Mutex<HashMap<String, (Place, Instant)>>>);
+
+impl Heard {
+    pub fn note(&self, device: String, place: Place) {
+        let mut all = self.0.lock().unwrap();
+        if all.len() >= MAX_HEARD && !all.contains_key(&device) {
+            let oldest = all.iter().min_by_key(|(_, (_, when))| *when).map(|(device, _)| device.clone());
+            oldest.map(|device| all.remove(&device));
+        }
+        all.insert(device, (place, Instant::now()));
+    }
+
+    pub fn get(&self, device: &str) -> Option<Place> {
+        let all = self.0.lock().unwrap();
+        all.get(device).filter(|(_, when)| when.elapsed() < FORGOTTEN).map(|(place, _)| *place)
+    }
+
+    pub fn all(&self) -> Vec<(String, Place)> {
+        let mut all = self.0.lock().unwrap();
+        all.retain(|_, (_, when)| when.elapsed() < FORGOTTEN);
+        all.iter().map(|(device, (place, _))| (device.clone(), *place)).collect()
+    }
+}
 
 /// Hears announcements until it is dropped. It sends nothing.
 pub async fn listen(port: u16, heard: Heard) -> std::io::Result<()> {
@@ -390,10 +416,7 @@ pub async fn listen(port: u16, heard: Heard) -> std::io::Result<()> {
         if !net::is_private(ip) && !ip.is_loopback() {
             continue;
         }
-        let mut heard = heard.lock().unwrap();
-        if heard.len() < MAX_HEARD || heard.contains_key(&device) {
-            heard.insert(device, Place { address: SocketAddr::new(ip, PORT), version });
-        }
+        heard.note(device, Place { address: SocketAddr::new(ip, PORT), version });
     }
 }
 
@@ -474,6 +497,20 @@ mod tests {
         assert!(address("192.0.2.1").is_none() && address("lamp").is_none() && address("8.8.8.8").is_none());
     }
 
+    #[test]
+    fn only_the_newest_announcements_are_kept() {
+        let heard = Heard::default();
+        let place = Place { address: address("192.168.7.9").unwrap(), version: Version::V35 };
+        for number in 0..=MAX_HEARD {
+            heard.note(format!("device{number}"), place);
+        }
+        assert_eq!(heard.all().len(), MAX_HEARD);
+        assert!(heard.get("device0").is_none() && heard.get("device500").is_some());
+        let long_ago = Instant::now().checked_sub(FORGOTTEN).unwrap();
+        heard.0.lock().unwrap().values_mut().for_each(|(_, when)| *when = long_ago);
+        assert!(heard.get("device500").is_none() && heard.all().is_empty());
+    }
+
     #[tokio::test]
     async fn an_announcement_is_heard() {
         let port = UdpSocket::bind("127.0.0.1:0").await.unwrap().local_addr().unwrap().port();
@@ -489,7 +526,7 @@ mod tests {
             from.send_to(b"noise", everybody).await.unwrap();
             from.send_to(&packet, everybody).await.unwrap();
             tokio::time::sleep(Duration::from_millis(10)).await;
-            if let Some(place) = heard.lock().unwrap().get("bf00000000000000test") {
+            if let Some(place) = heard.get("bf00000000000000test") {
                 assert_eq!(place.address.to_string(), "127.0.0.1:6668");
                 listening.iter().for_each(|l| assert!(!l.is_finished()));
                 return;

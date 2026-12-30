@@ -51,7 +51,7 @@ impl Account {
     pub fn only_at_home(&self) -> bool {
         let host = self.address.parse::<ureq::http::Uri>().ok().and_then(|u| u.host().map(str::to_string));
         let ip = host.as_deref().and_then(ip_of);
-        self.address.starts_with("http://") && !ip.is_some_and(|ip| ip.is_loopback() || net::is_tailscale(ip))
+        self.address.starts_with("http://") && !ip.is_some_and(|ip| ip.is_loopback())
     }
 }
 
@@ -61,7 +61,7 @@ fn ip_of(host: &str) -> Option<std::net::IpAddr> {
 
 fn is_near(host: &str) -> bool {
     match ip_of(host) {
-        Some(ip) => ip.is_loopback() || net::is_private(ip) || net::is_tailscale(ip),
+        Some(ip) => net::is_private(ip) && !net::is_tailscale(ip.to_canonical()),
         None => {
             !host.contains('.')
                 || [".local", ".lan", ".home.arpa", ".internal"].iter().any(|e| host.ends_with(e))
@@ -195,6 +195,7 @@ mod tests {
         assert_eq!(new("homeassistant.local:8123/").unwrap(), "http://homeassistant.local:8123");
         assert_eq!(new("https://home.example.org").unwrap(), "https://home.example.org");
         assert_eq!(new("http://192.168.7.9:8123").unwrap(), "http://192.168.7.9:8123");
+        assert_eq!(new("https://100.100.1.1").unwrap(), "https://100.100.1.1");
         for bad in [
             "",
             "ftp://homeassistant",
@@ -203,6 +204,9 @@ mod tests {
             "http://homeassistant?x",
             "http://home.example.org",
             "http://8.8.8.8",
+            "http://100.100.1.1",
+            "http://[::ffff:100.100.1.1]",
+            "http://[fd7a:115c:a1e0::1]:8123",
         ] {
             assert!(new(bad).is_err(), "{bad}");
         }
@@ -212,7 +216,7 @@ mod tests {
         );
         let away = |a: &str| Account::new(a, "token").unwrap().only_at_home();
         assert!(away("http://192.168.7.9") && away("homeassistant.local"));
-        assert!(!away("https://192.168.7.9") && !away("http://127.0.0.1:1") && !away("http://100.100.1.1"));
+        assert!(!away("https://192.168.7.9") && !away("http://127.0.0.1:1") && !away("https://100.100.1.1"));
     }
 
     #[test]

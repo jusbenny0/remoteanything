@@ -183,7 +183,10 @@ async fn host(app: &Arc<App>, request: HostRequest, opened: &mut Opened) -> Resu
             app.check_links();
             catalogue(app)
         }
-        HostRequest::Lights => LocalReply::Lights(app.lights.own(app.is_home()).await),
+        HostRequest::Lights => {
+            app.lights.check()?;
+            LocalReply::Lights(app.lights.own(app.is_home()).await)
+        }
         HostRequest::LightsFind => LocalReply::LightsFound(app.lights.find().await?),
         HostRequest::LightAdd { name, device, key, address, version } => {
             let new = NewLight { name, device, key, address, version };

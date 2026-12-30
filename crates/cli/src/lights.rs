@@ -2,7 +2,7 @@
 //! without being shown or read from a file, never given as an argument, where
 //! other programs and the history of the shell would see them.
 
-use std::io::{IsTerminal, Read, Write};
+use std::io::{BufRead, IsTerminal, Read, Write};
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
@@ -167,8 +167,10 @@ fn secret(text: &str, file: Option<PathBuf>) -> Result<Secret> {
     Ok(Secret(read.into()))
 }
 
+/// Ctrl+C comes as a character here, because the signal would end the program and
+/// leave a terminal that shows nothing.
 fn hidden(text: &str) -> Result<String> {
-    use rustix::termios::{LocalModes, OptionalActions, Termios, tcgetattr, tcsetattr};
+    use rustix::termios::{LocalModes, OptionalActions, SpecialCodeIndex, Termios, tcgetattr, tcsetattr};
 
     struct Restore(Termios);
     impl Drop for Restore {
@@ -182,10 +184,38 @@ fn hidden(text: &str) -> Result<String> {
     std::io::stdout().flush()?;
     let before = tcgetattr(std::io::stdin())?;
     let mut quiet = before.clone();
-    quiet.local_modes.remove(LocalModes::ECHO);
+    quiet.local_modes.remove(LocalModes::ECHO | LocalModes::ICANON | LocalModes::ISIG);
+    quiet.special_codes[SpecialCodeIndex::VMIN] = 1;
+    quiet.special_codes[SpecialCodeIndex::VTIME] = 0;
     let _restore = Restore(before);
     tcsetattr(std::io::stdin(), OptionalActions::Flush, &quiet)?;
-    let mut answer = String::new();
-    std::io::stdin().read_line(&mut answer)?;
-    Ok(answer)
+    typed(std::io::stdin().lock())
+}
+
+/// A line without the help of the terminal.
+fn typed(input: impl BufRead) -> Result<String> {
+    let mut line = Vec::new();
+    for byte in input.bytes() {
+        match byte? {
+            b'\r' | b'\n' | 0x04 => break,
+            0x03 | 0x1c => bail!("cancelled"),
+            0x08 | 0x7f => drop(line.pop()),
+            // Ctrl+U begins again.
+            0x15 => line.clear(),
+            other => line.push(other),
+        }
+    }
+    String::from_utf8(line).context("this is not text")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_is_typed_can_be_corrected_and_cancelled() {
+        assert_eq!(typed(&b"wrong\x15kex\x7fy\nmore"[..]).unwrap(), "key");
+        assert_eq!(typed(&b"\x7fkey"[..]).unwrap(), "key");
+        assert!(typed(&b"ke\x03y\n"[..]).is_err());
+    }
 }

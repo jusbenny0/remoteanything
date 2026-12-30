@@ -517,7 +517,7 @@ const cs: Text = {
   programs: "Programy",
   brightness: "Jas",
   noLights: "Žádná světla tu nejsou.",
-  lightAway: "Nedostupná",
+  lightAway: "Nedostupné",
   whiteness: "Teplota",
   warm: "teplá",
   neutral: "neutrální",

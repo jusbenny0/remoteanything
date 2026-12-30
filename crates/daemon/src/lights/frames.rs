@@ -31,6 +31,8 @@ const OLD: [u8; 4] = [0, 0, 0x55, 0xaa];
 const OLD_END: [u8; 4] = [0, 0, 0xaa, 0x55];
 const NEW: [u8; 4] = [0, 0, 0x66, 0x99];
 const NEW_END: [u8; 4] = [0, 0, 0x99, 0x66];
+/// 16 bytes that the light thought up, and the proof that it has the key.
+const NEGOTIATED_LENGTH: usize = 16 + 32;
 /// Lights say little. Anything longer is not one, or is out of step.
 const MAX: usize = 16 * 1024;
 
@@ -124,8 +126,14 @@ pub fn read(version: Version, key: &Key, bytes: &mut Vec<u8>) -> Result<Option<F
     let all: Vec<u8> = bytes.drain(..head + length + end).collect();
     let (code, mut content) = if new {
         let mut text = open(key, &all[4..head], &all[head..head + length])?;
-        // Only an answer begins with a code, and it is a small number.
-        let code = if text.first() == Some(&0) && text.len() >= 4 { take_code(&mut text) } else { 0 };
+        // Only an answer begins with a code, and it is a small number. What the two
+        // sides think up for a new key can begin with anything, but its length is known.
+        let coded = match command {
+            NEGOTIATE | NEGOTIATION_DONE => false,
+            NEGOTIATED => text.len() >= 4 + NEGOTIATED_LENGTH,
+            _ => text.first() == Some(&0) && text.len() >= 4,
+        };
+        let code = if coded { take_code(&mut text) } else { 0 };
         (code, text)
     } else {
         let check = if version == Version::V33 { 4 } else { 32 } + OLD_END.len();
@@ -297,6 +305,33 @@ mod tests {
         }
         assert_eq!(announcement(b"anything else"), None);
         assert_eq!(announcement(&[]), None);
+    }
+
+    #[test]
+    fn a_negotiation_may_begin_with_a_zero() {
+        let content = [0; NEGOTIATED_LENGTH];
+        for version in Version::ALL {
+            for (command, length) in
+                [(NEGOTIATE, 16), (NEGOTIATED, NEGOTIATED_LENGTH), (NEGOTIATION_DONE, 32)]
+            {
+                let mut bytes = write(version, &KEY, 1, command, &content[..length]);
+                let frame = read(version, &KEY, &mut bytes).unwrap().unwrap();
+                assert_eq!(
+                    frame,
+                    Frame { command, code: 0, content: content[..length].to_vec() },
+                    "{version:?}"
+                );
+            }
+        }
+        // Some lights put a code before it, and before other answers.
+        for (command, code, rest) in
+            [(NEGOTIATED, 0, &content[..]), (CONTROL_NEW, 1, b""), (QUERY_NEW, 0, STATE)]
+        {
+            let text = [&u32::to_be_bytes(code)[..], rest].concat();
+            let frame =
+                read(Version::V35, &KEY, &mut seal(&KEY, [1; 12], 1, command, text)).unwrap().unwrap();
+            assert_eq!(frame, Frame { command, code, content: rest.to_vec() });
+        }
     }
 
     #[test]

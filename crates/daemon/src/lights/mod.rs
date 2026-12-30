@@ -103,6 +103,8 @@ struct Told {
 
 pub struct Lights {
     path: PathBuf,
+    /// Why the file cannot be used. It stays as it is until a person has repaired it.
+    damaged: Option<String>,
     stored: Mutex<Stored>,
     lamps: Mutex<HashMap<String, Arc<Lamp>>>,
     told: tokio::sync::Mutex<Told>,
@@ -114,25 +116,34 @@ pub struct Lights {
 }
 
 impl Lights {
-    pub fn load(state: &Path) -> Result<Lights> {
+    /// Without a file that can be read there are no lights, but everything else works.
+    pub fn load(state: &Path) -> Lights {
         let path = state.join("lights.json");
-        let stored = match files::read_optional(&path)? {
-            Some(b) => {
-                // The reason could quote a key.
-                let read = serde_json::from_slice(&b).map_err(|e| anyhow::anyhow!("line {}", e.line()));
-                read.with_context(|| format!("{} is damaged", path.display()))?
+        let (stored, damaged) = match read(&path) {
+            Ok(stored) => (stored, None),
+            Err(e) => {
+                let why = format!(
+                    "the lights are off, {e:#}. Repair the file or move it away, then restart the agent"
+                );
+                tracing::warn!("{why}");
+                (Stored::default(), Some(why))
             }
-            None => Stored::default(),
         };
-        Ok(Lights {
+        Lights {
             path,
+            damaged,
             stored: Mutex::new(stored),
             lamps: Mutex::default(),
             told: tokio::sync::Mutex::default(),
             heard: Heard::default(),
             listening: Mutex::default(),
             port: tuya::ANNOUNCE_PORT,
-        })
+        }
+    }
+
+    /// Fails with the reason if the file of the lights cannot be used.
+    pub fn check(&self) -> Result<(), Failure> {
+        self.damaged.clone().map_or(Ok(()), |why| Err(Failure::unavailable(why)))
     }
 
     pub fn any(&self) -> bool {
@@ -226,7 +237,10 @@ impl Lights {
             Ok(target) => self.lamp(id).change(&target, change).await,
             Err(e) => (Default::default(), Err(e)),
         };
-        done(tuya::light(id, &bulb.name, result.is_ok(), &points), result)
+        if let Ok(place) = result {
+            self.remember(&bulb, place);
+        }
+        done(tuya::light(id, &bulb.name, result.is_ok(), &points), result.map(|_| ()))
     }
 
     async fn set_entity(&self, id: &str, change: &LightChange, home: bool) -> Result<Light, Failure> {
@@ -270,15 +284,15 @@ impl Lights {
     pub async fn find(&self) -> Result<Vec<FoundLight>, Failure> {
         let heard = Heard::default();
         self.hear(&heard, || false).await?;
-        let heard = heard.lock().unwrap();
         let stored = self.stored.lock().unwrap();
         let mut found: Vec<FoundLight> = heard
-            .iter()
+            .all()
+            .into_iter()
             .map(|(device, place)| FoundLight {
-                device: device.clone(),
                 address: place.address.ip().to_string(),
                 version: place.version.name().into(),
-                known: stored.tuya.iter().any(|b| b.device == *device),
+                known: stored.tuya.iter().any(|b| b.device == device),
+                device,
             })
             .collect();
         found.sort_by(|a, b| a.device.cmp(&b.device));
@@ -303,6 +317,7 @@ impl Lights {
 
     /// Adds a light, or gives a known one a new key and name.
     pub async fn add(&self, new: NewLight, home: bool) -> Result<(), Failure> {
+        self.check()?;
         let name = label(&new.name)?;
         let device = new.device.trim().to_string();
         if !tuya::is_device(&device) {
@@ -325,7 +340,7 @@ impl Lights {
         let mut place = None;
         if address.is_none() || version.is_none() {
             let heard = self.heard.clone();
-            let find = || heard.lock().unwrap().get(&device).copied();
+            let find = || heard.get(&device);
             let listened = self.hear(&heard, || find().is_some()).await;
             place = find();
             if address.is_none() && place.is_none() {
@@ -399,6 +414,7 @@ impl Lights {
     }
 
     pub async fn use_home_assistant(&self, address: &str, token: &Secret, home: bool) -> Result<(), Failure> {
+        self.check()?;
         let account = Account::new(address, &token.0)?;
         if account.only_at_home() && !home {
             return Err(Failure::failed(Trouble::Abroad));
@@ -420,6 +436,7 @@ impl Lights {
 
     /// Memory only changes once the file is written.
     fn edit(&self, edit: impl FnOnce(&mut Stored) -> Result<(), Failure>) -> Result<(), Failure> {
+        self.check()?;
         let mut stored = self.stored.lock().unwrap();
         let mut new = stored.clone();
         edit(&mut new)?;
@@ -434,8 +451,10 @@ impl Lights {
     }
 
     fn target(&self, bulb: &Bulb, home: bool) -> Result<Target, Trouble> {
-        let heard = self.heard.lock().unwrap().get(&bulb.device).copied();
-        let mut places: Vec<Place> = heard.into_iter().chain(bulb.place()).collect();
+        // What was only heard could come from anybody, so it is tried when the light
+        // is no longer where it answered, and kept once it has answered to the key.
+        let heard = self.heard.get(&bulb.device);
+        let mut places: Vec<Place> = bulb.place().into_iter().chain(heard).collect();
         places.dedup();
         places.retain(|p| home || p.address.ip().is_loopback());
         if places.is_empty() {
@@ -487,6 +506,13 @@ impl Bulb {
             if port == tuya::PORT { place.address.ip().to_string() } else { place.address.to_string() };
         self.version = place.version.name().into();
     }
+}
+
+fn read(path: &Path) -> Result<Stored> {
+    let Some(bytes) = files::read_optional(path)? else { return Ok(Stored::default()) };
+    // The reason could quote a key.
+    let read = serde_json::from_slice(&bytes).map_err(|e| anyhow::anyhow!("line {}", e.line()));
+    read.with_context(|| format!("{} is damaged", path.display()))
 }
 
 fn read_key(key: &Secret) -> Option<frames::Key> {

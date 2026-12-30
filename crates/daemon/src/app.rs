@@ -249,7 +249,7 @@ impl App {
             screens: Screens::new(&dirs.state),
             machines: wake::Machines::load(&dirs.state)?,
             links: Links::load(&dirs.state)?,
-            lights: Lights::load(&dirs.state)?,
+            lights: Lights::load(&dirs.state),
             later: power::Later::default(),
             controls: Controls::default(),
             connections: Mutex::default(),

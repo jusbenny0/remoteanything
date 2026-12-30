@@ -217,9 +217,9 @@ another network. Then `ractl lights add --device ID --address IP`.
     ractl lights home-assistant http://homeassistant.local:8123
 
 It asks for a long-lived access token, which you create at the bottom of your
-profile in Home Assistant, under Security. Outside of the home network the address
-has to begin with `https://`. The token can do whatever its user can, so create a
-user for this who is no administrator.
+profile in Home Assistant, under Security. Outside of the home network, also
+over Tailscale, the address has to begin with `https://`. The token can do whatever
+its user can, so create a user for this who is no administrator.
 
 `ractl lights` lists them and says why one does not answer. `ractl lights remove ID`
 or `remove home-assistant` forgets one with its key. Keys can also be read with

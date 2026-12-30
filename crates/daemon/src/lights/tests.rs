@@ -80,7 +80,7 @@ async fn serve(stream: &mut TcpStream, version: Version, points: &mut Value, tol
 
 fn lights(dir: &tempfile::TempDir) -> Lights {
     // Any free port, so that nothing in the real network is heard.
-    Lights { port: 0, ..Lights::load(dir.path()).unwrap() }
+    Lights { port: 0, ..Lights::load(dir.path()) }
 }
 
 fn new(address: &str, version: Option<Version>) -> NewLight {
@@ -167,9 +167,57 @@ async fn keys_stay_in_the_file() {
     let now = all.list(false).await;
     assert_eq!((now.len(), now[0].name.as_str(), &now[0].id), (1, "Desk", &own.lights[0].light.id));
 
-    std::fs::write(&path, format!(r#"{{"tuya": "{KEY}"}}"#)).unwrap();
-    let e = Lights::load(dir.path()).err().unwrap();
-    assert!(!format!("{e:#}").contains(KEY), "{e:#}");
+    // A damaged file only turns the lights off, and nothing writes over it.
+    let damaged = format!(r#"{{"tuya": "{KEY}"}}"#);
+    std::fs::write(&path, &damaged).unwrap();
+    let all = lights(&dir);
+    let e = all.check().unwrap_err();
+    assert!(e.message.contains("lights.json is damaged: line 1") && !e.message.contains(KEY), "{e}");
+    assert!(!all.any() && all.list(false).await.is_empty());
+    assert_eq!(all.add(new(&bulb.address, Some(Version::V34)), false).await.unwrap_err(), e);
+    assert_eq!(all.remove("a").unwrap_err(), e);
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), damaged);
+}
+
+#[tokio::test]
+async fn an_announcement_is_only_a_hint() {
+    let dir = tempfile::tempdir().unwrap();
+    let (all, bulb) = (lights(&dir), bulb(Version::V35).await);
+    all.add(new(&bulb.address, Some(Version::V35)), false).await.unwrap();
+    let id = all.list(false).await[0].id.clone();
+    let place = |address: &str| Place { address: tuya::address(address).unwrap(), version: Version::V35 };
+
+    // Somebody else says to be this light. It answers where it is, so nobody asks there.
+    let other = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let elsewhere = other.local_addr().unwrap().to_string();
+    all.lamps.lock().unwrap().clear();
+    all.heard.note(DEVICE.into(), place(&elsewhere));
+    assert!(all.set(&id, &change(json!({"on": true})), false).await.unwrap().available);
+    assert_eq!(all.own(false).await.lights[0].address, bulb.address);
+    assert!(tokio::time::timeout(Duration::from_millis(50), other.accept()).await.is_err());
+
+    // It has moved: found where it was heard, and kept because it has the key.
+    drop(other);
+    let settle = |address: &str| all.stored.lock().unwrap().tuya[0].settle(place(address));
+    settle(&elsewhere);
+    all.lamps.lock().unwrap().clear();
+    all.heard.note(DEVICE.into(), place(&bulb.address));
+    assert!(all.set(&id, &change(json!({"on": false})), false).await.unwrap().available);
+    assert!(std::fs::read_to_string(dir.path().join("lights.json")).unwrap().contains(&bulb.address));
+}
+
+#[tokio::test]
+async fn a_quiet_connection_is_given_back() {
+    let dir = tempfile::tempdir().unwrap();
+    let (all, bulb) = (lights(&dir), bulb(Version::V35).await);
+    all.add(new(&bulb.address, Some(Version::V35)), false).await.unwrap();
+    assert!(all.list(false).await[0].available);
+    // It serves one after the other, so another program is answered only once this one has left.
+    let other = tempfile::tempdir().unwrap();
+    tokio::time::sleep(Duration::from_millis(2500)).await;
+    let other = lights(&other);
+    let added = other.add(new(&bulb.address, Some(Version::V35)), false);
+    tokio::time::timeout(Duration::from_secs(1), added).await.unwrap().unwrap();
 }
 
 #[tokio::test]

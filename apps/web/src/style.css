@@ -1295,6 +1295,11 @@ label.list-main > input {
   padding: 0 16px 8px;
 }
 
+.light .row {
+  min-height: var(--target);
+  padding: 0;
+}
+
 .list .light-switch {
   margin-right: 16px;
 }
