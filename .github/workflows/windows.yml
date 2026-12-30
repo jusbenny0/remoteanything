@@ -16,7 +16,7 @@ jobs:
       fail-fast: false
       matrix:
         run:
-          - cargo test --no-fail-fast -p remoteanything-daemon --lib -- --nocapture sys::media
+          - cargo test --no-fail-fast -p remoteanything-daemon -- --nocapture
           - cargo clippy -p remoteanything-daemon --all-targets --message-format short
     env:
       AWS_LC_SYS_PREBUILT_NASM: 1

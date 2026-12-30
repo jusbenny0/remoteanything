@@ -680,7 +680,7 @@ mod tests {
         let mut changes = media.changes().await.unwrap();
         let mut program = std::process::Command::new("powershell.exe");
         let _program = Program(program.args(["-NoProfile", "-Command", PLAYER]).spawn().unwrap());
-        let ready = |p: &Player| p.title.is_some() && p.art_url.is_some() && p.position_ms.is_some();
+        let ready = |p: &Player| p.title.is_some() && p.art_url.is_some() && p.status == "playing";
         let until = Instant::now() + Duration::from_secs(40);
         let player = loop {
             assert!(Instant::now() < until, "{:?}", media.players().await);
@@ -698,7 +698,6 @@ mod tests {
         assert!((60_000..75_000).contains(&player.position_ms.unwrap()));
         let (kind, bytes) = media.picture(&player.id).await.unwrap();
         assert_eq!((kind, player.art_url), ("image/png", Some(format!("thumbnail:{}", bytes.len()))));
-        assert_eq!(player.status, "playing");
         // It goes on by itself, then it jumps.
         let jump = async { while changes.next().await == Some(false) {} };
         tokio::time::timeout(Duration::from_secs(20), jump).await.unwrap();
