@@ -291,9 +291,9 @@ and whenever the agent does not start, run the command from the top of this page
 No step needs the administrator. When a new version needs
 `remoteanything-setup` again, the phone says so, and you run it at the computer.
 
-An agent that was not installed by `install.sh`, or by one from before 0.2.0 was
-released, only tells that there is a newer version. The command from the top of
-this page updates it.
+An agent that runs from anywhere else than where this `install.sh` puts it only
+tells that there is a newer version. The command from the top of this page updates
+it.
 
 ### What this protects from
 
