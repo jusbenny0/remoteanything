@@ -145,6 +145,13 @@ async fn check(dir: &Path) {
         assert_eq!(answer(&mut phone, put(name, 1)).await.unwrap_err(), ErrorCode::BadRequest, "{name:?}");
     }
     assert_eq!(answer(&mut phone, put("huge", 1 << 60)).await.unwrap_err(), ErrorCode::Failed);
+    // Each of these would fit, but not both. The first one is never sent.
+    let free = std::process::Command::new("df").args(["-B1", "--output=avail"]).arg(dir).output().unwrap();
+    let free = String::from_utf8(free.stdout).unwrap();
+    let free: u64 = free.lines().nth(1).unwrap().trim().parse().unwrap();
+    let most = (free - (1 << 30)) / 10 * 6;
+    transfer(&mut phone, put("one", most)).await;
+    assert_eq!(answer(&mut phone, put("two", most)).await.unwrap_err(), ErrorCode::Failed);
     let sub = dir.join("Shared/sub");
     let new = transfer(&mut phone, put("new.txt", 5)).await.url;
     let twin = transfer(&mut phone, put("new.txt", 5)).await.url;
