@@ -162,6 +162,14 @@ for p in $programs; do
 done
 install -m 755 "$here/packaging/remoteanything-setup" "$new/bin/remoteanything-setup"
 install -m 755 "$here/uninstall.sh" "$new/bin/remoteanything-uninstall"
+# Whole or not at all: the disk may be full.
+unit=$units/remoteanything.service
+sed "s|@BINDIR@|$prefix/bin|" "$here/packaging/remoteanything.service" >"$unit.new" || {
+    rm -rf "${unit:?}.new" "${new:?}"
+    fail "The service cannot be written to $units. Nothing was changed."
+}
+# Everything is on the disk before anything leads to it, also after a power cut.
+sync -f "$new/bin" "$units" 2>/dev/null || sync
 new=${new##*/} old=$(readlink "$lib/current" || true)
 link() { ln -sfn "$1" "$2.new" && mv -fT "$2.new" "$2"; }
 link "$new" "$lib/current"
@@ -169,12 +177,12 @@ for p in $programs remoteanything-setup remoteanything-uninstall; do
     [ "$(readlink "$prefix/bin/$p")" = "../lib/remoteanything/current/bin/$p" ] ||
         link "../lib/remoteanything/current/bin/$p" "$prefix/bin/$p"
 done
+mv -f "$unit.new" "$unit"
 # Only the version from before stays.
 for dir in "$lib"/*; do
     case ${dir##*/} in current | "$new" | "$old") ;; *) [ ! -d "$dir/bin" ] || rm -rf "$dir" ;; esac
 done
 cp -r "$here/examples/remotes" "$prefix/share/remoteanything/"
-sed "s|@BINDIR@|$prefix/bin|" "$here/packaging/remoteanything.service" >"$units/remoteanything.service"
 echo "Installed into $prefix/bin, remoteanything-uninstall removes it again"
 case :$PATH: in
     *":$prefix/bin:"*) ;;
@@ -183,6 +191,8 @@ esac
 
 [ "$start" = yes ] || exit 0
 "$prefix/bin/remoteanything-setup" || echo "Skipped the system part. Run $prefix/bin/remoteanything-setup later." >&2
+# An update that was cut off ends with this version.
+rm -f "${units:?}/remoteanything-update.service" "${units:?}/graphical-session.target.wants/remoteanything-update.service"
 systemctl --user daemon-reload
 systemctl --user enable remoteanything.service
 systemctl --user restart remoteanything.service

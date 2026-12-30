@@ -468,14 +468,16 @@ address, the certificate and the pairing stay. After connecting again
   the computer watches the new version for a few more seconds,
 - `failed` is there: it did not, and the version before runs,
 - neither, and `installing` is missing: the agent was restarted in between, ask the
-  person to try again.
+  person to try again. Without `available` there was no newer release after all.
 
-A version that does not start is replaced by the one before after about 45
+A version that does not start is replaced by the one before within about 45
 seconds, so keep connecting for two minutes before telling that the computer is
-gone. A failure from earlier disappears when the next update starts. Load
+gone. If the computer is turned off in the middle, the same happens at the next
+login. A failure from earlier disappears when the next update starts. Load
 the web client again after the update, the computer serves a new one.
 
-`update.install` answers `unavailable` when an update is in progress already, when
+`update.install` answers `unavailable` when an update is in progress already or
+the new version is still watched, when
 it is not `possible`, or when updates are off, and `forbidden` without the
 permission. With updates off the feature `update` is missing.
 
