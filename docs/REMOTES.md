@@ -224,6 +224,13 @@ editor or through MCP, switches the remote off until it is approved again. A
 phone also needs every permission the remote declares. Phones see how an
 approved remote looks, never its actions, sources and headers.
 
+A ready-made remote that you approved one by one is different, because it can
+change only together with the program. An update that gives it other names,
+labels, icons, translations or another layout keeps the approval. One that
+changes what it does ends it: actions, permissions, hosts, sources, the
+applications its keys go to, or a button more or less. As soon as you put your
+own file in its place, the exact content counts again.
+
 The approval also covers the user's own files that a `command` runs: the
 program itself, executable arguments and arguments after an interpreter such as
 `bash`, `env python3.14` or `make -f`. `ractl approve` lists them. If one changes, the remote is
