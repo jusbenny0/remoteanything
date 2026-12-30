@@ -116,7 +116,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await item("Music").waitFor({ state: "detached" });
       assert.ok(await item("Kodi").isVisible());
 
-      agent.refuses.set("catalogue.enable" as never, "forbidden");
+      agent.refuses.set("catalogue.enable", "forbidden");
       await item("Kodi").click();
       await page.locator(".bar-status span").waitFor();
       assert.equal(await item("Kodi").isChecked(), false);
@@ -124,6 +124,46 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await page.goBack();
       await button("Music").waitFor();
       assert.equal(await button("Browser").count(), 0);
+    });
+
+    test("a ready-made remote that only the computer can allow says so and then opens", async () => {
+      const { page, agent } = phone;
+      agent.world.unapproved = ["music"];
+      await phone.pair("#remotes/ready");
+      await page.getByRole("switch", { name: "Music" }).click();
+      await page.getByText("ractl approve music").waitFor();
+      await page.getByRole("heading", { name: "Music" }).waitFor();
+      agent.world.unapproved = [];
+      agent.world.perform({ type: "catalogue.enable", remote: "music" });
+      await page.getByText("ractl approve music").waitFor({ state: "detached" });
+      await button("Back").click();
+      await button("Music").waitFor();
+    });
+
+    test("ready-made remotes that the computer turned off are not offered any more", async () => {
+      const { page, agent } = phone;
+      await phone.pair("#remotes");
+      await button("New remote").click();
+      await button("Ready-made remotes").click();
+      await page.getByRole("switch", { name: "Music" }).waitFor();
+      agent.refuses.set("catalogue.enable", "unavailable");
+      agent.refuses.set("catalogue.list", "unavailable");
+      await page.getByRole("switch", { name: "Music" }).click();
+      await page.getByText("Ready-made remotes are off on the computer.").waitFor();
+      await button("New remote").click();
+      await page.getByLabel("Name", { exact: true }).waitFor();
+    });
+
+    test("a remote without its program offers to start it", async () => {
+      const { page, agent } = phone;
+      const app = agent.world.computer.apps[0]!;
+      agent.world.remotes.find(({ id }) => id === "slides")!.apps = [app.id, "another"];
+      agent.refuses.set("remotes.run", "not_found");
+      await phone.pair("#remote/slides");
+      await button("Next").click();
+      await page.getByText("The program is not running.").waitFor();
+      await page.getByRole("status").getByRole("button", { name: "Start" }).click();
+      await phone.asked((log) => log.some((r) => r.type === "apps.start" && r.app === app.id), "the application");
     });
 
     test("nobody is offered a new remote without being allowed to add one", async () => {

@@ -2,15 +2,16 @@ import { useEffect, useMemo, useRef, useState } from "preact/hooks";
 import type { ErrorCode, Face, Remote as Definition, View, ViewRow } from "../protocol/messages.ts";
 import { Refused } from "../protocol/messages.ts";
 import { setDraft } from "../editor/draft.ts";
-import { lastKnown, load, refresh } from "../remotes/catalogue.ts";
+import { lastKnown, load, refresh, remotes } from "../remotes/catalogue.ts";
 import type { Panel } from "../remotes/controls.tsx";
 import { ControlView } from "../remotes/controls.tsx";
 import { translated } from "../remotes/words.ts";
 import { useTopic } from "../state/feed.ts";
-import { computer, link } from "../state/link.ts";
+import { computer, link, session } from "../state/link.ts";
 import { act } from "../state/act.ts";
+import { start } from "../tools/apps.tsx";
 import { go, visit } from "../state/route.ts";
-import { sayWhy } from "../state/notice.ts";
+import { dropWay, say, sayWhy } from "../state/notice.ts";
 import { language, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
 import { Sure } from "../ui/sure.tsx";
@@ -34,22 +35,28 @@ export function Remote({ id }: { id: string }) {
   const [output, setOutput] = useState("");
   const [whole, setWhole] = useState(false);
   const state = useTopic("state", id);
+  useEffect(() => dropWay, [id]);
 
   useEffect(() => {
     if (is !== "ready") return;
     let again: ReturnType<typeof setTimeout> | undefined;
+    let waited = false;
     const ask = () =>
       load(id).then(
         (loaded) => {
           setRefused(null);
           if (loaded) setRemote(loaded);
+          // The list has it only now.
+          if (waited) void refresh();
         },
         (error) => {
           const code = error instanceof Refused ? error.code : null;
           if (code !== "not_found" && code !== "not_approved") return sayWhy(error);
           setRefused(code);
           // Somebody may be approving it right now.
-          if (code === "not_approved") again = setTimeout(ask, ASK_AGAIN);
+          if (code !== "not_approved") return;
+          waited = true;
+          again = setTimeout(ask, ASK_AGAIN);
         },
       );
     void ask();
@@ -65,7 +72,9 @@ export function Remote({ id }: { id: string }) {
           const report = await computer()?.ask(request, "run", 60_000);
           setOutput(report?.output ?? "");
         } catch (error) {
-          sayWhy(error);
+          // The remote is there, so it is the player that it is for which is not.
+          if (error instanceof Refused && error.code === "not_found") await sayNotRunning(id);
+          else sayWhy(error);
         }
       },
     }),
@@ -95,6 +104,15 @@ export function Remote({ id }: { id: string }) {
       {remote.rows.some(isExtra) && <Handle whole={whole} pull={setWhole} />}
     </div>
   );
+}
+
+/** Offers to start the application, if there is no doubt which one. */
+async function sayNotRunning(id: string): Promise<void> {
+  const wanted = remotes.get().find((remote) => remote.id === id)?.apps;
+  const installed = wanted?.length && session.allows("launch") ? await computer()?.ask({ type: "apps.list" }, "apps").catch(() => []) : [];
+  const [app, another] = (installed ?? []).filter((app) => wanted?.includes(app.id));
+  if (!app || another) return say((text) => text.notRunning);
+  say((text) => text.notRunning, { label: (text) => text.start, go: () => start(app.id, app.name) });
 }
 
 /** For a remote that this device wrote and nobody has approved yet. */

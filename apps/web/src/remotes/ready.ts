@@ -1,43 +1,46 @@
-import type { Request, RemoteSummary } from "../protocol/messages.ts";
+import type { CatalogueEntry } from "../protocol/messages.ts";
+import { Refused } from "../protocol/messages.ts";
+import type { Connection } from "../link/connection.ts";
 import { computer, session } from "../state/link.ts";
-import { sayWhy } from "../state/notice.ts";
+import { say, sayWhy } from "../state/notice.ts";
+import { leave, place, visit } from "../state/route.ts";
 import { read, write } from "../state/storage.ts";
 import { Value } from "../state/value.ts";
 import { refresh } from "./catalogue.ts";
 
-/** A remote that comes with the agent. */
-export interface Ready extends Pick<RemoteSummary, "id" | "name" | "description" | "translations"> {
-  on: boolean;
-  missing_programs?: string[];
-}
+/** What comes with the agent. */
+export const ready = new Value<CatalogueEntry[]>(read<CatalogueEntry[]>("ready") ?? []);
 
-/*
- * The agent does not have these messages yet. Whatever they will look like, only this file knows.
- */
-const FEATURE = "catalogue";
-const list = { type: "catalogue.list" } as unknown as Request;
-const turn = (remote: string, on: boolean) => ({ type: on ? "catalogue.enable" : "catalogue.disable", remote }) as unknown as Request;
+/** The connection on which they were turned off. What it said about itself at its start is old. */
+let ended: Connection | null = null;
 
-export const hasReady = (): boolean => session.has(FEATURE as never);
-
-export const ready = new Value<Ready[]>(read<Ready[]>("ready") ?? []);
+export const hasReady = (): boolean => session.has("catalogue") && computer() !== ended;
 
 export async function refreshReady(): Promise<void> {
+  const connection = computer();
   try {
-    const answer = await computer()?.askAny(list);
-    if (!answer) return;
-    ready.set((answer.catalogue as Ready[] | undefined) ?? []);
-    write("ready", ready.get());
+    const list = await connection?.ask({ type: "catalogue.list" }, "catalogue");
+    if (!list) return;
+    ready.set(list);
+    write("ready", list);
   } catch (error) {
-    sayWhy(error);
+    if (!(error instanceof Refused)) return;
+    // Nothing here would work any more.
+    if (error.code === "unavailable") {
+      ended = connection;
+      say((text) => text.readyOff);
+    } else sayWhy(error);
+    if (place.get() === "remotes/ready") leave();
   }
 }
 
 /** Shows what the computer has afterwards, so that a refusal leaves what was there. */
-export async function setReady(id: string, on: boolean): Promise<void> {
+export async function setReady(remote: string, on: boolean): Promise<void> {
   try {
-    await computer()?.do(turn(id, on));
+    await computer()?.do({ type: on ? "catalogue.enable" : "catalogue.disable", remote });
   } catch (error) {
+    // Its own page says what to do on the computer, and becomes the remote after that.
+    if (error instanceof Refused && error.code === "not_approved") return visit(`remote/${remote}`);
     sayWhy(error);
   }
   await Promise.all([refreshReady(), refresh()]);

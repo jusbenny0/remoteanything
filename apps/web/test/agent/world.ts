@@ -72,24 +72,7 @@ export class World {
   /** Written by a device. */
   readonly saved = new Map<string, Remote>();
 
-  /** These messages are not settled yet, see `src/remotes/ready.ts`. */
-  #catalogue(request: { type: string; remote?: string }): Reply | null | undefined {
-    if (request.type === "catalogue.list") {
-      const on = (id: string) => this.remotes.some((remote) => remote.id === id);
-      return { catalogue: this.catalogue.map((entry) => ({ ...entry, on: on(entry.id) })) } as unknown as Reply;
-    }
-    const entry = this.catalogue.find(({ id }) => id === request.remote);
-    if (request.type === "catalogue.disable") this.remotes = this.remotes.filter(({ id }) => id !== request.remote);
-    else if (request.type === "catalogue.enable" && entry) {
-      const { missing_programs: _, ...rest } = entry;
-      this.remotes = [...this.remotes, { ...rest, permissions: [], rows: [] }];
-    } else return undefined;
-    return null;
-  }
-
   perform(request: Request): Reply | null {
-    const known = this.#catalogue(request as { type: string; remote?: string });
-    if (known !== undefined) return known;
     const answer = this.computer.perform(request);
     if (answer !== undefined) return answer;
     switch (request.type) {
@@ -135,6 +118,19 @@ export class World {
         this.volume = { level: Math.min(1, Math.max(0, level)), muted };
         return { volume: this.volume };
       }
+      case "catalogue.list":
+        return { catalogue: this.catalogue.map((entry) => ({ ...entry, on: this.remotes.some(({ id }) => id === entry.id) })) };
+      case "catalogue.enable": {
+        const entry = this.catalogue.find(({ id }) => id === request.remote);
+        if (!entry) throw new Failure("not_found");
+        if (this.unapproved.includes(entry.id)) throw new Failure("not_approved");
+        const { missing_programs: _, ...rest } = entry;
+        this.remotes = [...this.remotes, { ...rest, permissions: [], rows: [] }];
+        return null;
+      }
+      case "catalogue.disable":
+        this.remotes = this.remotes.filter(({ id }) => id !== request.remote);
+        return null;
       case "remotes.list":
         return {
           remotes: this.remotes.map(({ id, name, description, permissions, apps, translations }) => ({

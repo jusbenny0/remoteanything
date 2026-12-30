@@ -6,6 +6,12 @@ import { Picture, Row, Search } from "../ui/list.tsx";
 import { act } from "../state/act.ts";
 import { useAnswer } from "./answer.ts";
 
+export function start(id: string, name: string): void {
+  // The computer answers once the application runs, which can take a while.
+  say((text) => text.starts(name));
+  void act({ type: "apps.start", app: id });
+}
+
 export function Apps() {
   const text = useText();
   const [apps] = useAnswer({ type: "apps.list" }, "apps");
@@ -14,11 +20,6 @@ export function Apps() {
   const found = apps
     .filter((app) => matches(query, app.name, app.description, app.id))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const start = (id: string, name: string) => {
-    // The computer answers once the application runs, which can take a while.
-    say((text) => text.starts(name));
-    void act({ type: "apps.start", app: id });
-  };
   return (
     <div class="list-page">
       <Search value={query} onChange={setQuery} />

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "preact/hooks";
 import { matches, sort } from "../remotes/catalogue.ts";
-import type { Ready as Entry } from "../remotes/ready.ts";
+import type { CatalogueEntry as Entry } from "../protocol/messages.ts";
 import { ready, refreshReady, setReady } from "../remotes/ready.ts";
 import { inLanguage } from "../remotes/words.ts";
 import { link } from "../state/link.ts";

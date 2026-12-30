@@ -1,6 +1,6 @@
 import { actions } from "../actions/actions.ts";
 import { remotes } from "../remotes/catalogue.ts";
-import { hasReady } from "../remotes/ready.ts";
+import { hasReady, ready } from "../remotes/ready.ts";
 import { inLanguage } from "../remotes/words.ts";
 import { canEdit } from "../screens/editor.tsx";
 import { link, session } from "../state/link.ts";
@@ -23,7 +23,7 @@ function titleOf(here: Place, text: Text): string | null {
   if (here === "remotes/ready") return text.readyRemotes;
   const [section, id] = here.split("/");
   if (section === "remote") {
-    const remote = remotes.get().find((remote) => remote.id === id);
+    const remote = [...remotes.get(), ...ready.get()].find((remote) => remote.id === id);
     return remote ? inLanguage(remote, language(), remote.name) : id!;
   }
   if (section === "actions") return id === "add" ? text.add : ((id && actions.get()[Number(id)]?.name) || text.actions);
@@ -52,7 +52,16 @@ export function Bar() {
       )}
       {title && !lost && !problem && <h1 class="bar-title">{title}</h1>}
       <div class="bar-status" role="status">
-        {problem && !lost && <span>{problem(text)}</span>}
+        {problem && !lost && (
+          <>
+            <span>{problem.line(text)}</span>
+            {problem.way && (
+              <button type="button" class="link" onClick={problem.way.go}>
+                {problem.way.label(text)}
+              </button>
+            )}
+          </>
+        )}
         {lost && (
           <>
             <span>{text.noAnswer(session.computer?.name ?? "")}</span>
