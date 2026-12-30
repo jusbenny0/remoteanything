@@ -34,7 +34,8 @@ installed on the phone: it opens a page that your computer serves.
    same Wi-Fi. The browser warns once; [this is why](docs/TROUBLESHOOTING.md#the-browser-warns-about-the-certificate).
    Then confirm the phone on the computer.
 
-To connect another phone later, run `ractl pair`. To remove everything, run
+To connect another phone later, run `ractl pair`. The phone tells you when there
+is a new version and installs it if you agree. To remove everything, run
 `remoteanything-uninstall`.
 
 ## Where it works today
@@ -67,6 +68,7 @@ only your own, and do it at home.
 
 - [Control it away from home](docs/TAILSCALE.md)
 - [When something does not work](docs/TROUBLESHOOTING.md)
+- [Updates](docs/SETUP.md#updates)
 - [Installing, settings and removing in detail](docs/SETUP.md)
 - [Ready-made remotes](docs/CATALOGUE.md) and [making your own](docs/REMOTES.md)
 - [All documentation](docs/README.md), also for developers

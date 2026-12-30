@@ -163,6 +163,13 @@ the address to somebody else. Do the same steps.
 | Windows, logging out | They need KDE Plasma. |
 | A remote says it must be allowed first | Run the command that the phone shows, `ractl approve NAME`, on the computer. |
 
+## An update did not work
+
+The computer goes back to the version before by itself if the new one does not
+start. If it does not start at all, run the command from the
+[README](../README.md#install) again. Your phones and settings stay. More is in
+[SETUP.md](SETUP.md#updates).
+
 ## Asking for help
 
 Open [an issue](https://github.com/jusbenny0/remoteanything/issues) with the version

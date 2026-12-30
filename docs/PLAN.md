@@ -20,7 +20,7 @@
 | Links | a button as a link, QR code or NFC tag |
 | Assistants | use remotes and draft new ones over MCP |
 | Installing | one command, ready-made programs for x86_64 Linux |
-| Updates | the agent finds and installs signed releases, and goes back if one does not start; no button on the phone yet |
+| Updates | the agent finds and installs signed releases, and goes back if one does not start; one tap on the phone |
 | Android app | checks the certificate of the computer, volume buttons; no download yet |
 
 "Done" means that it is in the program and has tests. What was tried on a real
