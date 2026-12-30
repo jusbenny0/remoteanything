@@ -1,12 +1,12 @@
 ; RemoteAnything-Setup.exe, made with Inno Setup 6:
 ;
-;   ISCC /DVersion=0.2.0 /DBin=DIR_WITH_THE_PROGRAMS packaging\windows\setup.iss
+;   ISCC /DVersion=0.2.1 /DBin=DIR_WITH_THE_PROGRAMS packaging\windows\setup.iss
 ;
 ; Installs for the current user, without the administrator. Only the rule of the
 ; firewall needs that, so Windows asks once, for netsh and not for this file.
 
 #ifndef Version
-  #error Name the version: /DVersion=0.2.0
+  #error Name the version: /DVersion=0.2.1
 #endif
 #ifndef Bin
   #define Bin "..\..\target\release"
