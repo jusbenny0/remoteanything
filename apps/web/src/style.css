@@ -1376,6 +1376,10 @@ button {
   overflow-wrap: anywhere;
 }
 
+.menu-computer > svg {
+  color: var(--ink-2);
+}
+
 .menu-computer small {
   display: block;
   font-size: 0.875rem;
@@ -1480,6 +1484,7 @@ dialog::backdrop {
   background: var(--panel);
 }
 
+.missing,
 .row input[aria-invalid="true"] {
   outline: 2px solid var(--danger);
 }

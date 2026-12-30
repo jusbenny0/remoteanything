@@ -35,9 +35,12 @@ export function partsOf(place: Place): { tool: string; path: string } | null {
   }
 }
 
-/** The place in the menu that something belongs to. */
+/** Where the place that is open was come to from. */
+let origin: Place | undefined;
+
+/** The place in the menu that something belongs to. Media leads to the sound as well. */
 export const sectionOf = (place: Place): Tab =>
-  /^(remote|own|edit)\b/.test(place) ? "remotes" : (place.replace(/\/.*/, "") as Tab);
+  place === "own/sound" && origin === "media" ? "media" : /^(remote|own|edit)\b/.test(place) ? "remotes" : (place.replace(/\/.*/, "") as Tab);
 
 /** Where the arrow beside the title leads. */
 export function parentOf(place: Place): Place | null {
@@ -94,11 +97,14 @@ function follow(): void {
   // A link for one action or a code to pair with was opened in a page that is already here.
   if (/^#(run|pair)\?/.test(location.hash)) return location.reload();
   const to = parse(location.hash);
+  const state = history.state as { from?: Place; overlay?: Overlay } | null;
+  // What lies above the place comes from the place itself.
+  if (!state?.overlay) origin = state?.from;
   if (to) {
     place.set(to);
     write("place", to);
   }
-  overlay.set((history.state as { overlay?: Overlay } | null)?.overlay ?? null);
+  overlay.set(state?.overlay ?? null);
 }
 
 export function startRouting(): void {

@@ -28,25 +28,34 @@ export function Menu() {
 function Entries({ alone = false }: { alone?: boolean }) {
   const text = useText();
   const state = useValue(link);
+  const here = useValue(place);
   const connected = state.is === "ready";
+  const name = session.computer?.name ?? text.computer;
+  const status = connected ? text.connected : text.notConnected;
   return (
     <>
-      <button type="button" class="menu-computer" onClick={() => go("computers")}>
+      <button
+        type="button"
+        class="menu-computer"
+        aria-label={`${text.computers}: ${name}, ${status}`}
+        aria-current={here === "computers" ? "page" : undefined}
+        onClick={() => go("computers")}
+      >
         <span class={connected ? "lamp on" : "lamp"} />
         <span class="menu-computer-name">
-          {session.computer?.name}
-          <small>{connected ? text.connected : text.notConnected}</small>
+          {name}
+          <small>{status}</small>
         </span>
+        <Icon name="caretDown" />
       </button>
       {alone && (
         <>
           <Place icon="mouse" label={text.mouse} to="mouse" />
           <Place icon="keyboard" label={text.keyboard} to="keyboard" />
           <Place icon="media" label={text.media} to="media" />
+          <Place icon="remotes" label={text.remotes} to="remotes" />
         </>
       )}
-      <Place icon="remotes" label={text.remotes} to="remotes" />
-      <Place icon="computer" label={text.computers} to="computers" />
       <Place icon="bolt" label={text.actions} to="actions" />
       <Entry icon="settings" label={text.settings} opens="settings" />
     </>

@@ -7,6 +7,8 @@ import { Computer } from "./computer.ts";
 export class World {
   name = "studio";
   readonly computer = new Computer();
+  /** Like an agent that lets a device use and change what it wrote, if that does no more than the device may do itself. */
+  trusts = false;
   /** What a text field in the focused window would contain. */
   typed = "";
   /** Characters that no keyboard layout has. */
@@ -149,12 +151,15 @@ export class World {
         this.saved.set(request.remote.id, request.remote);
         const view = { ...rest, rows: rows.map((row) => ({ ...row, controls: row.controls as unknown as Face[] })) } as View;
         this.remotes = [...this.remotes.filter(({ id }) => id !== view.id), view];
-        if (!this.unapproved.includes(view.id)) this.unapproved.push(view.id);
+        const { permissions = [] } = request.remote;
+        const isHarmless = this.trusts && permissions.every((name) => /^(input|media|audio)$/.test(name));
+        this.unapproved = this.unapproved.filter((id) => id !== view.id);
+        if (!isHarmless) this.unapproved.push(view.id);
         return null;
       }
       case "remotes.draft": {
         const saved = this.saved.get(request.remote);
-        if (!saved || !this.unapproved.includes(saved.id)) throw new Failure("not_found");
+        if (!saved || !(this.trusts || this.unapproved.includes(saved.id))) throw new Failure("not_found");
         return { draft: saved };
       }
       case "remotes.remove":

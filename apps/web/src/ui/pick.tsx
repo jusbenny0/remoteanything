@@ -20,6 +20,8 @@ interface Props<K extends string> {
   value: K;
   options: readonly Option<K>[];
   onChange(value: K): void;
+  /** Nothing is chosen yet, and it has to be. */
+  missing?: boolean;
 }
 
 /** Up to so many stand beside each other, more of them wait in a list. */
@@ -57,13 +59,13 @@ function Segments<K extends string>({ label, value, options, onChange }: Props<K
 }
 
 function Opener<K extends string>(props: Props<K>) {
-  const { label, value, options } = props;
+  const { label, value, options, missing } = props;
   const chosen = options.find((option) => option.value === value);
   const shown = chosen?.label ?? "–";
   return (
     <button
       type="button"
-      class="pick"
+      class={missing ? "pick missing" : "pick"}
       aria-haspopup="dialog"
       aria-label={`${label}: ${shown}`}
       onClick={() => {

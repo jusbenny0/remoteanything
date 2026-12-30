@@ -148,35 +148,48 @@ function slug(name: string, taken: readonly string[]): string {
   return id;
 }
 
-const isWhole = (action: Action): boolean => {
+/** What a control still needs. */
+export type Lack = "label" | "step" | "keys" | "text" | "app" | "command" | "script" | "address";
+
+export function lackOf(action: Action): Lack | null {
   switch (action.do) {
     case "keys":
-      return action.keys !== "";
+      return action.keys ? null : "keys";
     case "text":
-      return action.text !== "";
+      return action.text ? null : "text";
     case "launch":
     case "focus":
-      return action.app !== "";
+      return action.app ? null : "app";
     case "command":
-      return action.argv.length > 0;
+      return action.argv.length > 0 ? null : "command";
     case "script":
-      return action.source.trim() !== "";
+      return action.source.trim() ? null : "script";
     case "http":
-      return hostOf(action.url) !== null;
+      return hostOf(action.url) === null ? "address" : null;
     default:
-      return true;
+      return null;
   }
-};
+}
 
-/** Place of the first control that is not finished. */
-export function unfinished(remote: Remote): [number, number] | null {
+function lackIn(control: Control): Lack | null {
+  if ("label" in control && control.type !== "value" && !control.label?.trim()) return "label";
+  if (control.type === "label" && !control.text.trim()) return "label";
+  if (control.type === "button" && control.hold) return null;
+  const lists = control.type === "toggle" ? [control.on, control.off] : "actions" in control ? [control.actions ?? []] : [];
+  for (const actions of lists) {
+    if (actions.length === 0) return "step";
+    const lack = actions.map(lackOf).find((lack) => lack !== null);
+    if (lack) return lack;
+  }
+  return null;
+}
+
+/** The first control that is not finished, and what it needs. */
+export function unfinished(remote: Remote): { row: number; column: number; lack: Lack } | null {
   for (const [row, { controls }] of remote.rows.entries()) {
     for (const [column, control] of controls.entries()) {
-      if ("label" in control && control.type !== "value" && !control.label?.trim()) return [row, column];
-      if (control.type === "label" && !control.text.trim()) return [row, column];
-      const lists = control.type === "toggle" ? [control.on, control.off] : "actions" in control ? [control.actions ?? []] : [];
-      const holds = control.type === "button" && control.hold;
-      if (!holds && lists.some((actions) => actions.length === 0 || !actions.every(isWhole))) return [row, column];
+      const lack = lackIn(control);
+      if (lack) return { row, column, lack };
     }
   }
   return null;

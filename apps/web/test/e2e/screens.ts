@@ -68,9 +68,10 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
     await phone.asked(() => phone.agent.world.volume.muted, "silence");
   },
   remotes: async (page) => {
+    await page.evaluate(() => localStorage.setItem("favourites", JSON.stringify(["lamp", "own:files"])));
+    await page.reload();
     await open(page, "remotes");
-    await page.locator(".star").nth(4).click();
-    await page.locator(".star").nth(6).click();
+    await page.locator(".list .star").nth(1).waitFor();
   },
   "remotes-add": async (page) => {
     await open(page, "remotes");

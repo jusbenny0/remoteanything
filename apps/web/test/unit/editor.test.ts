@@ -62,7 +62,7 @@ test("controls move within a row and between rows", () => {
 test("what is not finished is found", () => {
   const button = (keys: string): Control => ({ type: "button", id: "c1", label: "Go", actions: [{ do: "keys", keys }] });
   assert.equal(unfinished(remote([button("f5")], [{ type: "touchpad" }])), null);
-  assert.deepEqual(unfinished(remote([button("f5")], [label("x"), button("")])), [1, 1]);
+  assert.deepEqual(unfinished(remote([button("f5")], [label("x"), button("")])), { row: 1, column: 1, lack: "keys" });
   assert.equal(freshId(remote([button("f5")])), "c2");
 });
 

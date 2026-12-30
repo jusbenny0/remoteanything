@@ -61,7 +61,6 @@ function All() {
             </Row>
           ))}
         </ul>
-        {known.length === 0 && <p class="nothing">{text.noActions}</p>}
         {canLink() && <Links />}
       </div>
       <div class="tool-foot">

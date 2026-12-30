@@ -1,12 +1,14 @@
 import type { ComponentChildren } from "preact";
-import { blank, changeRows, draft, finish, freshId, move, setDraft, unfinished } from "../editor/draft.ts";
+import { createContext } from "preact";
+import { blank, changeRows, draft, finish, freshId, lackOf, move, setDraft, unfinished } from "../editor/draft.ts";
 import { join, split } from "../editor/words.ts";
 import type { Action, Control, HttpMethod, Interpreter, MediaCommand, PowerAction, VolumeChange } from "../protocol/messages.ts";
 import { refresh, remotes } from "../remotes/catalogue.ts";
+import { rememberSaved, removeOwn } from "../remotes/own.ts";
 import { iconFor, iconNames } from "../remotes/icons.ts";
 import { act } from "../state/act.ts";
 import { session } from "../state/link.ts";
-import { say } from "../state/notice.ts";
+import { hush, say } from "../state/notice.ts";
 import { back, go, visit } from "../state/route.ts";
 import { type Text, useText } from "../state/text.ts";
 import { useValue } from "../state/value.ts";
@@ -15,9 +17,29 @@ import type { IconName } from "../ui/icon.tsx";
 import { Icon } from "../ui/icon.tsx";
 import { Pick } from "../ui/pick.tsx";
 import { Sure } from "../ui/sure.tsx";
-import { useRef, useState } from "preact/hooks";
+import { useContext, useEffect, useRef, useState } from "preact/hooks";
 
 export const canEdit = (): boolean => session.has("edit") && session.allows("edit");
+
+/** Where saving found something missing: `name`, or `row/column`. */
+let incomplete = "";
+
+/** Whether empty fields are marked, which would be too early while somebody only begins. */
+const Marked = createContext(false);
+
+/** Marks what is missing if saving led here, and goes to the first of it. */
+function useMarks(here: string) {
+  const [isMarked] = useState(incomplete === here);
+  const page = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (isMarked) page.current!.querySelector<HTMLElement>(".missing")?.focus();
+    return () => {
+      incomplete = "";
+      if (isMarked) hush();
+    };
+  }, []);
+  return { isMarked, page };
+}
 
 /** `path` is empty, or `row/column` of the control that is open. */
 export function Editor({ path }: { path: string }) {
@@ -39,16 +61,25 @@ function Whole() {
     changeRows((rows) => void (rows[row] = { controls: [button] }));
     visit(`edit/${row}/0`);
   };
+  const name = useRef<HTMLInputElement>(null);
+  const [isNameless, setNameless] = useState(false);
   const save = async () => {
     const remote = draft.get() ?? blank();
-    if (!remote.name.trim()) return say((text) => text.nameFirst);
+    if (!remote.name.trim()) {
+      setNameless(true);
+      name.current!.focus();
+      return say((text) => text.nameFirst);
+    }
     const place = unfinished(remote);
     if (place) {
-      visit(`edit/${place[0]}/${place[1]}`);
-      return say((text) => text.notFinished);
+      incomplete = `${place.row}/${place.column}`;
+      visit(`edit/${incomplete}`);
+      return say((text) => text.lacks[place.lack]);
     }
     const whole = finish(remote, remotes.get().map(({ id }) => id));
     if (!(await act({ type: "remotes.save", remote: whole }))) return;
+    hush();
+    rememberSaved(whole.id);
     setDraft(null);
     await refresh();
     go(`remote/${whole.id}`);
@@ -57,9 +88,11 @@ function Whole() {
     <div class="tool">
       <div class="list-page editor">
         <input
+          ref={name}
           type="text"
-          class="search"
+          class={isNameless && !remote.name.trim() ? "search missing" : "search"}
           aria-label={text.name}
+          aria-invalid={isNameless && !remote.name.trim()}
           placeholder={text.name}
           value={remote.name}
           onInput={(event) => setDraft({ ...(draft.get() ?? blank()), name: event.currentTarget.value })}
@@ -83,6 +116,9 @@ function Whole() {
         <button type="button" class="control add" aria-label={text.addControl} onClick={add}>
           <Icon name="plus" />
         </button>
+        {remotes.get().find(({ id }) => id === remote.id)?.approved && (
+          <Sure class="button danger" label={text.removeRemote} ask={text.removeSure} onSure={() => void removeOwn(remote.id)} />
+        )}
       </div>
       <div class="tool-foot">
         <div class="tool-keys">
@@ -156,115 +192,119 @@ function One({ control, row, column }: { control: Control; row: number; column: 
     const id = "id" in control ? control.id : freshId(remote);
     replace(({ width }) => ({ ...make(type, id, label), ...(width && { width }) }));
   };
+  const { isMarked, page } = useMarks(`${row}/${column}`);
   const isOwn = (TYPES as readonly string[]).includes(control.type);
   return (
-    <div class="tool">
-      <div class="list-page">
-        {isOwn && (
-          <Line label={text.kind}>
-            <Select label={text.kind} value={control.type as Type} options={pick(TYPES, text.controls)} onChange={retype} />
-          </Line>
-        )}
-        {("label" in control || control.type === "label") && (
-          <Input
-            label={text.label}
-            value={label}
-            onChange={(value) => put(control.type === "label" ? { text: value } : { label: value })}
-          />
-        )}
-        {(control.type === "button" || control.type === "toggle") && (
-          <Line label={text.icon}>
-            <Pick
-              label={text.icon}
-              value={control.icon ?? ""}
-              options={[
-                { value: "", label: text.noIcon },
-                ...iconNames.map((name) => ({ value: name, label: text.icons[name] ?? name, icon: iconFor(name)! })),
-              ]}
-              onChange={(icon) => put({ icon: icon || undefined })}
-            />
-          </Line>
-        )}
-        {control.type === "slider" && (
-          <>
-            <NumberInput label={text.least} value={control.min} onChange={(min) => put({ min })} />
-            <NumberInput label={text.most} value={control.max} onChange={(max) => put({ max })} />
-          </>
-        )}
-        {control.type === "toggle" ? (
-          <>
-            <Steps head={text.whenOn} steps={control.on} onChange={(on) => put({ on })} />
-            <Steps head={text.whenOff} steps={control.off} onChange={(off) => put({ off })} />
-          </>
-        ) : (
-          "actions" in control &&
-          control.type !== "list" && (
-            <Steps
-              key={control.type}
-              head={text.does}
-              steps={control.actions ?? []}
-              onChange={(actions) => put({ actions })}
-              hasValue={control.type !== "button"}
-            />
-          )
-        )}
-        <details class="more">
-          <summary>{text.moreOptions}</summary>
-          <Line label={text.width}>
-            <Pick
-              label={text.width}
-              value={String(control.width ?? 1)}
-              options={["1", "2", "3", "4"].map((width) => ({ value: width, label: `${width}×` }))}
-              onChange={(width) => put({ width: Number(width) })}
-            />
-          </Line>
-          {control.type === "slider" && (
-            <NumberInput label={text.step} value={control.step ?? 1} onChange={(step) => put({ step })} />
+    <Marked.Provider value={isMarked}>
+      <div class="tool" ref={page}>
+        <div class="list-page">
+          {isOwn && (
+            <Line label={text.kind}>
+              <Select label={text.kind} value={control.type as Type} options={pick(TYPES, text.controls)} onChange={(type) => type !== control.type && retype(type)} />
+            </Line>
           )}
-          {control.type === "button" && !control.hold && (
-            <label class="row">
-              <span>{text.repeats}</span>
-              <input
-                type="checkbox"
-                role="switch"
-                checked={control.repeat ?? false}
-                onChange={() => put({ repeat: !control.repeat })}
+          {("label" in control || control.type === "label") && (
+            <Input
+              label={text.label}
+              value={label}
+              lacks={!label.trim()}
+              onChange={(value) => put(control.type === "label" ? { text: value } : { label: value })}
+            />
+          )}
+          {(control.type === "button" || control.type === "toggle") && (
+            <Line label={text.icon}>
+              <Pick
+                label={text.icon}
+                value={control.icon ?? ""}
+                options={[
+                  { value: "", label: text.noIcon },
+                  ...iconNames.map((name) => ({ value: name, label: text.icons[name] ?? name, icon: iconFor(name)! })),
+                ]}
+                onChange={(icon) => put({ icon: icon || undefined })}
               />
-            </label>
+            </Line>
           )}
-        </details>
-      </div>
-      <div class="tool-foot">
-        <div class="tool-keys">
-          {MOVES.map((to) => (
+          {control.type === "slider" && (
+            <>
+              <NumberInput label={text.least} value={control.min} onChange={(min) => put({ min })} />
+              <NumberInput label={text.most} value={control.max} onChange={(max) => put({ max })} />
+            </>
+          )}
+          {control.type === "toggle" ? (
+            <>
+              <Steps head={text.whenOn} steps={control.on} onChange={(on) => put({ on })} />
+              <Steps head={text.whenOff} steps={control.off} onChange={(off) => put({ off })} />
+            </>
+          ) : (
+            "actions" in control &&
+            control.type !== "list" && (
+              <Steps
+                key={control.type}
+                head={text.does}
+                steps={control.actions ?? []}
+                onChange={(actions) => put({ actions })}
+                hasValue={control.type !== "button"}
+              />
+            )
+          )}
+          <details class="more">
+            <summary>{text.moreOptions}</summary>
+            <Line label={text.width}>
+              <Pick
+                label={text.width}
+                value={String(control.width ?? 1)}
+                options={["1", "2", "3", "4"].map((width) => ({ value: width, label: `${width}×` }))}
+                onChange={(width) => put({ width: Number(width) })}
+              />
+            </Line>
+            {control.type === "slider" && (
+              <NumberInput label={text.step} value={control.step ?? 1} onChange={(step) => put({ step })} />
+            )}
+            {control.type === "button" && !control.hold && (
+              <label class="row">
+                <span>{text.repeats}</span>
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={control.repeat ?? false}
+                  onChange={() => put({ repeat: !control.repeat })}
+                />
+              </label>
+            )}
+          </details>
+        </div>
+        <div class="tool-foot">
+          <div class="tool-keys">
+            {MOVES.map((to) => (
+              <button
+                key={to}
+                type="button"
+                class="control"
+                aria-label={text.moves[to]}
+                onClick={() => go(`edit/${move(row, column, to).join("/")}` as `edit/${string}`)}
+              >
+                <Icon name={to satisfies IconName} />
+              </button>
+            ))}
+          </div>
+          <div class="tool-keys">
             <button
-              key={to}
               type="button"
-              class="control"
-              aria-label={text.moves[to]}
-              onClick={() => go(`edit/${move(row, column, to).join("/")}` as `edit/${string}`)}
+              class="control danger"
+              onClick={() => {
+                back();
+                changeRows((rows) => void rows[row]!.controls.splice(column, 1));
+              }}
             >
-              <Icon name={to satisfies IconName} />
+              {text.remove}
             </button>
-          ))}
-        </div>
-        <div class="tool-keys">
-          <button
-            type="button"
-            class="control danger"
-            onClick={() => {
-              back();
-              changeRows((rows) => void rows[row]!.controls.splice(column, 1));
-            }}
-          >
-            {text.remove}
-          </button>
-          <button type="button" class="control" onClick={() => back()}>
-            {text.done}
-          </button>
+            <button type="button" class="control" onClick={() => back()}>
+              {text.done}
+            </button>
+          </div>
         </div>
       </div>
-    </div>
+    </Marked.Provider>
   );
 }
 
@@ -328,7 +368,7 @@ function Steps({ head, steps, onChange, hasValue = false }: StepsProps) {
           <Details of={step} put={(next) => put(index, next)} hasValue={hasValue} />
         </div>
       ))}
-      <button type="button" class="link" onClick={() => onChange([...steps, EMPTY.keys])}>
+      <button type="button" class={useContext(Marked) && steps.length === 0 ? "link missing" : "link"} onClick={() => onChange([...steps, EMPTY.keys])}>
         {text.addStep}
       </button>
     </section>
@@ -348,14 +388,15 @@ const LEVELS: Record<"louder" | "quieter" | "mute", VolumeChange> = {
 
 function Details({ of, put, hasValue }: { of: Action; put(next: Action): void; hasValue: boolean }) {
   const text = useText();
+  const lacks = lackOf(of) !== null;
   switch (of.do) {
     case "keys":
-      return <Bare label={text.steps.keys} example="ctrl+shift+t" value={of.keys} onChange={(keys) => put({ ...of, keys: keys.trim().toLowerCase() })} />;
+      return <Bare label={text.steps.keys} example="ctrl+shift+t" lacks={lacks} value={of.keys} onChange={(keys) => put({ ...of, keys: keys.trim().toLowerCase() })} />;
     case "text":
-      return <Bare label={text.steps.text} value={of.text} onChange={(value) => put({ ...of, text: value })} />;
+      return <Bare label={text.steps.text} lacks={lacks} value={of.text} onChange={(value) => put({ ...of, text: value })} />;
     case "launch":
     case "focus":
-      return <App value={of.app} onChange={(app) => put({ ...of, app })} />;
+      return <App lacks={lacks} value={of.app} onChange={(app) => put({ ...of, app })} />;
     case "media":
       return <Select label={text.steps.media} value={of.command} options={pick(COMMANDS, text.mediaCommands)} onChange={(command) => put({ ...of, command })} />;
     case "media_seek": {
@@ -392,7 +433,7 @@ function Details({ of, put, hasValue }: { of: Action; put(next: Action): void; h
         />
       );
     case "command":
-      return <Command argv={of.argv} hasValue={hasValue} onChange={(argv) => put({ ...of, argv })} />;
+      return <Command argv={of.argv} lacks={lacks} hasValue={hasValue} onChange={(argv) => put({ ...of, argv })} />;
     case "script":
       return (
         <>
@@ -402,14 +443,14 @@ function Details({ of, put, hasValue }: { of: Action; put(next: Action): void; h
             options={INTERPRETERS.map((name) => [name, name])}
             onChange={(interpreter) => put({ ...of, interpreter })}
           />
-          <Area label={text.steps.script} value={of.source} onChange={(source) => put({ ...of, source })} />
+          <Area label={text.steps.script} lacks={lacks} value={of.source} onChange={(source) => put({ ...of, source })} />
         </>
       );
     case "http":
       return (
         <>
           <Select label={text.steps.http} value={of.method} options={METHODS.map((name) => [name, name])} onChange={(method) => put({ ...of, method })} />
-          <Bare label={text.address} example="http://lamp.local/toggle" value={of.url} onChange={(url) => put({ ...of, url: url.trim() })} />
+          <Bare label={text.address} example="http://lamp.local/toggle" lacks={lacks} value={of.url} onChange={(url) => put({ ...of, url: url.trim() })} />
           {of.method !== "GET" && <Area label={text.body} value={of.body ?? ""} onChange={(body) => put({ ...of, body: body || undefined })} />}
         </>
       );
@@ -419,13 +460,14 @@ function Details({ of, put, hasValue }: { of: Action; put(next: Action): void; h
 }
 
 /** Keeps what is written as it is; the parts would lose a space at the end. */
-function Command({ argv, hasValue, onChange }: { argv: string[]; hasValue: boolean; onChange(argv: string[]): void }) {
+function Command({ argv, lacks, hasValue, onChange }: { argv: string[]; lacks: boolean; hasValue: boolean; onChange(argv: string[]): void }) {
   const text = useText();
   const [line, setLine] = useState(join(argv));
   return (
     <Bare
       label={text.steps.command}
       example={hasValue ? "brightnessctl set {value}%" : "notify-send hello"}
+      lacks={lacks}
       value={line}
       onChange={(value) => {
         setLine(value);
@@ -435,29 +477,36 @@ function Command({ argv, hasValue, onChange }: { argv: string[]; hasValue: boole
   );
 }
 
-function App({ value, onChange }: { value: string; onChange(app: string): void }) {
+interface AppProps {
+  value: string;
+  lacks: boolean;
+  onChange(app: string): void;
+}
+
+function App(props: AppProps) {
   const canList = session.has("apps") && session.allows("launch");
-  return canList ? <KnownApp value={value} onChange={onChange} /> : <AppName value={value} onChange={onChange} />;
+  return canList ? <KnownApp {...props} /> : <AppName {...props} />;
 }
 
-function AppName({ value, onChange }: { value: string; onChange(app: string): void }) {
+function AppName(props: AppProps) {
   const text = useText();
-  return <Bare label={text.application} example="org.kde.dolphin" value={value} onChange={onChange} />;
+  return <Bare label={text.application} example="org.kde.dolphin" {...props} />;
 }
 
-function KnownApp({ value, onChange }: { value: string; onChange(app: string): void }) {
+function KnownApp({ value, lacks, onChange }: AppProps) {
+  const isMissing = useContext(Marked) && lacks;
   const text = useText();
   const [apps] = useAnswer({ type: "apps.list" }, "apps");
   if (!apps) return null;
   const known = apps.map(({ id, name }): [string, string] => [id, name]);
   const missing: [string, string][] = known.some(([id]) => id === value) ? [] : [[value, value || "–"]];
-  return <Select label={text.application} value={value} options={[...missing, ...known]} onChange={onChange} />;
+  return <Select label={text.application} missing={isMissing} value={value} options={[...missing, ...known]} onChange={onChange} />;
 }
 
 const pick = <K extends string>(names: readonly K[], labels: Record<K, string>): [K, string][] =>
   names.map((name) => [name, labels[name]]);
 
-function Select<K extends string>({ options, ...rest }: { label: string; value: K; options: [K, string][]; onChange(value: K): void }) {
+function Select<K extends string>({ options, ...rest }: { label: string; missing?: boolean; value: K; options: [K, string][]; onChange(value: K): void }) {
   return <Pick {...rest} options={options.map(([value, label]) => ({ value, label }))} />;
 }
 
@@ -475,6 +524,8 @@ interface InputProps {
   label: string;
   value: string;
   example?: string;
+  /** Without it the control does nothing. */
+  lacks?: boolean;
   onChange(value: string): void;
 }
 
@@ -487,10 +538,13 @@ function Input(props: InputProps) {
 }
 
 /** Its label is only for screen readers, because the line above it says the same. */
-function Bare({ label, value, example, onChange }: InputProps) {
+function Bare({ label, value, example, lacks = false, onChange }: InputProps) {
+  const isMissing = useContext(Marked) && lacks;
   return (
     <input
       type="text"
+      class={isMissing ? "missing" : undefined}
+      aria-invalid={isMissing}
       aria-label={label}
       autocapitalize="off"
       autocomplete="off"
@@ -515,10 +569,12 @@ function NumberInput({ label, value, onChange }: { label: string; value: number;
   );
 }
 
-function Area({ label, value, onChange }: InputProps) {
+function Area({ label, value, lacks = false, onChange }: InputProps) {
+  const isMissing = useContext(Marked) && lacks;
   return (
     <textarea
-      class="code"
+      class={isMissing ? "code missing" : "code"}
+      aria-invalid={isMissing}
       rows={4}
       aria-label={label}
       autocapitalize="off"
