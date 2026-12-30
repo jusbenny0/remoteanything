@@ -10,6 +10,8 @@ import java.net.Socket
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorCompletionService
 import java.util.concurrent.Executors
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -33,7 +35,12 @@ class Tunnel(private val on: Events) {
 
     private val workers = Executors.newCachedThreadPool { Thread(it, "tunnel").apply { isDaemon = true } }
     /** For addresses from the network around, so that many of them do not hold up the rest. */
-    private val provers = Executors.newFixedThreadPool(4) { Thread(it, "prover").apply { isDaemon = true } }
+    private val provers = ThreadPoolExecutor(
+        PROVERS, PROVERS, 10, TimeUnit.SECONDS, LinkedBlockingQueue(PROOFS_WAITING),
+        { Thread(it, "prover").apply { isDaemon = true } },
+        // More than a home has. The next search looks at them again.
+        ThreadPoolExecutor.DiscardPolicy(),
+    ).apply { allowCoreThreadTimeOut(true) }
     private val door = ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"))
     private val open = ConcurrentHashMap.newKeySet<Socket>()
     private val searching = Any()
@@ -96,7 +103,7 @@ class Tunnel(private val on: Events) {
     /** Runs [then] only if the computer answers there. */
     fun prove(address: Address, fingerprint: Fingerprint, then: () -> Unit) = provers.execute {
         val isThere = try {
-            InetAddress.getAllByName(address.host).take(3).any { Pinned.answers(it, address.port, fingerprint, PATIENCE) == true }
+            InetAddress.getAllByName(address.host).take(3).any { Pinned.answers(it, address.port, fingerprint, PROOF_PATIENCE) == true }
         } catch (_: IOException) {
             false
         }
@@ -197,8 +204,12 @@ class Tunnel(private val on: Events) {
             // Somebody else may have found it, or found nothing, while this one waited.
             way?.takeIf { !isDoubtful }?.let { known -> dial(known)?.let { return@synchronized it } }
             if (System.nanoTime() - failedAt < TimeUnit.SECONDS.toNanos(1) && failedAt != 0L) return@synchronized null
-            way = search()
-            way?.let(::dial)
+            // It may go away right after it answered, and then another one is wanted.
+            repeat(2) {
+                way = search()
+                dial(way ?: return@synchronized null)?.let { return@synchronized it }
+            }
+            null
         }
     }
 
@@ -259,6 +270,10 @@ class Tunnel(private val on: Events) {
         const val SECOND_CHOICE = 1_000L
         /** For the page to say where it wants to go. */
         const val HEAD_PATIENCE = 2_000L
+        const val PROVERS = 8
+        const val PROOFS_WAITING = 16
+        /** In the same network an answer takes a fraction of it. */
+        const val PROOF_PATIENCE = 1_500
         /** Less than this is hardly more than a handshake. */
         const val LITTLE = 4_096
     }
