@@ -26,6 +26,9 @@ pub enum Client {
     Directory(PathBuf),
 }
 
+/// Windows also goes elsewhere with these.
+const OTHER_WAYS: [char; 2] = ['\\', ':'];
+
 impl Client {
     fn file(&self, path: &str) -> Option<Bytes> {
         match self {
@@ -33,7 +36,9 @@ impl Client {
                 EMBEDDED.iter().find(|(name, _)| *name == path).map(|(_, bytes)| Bytes::from_static(bytes))
             }
             Client::Directory(root) => {
-                let plain = path.split('/').all(|part| !part.is_empty() && !part.starts_with('.'));
+                let plain = path
+                    .split('/')
+                    .all(|part| !part.is_empty() && !part.starts_with('.') && !part.contains(OTHER_WAYS));
                 std::fs::read(root.join(path)).ok().filter(|_| plain).map(Bytes::from)
             }
         }
@@ -213,17 +218,27 @@ pub struct Own {
     pub address: SocketAddr,
     /// Its name there, as the local Tailscale service says.
     pub name: Option<String>,
+    /// The start of the fingerprint, see [`FIXED`].
+    pub id: String,
 }
 
+/// `<server id>.remoteanything.internal`, without a port, is this computer at
+/// every address. A client that checks the certificate itself keeps one origin
+/// with it, however it gets here. The domain is reserved, so no name server
+/// that is not forged leads anywhere from it.
+const FIXED: &str = ".remoteanything.internal";
+
 impl Own {
-    /// Exactly the address or the name, with the port. Names that only a
+    /// Exactly the address or the name, with the port, or the fixed name. Names that only a
     /// network or a neighbour vouches for, such as `desk.local`, could belong to
     /// somebody else tomorrow.
     pub fn is(&self, host: &str) -> bool {
         if let Ok(address) = host.parse::<SocketAddr>() {
             return address.ip() == self.address.ip().to_canonical() && address.port() == self.address.port();
         }
-        let Some((called, port)) = host.rsplit_once(':') else { return false };
+        let Some((called, port)) = host.rsplit_once(':') else {
+            return host.strip_suffix(FIXED) == Some(self.id.as_str());
+        };
         port.parse() == Ok(self.address.port())
             && (called.eq_ignore_ascii_case("localhost") && self.address.ip().to_canonical().is_loopback()
                 || self.name.as_ref().is_some_and(|name| called.eq_ignore_ascii_case(name)))
@@ -255,11 +270,28 @@ mod tests {
 
     #[test]
     fn only_own_addresses_are_accepted() {
-        let own = &Own { address: "192.168.1.5:9797".parse().unwrap(), name: None };
+        let own =
+            &Own { address: "192.168.1.5:9797".parse().unwrap(), name: None, id: "0123456789abcdef".into() };
         let allowed = |host: &str, origin: Option<&str>| {
             let origin = origin.map(|o| ("origin", o));
             is_allowed(&headers(&[&[("host", host)][..], origin.as_slice()].concat()), own)
         };
+        let fixed = "0123456789abcdef.remoteanything.internal";
+        assert!(allowed(fixed, None) && allowed(fixed, Some(&format!("https://{fixed}"))));
+        for origin in ["https://192.168.1.5:9797", "https://fedcba9876543210.remoteanything.internal", "null"]
+        {
+            assert!(!allowed(fixed, Some(origin)), "{origin}");
+        }
+        for host in [
+            "fedcba9876543210.remoteanything.internal",
+            "remoteanything.internal",
+            ".remoteanything.internal",
+            "0123456789abcdef.remoteanything.internal:9797",
+            "0123456789abcdef.remoteanything.internal.evil.example",
+            "a.0123456789abcdef.remoteanything.internal",
+        ] {
+            assert!(!allowed(host, None), "{host}");
+        }
         let host = "192.168.1.5:9797";
         assert!(allowed(host, None) && allowed(host, Some("https://192.168.1.5:9797")));
         for origin in ["https://example.org", "http://192.168.1.5:9797", "https://192.168.1.5", "null", ""] {
@@ -280,7 +312,7 @@ mod tests {
     #[test]
     fn own_names() {
         let own = |address: &str, name: Option<&str>, host: &str| {
-            Own { address: address.parse().unwrap(), name: name.map(String::from) }.is(host)
+            Own { address: address.parse().unwrap(), name: name.map(String::from), id: "00".into() }.is(host)
         };
         let (remote, name) = ("100.64.0.7:9797", Some("desk.example.ts.net"));
         assert!(
@@ -330,6 +362,8 @@ mod tests {
             "/b.exe",
             "/sub",
             "/x.js",
+            "/sub\\..\\..\\secret.txt",
+            "/index.html::$DATA",
         ] {
             assert_eq!(status(bad), StatusCode::NOT_FOUND, "{bad}");
         }

@@ -24,6 +24,7 @@ futures-util.workspace = true
 mdns-sd = "0.23"
 qrcode = { version = "0.14", default-features = false }
 remoteanything-daemon = { path = "../daemon" }
+remoteanything-local.workspace = true
 remoteanything-protocol.workspace = true
 rustls.workspace = true
 serde.workspace = true

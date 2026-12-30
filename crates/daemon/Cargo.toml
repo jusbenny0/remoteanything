@@ -21,8 +21,6 @@ anyhow.workspace = true
 base64.workspace = true
 clap.workspace = true
 ed25519-dalek.workspace = true
-evdev = "0.13"
-freedesktop-icons.workspace = true
 futures-util.workspace = true
 getrandom.workspace = true
 http-body-util.workspace = true
@@ -31,7 +29,7 @@ hyper-util.workspace = true
 if-addrs = "0.16"
 mdns-sd = "0.23"
 rcgen = { version = "0.14", default-features = false, features = ["aws_lc_rs", "pem"] }
-rustix = { version = "1", features = ["fs", "net", "param", "process"] }
+remoteanything-local.workspace = true
 remoteanything-protocol.workspace = true
 rustls.workspace = true
 serde.workspace = true
@@ -45,8 +43,62 @@ toml.workspace = true
 tracing.workspace = true
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
 ureq = { version = "3", default-features = false, features = ["rustls"] }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+evdev = "0.13"
+freedesktop-icons.workspace = true
+rustix = { version = "1", features = ["fs", "net", "param", "process"] }
 xkbcommon = { version = "0.9", default-features = false }
 zbus = { version = "5", default-features = false, features = ["tokio", "blocking-api"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = [
+    "Foundation",
+    "Foundation_Collections",
+    "Media_Control",
+    "Storage_Streams",
+    "Win32_Devices_FunctionDiscovery",
+    "Win32_Devices_Properties",
+    "Win32_Foundation",
+    "Win32_Globalization",
+    "Win32_Graphics_Dwm",
+    "Win32_Graphics_Gdi",
+    "Win32_Media_Audio",
+    "Win32_Media_Audio_Endpoints",
+    "Win32_NetworkManagement_IpHelper",
+    "Win32_NetworkManagement_Ndis",
+    "Win32_Networking_NetworkListManager",
+    "Win32_Networking_WinSock",
+    "Win32_Security",
+    "Win32_Storage_EnhancedStorage",
+    "Win32_Storage_FileSystem",
+    "Win32_Storage_Packaging_Appx",
+    "Win32_System_Com",
+    "Win32_System_Com_StructuredStorage",
+    "Win32_System_DataExchange",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_IO",
+    "Win32_System_Ioctl",
+    "Win32_System_JobObjects",
+    "Win32_System_LibraryLoader",
+    "Win32_System_Memory",
+    "Win32_System_Ole",
+    "Win32_System_Power",
+    "Win32_System_ProcessStatus",
+    "Win32_System_Registry",
+    "Win32_System_RemoteDesktop",
+    "Win32_System_Shutdown",
+    "Win32_System_StationsAndDesktops",
+    "Win32_System_SystemInformation",
+    "Win32_System_SystemServices",
+    "Win32_System_Threading",
+    "Win32_System_Variant",
+    "Win32_UI_HiDpi",
+    "Win32_UI_Input_KeyboardAndMouse",
+    "Win32_UI_Shell",
+    "Win32_UI_Shell_PropertiesSystem",
+    "Win32_UI_WindowsAndMessaging",
+] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["test-util"] }

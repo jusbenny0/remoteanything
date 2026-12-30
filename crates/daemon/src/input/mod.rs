@@ -3,10 +3,9 @@
 
 pub mod layouts;
 mod queue;
-#[cfg(test)]
+#[cfg(all(test, target_os = "linux"))]
 mod tests;
 pub mod typing;
-pub mod uinput;
 mod worker;
 
 use std::io;
@@ -16,6 +15,7 @@ use remoteanything_protocol::keys;
 use remoteanything_protocol::message::{Button, ErrorCode, Press};
 
 use crate::error::Failure;
+pub use crate::sys::input::{desktop, problem};
 use layouts::Layouts;
 pub use queue::InputHandle;
 use typing::{KEY_LEFTSHIFT, KEY_RIGHTALT, Keyboard, LayoutName, Letter, Stroke};
@@ -23,7 +23,7 @@ use typing::{KEY_LEFTSHIFT, KEY_RIGHTALT, Keyboard, LayoutName, Letter, Stroke};
 const ABS_X: u16 = 0;
 const ABS_Y: u16 = 1;
 /// Largest absolute position.
-const FAR: i32 = 65_535;
+pub const FAR: i32 = 65_535;
 const REL_X: u16 = 0;
 const REL_Y: u16 = 1;
 const REL_HWHEEL: u16 = 6;
@@ -333,32 +333,4 @@ impl Engine {
         }
         Ok(())
     }
-}
-
-/// The real thing: uinput plus the layouts of the desktop.
-pub fn desktop(layouts: Vec<String>) -> InputHandle {
-    InputHandle::start(Box::new(move || {
-        let device = uinput::Uinput::create().map_err(explain)?;
-        // Until the compositor has opened the new device, its events are lost.
-        std::thread::sleep(Duration::from_millis(400));
-        let source: Box<dyn Layouts> = if layouts.is_empty() {
-            Box::new(layouts::Plasma::default())
-        } else {
-            Box::new(layouts::Fixed(layouts.iter().map(|l| LayoutName::parse(l)).collect()))
-        };
-        Ok(Engine::new(Box::new(device), source, Pace::default()))
-    }))
-}
-
-fn explain(e: io::Error) -> String {
-    match e.kind() {
-        io::ErrorKind::PermissionDenied => "no permission to use /dev/uinput, run `ractl doctor`".into(),
-        io::ErrorKind::NotFound => "/dev/uinput does not exist, the uinput module is not loaded".into(),
-        _ => format!("cannot create the virtual input device: {e}"),
-    }
-}
-
-/// Checks access without creating a device.
-pub fn problem() -> Option<String> {
-    std::fs::OpenOptions::new().write(true).open("/dev/uinput").err().map(explain)
 }

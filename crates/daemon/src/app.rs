@@ -40,7 +40,7 @@ use crate::tailscale::Tailscale;
 use crate::transfer::{Activity, Transfers};
 use crate::update::Updates;
 use crate::windows::Desk;
-use crate::{apps, audio, brightness, clipboard, http, power, process, processes, wake, web};
+use crate::{apps, audio, brightness, clipboard, http, power, process, processes, sys, wake, web};
 
 /// Connections one device may have, for example an app and its widgets.
 pub const PER_DEVICE: usize = 8;
@@ -63,7 +63,6 @@ const FEATURES: &[&str] = &[
     "windows",
 ];
 const MAX_OUTPUT: usize = 16 * 1024;
-const MAX_ICON: u64 = 512 * 1024;
 
 pub struct App {
     pub config: Config,
@@ -266,7 +265,8 @@ impl App {
     pub fn features(&self) -> Vec<String> {
         let ready = (self.remotes.ready_allowed() == Some(true)).then_some("catalogue");
         let update = self.updates.is_on().then_some("update");
-        FEATURES.iter().copied().chain(ready).chain(update).map(str::to_string).collect()
+        let works = FEATURES.iter().copied().filter(|f| sys::offers(f));
+        works.chain(ready).chain(update).map(str::to_string).collect()
     }
 
     /// Turns a remote that comes with the agent on or off for a device.
@@ -383,7 +383,7 @@ impl App {
     pub fn own(&self, address: std::net::SocketAddr) -> web::Own {
         let tailscale = self.tailscale.lock().unwrap();
         let there = tailscale.as_ref().filter(|t| t.addresses.contains(&address.ip().to_canonical()));
-        web::Own { address, name: there.map(|t| t.name.clone()) }
+        web::Own { address, name: there.map(|t| t.name.clone()), id: self.identity.server_id() }
     }
 
     pub fn status(&self) -> Status {
@@ -881,12 +881,8 @@ impl App {
                     && (allowed(Permission::Launch) || allowed(Permission::Windows)) =>
             {
                 let id = id.to_string();
-                let picture = tokio::task::spawn_blocking(move || {
-                    let path = apps::icon(&apps::installed().get(&id)?.icon)?;
-                    let kind = if path.extension()? == "svg" { "image/svg+xml" } else { "image/png" };
-                    let small = std::fs::metadata(&path).ok()?.len() <= MAX_ICON;
-                    Some((kind, std::fs::read(path).ok().filter(|_| small)?))
-                });
+                let picture =
+                    tokio::task::spawn_blocking(move || apps::picture(&apps::installed().get(&id)?.icon));
                 picture.await.ok().flatten().map_or_else(nothing, |(kind, bytes)| web::picture(kind, bytes))
             }
             Some(("art", id)) if request.method() == Method::GET && allowed(Permission::Media) => {

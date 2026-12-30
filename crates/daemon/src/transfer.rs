@@ -2,8 +2,8 @@
 //! `docs/PROTOCOL.md` describes the rules under "Large data".
 
 use std::collections::HashMap;
-use std::os::fd::OwnedFd;
-use std::process::Stdio;
+use std::fs::File;
+use std::io::ErrorKind;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use std::time::{Duration, Instant};
@@ -15,14 +15,13 @@ use hyper::{Method, StatusCode};
 use remoteanything_protocol::computer::Transfer;
 use remoteanything_protocol::handshake::encode;
 use remoteanything_protocol::message::{ErrorCode, Permission};
-use rustix::fs::{AtFlags, Mode, OFlags, RenameFlags};
-use rustix::io::Errno;
 use tokio::io::{AsyncReadExt, AsyncSeekExt, AsyncWriteExt};
 use tokio_util::sync::CancellationToken;
 
 use crate::app::{App, Caller};
 use crate::error::Failure;
 use crate::folders::{self, Opened};
+use crate::sys::disk;
 use crate::{files, web};
 
 /// Time to begin with an address.
@@ -41,7 +40,7 @@ const CHUNK: usize = 64 * 1024;
 
 enum Kind {
     Download(Opened),
-    Upload { folder: OwnedFd, size: u64 },
+    Upload { folder: File, size: u64 },
 }
 
 struct Ticket {
@@ -186,7 +185,7 @@ impl App {
             return Err(Failure::bad_request("this is not a name for a file"));
         }
         let folder = self.folders.folder(folder)?.handle;
-        if rustix::fs::statat(&folder, name, AtFlags::SYMLINK_NOFOLLOW).is_ok() {
+        if disk::exists(&folder, name) {
             return Err(exists(name));
         }
         let url = self.transfers.offer(caller, name, Kind::Upload { folder, size })?;
@@ -195,25 +194,13 @@ impl App {
 
     /// Shows a file or folder with the application the desktop uses for it.
     pub async fn open_file(&self, path: &str) -> Result<(), Failure> {
-        let opened = self.folders.open(path, OFlags::RDONLY)?;
+        let opened = self.folders.open(path)?;
         let real = opened.path()?;
         let name = path.rsplit('/').next().unwrap_or_default();
         if opened.is_file() && folders::is_program(name, opened.handle) {
             return Err(Failure::new(ErrorCode::Forbidden, "programs and scripts are not opened"));
         }
-        // An absolute path, so never an option. The application may live long.
-        let mut child = tokio::process::Command::new("xdg-open")
-            .arg(real)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::null())
-            .process_group(0)
-            .spawn()
-            .map_err(|e| Failure::unavailable(format!("xdg-open: {e}")))?;
-        match tokio::time::timeout(Duration::from_secs(5), child.wait()).await {
-            Ok(Ok(status)) if !status.success() => Err(Failure::failed("no application opens this")),
-            _ => Ok(()),
-        }
+        disk::show(&real).await
     }
 
     /// Answers `/t/<secret>` for one file.
@@ -247,9 +234,9 @@ impl App {
 }
 
 /// Whether so many bytes fit and leave some room.
-fn has_room(folder: &OwnedFd, bytes: u64) -> Result<(), Failure> {
-    let space = rustix::fs::fstatvfs(folder).map_err(Failure::failed)?;
-    if bytes.saturating_add(SPARE) > space.f_bavail.saturating_mul(space.f_frsize) {
+fn has_room(folder: &File, bytes: u64) -> Result<(), Failure> {
+    let room = disk::room(folder).map_err(Failure::failed)?;
+    if bytes.saturating_add(SPARE) > room {
         return Err(Failure::failed("there is not enough room on the computer"));
     }
     Ok(())
@@ -285,7 +272,7 @@ async fn send(file: Opened, name: &str, headers: &HeaderMap, moving: Arc<Moving>
         return answer;
     };
     let (first, length) = part.map_or((0, size), |(first, last)| (first, last - first + 1));
-    let mut file = tokio::fs::File::from_std(std::fs::File::from(file.handle));
+    let mut file = tokio::fs::File::from_std(file.handle);
     if file.seek(std::io::SeekFrom::Start(first)).await.is_err() {
         return web::plain(StatusCode::INTERNAL_SERVER_ERROR, "the file cannot be read");
     }
@@ -337,18 +324,18 @@ async fn send(file: Opened, name: &str, headers: &HeaderMap, moving: Arc<Moving>
 
 /// A file that is not complete yet. Deleted unless it gets its name.
 struct Part<'a> {
-    folder: &'a OwnedFd,
+    folder: &'a File,
     name: String,
 }
 
 impl Drop for Part<'_> {
     fn drop(&mut self) {
-        let _ = rustix::fs::unlinkat(self.folder, &self.name, AtFlags::empty());
+        disk::remove(self.folder, &self.name);
     }
 }
 
 async fn receive(
-    folder: OwnedFd,
+    folder: File,
     name: &str,
     size: u64,
     request: web::Request,
@@ -360,11 +347,9 @@ async fn receive(
         return Err(wrong());
     }
     let part = Part { folder: &folder, name: format!(".{}.part", encode(&files::random::<12>())) };
-    let flags = OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC;
-    let mode = Mode::RUSR | Mode::WUSR | Mode::RGRP | Mode::ROTH;
-    let file = rustix::fs::openat(&folder, &part.name, flags, mode)
+    let file = disk::create(&folder, &part.name)
         .map_err(|e| Failure::failed(format!("this folder cannot be written to: {e}")))?;
-    let mut file = tokio::fs::File::from_std(std::fs::File::from(file));
+    let mut file = tokio::fs::File::from_std(file);
     let (mut left, mut look) = (size, size);
     while let Some(frame) = tokio::time::timeout(STALLED, body.frame()).await.map_err(|_| wrong())? {
         let Ok(bytes) = frame.map_err(|_| wrong())?.into_data() else { continue };
@@ -382,18 +367,10 @@ async fn receive(
     }
     file.flush().await.map_err(Failure::failed)?;
     drop(file);
-    match rustix::fs::renameat_with(&folder, &part.name, &folder, name, RenameFlags::NOREPLACE) {
-        Ok(()) => Ok(()),
-        Err(Errno::EXIST) => Err(exists(name)),
-        // Some file systems do not know this; a second name does the same.
-        Err(Errno::INVAL | Errno::NOSYS) => {
-            rustix::fs::linkat(&folder, &part.name, &folder, name, AtFlags::empty()).map_err(|e| match e {
-                Errno::EXIST => exists(name),
-                e => Failure::failed(format!("the file cannot get its name here: {e}")),
-            })
-        }
-        Err(e) => Err(Failure::failed(e)),
-    }
+    disk::rename(&folder, &part.name, name).map_err(|e| match e.kind() {
+        ErrorKind::AlreadyExists => exists(name),
+        _ => Failure::failed(format!("the file cannot get its name here: {e}")),
+    })
 }
 
 #[cfg(test)]
