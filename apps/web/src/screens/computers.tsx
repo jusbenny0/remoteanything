@@ -15,7 +15,9 @@ import { AddRow, Row } from "../ui/list.tsx";
 export function Computers() {
   const { is } = useValue(link);
   const canWake = is === "ready" && session.has("wake") && session.allows("wake");
-  return canWake ? <WithWake /> : <List />;
+  const [wake, refresh] = useAnswer({ type: "wake.list" }, "wake", { isOn: canWake });
+  // One list with and without them, so that what is being written outlives a gap in the connection.
+  return <List wakes={canWake ? { machines: wake?.machines ?? [], refresh } : undefined} />;
 }
 
 interface Wakes {
@@ -23,12 +25,7 @@ interface Wakes {
   refresh(): Promise<void>;
 }
 
-function WithWake() {
-  const [wake, refresh] = useAnswer({ type: "wake.list" }, "wake");
-  return <List wakes={{ machines: wake?.machines ?? [], refresh }} />;
-}
-
-function List({ wakes }: { wakes?: Wakes }) {
+function List({ wakes }: { wakes: Wakes | undefined }) {
   const text = useText();
   const { is } = useValue(link);
   const status = useStatus();

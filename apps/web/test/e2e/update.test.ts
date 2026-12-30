@@ -111,6 +111,47 @@ for (const engine of ["chromium", "firefox"] as const) {
       await phone.row("Mouse").waitFor();
     });
 
+    for (const [where, field, open] of [
+      ["the search", ".home-search input", async () => {}],
+      ["a computer that is being added", ".fields input", () => button("Add").click()],
+    ] as const) {
+      test(`the page waits for ${where}`, async () => {
+        say(offer);
+        await phone.pair(where === "the search" ? "#remotes" : "#computers");
+        await open();
+        const { page } = phone;
+        const input = page.locator(field).first();
+        await input.fill("half a na");
+        await mark();
+        say({ version: NEW });
+        phone.agent.disconnect();
+        await page.waitForTimeout(1_500);
+        assert.ok(await isMarked());
+        // The text is there without the focus, then the focus without a text.
+        await input.blur();
+        await page.waitForTimeout(700);
+        assert.equal(await input.inputValue(), "half a na");
+        await input.fill("");
+        await page.waitForTimeout(700);
+        assert.ok(await isMarked());
+        await input.blur();
+        await page.waitForFunction(() => !("before" in globalThis));
+        await shown(`Updated to ${NEW}`);
+      });
+    }
+
+    test("a short gap does not turn installing back into downloading", async () => {
+      say(offer);
+      await phone.pair("#settings");
+      await button("Update").click();
+      await shown("Downloading…");
+      phone.agent.disconnect();
+      await shown("Installing…");
+      await phone.page.waitForTimeout(2_000);
+      await shown("Installing…");
+      assert.equal(await count("Downloading…"), 0);
+    });
+
     for (const [message, line] of [
       ["cannot look for the new version: the signature of the release is not right", "The signature of the new version is not right. Nothing was changed."],
       ["the download failed: timeout", "The download failed."],

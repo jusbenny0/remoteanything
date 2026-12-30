@@ -1,4 +1,3 @@
-import { isUndecided } from "../link/store.ts";
 import type { Connection } from "../link/connection.ts";
 import type { Update } from "../protocol/messages.ts";
 import { Refused } from "../protocol/messages.ts";
@@ -20,21 +19,24 @@ const ASK_EVERY = 1_500;
 const GONE = 120_000;
 /** An agent that came back as the old one tells the reason only a few seconds later. */
 const SETTLES = 20_000;
+/** How soon the page notices that nothing would be lost any more. */
+const LOOKS_EVERY = 500;
 const RENEWED = "renewed";
 
 /** The version that this page belongs to. */
 let own: string | undefined;
 let connection: Connection | null = null;
 let timer: ReturnType<typeof setInterval> | undefined;
+let renewal: ReturnType<typeof setTimeout> | undefined;
 let isAsking = false;
 let wasAway = false;
 let lostAt = 0;
 let backAt = 0;
 
 function follow(): void {
-  const goesOn = updating.get();
+  // It does not go back to downloading after a short gap.
+  if (updating.get()) return;
   updating.set("downloading");
-  if (goesOn) return;
   wasAway = false;
   backAt = 0;
   timer = setInterval(() => {
@@ -83,15 +85,25 @@ function take(now: Update): void {
   } else say((text) => (now.available ? text.updateStopped : text.upToDate));
 }
 
-/** Whether something here would be lost: a text on its way, a file, a remote that is being written. */
-const isBusy = (): boolean => /^(keyboard|edit|remote\/|own\/(files|clipboard|screen))/.test(place.get());
+/** Whether something here would be lost: a text on its way or half written, a file, a remote that is being written. */
+function isBusy(): boolean {
+  if (/^(keyboard|edit|remote\/|own\/(files|clipboard|screen))/.test(place.get())) return true;
+  const fields = document.querySelectorAll<HTMLInputElement>("textarea, input:not([type=checkbox], [type=radio], [type=range])");
+  return [...fields].some((field) => field.value !== "" || field === document.activeElement);
+}
 
 /** The page of the version before gives way to the one that the computer serves now. */
 function renew(): void {
+  clearTimeout(renewal);
+  const now = update.get();
+  if (session.state.is !== "outdated" && !(connection && now && now.version !== own)) return;
   const known = session.computer;
   // Who does not store the key would have to pair again.
-  if (!known || isUndecided(known) || !(known.key.isGuarded || known.keep) || isBusy()) return;
-  const now = update.get();
+  if (!known || !(known.key.isGuarded || known.keep)) return;
+  if (isBusy()) {
+    renewal = setTimeout(renew, LOOKS_EVERY);
+    return;
+  }
   if (now && own && isLater(now.version, own)) {
     try {
       sessionStorage.setItem(RENEWED, now.version);
@@ -141,10 +153,6 @@ export function startUpdates(): void {
       end();
       update.set(null);
     }
-  });
-  place.subscribe(() => {
-    const now = update.get();
-    if (now && now.version !== own && connection) renew();
   });
   // Nothing was tried while nobody looked.
   document.addEventListener("visibilitychange", () => (lostAt = performance.now()));
