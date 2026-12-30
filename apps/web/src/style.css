@@ -444,6 +444,12 @@ button {
   font-weight: 600;
 }
 
+@media (min-width: 700px) {
+  .full .key.word {
+    font-size: min(0.8125rem, 1.5vw);
+  }
+}
+
 .key:active {
   background: var(--key-down);
   box-shadow: none;
@@ -1011,11 +1017,16 @@ a.button {
   border-radius: 12px;
   background: var(--key);
   box-shadow: var(--shadow);
-  font-size: min(1.0625rem, 5.5vmin);
+  font-size: min(1.0625rem, 7vmin);
   font-weight: 600;
   line-height: 1.2;
   overflow-wrap: break-word;
   hyphens: auto;
+}
+
+/* Three beside each other leave less room for a larger text. */
+:is(.remote-row, .tool-keys, .control-choices, .power-keys):has(> :nth-child(3)) .control {
+  font-size: min(1.0625rem, 5.5vmin);
 }
 
 .control .icon svg {

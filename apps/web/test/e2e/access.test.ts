@@ -50,6 +50,10 @@ const VIEWS = [
   { name: "light", options: { colorScheme: "light" }, size: null },
   { name: "dark and Czech", options: { colorScheme: "dark", locale: "cs-CZ" }, size: null },
   { name: "with text twice as large", options: { locale: "cs-CZ", viewport: { width: 360, height: 800 } }, size: "200%" },
+  { name: "on a small phone", options: { locale: "cs-CZ", viewport: { width: 360, height: 800 } }, size: null },
+  { name: "on its side", options: { locale: "cs-CZ", viewport: { width: 800, height: 360 } }, size: null },
+  { name: "on a tablet", options: { viewport: { width: 820, height: 1180 } }, size: null },
+  { name: "on a computer", options: { viewport: { width: 1440, height: 900 }, hasTouch: false, isMobile: false }, size: null },
 ] as const;
 
 describe("everybody can use it", { concurrency: 3 }, () => {
@@ -60,8 +64,9 @@ describe("everybody can use it", { concurrency: 3 }, () => {
   after(() => browser.close());
 
   for (const { name, options, size } of VIEWS) {
-    test(name, async () => {
+    test(name, async (context) => {
       const phone = await Phone.open(browser, options);
+      context.after(() => phone.close());
       if (size) {
         await phone.page.addInitScript((size) => {
           addEventListener("DOMContentLoaded", () => (document.documentElement.style.fontSize = size));
@@ -70,11 +75,12 @@ describe("everybody can use it", { concurrency: 3 }, () => {
       await phone.pair();
       const all: string[] = [];
       for (const screen of Object.keys(SCREENS)) {
+        // Nobody points with a computer.
+        if (screen === "mouse-air" && name === "on a computer") continue;
         await show(phone, screen);
         all.push(...(await phone.page.evaluate(complaints)).map((text) => `${screen}: ${text}`));
         await leave(phone, screen);
       }
-      await phone.close();
       assert.deepEqual([...new Set(all)], []);
     });
   }

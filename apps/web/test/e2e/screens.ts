@@ -51,7 +51,7 @@ export const SCREENS: Record<string, (page: Page, phone: Phone) => Promise<unkno
     await page.getByRole("button", { name: /Whole|Celá/ }).click();
   },
   media: (page) => page.getByRole("button", { name: /^(Media|Média)$/ }).click(),
-  remotes: (page) => page.getByRole("button", { name: /^(Remotes|Ovladače)$/ }).click(),
+  remotes: (page) => page.locator(".dock").getByRole("button", { name: /^(Remotes|Ovladače)$/ }).click(),
   "remote-slides": (page) => open(page, "remote/slides"),
   "remote-video": (page) => open(page, "remote/video"),
   "remote-lamp": (page) => open(page, "remote/lamp"),
