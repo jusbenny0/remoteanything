@@ -45,7 +45,8 @@ points here, gets 403.
 and the screen. The client never builds such an address, it receives it in an
 answer and uses it as it is. A ticket is a random name for one thing, valid for
 the connection that got it and dead when that ends, the device is removed or the
-permission is taken away. `/run/…` is described under links in the protocol.
+permission is taken away. Only a download or upload already in progress survives
+a lost connection. `/run/…` is described under links in the protocol.
 Cookies are never used.
 
 An address may have 16 connections that are not authenticated; idle ones are

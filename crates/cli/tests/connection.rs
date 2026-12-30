@@ -16,7 +16,7 @@ use remoteanything_daemon::{admission, local, server};
 use remoteanything_protocol::handshake::{self, Nonce, Transcript, encode};
 use remoteanything_protocol::message::{
     Button, ErrorCode, MediaCommand, PairMethod, Permission, PowerAction, Press, Reply, Request,
-    ServerMessage, VolumeChange,
+    ServerMessage, Topic, VolumeChange,
 };
 
 #[derive(Clone, Default)]
@@ -103,16 +103,49 @@ async fn an_unpaired_device_can_do_nothing() {
         Request::MediaControl { command: MediaCommand::Pause, player: None },
         Request::VolumeGet,
         Request::VolumeSet(VolumeChange { level: Some(0.0), ..Default::default() }),
-        Request::Power { action: PowerAction::PowerOff, dry_run: true },
+        Request::Power { action: PowerAction::PowerOff, dry_run: true, after_s: None },
         Request::RemotesList,
         Request::RemotesGet { remote: text() },
-        Request::RemotesRun { remote: text(), control: text() },
+        Request::RemotesRun { remote: text(), control: text(), value: None },
+        Request::Watch { topics: vec![Topic::Active], remote: None },
+        Request::FilesList { path: String::new(), hidden: false },
+        Request::ClipboardGet,
+        Request::ScreenMonitors,
     ];
     for (i, request) in everything.into_iter().enumerate() {
         // The limiter would otherwise answer from the sixth one on.
         let refused = pc.connect().await.request(request.clone()).await.unwrap_err();
         let expected = if i < 5 { ErrorCode::Unauthorized } else { ErrorCode::RateLimited };
         assert_eq!(code(refused), expected, "{request:?}");
+    }
+    assert!(pc.input.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_new_device_cannot_see_anything_private() {
+    let pc = computer().await;
+    let mut c = pc.pair(&key()).await;
+    for private in [
+        Request::FilesList { path: String::new(), hidden: false },
+        Request::ClipboardGet,
+        Request::ClipboardSet { text: "x".into() },
+        Request::ScreenMonitors,
+    ] {
+        assert_eq!(code(c.request(private.clone()).await.unwrap_err()), ErrorCode::Forbidden, "{private:?}");
+    }
+    // Agreed, but not written yet.
+    let value = Some(remoteanything_protocol::remote::Value::Bool(true));
+    for unknown in [
+        Request::PointerMoveTo { monitor: "x".into(), x: 0.0, y: 0.0 },
+        Request::Power { action: PowerAction::PowerOff, dry_run: false, after_s: Some(1) },
+        Request::Power { action: PowerAction::LogOut, dry_run: false, after_s: None },
+        Request::RemotesRun { remote: "x".into(), control: "x".into(), value },
+    ] {
+        assert_eq!(
+            code(c.request(unknown.clone()).await.unwrap_err()),
+            ErrorCode::Unavailable,
+            "{unknown:?}"
+        );
     }
     assert!(pc.input.0.lock().unwrap().is_empty());
 }
@@ -293,7 +326,7 @@ async fn everything_stops(end: impl AsyncFnOnce(&Computer, &SigningKey, Client))
     let device = key();
     let mut c = pc.pair(&device).await;
     c.request(Request::PointerButton { button: Button::Left, action: Press::Down }).await.unwrap();
-    c.send(Request::RemotesRun { remote: "long".into(), control: "go".into() }).await.unwrap();
+    c.send(Request::RemotesRun { remote: "long".into(), control: "go".into(), value: None }).await.unwrap();
     for _ in 0..100 {
         c.send(Request::TextType { text: "ř".repeat(4000) }).await.unwrap();
         c.send(Request::KeyEvent { key: "shift".into(), action: Press::Down }).await.unwrap();
@@ -509,7 +542,7 @@ async fn missing_permissions_are_refused_also_through_a_remote() {
         controls = [{ type = "button", id = "go", label = "Go", actions = [{ do = "command", argv = ["echo", "hi"] }] }]
     "#;
     let loaded = pc.app.remotes.import(toml).unwrap();
-    let run = || Request::RemotesRun { remote: "sh".into(), control: "go".into() };
+    let run = || Request::RemotesRun { remote: "sh".into(), control: "go".into(), value: None };
     let mut c = pc.connect().await;
     c.authenticate(&device).await.unwrap();
     assert_eq!(code(c.request(run()).await.unwrap_err()), ErrorCode::NotApproved);

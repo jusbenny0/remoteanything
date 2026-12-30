@@ -252,7 +252,9 @@ async fn pair(agent: &mut Local, by_code: bool) -> Result<()> {
         bail!("no device paired in time, run `ractl pair` again");
     };
     println!("\n\"{}\" from {} wants to control this computer.", visible(&ask.device_name, false), ask.peer);
-    println!("It will be able to use everything: input, media, volume, power and approved remotes.");
+    println!(
+        "It will be able to control this computer and to run approved remotes, but not to see files, the clipboard or the screen."
+    );
     let (accept, code) = match ask.method {
         PairMethod::Qr => (confirm("Allow?")?, String::new()),
         PairMethod::Pin => {
@@ -396,9 +398,11 @@ async fn client(args: ClientArgs) -> Result<()> {
                 VolumeChange { level: Some(number), ..Default::default() }
             })
         }
-        ClientCommands::Power { action, really } => Request::Power { action, dry_run: really == Really::No },
+        ClientCommands::Power { action, really } => {
+            Request::Power { action, dry_run: really == Really::No, after_s: None }
+        }
         ClientCommands::Remotes => Request::RemotesList,
-        ClientCommands::Run { remote, control } => Request::RemotesRun { remote, control },
+        ClientCommands::Run { remote, control } => Request::RemotesRun { remote, control, value: None },
     };
 
     let computer = state.computers.first_mut().context("not paired yet, use `ractl client pair`")?;
