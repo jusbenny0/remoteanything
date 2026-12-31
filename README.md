@@ -2,10 +2,7 @@
 
 RemoteAnything turns your phone into a remote control for your computer.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.webp">
-  <img src="docs/images/phone-light.webp" alt="Three screens on a phone: the list of remotes, the remote for VLC, and a music player with volume">
-</picture>
+<img src="docs/images/room.svg" width="100%" alt="A small room in pixels: a phone starts a film on the computer, turns it up and switches the computer off, and the cat wakes up">
 
 ## What it does
 
@@ -24,6 +21,11 @@ RemoteAnything turns your phone into a remote control for your computer.
 It is free and open source. There is no account and no paid version. Nothing has
 to be installed on the phone: it opens a page that your computer serves. For
 Android there is also [an app](docs/ANDROID.md).
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/phone-dark.webp">
+  <img src="docs/images/phone-light.webp" alt="Three screens on a phone: the list of remotes, the remote for VLC, and a music player with volume">
+</picture>
 
 ## Install
 
