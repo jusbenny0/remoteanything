@@ -30,7 +30,7 @@ export class Typist {
     const steps: Step[] = [];
     const guarded = value.startsWith(GUARD);
     const text = value.replaceAll(GUARD, "").replaceAll("\r", "");
-    if (this.#guarded && !guarded && text === this.#sent) {
+    if (!composing && this.#guarded && !guarded && text === this.#sent) {
       // Only the guard is gone: Backspace at the beginning of the line.
       steps.push({ key: "backspace", times: 1 });
       return { steps, replace: GUARD + text };
