@@ -28,6 +28,8 @@ The first page is **Remotes**, a list of everything you can control. Tap a line 
 open it, and the arrow at the top to go back. *Search remotes* finds a line by its
 name.
 
+- The app always starts with this list, also when you come back after ten minutes or
+  more.
 - **Favourites** are at the top. Open a remote and tap the star in its corner to put
   it there. Tap the star again to take it out.
 - If a remote belongs to the program you are using on the computer, it is above the

@@ -24,6 +24,43 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
     const button = (name: string) => phone.page.getByRole("button", { name, exact: true });
     const runs = () => phone.agent.log.filter((r) => r.type === "remotes.run");
 
+    test("opens with the list, not where somebody was last", async () => {
+      await phone.pair();
+      const { page, address } = phone;
+      await phone.row("Media").click();
+      await page.getByRole("heading", { name: "Slow Train North" }).waitFor();
+      await page.goto("about:blank");
+      await page.goto(`${address}/`);
+      await phone.row("Media").waitFor();
+      assert.equal(await page.evaluate(() => location.hash), "#remotes");
+    });
+
+    test("is back at the list after a long time away, and stays after a short one", async () => {
+      await phone.pair();
+      const { page } = phone;
+      const away = (minutes: number) =>
+        page.evaluate((ms) => {
+          const now = Date.now;
+          const turn = (hidden: boolean) => {
+            Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+            document.dispatchEvent(new Event("visibilitychange"));
+          };
+          turn(true);
+          const back = now() + ms;
+          Date.now = () => back;
+          turn(false);
+          Date.now = now;
+        }, minutes * 60_000);
+      await phone.row("Media").click();
+      await page.getByRole("heading", { name: "Slow Train North" }).waitFor();
+      await away(2);
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(() => location.hash), "#media");
+      await away(11);
+      await phone.row("Media").waitFor();
+      assert.equal(await page.evaluate(() => location.hash), "#remotes");
+    });
+
     test("media: controls, and follows what happens on the computer", async () => {
       await phone.pair();
       const { page, agent } = phone;
