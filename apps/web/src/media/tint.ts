@@ -23,12 +23,8 @@ interface Group {
   saturation: number;
 }
 
-/**
- * The strong colour of a picture, given as RGBA bytes: the largest group of pixels of one hue that is
- * saturated enough, else the most saturated group with enough pixels, else the grey average. Null when
- * every pixel is see-through. A large grey or cream area does not wash out a navy or ochre cover.
- */
-export function dominant(pixels: ArrayLike<number>): RGB | null {
+/** The pixels of a picture sorted by hue, and the sum of all that are opaque. */
+function sort(pixels: ArrayLike<number>): { usable: Group[]; total: number; average: RGB } | null {
   const groups: Group[] = Array.from({ length: HUE_GROUPS }, () => ({ count: 0, red: 0, green: 0, blue: 0, saturation: 0 }));
   let total = 0;
   let red = 0;
@@ -51,15 +47,48 @@ export function dominant(pixels: ArrayLike<number>): RGB | null {
     group.saturation += saturation;
   }
   if (total === 0) return null;
-  const usable = groups.filter((group) => group.count > 0 && group.count >= SHARE * total);
-  const vivid = usable.filter((group) => group.saturation / group.count >= VIVID);
-  const pick = vivid.length
-    ? vivid.reduce((best, group) => (group.count > best.count ? group : best))
-    : usable.length
-      ? usable.reduce((best, group) => (group.saturation / group.count > best.saturation / best.count ? group : best))
-      : null;
-  if (!pick) return [Math.round(red / total), Math.round(green / total), Math.round(blue / total)];
-  return [Math.round(pick.red / pick.count), Math.round(pick.green / pick.count), Math.round(pick.blue / pick.count)];
+  return {
+    usable: groups.filter((group) => group.count > 0 && group.count >= SHARE * total),
+    total,
+    average: [Math.round(red / total), Math.round(green / total), Math.round(blue / total)],
+  };
+}
+
+const mean = (group: Group): RGB => [Math.round(group.red / group.count), Math.round(group.green / group.count), Math.round(group.blue / group.count)];
+const isVivid = (group: Group): boolean => group.saturation / group.count >= VIVID;
+const largest = (groups: Group[]): Group => groups.reduce((best, group) => (group.count > best.count ? group : best));
+
+/**
+ * The strong colour of a picture, given as RGBA bytes: the largest group of pixels of one hue that is
+ * saturated enough, else the most saturated group with enough pixels, else the grey average. Null when
+ * every pixel is see-through. A large grey or cream area does not wash out a navy or ochre cover.
+ */
+export function dominant(pixels: ArrayLike<number>): RGB | null {
+  const sorted = sort(pixels);
+  if (!sorted) return null;
+  const vivid = sorted.usable.filter(isVivid);
+  if (vivid.length) return mean(largest(vivid));
+  if (!sorted.usable.length) return sorted.average;
+  return mean(sorted.usable.reduce((best, group) => (group.saturation / group.count > best.saturation / best.count ? group : best)));
+}
+
+/** Hues this far apart are two colours, not two shades of one. */
+const APART = 60;
+
+/**
+ * The colour that stands out on the ground of the same picture: the largest saturated group whose hue is far
+ * from the dominant one, else the dominant colour itself. Null for a picture without a hue.
+ */
+export function counterpoint(pixels: ArrayLike<number>): RGB | null {
+  const main = dominant(pixels);
+  if (!main) return null;
+  const [hue, saturation] = hsl(main);
+  if (saturation < GREY) return null;
+  const others = sort(pixels)!.usable.filter((group) => {
+    const away = Math.abs(hsl(mean(group))[0] - hue);
+    return isVivid(group) && Math.min(away, 360 - away) >= APART;
+  });
+  return others.length ? mean(largest(others)) : main;
 }
 
 /** Hue in degrees, saturation and lightness in 0 to 1. */
@@ -92,10 +121,10 @@ export function fromHsl(hue: number, saturation: number, lightness: number): RGB
   return bytes([r + offset, g + offset, b + offset].map((value) => value * 255));
 }
 
-/** The picture laid down as a ground: its hue, at most 45 % saturation, light by day and dark by night. */
+/** The picture laid down as a ground: its hue at 45 % saturation (a grey stays grey), light by day and dark by night. */
 export function tone(art: RGB, dark: boolean): RGB {
   const [hue, saturation] = hsl(art);
-  return fromHsl(hue, Math.min(saturation, 0.45), dark ? 0.18 : 0.86);
+  return fromHsl(hue, saturation < GREY ? saturation : 0.45, dark ? 0.18 : 0.83);
 }
 
 /** WCAG relative luminance. */
@@ -149,4 +178,32 @@ export function paint(art: RGB | null, dark: boolean): Paint {
   const tint = tone(art, dark);
   const text = inkOn(tint);
   return { tint: css(tint), ink: css(text), soft: css(mix(text, tint, 0.22)) };
+}
+
+/** The track of the bars: by night the text colour in the ground, by day white in it, so a strong fill stands out. */
+const WELL_NIGHT = 0.14;
+const WELL_DAY = 0.6;
+const WHITE: RGB = [0xff, 0xff, 0xff];
+
+/** A yellow or orange that is darkened turns brown or olive: by day it goes to the red or green beside it. */
+const byDay = (hue: number): number => (hue > 18 && hue < 70 ? 18 : hue >= 70 && hue < 100 ? 115 : hue);
+
+/**
+ * The colour of the things to touch, taken from the picture for one theme: its hue at full strength, only as dark
+ * (by day) or as light (by night) as it must be to stand out on the ground and on the track, and to carry a sign
+ * or words. With it the track. Without a picture, the colour of the page.
+ */
+export function highlight(art: RGB | null, ground: RGB | null, dark: boolean): { fill: string; on: string; well: string } {
+  if (!art || !ground) return { fill: "var(--accent)", on: "var(--on-accent)", well: "color-mix(in srgb, var(--ink) 14%, var(--ground))" };
+  const tint = tone(ground, dark);
+  const well = dark ? mix(tint, inkOn(tint), WELL_NIGHT) : mix(tint, WHITE, WELL_DAY);
+  const [hue, saturation] = hsl(art);
+  const strong = Math.max(0.9, saturation);
+  let fill = art;
+  for (let step = 0; step <= 100; step++) {
+    const lightness = dark ? Math.min(1, 0.6 + step / 100) : Math.max(0, 0.5 - step / 100);
+    fill = fromHsl(dark ? hue : byDay(hue), strong, lightness);
+    if (contrast(fill, tint) >= 3 && contrast(fill, well) >= 3 && contrast(fill, inkOn(fill)) >= 4.5) break;
+  }
+  return { fill: css(fill), on: css(inkOn(fill)), well: css(well) };
 }

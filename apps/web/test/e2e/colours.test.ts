@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { after, afterEach, before, beforeEach, describe, test } from "node:test";
 import type { Browser } from "playwright-core";
+import { counterpoint, dominant, highlight } from "../../src/media/tint.ts";
 import { colourOf } from "../../src/remotes/paint.ts";
 import type { Colour } from "../../src/state/colours.ts";
 import { blend, COLOURS } from "../../src/state/colours.ts";
@@ -44,6 +45,21 @@ for (const engine of ["chromium", "firefox"] as const) {
         assert.equal(await painted(".bar"), rgb(head));
         assert.equal(await phone.page.locator('meta[name="theme-color"]').getAttribute("content"), head);
         await go("media");
+        // With a picture, what is touched takes its colour from the same picture as the ground does.
+        const pixels = await phone.page.locator(".now-picture img").evaluate((image: HTMLImageElement) => {
+          const context = Object.assign(document.createElement("canvas"), { width: 16, height: 16 }).getContext("2d", { willReadFrequently: true })!;
+          context.drawImage(image, 0, 0, 16, 16);
+          return [...context.getImageData(0, 0, 16, 16).data];
+        });
+        const fromPicture = highlight(counterpoint(pixels), dominant(pixels), theme === "dark").fill;
+        await phone.page.waitForFunction(
+          (colour) => getComputedStyle(document.querySelector(".transport .main")!).backgroundColor === colour,
+          fromPicture.replace(/ /g, ", "),
+        );
+        // Without one it stays the colour of media.
+        delete phone.agent.world.players[0]!.art_url;
+        await phone.page.reload();
+        await phone.page.locator(".transport .main").waitFor();
         assert.equal(await painted(".transport .main"), rgb(of("media")));
         await go("own/power");
         assert.notEqual(await painted(".control.harm"), await painted(".tiles .control"));

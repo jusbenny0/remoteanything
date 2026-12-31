@@ -1,9 +1,9 @@
 import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Player, Repeat } from "../protocol/messages.ts";
 import { ticket } from "../link/ticket.ts";
-import { NowPlaying } from "../media/now-playing.tsx";
+import { type Colours, NowPlaying } from "../media/now-playing.tsx";
 import { canSet, change, choosePlayer, namesOf, usePlayer } from "../media/players.ts";
-import { type RGB, paint } from "../media/tint.ts";
+import { highlight, paint } from "../media/tint.ts";
 import { Volume } from "../media/volume.tsx";
 import { act } from "../state/act.ts";
 import { useTopic } from "../state/feed.ts";
@@ -20,12 +20,14 @@ export function Media() {
   const known = usePlayer();
   const player = known?.player;
   const names = namesOf(known?.players ?? []);
-  // The colour of the picture of what plays; it lies behind the whole screen, by day and by night.
-  const [art, setArt] = useState<{ url: string; colour: RGB | null } | null>(null);
+  // The colours of the picture of what plays: one lies behind the whole screen, one marks what can be touched.
+  const [art, setArt] = useState<{ url: string; colours: Colours | null } | null>(null);
   const url = player ? ticket(player.art_url) : null;
-  const colour = url && art?.url === url ? art.colour : null;
-  const day = paint(colour, false);
-  const night = paint(colour, true);
+  const colours = url && art?.url === url ? art.colours : null;
+  const day = paint(colours?.ground ?? null, false);
+  const night = paint(colours?.ground ?? null, true);
+  const dayMark = highlight(colours?.accent ?? null, colours?.ground ?? null, false);
+  const nightMark = highlight(colours?.accent ?? null, colours?.ground ?? null, true);
   const screen = useRef<HTMLDivElement>(null);
   // The bar of the page takes the same ground and ink, so that bar and screen are one surface.
   useLayoutEffect(() => {
@@ -50,9 +52,15 @@ export function Media() {
         "--art-day": day.tint,
         "--art-day-ink": day.ink,
         "--art-day-soft": day.soft,
+        "--art-day-accent": dayMark.fill,
+        "--art-day-on": dayMark.on,
+        "--art-day-well": dayMark.well,
         "--art-night": night.tint,
         "--art-night-ink": night.ink,
         "--art-night-soft": night.soft,
+        "--art-night-accent": nightMark.fill,
+        "--art-night-on": nightMark.on,
+        "--art-night-well": nightMark.well,
       }}
     >
       {player ? (
@@ -67,7 +75,7 @@ export function Media() {
               />
             </div>
           )}
-          <NowPlaying player={player} wide onColour={(url, colour) => setArt({ url, colour })} />
+          <NowPlaying player={player} wide onColour={(url, colours) => setArt({ url, colours })} />
           <Transport player={player} />
         </>
       ) : (

@@ -17,6 +17,8 @@
   --on-accent: #fff;
   --danger: #b3101f;
   --danger-soft: #fbe5e7;
+  /* For what must not look like the red of a remote. */
+  --plain: #1f60b8;
   --finger: rgb(0 0 0 / 0.1);
   --shadow: 0 1px 2px rgb(0 0 0 / 0.16);
 
@@ -36,6 +38,15 @@
   --t-s: 0.875rem;
   --t-m: 1.0625rem;
   --t-l: 1.5rem;
+  /* Rows with a sign in a disc, as in the list of remotes. */
+  --row: 56px;
+  --row-gap: 4px;
+  --row-power: 72px;
+  --disc: 40px;
+  /* A bare sign of the screen of media. */
+  --sign: 28px;
+  /* A bar that only tells how far it is. */
+  --thin: 6px;
   --w-reg: 400;
   --w-med: 500;
   --dur-tap: 100ms;
@@ -61,6 +72,7 @@
   --on-accent: #101114;
   --danger: #ff8a84;
   --danger-soft: #45282b;
+  --plain: #7fb2f5;
   --finger: rgb(255 255 255 / 0.13);
   --shadow: 0 1px 2px rgb(0 0 0 / 0.5);
 }
@@ -556,7 +568,15 @@ button {
   --tint: var(--art-day);
   --tint-ink: var(--art-day-ink);
   --tint-soft: var(--art-day-soft);
-  --well: color-mix(in srgb, var(--tint-ink) 14%, var(--tint));
+  --art-day-accent: var(--accent);
+  --art-day-on: var(--on-accent);
+  --art-night-accent: var(--accent);
+  --art-night-on: var(--on-accent);
+  --art-day-well: color-mix(in srgb, var(--ink) 14%, var(--ground));
+  --art-night-well: var(--art-day-well);
+  --art: var(--art-day-accent);
+  --on-art: var(--art-day-on);
+  --well: var(--art-day-well);
   --play: 88px;
   /* Half of a side button, the gap and half of the large one: from one button of the row to the next. */
   --column: calc(var(--target) / 2 + var(--edge) + var(--play) / 2);
@@ -579,6 +599,35 @@ button {
   --tint: var(--art-night);
   --tint-ink: var(--art-night-ink);
   --tint-soft: var(--art-night-soft);
+  --art: var(--art-night-accent);
+  --on-art: var(--art-night-on);
+  --well: var(--art-night-well);
+}
+
+/* A dark cover on a dark ground of its own colour still has an edge. */
+:root[data-theme="dark"] .media .now-picture img {
+  outline: 1px solid color-mix(in srgb, var(--tint-ink) 32%, transparent);
+  outline-offset: -1px;
+}
+
+/* With a choice of players there is one thing more, so everything stands closer. */
+.media:where(:has(> .media-player)) {
+  gap: calc(var(--gap) * 3 / 4);
+  padding-bottom: var(--gap);
+}
+
+.media .media-player .segments span {
+  min-height: var(--target);
+}
+
+.media :focus-visible {
+  outline-color: var(--art);
+}
+
+/* The chosen player is marked like everything else that is on. */
+.media .media-player .segments :checked + span {
+  background: var(--art);
+  color: var(--on-art);
 }
 
 /* The bar of the media screen is its own ground and ink, by day and by night: one surface with the body. */
@@ -714,12 +763,7 @@ button {
   font-weight: var(--w-reg);
 }
 
-.media .now-position {
-  gap: var(--gap);
-}
-
 .media .now-times {
-  margin-top: 0;
   color: var(--tint-soft);
   font-size: var(--t-s);
   font-weight: var(--w-reg);
@@ -738,8 +782,8 @@ button {
   min-height: var(--play);
   padding: 0;
   border-radius: var(--r-pill);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--art);
+  color: var(--on-art);
   transition: scale var(--dur) var(--ease), box-shadow var(--dur) var(--ease);
 }
 
@@ -768,16 +812,13 @@ button {
 }
 
 .media .control:not(.main) .icon svg {
-  width: 28px;
-  height: 28px;
+  width: var(--sign);
+  height: var(--sign);
 }
 
-/* Previous and next are filled signs in the set: drawn as outlines to match the others. */
-.media .transport .control:not(.main) .icon svg {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 20;
-  stroke-linejoin: round;
+/* Previous and next are filled; the lines of the other signs are drawn heavier so that they weigh as much. */
+.media .joined .control .icon svg {
+  stroke-width: 10;
 }
 
 .media .control:not(.main):active {
@@ -787,18 +828,21 @@ button {
 
 .media .control:not(.main)[aria-pressed="true"] {
   background: none;
-  color: var(--accent);
+  color: var(--art);
 }
 
 .media .control:not(.main)[aria-pressed="true"]:active {
   background: var(--finger);
 }
 
-/* The row below stands in the columns of the three buttons above: each takes the same width, the signs on one line. */
+/* The row below stands in the columns of the three buttons above: the signs on one line. The first two columns lie
+   under the first two buttons; the output takes the third and what is right of it, so its name stands beside its sign. */
 .media .joined {
-  justify-content: center;
-  align-items: stretch;
+  justify-content: flex-start;
+  align-items: center;
   gap: 0;
+  padding-left: max(0px, calc(50% - 1.5 * var(--column)));
+  container-type: inline-size;
   background: none;
   border-radius: 0;
   overflow: visible;
@@ -807,19 +851,62 @@ button {
 .media .joined .control {
   flex: 0 0 var(--column);
   min-width: 0;
-  justify-content: flex-start;
-  gap: calc(var(--gap) / 4);
   min-height: var(--target);
-  padding: calc(var(--gap) / 2) 0 0;
+  padding: 0;
   border-radius: var(--r-l);
   font-size: var(--t-s);
   font-weight: var(--w-med);
 }
 
-/* A long name runs out on both sides of its column and leaves the row where it is. */
-.media .joined .control > span {
-  width: max-content;
-  max-width: calc(2 * var(--column) - var(--gap));
+/* A name that has no room beside the sign goes below it. */
+.media .joined .control.media-output {
+  flex: 1 1 0;
+  min-width: var(--column);
+  flex-flow: row wrap;
+  align-content: center;
+  justify-content: flex-start;
+  column-gap: calc(var(--gap) / 2);
+  padding-left: calc((var(--column) - var(--sign)) / 2);
+  text-align: left;
+}
+
+.media .joined .media-output > span:not(.icon) {
+  flex: 1 1 0;
+  min-width: min-content;
+}
+
+/* Alone it stands in the middle. */
+.media .joined:has(> .media-output:only-child) {
+  justify-content: center;
+  padding-left: 0;
+}
+
+.media .joined:has(> .media-output:only-child) .media-output {
+  flex: 0 1 auto;
+  padding-inline: var(--gap);
+}
+
+/* Text twice as large has no room beside the sign: the name goes under it, and the sign stays on the line. */
+@container (max-width: 14rem) {
+  .media .joined .control.media-output {
+    align-self: flex-start;
+    flex: 0 0 var(--column);
+    flex-flow: column nowrap;
+    justify-content: flex-start;
+    align-items: center;
+    padding: calc((var(--target) - var(--sign)) / 2) 0 0;
+    text-align: center;
+  }
+
+  .media .joined .media-output > span:not(.icon) {
+    flex: none;
+    width: max-content;
+    max-width: calc(2 * var(--column) - var(--gap));
+  }
+
+  .media .joined .control:not(.media-output) {
+    align-self: flex-start;
+  }
 }
 
 .media .joined .control:focus-visible {
@@ -827,7 +914,7 @@ button {
 }
 
 .media .joined .control[aria-pressed="true"]:focus-visible {
-  outline-color: var(--accent);
+  outline-color: var(--art);
 }
 
 /* The volume is a broad bar in a row: the speaker takes its left end, the fill starts after it, so no level hides. */
@@ -845,8 +932,8 @@ button {
   width: 56px;
   height: 56px;
   border-radius: var(--r-pill) 0 0 var(--r-pill);
-  background: var(--accent);
-  color: var(--on-accent);
+  background: var(--art);
+  color: var(--on-art);
 }
 
 .media .volume .mute .icon svg {
@@ -860,19 +947,19 @@ button {
 
 .media .volume .mute[aria-pressed="true"] {
   background: var(--well);
-  color: var(--accent);
+  color: var(--art);
 }
 
-/* The broad bars of media: the fill follows the finger from its left end; no knob shows. The volume is the accent,
-   taller, and joins the speaker on its left; the playback bar is lower, in ink, a pill of its own. */
+/* The broad bars of media: the fill follows the finger from its left end; no knob shows. The volume is tall and
+   joins the speaker on its left; how far the song is shows a thin line, in a box that a finger still finds. */
 .media .slider.wide {
-  --fill: var(--accent);
-  --bar: 32px;
+  --fill: var(--art);
+  --bar: var(--thin);
   --lead: var(--r-pill);
   flex: 1 1 auto;
   min-width: 0;
   width: auto;
-  height: var(--bar);
+  height: var(--target);
   margin: 0;
   padding: 0;
   display: block;
@@ -883,15 +970,25 @@ button {
   appearance: none;
 }
 
+.media .now-position {
+  gap: 0;
+}
+
 .media .now-position .slider.wide {
-  --fill: var(--tint-soft);
   flex: none;
   width: 100%;
 }
 
-/* Where the computer cannot seek, the same bar only shows. */
+/* The times stand close under the line, inside the lower half of its box. */
+.media .now-times {
+  margin-top: calc(-1 * var(--gap));
+  pointer-events: none;
+}
+
+/* Where the computer cannot seek, the same line only shows. */
 .media .now-position progress {
-  height: 32px;
+  height: var(--thin);
+  margin-block: calc((var(--target) - var(--thin)) / 2);
   border: 0;
   border-radius: var(--r-pill);
   overflow: hidden;
@@ -905,16 +1002,17 @@ button {
 }
 
 .media .now-position progress::-webkit-progress-value {
-  background: var(--tint-soft);
+  background: var(--art);
 }
 
 .media .now-position progress::-moz-progress-bar {
-  background: var(--tint-soft);
+  background: var(--art);
 }
 
 .media .volume .slider.wide {
   --bar: 56px;
   --lead: 0;
+  height: var(--bar);
 }
 
 .media .slider.wide::-webkit-slider-runnable-track {
@@ -1333,16 +1431,18 @@ label.list-main > input {
 /* The computer comes first, so it is the largest thing on the page. */
 .home-computer {
   width: 100%;
-  min-height: 88px;
-  margin: 16px 0 8px;
-  padding: 16px 20px;
+  min-height: calc(var(--row) + var(--edge));
+  margin: var(--gap) 0 var(--row-gap);
+  padding: var(--gap) var(--edge);
   display: flex;
   align-items: center;
   gap: 16px;
   text-align: left;
   overflow-wrap: anywhere;
   border-radius: var(--r-l);
-  background: var(--soft);
+  /* The only thing on the page that is filled: the computer that all of it goes to. */
+  background: var(--ink);
+  color: var(--ground);
 }
 
 .home-computer .list-text {
@@ -1352,23 +1452,19 @@ label.list-main > input {
 .home .home-computer .list-text > span:first-child {
   font-size: var(--t-m);
   font-weight: var(--w-med);
-  color: var(--ink);
+  color: var(--ground);
 }
 
 .home-computer small {
-  color: var(--ink-2);
+  color: var(--ground);
   font-size: var(--t-s);
-}
-
-.home-computer > .icon {
-  color: var(--ink-2);
 }
 
 /* The rows lie bare on the ground, each sign as large as a thumb; the words say what it is, then what it does. */
 .home .list {
   display: flex;
   flex-direction: column;
-  gap: var(--gap);
+  gap: var(--row-gap);
   overflow: visible;
   border-radius: 0;
   background: none;
@@ -1401,9 +1497,9 @@ label.list-main > input {
 
 /* Lines with a note and without one are equally high, so the signs keep one rhythm. */
 .home .list-main {
-  min-height: 64px;
-  padding: var(--gap);
-  gap: 16px;
+  min-height: var(--row);
+  padding: var(--row-gap) var(--gap);
+  gap: var(--edge);
   border-radius: var(--r-m);
 }
 
@@ -1420,8 +1516,8 @@ label.list-main > input {
 }
 
 .home .disc {
-  width: 44px;
-  height: 44px;
+  width: var(--disc);
+  height: var(--disc);
 }
 
 /* Every sign as light and as strong as the others, only its hue is its own; grey stays grey. */
@@ -1437,7 +1533,7 @@ label.list-main > input {
 }
 
 .home .list-head {
-  padding: 32px 0 var(--gap);
+  padding: var(--edge) 0 var(--row-gap);
   font-size: var(--t-s);
   font-weight: var(--w-med);
   color: var(--ink-2);
@@ -1455,8 +1551,7 @@ label.list-main > input {
 }
 
 .home-computer:active {
-  background: var(--key-down);
-  transition: background-color var(--dur-tap) linear, color var(--dur-tap) linear;
+  box-shadow: inset 0 0 0 999px var(--finger);
 }
 
 /* As far from the edge as the signs around it. */
@@ -1510,11 +1605,6 @@ label.list-main > input {
   width: 32px;
   display: grid;
   place-items: center;
-  color: var(--ink-2);
-}
-
-.home-state.on {
-  color: var(--ink);
 }
 
 /* What people wrote may be as long as they like. */
@@ -1749,9 +1839,19 @@ label.list-main > input {
   font-weight: var(--w-med);
 }
 
-/* Power: the most used action is large, the rest is a quiet list, and turning off is last and red. */
-.power > * + * {
-  margin-top: 24px;
+/* Power: the most used action is large, the rest are rows like those of the remotes, and only turning off is red.
+   The rows follow the large button; what is left of the height stays at the bottom. */
+.list-page.power {
+  --accent: var(--plain);
+  display: flex;
+  flex-direction: column;
+  gap: var(--edge);
+  padding-bottom: var(--edge);
+}
+
+.list-page.power > * {
+  flex: none;
+  margin-top: 0;
 }
 
 .power .group {
@@ -1766,14 +1866,14 @@ label.list-main > input {
 }
 
 .power .group .row {
-  min-height: 56px;
-  padding: 0;
+  min-height: var(--row);
+  padding: 0 0 0 var(--gap);
   font-size: var(--t-m);
   font-weight: var(--w-reg);
 }
 
 .power .group .row + .row {
-  margin-top: 4px;
+  margin-top: var(--row-gap);
 }
 
 .power .scheduled {
@@ -1815,57 +1915,49 @@ label.list-main > input {
   transition-timing-function: linear;
 }
 
-.power-list {
-  display: grid;
-  gap: 4px;
-  margin-top: 16px;
+.list-page.power > .power-list {
+  /* With the gap of the page it makes 24 px under the large button. */
+  margin-top: var(--gap);
+  display: flex;
+  flex-direction: column;
+  gap: var(--row-gap);
 }
 
-/* The rows are controls too (the same test finds them), so they drop the tile look of the grid. */
-.power-list.tiles {
-  grid-template-columns: minmax(0, 1fr);
-}
-
+/* The rows are controls too (the same test finds them), so they drop the look of a tile. */
 .power-list .power-row {
   width: 100%;
-  margin-inline: 0;
-  padding: 0;
-  flex-direction: row;
-  justify-content: flex-start;
-  min-height: 56px;
   max-width: none;
-  background: transparent;
-  font-weight: var(--w-reg);
-}
-
-/* The one tinted row keeps its icon on the gutter, with the tint around it. */
-.power-list .power-row.harm {
-  width: calc(100% + 24px);
-  margin-inline: -12px;
-  padding-inline: 12px;
-}
-
-/* A quiet row of the power list: the icon sits on the page gutter, the words after it. */
-.power-row {
-  width: calc(100% + 24px);
-  min-height: 56px;
-  margin-inline: -12px;
+  flex: none;
+  min-height: var(--row-power);
   display: flex;
+  flex-direction: row;
   align-items: center;
-  gap: 16px;
-  padding: 0 12px;
+  justify-content: flex-start;
+  gap: var(--edge);
+  padding: var(--row-gap) var(--gap);
   border-radius: var(--r-m);
+  background: transparent;
   color: var(--ink);
   font-size: var(--t-m);
   font-weight: var(--w-reg);
+  line-height: 1.4;
   text-align: left;
   transition: background-color var(--dur) var(--ease), color var(--dur) var(--ease);
 }
 
+.power-row > span:not(.icon) {
+  min-width: 0;
+}
+
 .power-row .icon {
   flex: none;
-  display: flex;
-  color: var(--ink-2);
+  width: var(--disc);
+  height: var(--disc);
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--ink-2);
+  color: var(--ground);
 }
 
 .power-row .icon svg {
@@ -1873,31 +1965,30 @@ label.list-main > input {
   height: 24px;
 }
 
-.power-row:active {
+.power-list .power-row:active {
   background: var(--key-down);
   transition-duration: var(--dur-tap);
   transition-timing-function: linear;
 }
 
-.power-row.harm,
-.power-row.harm .icon {
+.power-list .power-row.harm {
+  background: var(--danger-soft);
   color: var(--danger);
 }
 
-/* Danger text keeps its contrast while pressed, so the press uses the soft danger colour. */
-.power-row.harm:active {
-  background: var(--danger-soft);
+.power-row.harm .icon {
+  background: var(--danger);
 }
 
 /* What is asked again is shown in the same colour as the one press that needs care. */
-.power-row.asked,
-.power-row.harm.asked {
+.power-list .power-row.asked {
   background: var(--danger);
   color: var(--ground);
 }
 
 .power-row.asked .icon {
-  color: var(--ground);
+  background: var(--ground);
+  color: var(--danger);
 }
 
 .clipboard {

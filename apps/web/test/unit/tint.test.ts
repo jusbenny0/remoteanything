@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { COLOURS } from "../../src/state/colours.ts";
 import type { RGB } from "../../src/media/tint.ts";
-import { contrast, dominant, fromHsl, hsl, ink, inkOn, INK_DARK, INK_LIGHT, paint, tone } from "../../src/media/tint.ts";
+import { contrast, counterpoint, dominant, fromHsl, highlight, hsl, ink, inkOn, INK_DARK, INK_LIGHT, mix, paint, tone } from "../../src/media/tint.ts";
 
 const parse = (colour: string): RGB => [1, 3, 5].map((at) => Number.parseInt(colour.slice(at, at + 2), 16)) as unknown as RGB;
 
@@ -70,7 +70,7 @@ test("tone keeps the hue, lowers the saturation to 45 % at most, and sets the li
     const night = hsl(tone(art, true));
     assert.ok(day[1] <= 0.45 + 0.02, `day saturation ${day[1]}`);
     assert.ok(night[1] <= 0.45 + 0.02, `night saturation ${night[1]}`);
-    assert.ok(Math.abs(day[2] - 0.86) < 0.01, `day lightness ${day[2]}`);
+    assert.ok(Math.abs(day[2] - 0.83) < 0.01, `day lightness ${day[2]}`);
     assert.ok(Math.abs(night[2] - 0.18) < 0.01, `night lightness ${night[2]}`);
     // Only a colour that has a hue keeps it; whole bytes move it a few degrees at low chroma.
     if (saturation > 0.1 && day[1] > 0.15) assert.ok(Math.min(Math.abs(day[0] - hue), 360 - Math.abs(day[0] - hue)) < 6, `hue ${hue} -> ${day[0]}`);
@@ -108,4 +108,34 @@ test("the text of a painted screen reads at 4.5 : 1 in both themes, and the acce
 test("without a picture the screen takes the ground and the ink of the page", () => {
   assert.deepEqual(paint(null, false), { tint: "var(--ground)", ink: "var(--ink)", soft: "var(--ink-2)" });
   assert.deepEqual(paint(null, true), { tint: "var(--ground)", ink: "var(--ink)", soft: "var(--ink-2)" });
+});
+
+test("counterpoint is the warm colour of a navy cover with sand, and the only colour of a cover with one", () => {
+  const pixels = (colours: [RGB, number][]) => colours.flatMap(([colour, count]) => Array.from({ length: count }, () => [...colour, 255]).flat());
+  const navy: RGB = [0x27, 0x43, 0x5e];
+  const sand: RGB = [0xf0, 0xc9, 0x87];
+  const sky: RGB = [0x30, 0x60, 0xa0];
+  assert.deepEqual(counterpoint(pixels([[navy, 160], [sand, 60]])), sand);
+  // Two blues are one colour, and a few stray pixels are none.
+  assert.deepEqual(counterpoint(pixels([[navy, 160], [sky, 60], [sand, 4]])), navy);
+  assert.equal(counterpoint(pixels([[[90, 90, 90], 100]])), null);
+  assert.equal(counterpoint([]), null);
+});
+
+test("what is touched stands out on the ground and the track of any pair of colours, and carries text", () => {
+  const colourOf = (css: string) => mixed(css);
+  const grounds = sweep().filter((_, at) => at % 7 === 0);
+  for (const art of sweep())
+    for (const ground of grounds)
+      for (const dark of [false, true]) {
+        const { fill, on, well: track } = highlight(art, ground, dark);
+        const tint = tone(ground, dark);
+        const well = dark ? mix(tint, inkOn(tint), 0.14) : mix(tint, [255, 255, 255], 0.6);
+        assert.deepEqual(colourOf(track), well);
+        const text = on === "rgb(23 24 26)" ? INK_DARK : INK_LIGHT;
+        assert.ok(contrast(colourOf(fill), tint) >= 3, `${fill} on ${tint}`);
+        assert.ok(contrast(colourOf(fill), well) >= 3, `${fill} on the track ${well}`);
+        assert.ok(contrast(colourOf(fill), text) >= 4.5, `${on} on ${fill}`);
+      }
+  assert.deepEqual(highlight(null, null, false), { fill: "var(--accent)", on: "var(--on-accent)", well: "color-mix(in srgb, var(--ink) 14%, var(--ground))" });
 });
