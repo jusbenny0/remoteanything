@@ -30,7 +30,7 @@ export function Tasks() {
   };
   return (
     <div class="tool">
-      <div class="list-page">
+      <div class="list-page bare calm">
         <Search value={query} onChange={setQuery} />
         <ul class="list">
           {found.map(({ id, name, cpu, memory, can_end: canEnd }) => {

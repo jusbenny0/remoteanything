@@ -23,7 +23,7 @@ export function Windows() {
     on?.length && here && !on.includes(here) ? desktops.find((desktop) => on.includes(desktop.id))?.name : undefined;
   return (
     <div class="tool">
-      <div class="list-page">
+      <div class="list-page bare calm">
         <ul class="list">
           {windows.map(({ id, title, app_name: app, icon_url: icon, desktops: on, minimized }) => (
             <Row

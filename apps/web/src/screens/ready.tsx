@@ -32,7 +32,7 @@ export function Ready() {
   const isUseful = ({ on, missing_programs }: Entry) => on || !missing_programs?.length;
   const others = found.filter((entry) => !isUseful(entry));
   return (
-    <div class="list-page">
+    <div class="list-page bare calm">
       <Search value={query} onChange={setQuery} />
       <List entries={found.filter(isUseful)} pressed={pressed} />
       {others.length > 0 && (

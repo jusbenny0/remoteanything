@@ -7,6 +7,8 @@
   --key-down: #dcdde2;
   --soft: #ebecef;
   --search: #e2e3e8;
+  /* A button or a sign that stays behind the one that matters. */
+  --quiet: #e8e9ed;
   --chosen: #fff;
   --ink: #17181a;
   --ink-2: #595c62;
@@ -47,6 +49,8 @@
   --sign: 28px;
   /* A bar that only tells how far it is. */
   --thin: 6px;
+  /* Around what is chosen or on without being filled. */
+  --ring: 2px;
   --w-reg: 400;
   --w-med: 500;
   --dur-tap: 100ms;
@@ -62,6 +66,7 @@
   --key-down: #494c52;
   --soft: #2a2c30;
   --search: #232528;
+  --quiet: #232528;
   --chosen: #3b3e44;
   --ink: #f2f3f4;
   --ink-2: #a3a6ac;
@@ -274,10 +279,9 @@ button {
 .mouse-media {
   flex: none;
   display: flex;
-  gap: 6px;
   width: calc(100% - 2 * var(--edge));
   max-width: 480px;
-  margin: 4px auto 0;
+  margin: var(--gap) auto 0;
 }
 
 .mouse-media:empty {
@@ -286,16 +290,10 @@ button {
 
 .mouse-media button {
   flex: 1;
-  height: 44px;
+  height: var(--target);
   display: grid;
   place-items: center;
-  border-radius: 10px;
-  background: var(--soft);
-}
-
-.mouse-media .icon svg {
-  width: 20px;
-  height: 20px;
+  border-radius: var(--r-pill);
 }
 
 .mouse-media button:active {
@@ -320,7 +318,13 @@ button {
   height: var(--target);
   display: grid;
   place-items: center;
-  border-radius: 24px;
+  border-radius: var(--r-pill);
+}
+
+/* The lines of the note are thinner than the keyboard beside it. */
+.mouse-way:last-child .icon svg {
+  stroke: currentColor;
+  stroke-width: 6;
 }
 
 .mouse-way:active {
@@ -367,7 +371,7 @@ button {
 }
 
 .mouse-buttons.air ~ .mouse-buttons .mouse-button.mouse-button.mouse-button {
-  border-radius: 12px;
+  border-radius: var(--r-s);
 }
 
 .mouse-buttons.air {
@@ -376,24 +380,34 @@ button {
 
 .mouse-button {
   flex: 1;
-  border-radius: 12px;
+  border-radius: var(--r-s);
   background: var(--soft);
-  font-weight: 500;
+  font-weight: var(--w-med);
   touch-action: none;
 }
 
 .mouse-button:first-child {
   flex: 1.4;
-  border-top-left-radius: 28px;
+  border-top-left-radius: var(--r-l);
 }
 
 .mouse-button:last-child {
-  border-top-right-radius: 28px;
+  border-top-right-radius: var(--r-l);
 }
 
 .mouse-button:active {
   background: var(--key-down);
   transition: background-color var(--dur-tap) linear, color var(--dur-tap) linear;
+}
+
+/* Holding it to aim is what matters while it is there. */
+.mouse-buttons.air .mouse-button {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.mouse-buttons.air .mouse-button:active {
+  box-shadow: inset 0 0 0 999px var(--finger);
 }
 
 /* Keyboard */
@@ -417,7 +431,7 @@ button {
   flex-wrap: wrap;
   align-items: center;
   gap: 8px;
-  padding: 4px 8px 4px 20px;
+  padding: 4px var(--gap) 4px calc(var(--edge) + var(--gap));
 }
 
 .stranded p {
@@ -432,8 +446,8 @@ button {
   position: relative;
   flex: 0 1 auto;
   min-height: 56px;
-  margin: 0 8px 8px;
-  border-radius: 12px;
+  margin: 0 var(--gap) var(--gap);
+  border-radius: var(--r-s);
   background: var(--panel);
   box-shadow: var(--shadow);
   display: flex;
@@ -525,7 +539,7 @@ button {
 /* A larger text may grow only as far as the key does. */
 .key.word {
   font-size: min(0.8125rem, 3.6vw);
-  font-weight: 600;
+  font-weight: var(--w-med);
 }
 
 @media (max-width: 359px) {
@@ -1522,7 +1536,8 @@ label.list-main > input {
 
 /* Every sign as light and as strong as the others, only its hue is its own; grey stays grey. */
 @supports (color: oklch(from red l c h)) {
-  .home .disc {
+  .home .disc,
+  .bare .disc {
     background: oklch(from var(--ico) 0.6 clamp(0, (c - 0.03) * 100, 0.15) h);
   }
 }
@@ -1586,7 +1601,7 @@ label.list-main > input {
 }
 
 .version-failed {
-  color: var(--danger);
+  font-weight: var(--w-med);
 }
 
 .version-allow {
@@ -1640,6 +1655,289 @@ label.list-main > input {
 .disc svg {
   width: 18px;
   height: 18px;
+}
+
+/* Quick actions: rows lie bare on the ground, as in the list of remotes. */
+:is(.list-page.bare :is(.list, .group), .sheet .list) {
+  overflow: visible;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+:is(.bare, .sheet) .list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--row-gap);
+}
+
+:is(.bare, .sheet) .list li {
+  margin-inline: calc(-1 * var(--gap));
+  border-radius: var(--r-m);
+}
+
+:is(.bare, .sheet) .list li + li::before {
+  display: none;
+}
+
+:is(.bare, .sheet) .list li > .round {
+  margin-right: 0;
+}
+
+:is(.bare, .sheet) .list-actions {
+  padding-inline: var(--gap);
+}
+
+:is(.bare, .sheet) .list-main {
+  min-height: var(--row-power);
+  padding: var(--row-gap) var(--gap);
+  gap: var(--edge);
+  border-radius: var(--r-m);
+}
+
+:is(.bare, .sheet) .list-text > span:first-child {
+  font-size: var(--t-m);
+}
+
+:is(.bare, .sheet) .list-main small {
+  font-size: var(--t-s);
+}
+
+:is(.bare, .sheet) :is(.disc, .list-picture) {
+  width: var(--disc);
+  height: var(--disc);
+}
+
+:is(.bare, .sheet) .list-picture {
+  border-radius: 50%;
+  background: var(--quiet);
+  color: var(--ink);
+}
+
+:is(.bare, .sheet) .disc svg {
+  width: 24px;
+  height: 24px;
+}
+
+.bare .list-head {
+  padding: var(--edge) 0 var(--row-gap);
+  font-size: var(--t-s);
+}
+
+.bare .group .row {
+  min-height: var(--row-power);
+  font-size: var(--t-m);
+}
+
+.bare .tiles .control {
+  border-radius: var(--r-m);
+  background: var(--quiet);
+}
+
+/* Pages of tools, computers, ready remotes, settings and the editor, and their sheets. */
+.calm .list li > :is(.list-number, .list-check) {
+  margin-right: var(--gap);
+}
+
+.calm .list-number {
+  font-size: var(--t-s);
+}
+
+/* A picture of an application keeps its corners inside the disc. */
+.calm img.list-picture {
+  padding: var(--gap);
+}
+
+/* The computer in use is the one that stands out. */
+.calm .list-main > .list-check {
+  width: var(--disc);
+  height: var(--disc);
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.calm .list .sound {
+  padding: var(--gap);
+  font-size: var(--t-m);
+}
+
+.calm > .link {
+  padding: 0;
+  font-size: var(--t-m);
+}
+
+.calm .more summary {
+  padding: 0;
+  font-size: var(--t-s);
+}
+
+.calm > * + .group {
+  margin-top: calc(2 * var(--edge));
+}
+
+:is(.calm, .sheet) .group:not(.help) {
+  overflow: visible;
+  padding: 0;
+  border-radius: 0;
+  background: none;
+}
+
+:is(.calm, .sheet) .group:not(.help) > * + * {
+  border-top: 0;
+}
+
+.sheet .group .row {
+  min-height: var(--row-power);
+  font-size: var(--t-m);
+}
+
+:is(.calm, .sheet) .button,
+.calm .step {
+  font-size: var(--t-m);
+}
+
+:is(.calm :is(.list, .group), .sheet .group) .button:not(.main) {
+  background: var(--quiet);
+}
+
+/* Fields lie on the ground, as the search does. */
+.calm .row input:is([type="text"], [type="number"]),
+.calm :is(.group .pick, .step > input, .code, .segments, code) {
+  background: var(--search);
+}
+
+.calm .code {
+  font-size: var(--t-s);
+}
+
+.calm .version code {
+  font-size: min(var(--t-s), 7.5vw);
+}
+
+.calm .version-allow > p {
+  font-size: min(var(--t-m), 7.5vw);
+}
+
+.editor .search {
+  font-size: var(--t-m);
+}
+
+.calm .segments :checked + span {
+  font-weight: var(--w-med);
+}
+
+.calm .steps .link {
+  font-size: var(--t-m);
+}
+
+.calm .segments span {
+  min-height: var(--target);
+}
+
+/* Keys below a tool and in the editor are quiet and apart, as in a remote. */
+:is(.tool-foot, .editor, .fields) .control {
+  border-radius: var(--r-m);
+}
+
+:is(.tool-foot, .editor, .fields) .control:where(:not(.primary, [aria-pressed="true"], .asked, :active)) {
+  background: var(--quiet);
+}
+
+.tool-foot .joined {
+  gap: var(--gap);
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+}
+
+.tool-foot .joined .control {
+  border-radius: var(--r-m);
+}
+
+.sheet .pick-list {
+  padding: 0;
+  background: none;
+}
+
+.sheet .pick-list button {
+  font-size: var(--t-m);
+}
+
+.sheet .pick-list [aria-selected="true"] {
+  background: var(--search);
+  font-weight: var(--w-med);
+}
+
+/* What can be chosen on the page of power is not a matter of turning off. */
+:root:has(.list-page.power) .sheet {
+  --accent: var(--plain);
+}
+
+.control.primary:not(:disabled) {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.control.primary:active {
+  opacity: 0.8;
+}
+
+.control.primary:disabled {
+  background: var(--quiet);
+}
+
+.control.danger {
+  color: var(--danger);
+}
+
+/* A switch that is off stays quiet, its knob still tells where it stands. */
+.calm input[role="switch"]:not(:checked) {
+  background: var(--quiet);
+  box-shadow: inset 0 0 0 var(--ring) var(--line);
+}
+
+.calm input[role="switch"]:not(:checked)::after {
+  background: var(--ink-2);
+}
+
+/* Silencing is a sign beside the slider, as high as a row, its disc no larger than those of the rows. */
+.calm .sound .mute {
+  height: var(--row-power);
+}
+
+.calm .sound .mute .icon {
+  width: var(--disc);
+  height: var(--disc);
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+}
+
+.calm .sound .mute:is(:active, [aria-pressed="true"]) {
+  background: none;
+  color: inherit;
+}
+
+.calm .sound .mute:is(:active, [aria-pressed="true"]) .icon {
+  background: var(--quiet);
+  color: var(--accent);
+}
+
+/* What is chosen or open is marked in the accent of the screen. */
+.calm .list li:has(> .list-main:is([aria-current], [aria-expanded="true"])),
+.tool:has(.list-number) > .tool-foot .control[aria-pressed="true"] {
+  background: var(--quiet);
+  box-shadow: inset var(--row-gap) 0 0 var(--accent);
+}
+
+.tool:has(.list-number) > .tool-foot .control[aria-pressed="true"] {
+  color: var(--ink);
+}
+
+/* Buttons of a marked line stand out from its fill. */
+.calm .list li:has(> .list-main:is([aria-current], [aria-expanded="true"])) .list-actions .button {
+  background: var(--key);
 }
 
 /* What every computer can do */
@@ -1746,10 +2044,6 @@ label.list-main > input {
   display: flex;
   flex-direction: column;
   gap: var(--gap);
-}
-
-.editor .search {
-  background: var(--panel);
 }
 
 .editor .remote-row {
@@ -1997,8 +2291,8 @@ label.list-main > input {
   margin: 0 var(--edge);
   padding: 16px;
   border: 0;
-  border-radius: 20px;
-  background: var(--panel);
+  border-radius: var(--r-m);
+  background: var(--search);
   resize: none;
 }
 
@@ -2432,21 +2726,18 @@ label.list-main > input {
 }
 
 /* One panel with lines between its buttons, like the groups of a list. */
-.joined,
-.mouse-media {
+.joined {
   gap: 1px;
   border-radius: 16px;
   background: var(--track);
   overflow: clip;
 }
 
-.joined .control,
-.mouse-media button {
+.joined .control {
   border-radius: 0;
 }
 
-.joined .control:focus-visible,
-.mouse-media button:focus-visible {
+.joined .control:focus-visible {
   outline-offset: -4px;
 }
 
@@ -2653,6 +2944,83 @@ label.list-main > input {
   border-radius: 20px;
   overflow: hidden;
   background: var(--panel);
+}
+
+/* In a remote the buttons are quiet and apart, without lines, so that the main one stands out. */
+.remote :where(.control) {
+  border-radius: var(--r-m);
+  background: var(--quiet);
+}
+
+/* With one button that matters, the rows take the height there is, so that nothing is left over below. */
+.remote-rows:has(> .apart) {
+  flex: 1 0 auto;
+  justify-content: flex-end;
+  gap: var(--edge);
+}
+
+.remote-rows:has(> .apart) > .buttons {
+  flex: 1 0 auto;
+  max-height: 20dvh;
+}
+
+.remote-rows:has(> .apart) > .buttons.apart {
+  max-height: 50dvh;
+}
+
+/* A choice is marked by a ring, so that only what switches is filled. */
+.remote .control-choices .control[aria-pressed="true"] {
+  background: var(--quiet);
+  box-shadow: inset 0 0 0 var(--ring) var(--ink-2);
+  color: var(--ink);
+}
+
+.remote:has(.control-choices) input[type="range"] {
+  --accent: var(--ink-2);
+}
+
+/* A large pale field would glare in the dark. */
+:root[data-theme="dark"] .remote .remote-cell > .control[aria-pressed="true"] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 var(--ring) var(--accent);
+  color: var(--accent);
+}
+
+.remote .joined {
+  gap: var(--gap);
+  overflow: visible;
+  border-radius: 0;
+  background: none;
+}
+
+.remote .joined .control {
+  border-radius: var(--r-m);
+}
+
+.remote .control-field,
+.remote .control-touchpad {
+  background: var(--quiet);
+}
+
+.remote .control.main {
+  font-size: var(--t-m);
+}
+
+.remote .control > .short {
+  font-size: var(--t-l);
+}
+
+.remote .control-label {
+  font-size: var(--t-s);
+}
+
+/* A row has signs on all of its buttons or on none. */
+.remote-row:has(.control > span:only-child) .control > .icon:has(+ span) {
+  display: none;
+}
+
+.remote :is(.control-label, .control-labelled > span, .control-value output) {
+  font-weight: var(--w-med);
 }
 
 /* One of several */
@@ -2975,21 +3343,34 @@ dialog::backdrop {
   font-size: 0.875rem;
 }
 
-.help {
+.group.help {
+  overflow: visible;
+  padding: 0;
+  border-radius: 0;
+  background: none;
   list-style: none;
 }
 
+.group.help > li + li {
+  border-top: 0;
+}
+
 .help li {
-  min-height: 52px;
+  min-height: var(--row-power);
   display: flex;
   align-items: center;
-  gap: 16px;
-  padding: 6px 0;
+  gap: var(--edge);
+  padding: var(--row-gap) 0;
 }
 
 .help .icon {
   flex: none;
-  color: var(--ink-2);
+  width: var(--disc);
+  height: var(--disc);
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--quiet);
 }
 
 /* What it does stands at the end of the line, or below where there is no room. */
@@ -2998,12 +3379,15 @@ dialog::backdrop {
   min-width: 0;
   display: flex;
   flex-wrap: wrap;
+  align-items: baseline;
   justify-content: space-between;
-  gap: 0 16px;
+  gap: 0 var(--edge);
+  font-size: var(--t-m);
 }
 
 .help p > :last-child {
   color: var(--ink-2);
+  font-size: var(--t-s);
 }
 
 .row:has(> [role="switch"]) {
@@ -3028,7 +3412,7 @@ dialog::backdrop {
 
 /* An address stays whole. */
 .sheet dd {
-  font-size: min(1rem, 7.5vw);
+  font-size: min(var(--t-m), 7.5vw);
 }
 
 .row {
@@ -3166,8 +3550,7 @@ input[role="switch"]:checked::after {
 }
 
 .pair-problem {
-  color: var(--danger);
-  font-weight: 600;
+  font-weight: var(--w-med);
 }
 
 .pair-code {
@@ -3189,6 +3572,40 @@ code {
 
 .group code {
   background: var(--soft);
+}
+
+/* The words of pairing lie bare on the ground, as everything else does. */
+.pair .group {
+  padding: 0;
+  background: none;
+}
+
+.pair .group > * + * {
+  border-top: 0;
+}
+
+.pair .group p {
+  padding: var(--gap) 0;
+  font-size: var(--t-m);
+}
+
+.pair .group code {
+  background: var(--search);
+  font-size: inherit;
+}
+
+.pair h1 {
+  font-size: min(var(--t-l), 10.5vw);
+  font-weight: var(--w-med);
+}
+
+.pair .button,
+.pair-problem {
+  font-size: var(--t-m);
+}
+
+.pair-code {
+  font-weight: var(--w-med);
 }
 
 /* Movement only where it tells where something came from */

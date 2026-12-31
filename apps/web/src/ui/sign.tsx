@@ -10,7 +10,7 @@ export function Sign({ icon, label }: { icon?: IconName | null | undefined; labe
     <>
       {icon && <Icon name={icon} />}
       {/* A digit or F5 is a sign itself. */}
-      <span class={!icon && label.length <= 3 ? "short" : undefined}>{kept(label)}</span>
+      <span class={!icon && (label.length === 1 || (label.length <= 3 && /\d/.test(label))) ? "short" : undefined}>{kept(label)}</span>
     </>
   );
 }

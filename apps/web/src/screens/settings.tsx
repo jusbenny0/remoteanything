@@ -18,7 +18,7 @@ export function Settings() {
   const prompt = useValue(installing);
   const hasDevice = "vibrate" in navigator || hasVolumeKeys || canStayAwake || canBeWhole;
   return (
-    <div class="list-page">
+    <div class="list-page bare calm">
       <Version first />
       <div class="group">
         <Slider name="pointerSpeed" label={text.pointerSpeed} max={5} onChange={setPointerSpeed} />
