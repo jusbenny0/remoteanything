@@ -1927,8 +1927,12 @@ label.list-main > input {
 /* What is chosen or open is marked in the accent of the screen. */
 .calm .list li:has(> .list-main:is([aria-current], [aria-expanded="true"])),
 .tool:has(.list-number) > .tool-foot .control[aria-pressed="true"] {
-  background: var(--quiet);
-  box-shadow: inset var(--row-gap) 0 0 var(--accent);
+  background: var(--accent-soft);
+}
+
+/* The note of a marked line is as strong as its name, so that it stays readable on the tint. */
+.calm .list li:has(> .list-main:is([aria-current], [aria-expanded="true"])) .list-text small {
+  color: var(--ink);
 }
 
 .tool:has(.list-number) > .tool-foot .control[aria-pressed="true"] {
@@ -2968,22 +2972,16 @@ label.list-main > input {
   max-height: 50dvh;
 }
 
-/* A choice is marked by a ring, so that only what switches is filled. */
+/* A chosen scene is filled in the colour of the remote, like the lamp when it is on. */
 .remote .control-choices .control[aria-pressed="true"] {
-  background: var(--quiet);
-  box-shadow: inset 0 0 0 var(--ring) var(--ink-2);
-  color: var(--ink);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
-.remote:has(.control-choices) input[type="range"] {
-  --accent: var(--ink-2);
-}
-
-/* A large pale field would glare in the dark. */
+/* A lit button is filled in the colour of the remote in both modes. */
 :root[data-theme="dark"] .remote .remote-cell > .control[aria-pressed="true"] {
-  background: var(--accent-soft);
-  box-shadow: inset 0 0 0 var(--ring) var(--accent);
-  color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 .remote .joined {
@@ -3012,11 +3010,6 @@ label.list-main > input {
 
 .remote .control-label {
   font-size: var(--t-s);
-}
-
-/* A row has signs on all of its buttons or on none. */
-.remote-row:has(.control > span:only-child) .control > .icon:has(+ span) {
-  display: none;
 }
 
 .remote :is(.control-label, .control-labelled > span, .control-value output) {
