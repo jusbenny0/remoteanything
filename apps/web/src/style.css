@@ -1925,8 +1925,7 @@ label.list-main > input {
 }
 
 /* What is chosen or open is marked in the accent of the screen. */
-.calm .list li:has(> .list-main:is([aria-current], [aria-expanded="true"])),
-.tool:has(.list-number) > .tool-foot .control[aria-pressed="true"] {
+.calm .list li:has(> .list-main:is([aria-current], [aria-expanded="true"])) {
   background: var(--accent-soft);
 }
 
@@ -1935,8 +1934,10 @@ label.list-main > input {
   color: var(--ink);
 }
 
+/* A chosen button of a tool is filled in the accent of the screen, as a lit button is, in both modes. */
 .tool:has(.list-number) > .tool-foot .control[aria-pressed="true"] {
-  color: var(--ink);
+  background: var(--accent);
+  color: var(--on-accent);
 }
 
 /* Buttons of a marked line stand out from its fill. */
