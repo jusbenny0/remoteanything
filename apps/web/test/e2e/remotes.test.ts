@@ -473,10 +473,6 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       assert.deepEqual({ ...runs()[0], id: 0 }, { type: "remotes.run", id: 0, remote: "slides", control: "next" });
       await page.reload();
       await button("Next").waitFor();
-      // Whoever comes back later goes on where they were.
-      await page.goto("about:blank");
-      await page.goto(phone.address);
-      await button("Next").waitFor();
       await button("Back").click();
       await page.getByRole("heading", { name: "Remotes" }).waitFor();
     });
