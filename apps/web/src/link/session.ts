@@ -159,7 +159,7 @@ export class Session {
       if (this.state.is !== "connecting" || this.state.attempts !== attempts) {
         this.#set({ is: "connecting", attempts });
       }
-      if (!this.#visible) await this.#sleep(Infinity);
+      while (!this.#visible && run === this.#run) await this.#sleep(Infinity);
       if (run !== this.#run) break;
       let pause = RETRY[Math.min(attempts, RETRY.length - 1)]!;
       try {

@@ -219,3 +219,17 @@ test("a network change interrupts a stale sign-in after the retry delay", async 
   await new Promise((resolve) => setTimeout(resolve, 1_000));
   assert.equal(session.state.is, "ready");
 });
+
+test("an online event cannot wake a hidden page", async () => {
+  void session.pair(invitation());
+  await until("ready");
+  session.setVisible(false);
+  await until("connecting");
+  const attempts = session.state;
+  agent.devices.clear();
+  session.retryNow();
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.equal(session.state, attempts);
+  session.setVisible(true);
+  await until("revoked");
+});
