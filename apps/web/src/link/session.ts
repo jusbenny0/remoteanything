@@ -216,8 +216,8 @@ export class Session {
 
   #sleep(ms: number): Promise<void> {
     return new Promise((resolve) => {
-      const timer = ms === Infinity ? undefined : setTimeout(resolve, ms);
-      this.#wake = () => {
+      const timer = ms === Infinity ? undefined : setTimeout(() => wake(), ms);
+      const wake = this.#wake = () => {
         clearTimeout(timer);
         this.#wake = null;
         resolve();

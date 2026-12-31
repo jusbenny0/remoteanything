@@ -206,3 +206,16 @@ test("pairing fails when the computer stops answering in the middle", { timeout:
   await session.pair(invitation());
   assert.equal(session.state.is, "pairing-failed");
 });
+
+test("a network change interrupts a stale sign-in after the retry delay", async () => {
+  void session.pair(invitation());
+  await until("ready");
+  agent.ignores.add("auth");
+  agent.disconnect();
+  await until("connecting");
+  await new Promise((resolve) => setTimeout(resolve, 1_800));
+  agent.ignores.clear();
+  session.retryNow();
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  assert.equal(session.state.is, "ready");
+});
