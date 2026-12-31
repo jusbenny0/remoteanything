@@ -1,4 +1,4 @@
-import { read, write } from "./storage.ts";
+import { textFields } from "./fields.ts";
 import { Value } from "./value.ts";
 
 const TABS = ["mouse", "keyboard", "media", "remotes", "computers", "actions", "edit", "settings"] as const;
@@ -6,8 +6,8 @@ export type Tab = (typeof TABS)[number];
 export type Place = Tab | `actions/${string}` | `edit/${string}` | "remotes/ready" | `remote/${string}` | `own/${string}`;
 export type Overlay = "menu" | "computer" | "pick" | "add" | "help" | "shine";
 
-/** Where the person is. It lives in the fragment, so that a bookmark can open it. */
-export const place = new Value<Place>(parse(location.hash) ?? parse(read<string>("place") ?? "") ?? "remotes");
+/** Where the person is. It lives in the fragment, so that a bookmark can open it; without one it is the list. */
+export const place = new Value<Place>(parse(location.hash) ?? "remotes");
 
 /** What lies above it. It has its own history entry, so that Back closes it. */
 export const overlay = new Value<Overlay | null>(null);
@@ -103,15 +103,38 @@ function follow(): void {
   }
   // What lies above the place comes from the place itself.
   if (!state?.overlay) origin = state?.from;
-  if (to) {
-    place.set(to);
-    write("place", to);
-  }
+  if (to) place.set(to);
   overlay.set(state?.overlay ?? null);
 }
+
+/** Who comes back after this long opens the app anew, though the phone has kept the page. */
+const AWAY = 10 * 60_000;
+
+/** Back to the list, the way that was taken, so that Back does not lead into it again. */
+function home(): void {
+  const state = history.state as { from?: Place; overlay?: Overlay } | null;
+  const here = parse(location.hash);
+  // `follow` is on its way back from a place that is gone.
+  if (here && gone.has(here)) return addEventListener("popstate", home, { once: true });
+  if (!state?.overlay && place.get() === "remotes") return;
+  if (!state?.overlay && !state?.from) return go("remotes");
+  // Runs after `follow`, which has been listening for longer.
+  addEventListener("popstate", home, { once: true });
+  history.back();
+}
+
+/** Nobody is taken away from something that is being made, from a file on its way or from a text half written. */
+const isMaking = (): boolean =>
+  /^(edit|actions\/|own\/files)/.test(place.get()) || textFields().some((field) => field.value !== "");
 
 export function startRouting(): void {
   // An overlay does not survive a reload.
   history.replaceState(null, "", `#${place.get()}`);
   addEventListener("popstate", follow);
+  // The clock of the page may stand still while the phone sleeps.
+  let hiddenAt = Date.now();
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) hiddenAt = Date.now();
+    else if (Date.now() - hiddenAt >= AWAY && !isMaking()) home();
+  });
 }
