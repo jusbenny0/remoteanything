@@ -231,6 +231,10 @@ export class Gestures {
     if (at - this.#speed.at > 60 || Math.hypot(x, y) < FLING_FROM) return;
     let before = performance.now();
     const step = (now: number) => {
+      if (now <= before) {
+        this.#fling = requestAnimationFrame(step);
+        return;
+      }
       const time = Math.min(50, now - before);
       before = now;
       this.#hand.scroll(x * time, y * time);
