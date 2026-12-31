@@ -81,6 +81,7 @@ export class Gestures {
 
   down(id: number, x: number, y: number, at: number): void {
     this.stopFling();
+    if (this.#doing === "zooming") return;
     this.#fingers.set(id, { x, y, at });
     const count = this.#fingers.size;
     if (count === 1) {

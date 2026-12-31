@@ -148,3 +148,14 @@ test("a touch taken away by the system lets go", async () => {
   assert.deepEqual(did, ["press left", "release left"]);
   assert.equal(gestures.doing, "nothing");
 });
+
+test("a third finger joining a pinch does not undo the zoom", () => {
+  gestures.down(1, 0, 0, 0);
+  gestures.down(2, 100, 0, 0);
+  gestures.move(1, -40, 0, 10);
+  gestures.move(2, 140, 0, 10);
+  gestures.down(3, 200, 0, 20);
+  gestures.move(3, 201, 0, 30);
+  gestures.cancel();
+  assert.deepEqual(did, ["zoom 1", "zoomDone"]);
+});
