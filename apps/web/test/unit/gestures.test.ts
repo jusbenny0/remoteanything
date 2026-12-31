@@ -148,3 +148,26 @@ test("a touch taken away by the system lets go", async () => {
   assert.deepEqual(did, ["press left", "release left"]);
   assert.equal(gestures.doing, "nothing");
 });
+
+test("a third finger joining a pinch does not undo the zoom", () => {
+  gestures.down(1, 0, 0, 0);
+  gestures.down(2, 100, 0, 0);
+  gestures.move(1, -40, 0, 10);
+  gestures.move(2, 140, 0, 10);
+  gestures.down(3, 200, 0, 20);
+  gestures.move(3, 201, 0, 30);
+  gestures.cancel();
+  assert.deepEqual(did, ["zoom 1", "zoomDone"]);
+});
+
+test("a frame timestamp before finger lift cannot reverse a fling", () => {
+  gestures.down(1, 0, 0, 0);
+  gestures.down(2, 100, 0, 0);
+  for (const id of [1, 2]) gestures.move(id, (id - 1) * 100, 30, 10);
+  for (const id of [1, 2]) gestures.move(id, (id - 1) * 100, 60, 20);
+  const earlier = performance.now() - 10;
+  gestures.up(1, 30);
+  gestures.up(2, 30);
+  frames.shift()!(earlier);
+  assert.ok(did.every((event) => !event.includes(" -")));
+});

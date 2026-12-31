@@ -192,6 +192,7 @@ export class Connection {
   }
 
   #hold(name: string, up: Request): void {
+    if (!this.isOpen) return;
     this.#held.set(name, up);
     // From a timer of the page, so that it stops when the page is frozen.
     this.#holding ??= setInterval(() => void this.alive(), HOLDING);

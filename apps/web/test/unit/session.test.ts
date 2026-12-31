@@ -206,3 +206,44 @@ test("pairing fails when the computer stops answering in the middle", { timeout:
   await session.pair(invitation());
   assert.equal(session.state.is, "pairing-failed");
 });
+
+test("a network change interrupts a stale sign-in after the retry delay", async () => {
+  void session.pair(invitation());
+  await until("ready");
+  agent.ignores.add("auth");
+  agent.disconnect();
+  await until("connecting");
+  await new Promise((resolve) => setTimeout(resolve, 1_800));
+  agent.ignores.clear();
+  session.retryNow();
+  await new Promise((resolve) => setTimeout(resolve, 1_000));
+  assert.equal(session.state.is, "ready");
+});
+
+test("an online event cannot wake a hidden page", async () => {
+  void session.pair(invitation());
+  await until("ready");
+  session.setVisible(false);
+  await until("connecting");
+  const attempts = session.state;
+  agent.devices.clear();
+  session.retryNow();
+  await new Promise((resolve) => setTimeout(resolve, 250));
+  assert.equal(session.state, attempts);
+  session.setVisible(true);
+  await until("revoked");
+});
+
+test("late presses on a disconnected socket do not start a heartbeat", async (t) => {
+  void session.pair(invitation());
+  const { connection } = await until("ready");
+  session.stop();
+  const timers = t.mock.method(globalThis, "setInterval");
+  try {
+    connection.keyDown("shift");
+    connection.buttonDown("left");
+    assert.equal(timers.mock.callCount(), 0);
+  } finally {
+    connection.release();
+  }
+});
