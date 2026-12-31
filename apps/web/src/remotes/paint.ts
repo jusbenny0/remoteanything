@@ -24,7 +24,7 @@ const LOOKS: [IconName, Colour, string][] = [
   ["film", "red", "youtube netflix-disney"],
   ["slides", "orange", "slides impress google-slides okular projector"],
   ["book", "teal", "anki calibre evince okular-read zathura reading writer"],
-  ["globe", "blue", "browser tabs"],
+  ["globe", "violet", "browser tabs"],
   ["image", "pink", "gimp krita gwenview feh blender blender-views"],
   ["terminal", "graphite", "konsole terminal"],
   ["code", "blue", "vscode"],

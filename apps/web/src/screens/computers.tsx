@@ -41,7 +41,7 @@ function List({ wakes }: { wakes: Wakes | undefined }) {
     await wakes?.refresh();
   };
   return (
-    <div class="list-page">
+    <div class="list-page bare calm">
       <ul class="list">
         <Row
           name={session.computer?.name ?? text.computer}
@@ -137,7 +137,7 @@ function Add({ taken, wakes, done }: { taken: string[]; wakes: Wakes | undefined
         <button type="button" class="control" onClick={done}>
           {text.cancel}
         </button>
-        <button type="submit" class="control" disabled={!isRight}>
+        <button type="submit" class="control primary" disabled={!isRight}>
           {text.save}
         </button>
       </div>

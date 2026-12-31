@@ -44,7 +44,7 @@ export function Files({ path }: { path: string }) {
   };
   return (
     <div class="tool">
-      <div class="list-page">
+      <div class="list-page bare calm">
         <ul class="list">
           {entries.map((entry) => {
             const isOpen = open === entry.name;

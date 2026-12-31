@@ -43,7 +43,7 @@ function All() {
   const known = useValue(actions);
   useValue(link);
   return (
-    <div class="list-page">
+    <div class="list-page bare">
       <ul class="list">
         {known.map((action, index) => (
           <Row
@@ -93,6 +93,7 @@ function Links() {
             key={given.id}
             name={given.name}
             note={given.broken ? text.linkBroken : text.until(dayOf(given.valid_until))}
+            picture={<Disc id={given.remote} />}
             open={isOpen === given.id}
             onPress={() => setOpen(isOpen === given.id ? null : given.id)}
           >
@@ -127,7 +128,7 @@ function AddFrom() {
   const lights = nameOf("lights", text);
   if (offered().includes("lights") && matches(query, lights)) ready.push({ id: LIGHTS, name: lights });
   return (
-    <div class="list-page">
+    <div class="list-page bare">
       <Search value={query} onChange={setQuery} />
       <ul class="list">
         {sort(ready, []).map(({ id, name }) => (
@@ -158,7 +159,7 @@ function AddLight() {
 
 function Presses({ all }: { all: Action[] }) {
   return (
-    <div class="list-page">
+    <div class="list-page bare">
       <ul class="list">
         {all.map((action) => (
           <Row
@@ -213,7 +214,7 @@ function One({ action }: { action: Action }) {
     setWriting(false);
   };
   return (
-    <div class="list-page">
+    <div class="list-page bare">
       {url && <Qr text={url} label={text.qrOf(action.name)} />}
       {!url && mayLink && (
         <div class="group">

@@ -12,13 +12,15 @@ interface Props {
   onSlide?(value: number): Promise<unknown> | void;
   /** When the finger leaves. */
   onChoose?(value: number): void;
+  /** A broad bar that fills the row; only where a screen asks for it. */
+  wide?: boolean;
 }
 
 /** After letting go, the computer needs a moment to report the new value. */
 const SETTLES = 600;
 
 /** A slider that belongs to the finger while it is touched, else to the computer. */
-export function Slider({ label, value, min = 0, max = 1, step = 0.01, spoken, onSlide, onChoose }: Props) {
+export function Slider({ label, value, min = 0, max = 1, step = 0.01, spoken, onSlide, onChoose, wide = false }: Props) {
   const [own, setOwn] = useState<number | null>(null);
   const settling = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const waiting = useRef<number | null>(null);
@@ -50,7 +52,7 @@ export function Slider({ label, value, min = 0, max = 1, step = 0.01, spoken, on
   return (
     <input
       type="range"
-      class="slider"
+      class={wide ? "slider wide" : "slider"}
       aria-label={label}
       aria-valuetext={spoken}
       min={min}

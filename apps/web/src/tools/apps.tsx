@@ -21,7 +21,7 @@ export function Apps() {
     .filter((app) => matches(query, app.name, app.description, app.id))
     .sort((a, b) => a.name.localeCompare(b.name));
   return (
-    <div class="list-page">
+    <div class="list-page bare calm">
       <Search value={query} onChange={setQuery} />
       <ul class="list">
         {found.map(({ id, name, icon_url: icon }) => (

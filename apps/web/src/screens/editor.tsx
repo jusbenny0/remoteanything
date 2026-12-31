@@ -138,7 +138,7 @@ function Whole() {
               go("remotes");
             }}
           />
-          <button type="button" class="control" disabled={remote.rows.length === 0} onClick={() => void save()}>
+          <button type="button" class="control primary" disabled={remote.rows.length === 0} onClick={() => void save()}>
             {text.save}
           </button>
         </div>
@@ -218,7 +218,7 @@ function One({ control, row, column }: { control: Control; row: number; column: 
   return (
     <Marked.Provider value={isMarked}>
       <div class="tool" ref={page}>
-        <div class="list-page">
+        <div class="list-page bare calm">
           <div class="group">
             {isOwn && (
               <Line label={text.kind}>
@@ -323,7 +323,7 @@ function One({ control, row, column }: { control: Control; row: number; column: 
             >
               {text.remove}
             </button>
-            <button type="button" class="control" onClick={() => back()}>
+            <button type="button" class="control primary" onClick={() => back()}>
               {text.done}
             </button>
           </div>

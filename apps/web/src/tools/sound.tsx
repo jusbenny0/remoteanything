@@ -33,7 +33,7 @@ export function Sound() {
     void act({ type: "audio.output", sound: id }).then((done) => done || undo());
   };
   return (
-    <div class="list-page">
+    <div class="list-page bare calm">
       <h2 class="list-head">{text.output}</h2>
       <ul class="list">
         {audio.outputs.map(({ id, name, active }) => (

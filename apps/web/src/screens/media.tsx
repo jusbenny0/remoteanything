@@ -1,6 +1,9 @@
+import { useLayoutEffect, useRef, useState } from "preact/hooks";
 import type { Player, Repeat } from "../protocol/messages.ts";
-import { NowPlaying } from "../media/now-playing.tsx";
+import { ticket } from "../link/ticket.ts";
+import { type Colours, NowPlaying } from "../media/now-playing.tsx";
 import { canSet, change, choosePlayer, namesOf, usePlayer } from "../media/players.ts";
+import { highlight, paint } from "../media/tint.ts";
 import { Volume } from "../media/volume.tsx";
 import { act } from "../state/act.ts";
 import { useTopic } from "../state/feed.ts";
@@ -17,8 +20,49 @@ export function Media() {
   const known = usePlayer();
   const player = known?.player;
   const names = namesOf(known?.players ?? []);
+  // The colours of the picture of what plays: one lies behind the whole screen, one marks what can be touched.
+  const [art, setArt] = useState<{ url: string; colours: Colours | null } | null>(null);
+  const url = player ? ticket(player.art_url) : null;
+  const colours = url && art?.url === url ? art.colours : null;
+  const day = paint(colours?.ground ?? null, false);
+  const night = paint(colours?.ground ?? null, true);
+  const dayMark = highlight(colours?.accent ?? null, colours?.ground ?? null, false);
+  const nightMark = highlight(colours?.accent ?? null, colours?.ground ?? null, true);
+  const screen = useRef<HTMLDivElement>(null);
+  // The bar of the page takes the same ground and ink, so that bar and screen are one surface.
+  useLayoutEffect(() => {
+    const stage = screen.current?.closest<HTMLElement>(".stage");
+    if (!stage) return;
+    const values: Record<string, string> = {
+      "--head-day": day.tint,
+      "--head-day-ink": day.ink,
+      "--head-night": night.tint,
+      "--head-night-ink": night.ink,
+    };
+    for (const [name, value] of Object.entries(values)) stage.style.setProperty(name, value);
+    return () => {
+      for (const name of Object.keys(values)) stage.style.removeProperty(name);
+    };
+  }, [day.tint, day.ink, night.tint, night.ink]);
   return (
-    <div class="media">
+    <div
+      ref={screen}
+      class="media"
+      style={{
+        "--art-day": day.tint,
+        "--art-day-ink": day.ink,
+        "--art-day-soft": day.soft,
+        "--art-day-accent": dayMark.fill,
+        "--art-day-on": dayMark.on,
+        "--art-day-well": dayMark.well,
+        "--art-night": night.tint,
+        "--art-night-ink": night.ink,
+        "--art-night-soft": night.soft,
+        "--art-night-accent": nightMark.fill,
+        "--art-night-on": nightMark.on,
+        "--art-night-well": nightMark.well,
+      }}
+    >
       {player ? (
         <>
           {known.players.length > 1 && (
@@ -31,7 +75,7 @@ export function Media() {
               />
             </div>
           )}
-          <NowPlaying player={player} />
+          <NowPlaying player={player} wide onColour={(url, colours) => setArt({ url, colours })} />
           <Transport player={player} />
         </>
       ) : (
@@ -41,7 +85,7 @@ export function Media() {
         {player && <Order player={player} />}
         {session.has("audio") && session.allows("audio") && <Output />}
       </div>
-      <Volume />
+      <Volume wide />
     </div>
   );
 }

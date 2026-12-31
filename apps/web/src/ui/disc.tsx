@@ -6,7 +6,7 @@ import { Icon } from "./icon.tsx";
 export function Disc({ id, icon }: { id: string; icon?: string | null | undefined }) {
   const look = lookOf(id, icon);
   return (
-    <span class="disc" style={{ background: COLOURS[look.colour].deep }}>
+    <span class="disc" style={{ "--ico": COLOURS[look.colour].deep }}>
       <Icon name={look.icon} />
     </span>
   );
