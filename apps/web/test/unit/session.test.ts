@@ -233,3 +233,17 @@ test("an online event cannot wake a hidden page", async () => {
   session.setVisible(true);
   await until("revoked");
 });
+
+test("late presses on a disconnected socket do not start a heartbeat", async (t) => {
+  void session.pair(invitation());
+  const { connection } = await until("ready");
+  session.stop();
+  const timers = t.mock.method(globalThis, "setInterval");
+  try {
+    connection.keyDown("shift");
+    connection.buttonDown("left");
+    assert.equal(timers.mock.callCount(), 0);
+  } finally {
+    connection.release();
+  }
+});
