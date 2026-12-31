@@ -94,3 +94,9 @@ test("a real keyboard sends shortcuts and named keys, but not text", () => {
   assert.equal(event("F5"), "f5");
   assert.equal(event("@", { ctrlKey: true, altKey: true }, true), null);
 });
+
+test("removing the guard during composition waits for the committed word", () => {
+  const typist = new Typist();
+  assert.deepEqual(typist.follow("", true), { steps: [], replace: null });
+  assert.deepEqual(typist.follow("ř"), { steps: [{ type: "ř" }], replace: g("ř") });
+});
