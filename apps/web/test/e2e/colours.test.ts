@@ -46,6 +46,11 @@ for (const engine of ["chromium", "firefox"] as const) {
         assert.equal(await phone.page.locator('meta[name="theme-color"]').getAttribute("content"), head);
         await go("media");
         // With a picture, what is touched takes its colour from the same picture as the ground does.
+        // The picture is read only once it is loaded; before that the canvas holds nothing.
+        await phone.page.waitForFunction(() => {
+          const image = document.querySelector<HTMLImageElement>(".now-picture img");
+          return !!image && image.complete && image.naturalWidth > 0;
+        });
         const pixels = await phone.page.locator(".now-picture img").evaluate((image: HTMLImageElement) => {
           const context = Object.assign(document.createElement("canvas"), { width: 16, height: 16 }).getContext("2d", { willReadFrequently: true })!;
           context.drawImage(image, 0, 0, 16, 16);

@@ -840,8 +840,9 @@ button {
   transition-duration: var(--dur-tap);
 }
 
+/* A sign that is on, such as shuffle or repeat, sits on a plate like the chosen rows do, so it differs from one that is off in more than its colour. */
 .media .control:not(.main)[aria-pressed="true"] {
-  background: none;
+  background: var(--quiet);
   color: var(--art);
 }
 
