@@ -59,6 +59,24 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       await away(11);
       await phone.row("Media").waitFor();
       assert.equal(await page.evaluate(() => location.hash), "#remotes");
+
+      // Also from a remote whose address was opened.
+      await phone.row("Media").click();
+      await page.getByRole("heading", { name: "Slow Train North" }).waitFor();
+      await page.goto(`${phone.address}/#remote/slides`);
+      await button("Next").waitFor();
+      await away(11);
+      await phone.row("Media").waitFor();
+
+      // Not from a text that is half written.
+      await page.getByRole("searchbox").fill("sli");
+      await phone.row("Slides").click();
+      await button("Next").waitFor();
+      await page.goto(`${phone.address}/#keyboard`);
+      await page.getByRole("textbox").first().fill("Dear");
+      await away(11);
+      await page.waitForTimeout(300);
+      assert.equal(await page.evaluate(() => location.hash), "#keyboard");
     });
 
     test("media: controls, and follows what happens on the computer", async () => {

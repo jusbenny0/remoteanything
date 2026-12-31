@@ -1,6 +1,7 @@
 import type { Connection } from "../link/connection.ts";
 import type { Update } from "../protocol/messages.ts";
 import { Refused } from "../protocol/messages.ts";
+import { textFields } from "./fields.ts";
 import { link, session } from "./link.ts";
 import { say, sayWhy } from "./notice.ts";
 import { isLater } from "./release.ts";
@@ -88,8 +89,7 @@ function take(now: Update): void {
 /** Whether something here would be lost: a text on its way or half written, a file, a remote that is being written. */
 function isBusy(): boolean {
   if (/^(keyboard|edit|remote\/|own\/(files|clipboard|screen))/.test(place.get())) return true;
-  const fields = document.querySelectorAll<HTMLInputElement>("textarea, input:not([type=checkbox], [type=radio], [type=range])");
-  return [...fields].some((field) => field.value !== "" || field === document.activeElement);
+  return textFields().some((field) => field.value !== "" || field === document.activeElement);
 }
 
 /** The page of the version before gives way to the one that the computer serves now. */

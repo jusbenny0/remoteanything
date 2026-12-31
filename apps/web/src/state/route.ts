@@ -1,3 +1,4 @@
+import { textFields } from "./fields.ts";
 import { Value } from "./value.ts";
 
 const TABS = ["mouse", "keyboard", "media", "remotes", "computers", "actions", "edit", "settings"] as const;
@@ -112,12 +113,19 @@ const AWAY = 10 * 60_000;
 /** Back to the list, the way that was taken, so that Back does not lead into it again. */
 function home(): void {
   const state = history.state as { from?: Place; overlay?: Overlay } | null;
+  const here = parse(location.hash);
+  // `follow` is on its way back from a place that is gone.
+  if (here && gone.has(here)) return addEventListener("popstate", home, { once: true });
   if (!state?.overlay && place.get() === "remotes") return;
   if (!state?.overlay && !state?.from) return go("remotes");
   // Runs after `follow`, which has been listening for longer.
   addEventListener("popstate", home, { once: true });
   history.back();
 }
+
+/** Nobody is taken away from something that is being made, from a file on its way or from a text half written. */
+const isMaking = (): boolean =>
+  /^(edit|actions\/|own\/files)/.test(place.get()) || textFields().some((field) => field.value !== "");
 
 export function startRouting(): void {
   // An overlay does not survive a reload.
@@ -127,7 +135,6 @@ export function startRouting(): void {
   let hiddenAt = Date.now();
   document.addEventListener("visibilitychange", () => {
     if (document.hidden) hiddenAt = Date.now();
-    // Nobody is taken away from something that is being made.
-    else if (Date.now() - hiddenAt >= AWAY && !/^(edit|actions\/)/.test(place.get())) home();
+    else if (Date.now() - hiddenAt >= AWAY && !isMaking()) home();
   });
 }
