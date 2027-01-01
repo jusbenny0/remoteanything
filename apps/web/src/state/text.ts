@@ -323,7 +323,7 @@ const en = {
   tryNow: "Try now",
 
   pairTitle: "Connect this device to your computer",
-  pairRun: "On your computer, open RemoteAnything and click Connect a phone.",
+  pairRun: "On your computer, open RemoteAnything. No code there? Click Connect a phone.",
   pairScan: "Open Camera on your phone, point it at the code and tap the link.",
   pairOr: "Using a terminal without a camera? Run",
   pairByCode: "Continue with digits",
@@ -773,7 +773,7 @@ const cs: Text = {
   tryNow: "Zkusit hned",
 
   pairTitle: "Připoj tohle zařízení k počítači",
-  pairRun: "Na počítači otevři RemoteAnything a klikni na Připojit telefon.",
+  pairRun: "Na počítači otevři RemoteAnything. Není tam kód? Klikni na Připojit telefon.",
   pairScan: "Otevři v telefonu foťák, namiř ho na kód a klepni na odkaz.",
   pairOr: "Používáš terminál a nemáš foťák? Spusť",
   pairByCode: "Pokračovat s číslicemi",

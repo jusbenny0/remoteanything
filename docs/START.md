@@ -22,7 +22,7 @@ the download page.*
 
 ## On the phone
 
-4. Click **Connect a phone** on the computer. You see a square code.
+4. The computer shows a square code. No code? Click **Connect a phone**.
 5. Point the camera of the phone at the code. Tap the link.
 6. Does the phone show a warning? See [below](#the-phone-shows-a-warning).
 7. Look at both screens. Same number? Click **Allow** on the computer.
@@ -32,7 +32,7 @@ the download page.*
 
 The phone does not know your computer yet, so it asks once.
 
-- **At home:** click **Details** under the square code. Compare the long number
+- **At home:** click the line under the square code. Compare the long number
   there with the one in the warning. If they are the same, go on. If you cannot
   find it, ask a grown-up.
 - **Anywhere else:** stop.
