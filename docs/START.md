@@ -1,20 +1,48 @@
-# Get your phone to move the mouse
+# Your first time
 
-Start at home with your phone on your home Wi-Fi and your computer awake.
+You need a computer, a phone, and both on the Wi-Fi you have at home.
 
-1. On the [RemoteAnything releases page](https://github.com/jusbenny0/remoteanything/releases/latest), choose the Fedora RPM or the Debian/Ubuntu DEB for Linux and look for the file in Downloads.
-2. On **Windows** (unreleased and untested on a real Windows PC), if you have the preview installer from the project, open it, click **Next**, answer **Yes** when Windows asks about Network Command Shell, then click **Finish** to see RemoteAnything.
-3. On **Linux**, open the downloaded package and install it, then open RemoteAnything from your app menu, tick your home connection and click **Continue** to see the square code (ask a grown-up if the computer asks for a password).
-4. When you see the square code (click **Connect a phone** if needed), point your phone’s Camera at it and tap the link.
-5. If the browser warns the first time, open **Details** under the code and follow the check there before going on at home, then look for a number on your phone.
-6. If the phone and computer show the same number, click **Allow** on the computer to see the controls on your phone.
-7. If your phone asks **Remember this computer?**, tap **Only until I close the page** to see the controls for this visit.
-8. Tap **Mouse**, close the tips if shown, and slide a finger on the big empty area to see the pointer move on your computer.
+## On the computer
 
-## Stuck?
+### Linux
 
-- If Windows shows a blue warning, the preview installer is unsigned, so choose **More info** then **Run anyway** only for the file you got from the project’s own page.
-- If Windows keeps your phone out, click **Settings** at home and choose **Properties** then **Private network** for your current home connection.
-- If the phone can’t connect, check that it’s on your usual home Wi-Fi and scan a fresh code.
-- If the browser warns on café Wi-Fi or you can’t verify the warning at home, stop and ask for help.
-- If Linux can’t move the mouse, follow the message in the RemoteAnything window on the computer.
+1. Open [the download page](https://github.com/jusbenny0/remoteanything/releases/latest).
+   Fedora: click the file ending in `.rpm`. Debian or Ubuntu: click the one ending in `.deb`.
+2. Open the file and click **Install**. Type the password of the computer if it asks.
+3. Open **RemoteAnything**. Tick your home Wi-Fi and click **Continue**.
+
+### Windows
+
+*Not ready yet. Nobody has tried this on a real computer, and the file is not on
+the download page.*
+
+1. Open `RemoteAnything-Setup.exe`.
+2. Click **Next**. When Windows asks, click **Yes**.
+3. Click **Finish**.
+
+## On the phone
+
+4. Click **Connect a phone** on the computer. You see a square code.
+5. Point the camera of the phone at the code. Tap the link.
+6. Does the phone show a warning? See [below](#the-phone-shows-a-warning).
+7. Look at both screens. Same number? Click **Allow** on the computer.
+8. Tap **Mouse** and slide your finger. The arrow on the computer moves.
+
+## The phone shows a warning
+
+The phone does not know your computer yet, so it asks once.
+
+- **At home:** click **Details** under the square code. Compare the long number
+  there with the one in the warning. If they are the same, go on. If you cannot
+  find it, ask a grown-up.
+- **Anywhere else:** stop.
+
+## It does not work
+
+| What you see | What to do |
+|---|---|
+| The phone finds nothing | Turn on Wi-Fi on the phone, the same one as at home on the computer. |
+| The code is old | Click **Show a new code**. |
+| The numbers are different | Click **Refuse** and start again. |
+| Windows keeps the phone out | Click **Settings** in RemoteAnything and do what it says. Only at home. |
+| A blue window from Windows | It does not know the program. Click **More info**, then **Run anyway**, but only for the file from our page. |
