@@ -237,7 +237,7 @@ for (const engine of ["chromium", "firefox"] as const) {
         return new Promise((resolve) => (decide = resolve));
       };
       await page.goto(`${phone.address}/${agent.invite()}`);
-      await page.getByRole("heading", { name: "Confirm on the computer if it shows the same number" }).waitFor();
+      await page.getByRole("heading", { name: "Same number on your computer? Click Allow there." }).waitFor();
       assert.equal(await page.locator(".pair-code").innerText(), number);
       decide(true);
       await page.locator(".stage").waitFor();

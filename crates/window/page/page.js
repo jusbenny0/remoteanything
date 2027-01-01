@@ -5,22 +5,22 @@ const words = {
   en: {
     pair: "Connect a phone",
     pairTitle: "Connect a phone",
-    scan: "Point the camera of the phone at the code. The phone has to be in the same network.",
-    scanTailscale: "Point the camera of the phone at the code. The phone needs Tailscale turned on.",
+    scan: "Join your home Wi-Fi on your phone. Open Camera, point it at this code and tap the link. If the browser warns, open Details here before you go on.",
+    scanTailscale: "Turn on Tailscale on your phone. Open Camera, point it at this code and tap the link.",
     code: "QR code for the phone",
-    warns: "The phone warns about the page once",
-    warnsWhy: "This computer made its certificate itself. Continue only if the certificate shows this SHA-256 fingerprint:",
+    warns: "Details",
+    warnsWhy: "Your browser may warn the first time because it does not know this computer. Only at home, open the warning details and compare the SHA-256 fingerprint to the one below. If they match, choose Proceed (the name depends on your browser). If you cannot check, or you are on café Wi-Fi or any other network away from home, stop.",
     noWarning: "The browser of the phone must not warn. If it does, do not continue.",
     cancel: "Cancel",
     expired: "The code is no longer valid",
     again: "Show a new code",
     back: "Back",
     asks: (name) => `“${name}” wants to connect`,
-    same: "Allow it only if the phone shows the same number.",
-    means: "It will act as you: move the mouse, type and start programs. Allow only phones of people who may sit at this computer.",
+    same: "Compare this number with the one on your phone. If they match, click Allow. Otherwise, click Refuse.",
+    means: "Allow a phone you trust. It can move your mouse, type and open programs.",
     from: (address) => `Address ${address}`,
     sensitive: "Also allow files, the clipboard, the screen and the lights",
-    remotes: "Add ready-made remotes for the programs on this computer",
+    remotes: "Add extra buttons for your apps",
     allow: "Allow",
     refuse: "Refuse",
     paired: (name) => `“${name}” is connected`,
@@ -62,13 +62,13 @@ const words = {
     stopped: "RemoteAnything is not running",
     stoppedWhy: "No phone can control this computer now.",
     start: "Start",
-    setupTitle: "Where may phones connect?",
-    setupWhy: "Choose the network at home. Elsewhere nobody around reaches this computer.",
+    setupTitle: "Choose your home network",
+    setupWhy: "At home, tick your Wi-Fi and click Continue. If this computer stays at home on a cable, tick that connection instead.",
     wifi: "Wi-Fi",
     cable: "Cable, any network plugged into it",
-    open: "Wi-Fi without a password, cannot be chosen",
+    open: "Wi-Fi without a password (unavailable)",
     noNetworks: "No Wi-Fi or cable is connected now.",
-    changes: "What changes in the system",
+    changes: "Details",
     changeInput: "Whoever is logged in at this computer may control the mouse and keyboard from programs.",
     changeFirewall: (port, from) => `The firewall lets in port ${port}, only from ${from}.`,
     changeSearch: "It also lets in the search for computers, UDP port 5353.",
@@ -78,7 +78,12 @@ const words = {
     waiting: "Waiting for the system…",
     needInput: "The mouse and keyboard do not work yet.",
     needNetwork: "Phones cannot connect in this network.",
-    needFirewall: "The firewall may keep phones out.",
+    needFirewall: "Your phone may be unable to connect. Click Set up.",
+    needPublic: "Windows is keeping phones out on this network.",
+    homeQuestion: "Are you at home?",
+    homeAdvice: "Only for a home network you trust, open Windows settings. Next to your current connection, choose Properties, then Private network.",
+    openSettings: "Settings",
+    yesSettings: "Yes, open settings",
     fix: "Set up",
     network: "Network",
     options: "More options",
@@ -144,22 +149,22 @@ const words = {
   cs: {
     pair: "Připojit telefon",
     pairTitle: "Připoj telefon",
-    scan: "Namiř na kód foťák telefonu. Telefon musí být ve stejné síti.",
-    scanTailscale: "Namiř na kód foťák telefonu. Telefon musí mít zapnutý Tailscale.",
+    scan: "Připoj telefon k domácí Wi-Fi. Otevři foťák, namiř ho na kód a klepni na odkaz. Pokud prohlížeč varuje, nejdřív tady otevři Podrobnosti.",
+    scanTailscale: "Zapni v telefonu Tailscale. Otevři foťák, namiř ho na kód a klepni na odkaz.",
     code: "QR kód pro telefon",
-    warns: "Telefon před stránkou jednou varuje",
-    warnsWhy: "Certifikát si vytvořil tenhle počítač. Pokračuj, jen když má certifikát tenhle otisk SHA-256:",
+    warns: "Podrobnosti",
+    warnsWhy: "Prohlížeč tě poprvé může varovat, protože nezná tenhle počítač. Jen doma otevři podrobnosti varování a porovnej otisk SHA-256 s tím níže. Když se shodují, klepni na Pokračovat (název záleží na prohlížeči). Když je nemůžeš porovnat nebo jsi na cizí síti třeba v kavárně, nepokračuj.",
     noWarning: "Prohlížeč telefonu varovat nesmí. Pokud varuje, nepokračuj.",
     cancel: "Zrušit",
     expired: "Kód už neplatí",
     again: "Ukázat nový kód",
     back: "Zpět",
     asks: (name) => `„${name}“ se chce připojit`,
-    same: "Povol, jen když telefon ukazuje stejné číslo.",
-    means: "Bude jednat za tebe: hýbat myší, psát a spouštět programy. Povoluj jen telefony lidí, kteří smějí sedět u tohohle počítače.",
+    same: "Porovnej tohle číslo s číslem na telefonu. Když jsou stejná, klikni na Povolit. Jinak klikni na Odmítnout.",
+    means: "Povol telefon, kterému věříš. Může hýbat myší, psát a spouštět programy.",
     from: (address) => `Adresa ${address}`,
     sensitive: "Povolit i soubory, schránku, obrazovku a světla",
-    remotes: "Přidat hotové ovladače pro programy v počítači",
+    remotes: "Přidat další tlačítka pro tvoje aplikace",
     allow: "Povolit",
     refuse: "Odmítnout",
     paired: (name) => `„${name}“ je připojený`,
@@ -201,13 +206,13 @@ const words = {
     stopped: "RemoteAnything neběží",
     stoppedWhy: "Teď počítač nemůže ovládat žádný telefon.",
     start: "Spustit",
-    setupTitle: "Kde se smí telefon připojit?",
-    setupWhy: "Vyber síť, kterou máš doma. Jinde se k počítači nikdo z okolí nedostane.",
+    setupTitle: "Vyber domácí síť",
+    setupWhy: "Doma zaškrtni svoji Wi-Fi a klikni na Pokračovat. Jestli je počítač doma pořád na kabelu, zaškrtni místo Wi-Fi tohle připojení.",
     wifi: "Wi-Fi",
     cable: "Kabel, jakákoli síť do něj zapojená",
-    open: "Wi-Fi bez hesla, vybrat nejde",
+    open: "Wi-Fi bez hesla (nejde vybrat)",
     noNetworks: "Teď není připojená žádná Wi-Fi ani kabel.",
-    changes: "Co se v systému změní",
+    changes: "Podrobnosti",
     changeInput: "Kdo je u počítače přihlášený, smí z programů ovládat myš a klávesnici.",
     changeFirewall: (port, from) => `Firewall pustí port ${port}, jen z ${from}.`,
     changeSearch: "Pustí i hledání počítačů, UDP port 5353.",
@@ -217,7 +222,12 @@ const words = {
     waiting: "Čeká se na systém…",
     needInput: "Myš a klávesnice zatím nejdou ovládat.",
     needNetwork: "V téhle síti se telefon nepřipojí.",
-    needFirewall: "Firewall možná telefony nepustí.",
+    needFirewall: "Telefon se možná nepřipojí. Klikni na Nastavit.",
+    needPublic: "Windows v téhle síti telefon nepustí.",
+    homeQuestion: "Jsi doma?",
+    homeAdvice: "Nastavení otevři jen v domácí síti, které věříš. U připojení, které právě používáš, vyber Vlastnosti a potom Soukromá síť.",
+    openSettings: "Nastavení",
+    yesSettings: "Ano, otevřít nastavení",
     fix: "Nastavit",
     network: "Síť",
     options: "Další možnosti",
@@ -460,7 +470,7 @@ const views = {
       heading(t.setupTitle),
       el("p", {}, t.setupWhy),
       list.length > 0 ? el("div", { className: "group", onchange: show }, ...list) : el("p", { className: "quiet" }, t.noNetworks),
-      el("section", {}, el("p", { className: "quiet" }, t.changes), changes),
+      el("details", { id: "setup-details" }, el("summary", {}, t.changes), changes),
       password,
       actions(go, !s.first && button(t.back, () => send({ do: "cancel" }))),
     ];
@@ -588,15 +598,34 @@ const views = {
         el("details", { id: `phone-${d.id}`, className: "more phone" }, el("summary", { className: "row" }, about), ...list(t.permissions, false), el("h2", {}, t.sensitivePermissions), ...list(t.sensitiveOnes, true), el("div", { className: "row" }, remove)),
       );
     };
-    const problem = { input: t.needInput, network: t.needNetwork, firewall: t.needFirewall }[need];
+    const problem = { input: t.needInput, network: t.needNetwork, firewall: t.needFirewall, public_network: t.needPublic }[need];
+    const fix = need === "public_network"
+      ? button(t.openSettings, confirmHome)
+      : button(t.fix, () => send({ do: "open_setup" }));
+    const pair = button(t.pair, () => send({ do: "pair" }), "main");
+    pair.disabled = need === "public_network";
     return [
       el("div", {}, heading(computer), el("p", { className: "quiet" }, t.running)),
-      problem && el("div", { className: "group" }, el("div", { className: "row" }, el("span", {}, problem), button(t.fix, () => send({ do: "open_setup" })))),
+      problem && el("div", { className: "group" }, el("div", { className: "row" }, el("span", {}, problem), fix)),
       devices.length > 0 ? el("ul", { className: "group", "aria-label": t.phones }, ...devices.map(row)) : el("p", {}, t.none),
-      actions(button(t.pair, () => send({ do: "pair" }), "main"), button(t.network, () => send({ do: "open_network" }))),
+      actions(pair, button(t.network, () => send({ do: "open_network" }))),
     ];
   },
 };
+
+function confirmHome() {
+  dialog.replaceChildren(
+    el("h1", { id: "dialog-title" }, t.homeQuestion),
+    el("p", {}, t.homeAdvice),
+    actions(button(t.yesSettings, () => {
+      dialog.close();
+      send({ do: "open_home_settings" });
+    }, "main"), button(t.cancel, () => dialog.close())),
+  );
+  dialog.setAttribute("aria-labelledby", "dialog-title");
+  dialog.showModal();
+  dialog.querySelector(".actions button:last-child").focus();
+}
 
 function confirm(device) {
   const close = () => dialog.close();

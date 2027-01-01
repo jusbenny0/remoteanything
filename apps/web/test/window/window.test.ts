@@ -173,7 +173,7 @@ test("a phone is connected, found again and removed", async () => {
   await p.keyboard.press("Enter");
   const sensitive = p.getByRole("checkbox", { name: "Povolit i soubory, schránku, obrazovku a světla" });
   assert.equal(await sensitive.isChecked(), false);
-  assert.equal(await p.getByRole("checkbox", { name: "Přidat hotové ovladače pro programy v počítači" }).isChecked(), true);
+  assert.equal(await p.getByRole("checkbox", { name: "Přidat další tlačítka pro tvoje aplikace" }).isChecked(), true);
   await look(p, "3-schvaleni");
   await allow.click();
   await title(p, "„Pixel 8“ je připojený");
@@ -329,11 +329,16 @@ test("the first start sets up the system and starts the agent", async () => {
   computer = new Computer("cs_CZ.UTF-8", PLAN);
   computer.open();
   const p = await page(await computer.address());
-  await title(p, "Kde se smí telefon připojit?");
+  await title(p, "Vyber domácí síť");
   assert.equal(await p.getByRole("checkbox", { checked: true }).count(), 0, "nothing is chosen in advance");
   assert.equal(await p.getByText("Firewall pustí").count(), 0);
   await p.getByRole("checkbox", { name: "Domácí Wi-Fi" }).check();
-  await p.getByText("Firewall pustí port 9797, jen z 192.168.1.0/24.").waitFor();
+  const rule = p.getByText("Firewall pustí port 9797, jen z 192.168.1.0/24.");
+  await rule.waitFor({ state: "attached" });
+  assert.equal(await rule.isVisible(), false, "the technical details start closed");
+  await p.getByText("Podrobnosti", { exact: true }).click();
+  await rule.waitFor();
+  await p.getByText("Podrobnosti", { exact: true }).click();
   await look(p, "1-nastaveni");
 
   writeFileSync(join(computer.dir, "refused"), "");
@@ -361,6 +366,41 @@ test("an agent that was ended is shown and can be started", async () => {
   await look(p, "6-nebezi");
   await press(p, "Spustit");
   await title(p, "studio");
+});
+
+test("opening Windows network settings needs a separate confirmation", async () => {
+  computer = new Computer("en_US.UTF-8");
+  await computer.agent();
+  computer.open();
+  const p = await page("about:blank");
+  await p.addInitScript(() => {
+    const parse = JSON.parse;
+    JSON.parse = (text: string) => {
+      const state = parse(text);
+      if (state.running && "pairing" in state) {
+        state.pairing = null;
+        state.need = "public_network";
+      }
+      return state;
+    };
+  });
+  const actions: string[] = [];
+  await p.route("**/do", async (route) => {
+    actions.push(route.request().postDataJSON().do);
+    await route.fulfill({ status: 204 });
+  });
+  await p.goto(await computer.address());
+  await title(p, "studio");
+  assert.ok(await p.getByRole("button", { name: "Connect a phone" }).isDisabled());
+  await press(p, "Settings");
+  const question = p.getByRole("dialog", { name: "Are you at home?" });
+  assert.equal(await question.locator(":focus").innerText(), "Cancel");
+  await press(p, "Cancel");
+  assert.deepEqual(actions, []);
+  await press(p, "Settings");
+  await press(p, "Yes, open settings");
+  await until(() => actions.length > 0, "Windows settings request");
+  assert.deepEqual(actions, ["open_home_settings"]);
 });
 
 test("on Windows another port is told, because the firewall does not let it in", async () => {

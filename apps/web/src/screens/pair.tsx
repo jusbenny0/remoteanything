@@ -40,7 +40,7 @@ export function Pair() {
       <h1>{text.pairTitle}</h1>
       <div class="group">
         <p>
-          {text.pairRun} <code>ractl pair</code> {text.pairScan}
+          {text.pairRun} {text.pairScan}
         </p>
         <p>
           {text.pairOr} <code>ractl pair --pin</code>
