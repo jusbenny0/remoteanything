@@ -77,6 +77,17 @@ pub async fn start() -> Result<()> {
     Ok(())
 }
 
+/// Open the Windows page with the current connection and its Properties button.
+#[cfg(windows)]
+pub fn open_network_settings() -> Result<()> {
+    use anyhow::Context;
+    std::process::Command::new("rundll32")
+        .args(["url.dll,FileProtocolHandler", "ms-settings:network-status"])
+        .spawn()
+        .map(drop)
+        .context("cannot open Windows network settings")
+}
+
 #[cfg(all(test, target_os = "linux"))]
 mod tests {
     use super::*;

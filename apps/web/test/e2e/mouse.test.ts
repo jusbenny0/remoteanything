@@ -54,7 +54,7 @@ for (const engine of ["chromium", "firefox"] satisfies Engine[]) {
       phone = await Phone.open(browser);
       await phone.page.goto(phone.address);
       await phone.page.getByRole("button", { name: "Continue with digits" }).click();
-      await phone.page.getByRole("alert").getByText("not waiting for a device").waitFor();
+      await phone.page.getByRole("alert").getByText("The computer is not waiting for a phone.").waitFor();
       let type!: (digits: string) => void;
       phone.agent.inviteByCode(new Promise((resolve) => (type = resolve)));
       await phone.page.getByRole("button", { name: "Continue with digits" }).click();

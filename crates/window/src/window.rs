@@ -57,6 +57,7 @@ enum Need {
     Input,
     Network,
     Firewall,
+    PublicNetwork,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -126,6 +127,8 @@ enum Action {
     Permit { device: String, permission: Permission, allowed: bool },
     Start,
     OpenSetup,
+    #[cfg(windows)]
+    OpenHomeSettings,
     Setup { networks: Vec<String> },
     OpenNetwork,
     SaveNetwork(Wanted),
@@ -227,6 +230,12 @@ impl Window {
                 window.look().await;
                 window.refresh().await
             }),
+            #[cfg(windows)]
+            Action::OpenHomeSettings => {
+                if self.state.borrow().need == Some(Need::PublicNetwork) {
+                    self.run(async { system::open_network_settings() });
+                }
+            }
             Action::OpenSetup => self.run(async move {
                 *window.planned.lock().await = None;
                 window.look().await;
@@ -393,7 +402,9 @@ impl Window {
     /// The code comes by itself when there is no phone yet and one could connect.
     fn greet(self: &Arc<Self>) {
         let state = self.state.borrow().clone();
-        let ready = state.running && state.setup.is_none() && state.need != Some(Need::Network);
+        let ready = state.running
+            && state.setup.is_none()
+            && !matches!(state.need, Some(Need::Network | Need::PublicNetwork));
         if ready && state.devices.is_empty() && state.pairing.is_none() {
             self.pair();
         }
@@ -407,6 +418,9 @@ impl Window {
     }
 
     fn pair(self: &Arc<Self>) {
+        if self.state.borrow().need == Some(Need::PublicNetwork) {
+            return;
+        }
         self.stop_pairing();
         let (decisions, answers) = mpsc::channel(1);
         let window = self.clone();
@@ -531,7 +545,12 @@ fn need(status: &Status, plan: Option<&Plan>) -> Option<Need> {
     if status.input_problem.is_some() {
         Some(Need::Input)
     } else if !is_reachable(status) {
-        Some(Need::Network)
+        // This is the Windows agent's reason when only the local computer can connect.
+        if cfg!(windows) && status.local_problem.as_deref() == Some("Windows treats this network as public") {
+            Some(Need::PublicNetwork)
+        } else {
+            Some(Need::Network)
+        }
     } else if plan.is_some_and(Plan::is_shut) {
         Some(Need::Firewall)
     } else {
@@ -685,6 +704,12 @@ mod tests {
         let loopback = ["127.0.0.1:9797", "[::1]:9797"];
         assert_eq!(need(&status(&loopback, Some("x")), None), Some(Need::Input));
         assert_eq!(need(&status(&loopback, None), None), Some(Need::Network));
+        let public = Status {
+            local_problem: Some("Windows treats this network as public".into()),
+            ..status(&loopback, None)
+        };
+        let expected = if cfg!(windows) { Need::PublicNetwork } else { Need::Network };
+        assert_eq!(need(&public, None), Some(expected));
         assert_eq!(need(&status(&["127.0.0.1:9797", "192.168.1.2:9797"], None), None), None);
     }
 }

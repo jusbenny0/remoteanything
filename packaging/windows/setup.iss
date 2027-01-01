@@ -45,14 +45,14 @@ Name: "en"; MessagesFile: "compiler:Default.isl"
 Name: "cs"; MessagesFile: "compiler:Languages\Czech.isl"
 
 [CustomMessages]
-en.FirewallTitle=Phones in your home network
-en.FirewallText=Windows asks once for permission to change the firewall. It then lets phones reach RemoteAnything on port 9797, only in networks marked as private.
-en.FirewallRefused=Without that permission the firewall keeps phones out. To add it later, run this installer again.
+en.FirewallTitle=Let your phone connect at home
+en.FirewallText=Click Next. When Windows asks about Network Command Shell, click Yes to let phones connect in networks you have marked as home.
+en.FirewallRefused=RemoteAnything will install, but your phone may be unable to connect. At home, open this installer again and click Yes when Windows asks.
 en.RemoveData=Also delete the paired phones, your remotes and the settings?
 en.RemoveRule=The rule in the firewall stays, because Windows was not allowed to delete it. It is called RemoteAnything.
-cs.FirewallTitle=Telefony v domácí síti
-cs.FirewallText=Windows se jednou zeptá, jestli smí změnit bránu firewall. Ta pak pustí telefony k RemoteAnything na portu 9797, jen v sítích označených jako privátní.
-cs.FirewallRefused=Bez toho povolení brána firewall telefony nepustí. Přidat ho jde později, stačí spustit instalaci znovu.
+cs.FirewallTitle=Připoj telefon doma
+cs.FirewallText=Klikni na Další. Až se Windows zeptá na povolení, klikni na Ano. Telefon se pak může připojit v sítích, které jsi označil jako domácí.
+cs.FirewallRefused=RemoteAnything se nainstaluje, ale telefon se možná nepřipojí. Doma spusť instalaci znovu a na otázku Windows klikni na Ano.
 cs.RemoveData=Smazat i spárované telefony, vlastní ovladače a nastavení?
 cs.RemoveRule=Pravidlo v bráně firewall zůstalo, protože ho Windows nedostal povoleno smazat. Jmenuje se RemoteAnything.
 
