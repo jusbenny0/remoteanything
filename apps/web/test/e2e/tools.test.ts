@@ -194,6 +194,94 @@ for (const engine of ["chromium", "firefox"] as const) {
       assert.deepEqual(computer().done, ["power_off"]);
     });
 
+    test("power works from the list even when its state arrives late, without jumping under a finger", async () => {
+      const { agent, page } = phone;
+      agent.withheld.add("power");
+      agent.ignores.add("power.get");
+      await phone.pair("#remotes");
+      await phone.row("Power").click();
+      await button("Lock").waitFor();
+      await button("Sleep").waitFor();
+      await button("Restart").waitFor();
+      await button("Shut down").waitFor();
+      assert.equal(await button("Screen off").count(), 0);
+
+      await button("Shut down").click();
+      assert.deepEqual(computer().done, []);
+      await button("Really shut down").click();
+      await phone.asked(() => computer().done.includes("power_off"), "shutting down before state");
+      computer().done.length = 0;
+
+      // Holding a finger on Sleep keeps the full list from pushing Screen off underneath it.
+      const sleepBox = (await button("Sleep").boundingBox())!;
+      await page.mouse.move(sleepBox.x + sleepBox.width / 2, sleepBox.y + sleepBox.height / 2);
+      await page.mouse.down();
+      agent.withheld.delete("power");
+      agent.changed();
+      await page.waitForTimeout(300);
+      assert.equal(await button("Screen off").count(), 0);
+      await page.mouse.up();
+      await phone.asked(() => computer().done.includes("suspend"), "sleep on release");
+      await button("Screen off").waitFor();
+      await page.getByRole("slider", { name: "Brightness" }).waitFor();
+
+      // A tap that was already on its way when the delayed report moved the rows does not click the new action.
+      const sudden = await Phone.open(browser);
+      try {
+        sudden.agent.withheld.add("power");
+        sudden.agent.ignores.add("power.get");
+        await sudden.pair("#remotes");
+        await sudden.row("Power").click();
+        await sudden.page.getByRole("button", { name: "Sleep", exact: true }).waitFor();
+        await sudden.page.waitForTimeout(200);
+        await sudden.page.evaluate(() => {
+          new MutationObserver((_, observer) => {
+            const button = [...document.querySelectorAll("button")].find((el) => el.textContent?.trim() === "Screen off");
+            if (!button) return;
+            observer.disconnect();
+            button.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+          }).observe(document.querySelector(".power")!, { childList: true, subtree: true });
+        });
+        sudden.agent.withheld.delete("power");
+        sudden.agent.changed();
+        await sudden.page.getByRole("button", { name: "Screen off", exact: true }).waitFor();
+        await sudden.page.waitForTimeout(500);
+        assert.deepEqual(sudden.agent.world.computer.done, []);
+        await sudden.page.getByRole("button", { name: "Screen off", exact: true }).click();
+        await sudden.asked(() => sudden.agent.world.computer.done.includes("screen_off"), "screen_off after settling");
+      } finally {
+        await sudden.close();
+      }
+    });
+
+    test("power asks once when the first report never arrives, and stays usable without any answer", async () => {
+      const { agent, page } = phone;
+      agent.withheld.add("power");
+      await phone.pair("#remotes");
+      await phone.row("Power").click();
+      await button("Lock").waitFor();
+      await button("Screen off").waitFor();
+      await page.getByRole("slider", { name: "Brightness" }).waitFor();
+      await page.waitForTimeout(1_200);
+      assert.equal(agent.log.filter((r) => r.type === "power.get").length, 1);
+
+      // Even if both watch and power.get stay silent, basic actions still work.
+      const other = await Phone.open(browser);
+      try {
+        other.agent.withheld.add("power");
+        other.agent.ignores.add("power.get");
+        await other.pair("#remotes");
+        await other.row("Power").click();
+        await other.page.getByRole("button", { name: "Lock", exact: true }).waitFor();
+        await other.page.waitForTimeout(1_200);
+        await other.page.getByRole("button", { name: "Shut down", exact: true }).click();
+        await other.page.getByRole("button", { name: "Really shut down", exact: true }).click();
+        await other.asked(() => other.agent.world.computer.done.includes("power_off"), "power_off without state");
+      } finally {
+        await other.close();
+      }
+    });
+
     test("sound is switched off and on beside every volume", async () => {
       await phone.pair("#own/sound");
       const main = button(/^Mute, /).first();

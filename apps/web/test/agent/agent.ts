@@ -83,6 +83,8 @@ export class Agent {
   readonly refuses = new Map<Request["type"], ErrorCode>();
   /** Topics it cannot report though it can report others. */
   unreported = new Set<Topic>();
+  /** Topics whose watch events are held back for now. */
+  readonly withheld = new Set<Topic>();
   /** Requests that it never answers, as if the network had died. */
   readonly ignores = new Set<Request["type"]>();
   /** Pointer, key and text messages of one connection that may wait, as in the real one. */
@@ -211,6 +213,7 @@ export class Agent {
     const told = new Map<Topic, string>();
     this.#watching.set(socket, () => {
       for (const topic of topics) {
+        if (this.withheld.has(topic)) continue;
         const data: Reply | null = this.world.report(topic, remote);
         if (!data || told.get(topic) === JSON.stringify(data)) continue;
         told.set(topic, JSON.stringify(data));

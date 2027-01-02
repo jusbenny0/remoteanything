@@ -2,7 +2,14 @@ import { useEffect, useReducer } from "preact/hooks";
 import type { Connection } from "../link/connection.ts";
 import type { Permission, ReplyOf, Request, Topic } from "../protocol/messages.ts";
 import { Refused } from "../protocol/messages.ts";
-import { session } from "./link.ts";
+import { session as currentSession } from "./link.ts";
+
+export interface FeedSession {
+  readonly connection: Connection | null;
+  allows(permission: Permission): boolean;
+  has(feature: string): boolean;
+  subscribe(listener: () => void): () => void;
+}
 
 /** The part of an answer or event that carries each topic. */
 interface Data {
@@ -41,16 +48,24 @@ const ASK_EVERY = 1_000;
  * What the computer reports by itself. Components say what they show, and only
  * that is watched; with an agent that cannot report, it is asked every second.
  */
-class Feed {
+export class Feed {
+  readonly #session: () => FeedSession;
   readonly #wanted = new Map<Topic, Set<() => void>>();
-  readonly #data = new Map<Topic, { value: unknown; at: number }>();
+  readonly #data = new Map<Topic, { value: unknown; at: number; order: number }>();
   #remote: string | null = null;
   #connection: Connection | null = null;
   #timer: ReturnType<typeof setInterval> | undefined;
+  readonly #reported = new Set<Topic>();
+  readonly #missing = new Map<Topic, ReturnType<typeof setTimeout>>();
   #planned = false;
   /** What this agent turned out not to report. */
   readonly #unreported = new Set<Topic>();
   #turn = 0;
+  #order = 0;
+
+  constructor(getSession: () => FeedSession = () => currentSession) {
+    this.#session = getSession;
+  }
 
   get<T extends Topic>(topic: T): { value: Data[T]; at: number } | null {
     return (this.#data.get(topic) as { value: Data[T]; at: number } | undefined) ?? null;
@@ -95,23 +110,32 @@ class Feed {
   }
 
   start(): void {
-    session.subscribe(() => {
+    const sync = () => {
+      const session = this.#session();
       if (session.connection === this.#connection) return;
       this.#connection = session.connection;
       this.#unreported.clear();
+      this.#reported.clear();
+      this.#clearMissing();
       if (!this.#connection) this.#forgetTickets();
       this.#connection?.onEvent((data) => {
         for (const topic of Object.keys(SOURCES) as Topic[]) {
           const value = data[SOURCES[topic].key];
-          if (value !== undefined) this.#take(topic, value);
+          if (value !== undefined) {
+            this.#clearMissing(topic);
+            this.#take(topic, value);
+          }
         }
       });
       this.#watch();
-    });
+    };
+    this.#session().subscribe(sync);
+    sync();
   }
 
   #watch(): void {
     clearInterval(this.#timer);
+    const session = this.#session();
     const connection = this.#connection;
     if (!connection) return;
     const topics = [...this.#wanted.keys()].filter((topic) => {
@@ -120,6 +144,28 @@ class Feed {
     });
     const reported = topics.filter((topic) => session.has("watch") && session.has(SOURCES[topic].feature) && !this.#unreported.has(topic));
     const asked = topics.filter((topic) => !reported.includes(topic));
+
+    for (const topic of [...this.#reported]) {
+      if (!reported.includes(topic)) {
+        this.#reported.delete(topic);
+        this.#clearMissing(topic);
+      }
+    }
+    for (const topic of reported) {
+      if (this.#reported.has(topic)) continue;
+      this.#reported.add(topic);
+      const { ask, key } = SOURCES[topic];
+      if (!ask) continue;
+      this.#missing.set(
+        topic,
+        setTimeout(() => {
+          this.#missing.delete(topic);
+          if (connection !== this.#connection || !this.#reported.has(topic)) return;
+          this.#askOnce(connection, topic, ask, key);
+        }, ASK_EVERY),
+      );
+    }
+
     if (session.has("watch")) {
       const remote = reported.includes("state") ? { remote: this.#remote ?? undefined } : {};
       const turn = ++this.#turn;
@@ -130,16 +176,34 @@ class Feed {
     const ask = () => {
       for (const topic of asked) {
         const { ask, key } = SOURCES[topic];
-        if (!ask) continue;
-        connection.askAny(ask).then(
-          (data) => this.#take(topic, data[key]),
-          () => {},
-        );
+        if (ask) this.#askOnce(connection, topic, ask, key);
       }
     };
     if (asked.length === 0) return;
     ask();
     this.#timer = setInterval(ask, ASK_EVERY);
+  }
+
+  #askOnce(connection: Connection, topic: Topic, ask: Request, key: string): void {
+    const order = ++this.#order;
+    connection.askAny(ask).then(
+      (data) => {
+        if (connection === this.#connection && data[key] !== undefined) {
+          this.#take(topic, data[key], order);
+        }
+      },
+      () => {},
+    );
+  }
+
+  #clearMissing(topic?: Topic): void {
+    if (topic) {
+      clearTimeout(this.#missing.get(topic));
+      this.#missing.delete(topic);
+      return;
+    }
+    for (const timer of this.#missing.values()) clearTimeout(timer);
+    this.#missing.clear();
   }
 
   /** The agent refuses the list as a whole, so this finds out which of them it means. */
@@ -169,13 +233,16 @@ class Feed {
   }
 
   #keep<T extends Topic>(topic: T, value: Data[T]): void {
-    this.#data.set(topic, { value, at: this.#data.get(topic)!.at });
+    const current = this.#data.get(topic)!;
+    this.#data.set(topic, { value, at: current.at, order: current.order });
     this.#tell(topic);
   }
 
-  #take(topic: Topic, value: unknown): void {
+  #take(topic: Topic, value: unknown, order = ++this.#order): void {
     if (topic === "state" && (value as Data["state"]).remote !== this.#remote) return;
-    this.#data.set(topic, { value, at: performance.now() });
+    const current = this.#data.get(topic);
+    if (current && order < current.order) return;
+    this.#data.set(topic, { value, at: performance.now(), order });
     this.#tell(topic);
   }
 
@@ -193,4 +260,3 @@ export function useTopic<T extends Topic>(topic: T, remote: string | null = null
   // What was known before the connection was lost is still the best guess.
   return feed.get(topic)?.value ?? null;
 }
-
