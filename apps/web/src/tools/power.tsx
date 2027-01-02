@@ -1,9 +1,10 @@
-import { useEffect, useReducer, useState } from "preact/hooks";
+import { useEffect, useReducer, useRef, useState } from "preact/hooks";
 import type { Request } from "../protocol/messages.ts";
 import { feed, useTopic } from "../state/feed.ts";
 import { session } from "../state/link.ts";
 import { say } from "../state/notice.ts";
 import { useText } from "../state/text.ts";
+import { useCalm } from "../ui/calm.ts";
 import type { IconName } from "../ui/icon.tsx";
 import { Pick } from "../ui/pick.tsx";
 import { Slider } from "../ui/slider.tsx";
@@ -28,35 +29,55 @@ const ALWAYS: Action[] = ["lock", "suspend", "reboot", "power_off"];
 /** The most used action that takes nothing back: leaving the desk. It is shown large. */
 const MAIN: Action = "lock";
 const MINUTES = [0, 15, 30, 60, 90, 120];
+/** Before a person has read the initial screen and reached for a button, in ms. */
+const SETTLED = 150;
 
 export function Power() {
   const text = useText();
   const state = useTopic("power");
   const [delay, setDelay] = useState(0);
   const newer = session.has("power");
-  if (newer && !state) return null;
-  const known = state?.actions ?? ALWAYS;
+  const shape = `${newer}:${state ? `${state.brightness != null}:${state.actions.join(",")}:${state.scheduled ? 1 : 0}` : ""}`;
+  const [calmShape, isSudden] = useCalm(shape);
+  const calm = useRef({ shape: calmShape, newer, state, guard: false, ownSchedule: false, at: performance.now() });
+  if (calmShape === shape) {
+    calm.current.newer = newer;
+    calm.current.state = state;
+  }
+  if (calm.current.shape !== calmShape) {
+    const onlyScheduled = calm.current.shape.replace(/:[01]$/, "") === calmShape.replace(/:[01]$/, "");
+    const fastStart = calm.current.shape.endsWith(":") && performance.now() - calm.current.at < SETTLED;
+    calm.current.guard = !(fastStart || (onlyScheduled && calm.current.ownSchedule));
+    calm.current.ownSchedule = false;
+    calm.current.shape = calmShape;
+  }
+  const shown = calmShape === shape ? { newer, state } : calm.current;
+  const known = shown.state?.actions ?? ALWAYS;
   const actions = (Object.keys(SIGNS) as Action[]).filter((action) => known.includes(action));
   const main = actions.includes(MAIN) ? MAIN : undefined;
   const run = async (action: Action) => {
+    if (delay) calm.current.ownSchedule = true;
     const request: Request = delay ? { type: "power.schedule", action, after_s: delay * 60 } : { type: "power", action };
-    if (!(await act(request))) return;
-    if (!newer) say((text) => text.powerActions[action]);
+    if (!(await act(request))) {
+      calm.current.ownSchedule = false;
+      return;
+    }
+    if (!shown.newer) say((text) => text.powerActions[action]);
     if (delay) setDelay(0);
   };
   return (
-    <div class="list-page power">
-      {newer && (
+    <div class="list-page power" onClickCapture={(event) => event.detail > 0 && calm.current.guard && isSudden() && event.stopPropagation()}>
+      {shown.newer && (
         <div class="group">
-          {state?.scheduled && <Scheduled {...state.scheduled} />}
-          {state?.brightness != null && (
+          {shown.state?.scheduled && <Scheduled {...shown.state.scheduled} />}
+          {shown.state?.brightness != null && (
             <div class="row">
               <span aria-hidden="true">{text.brightness}</span>
               <Slider
                 label={text.brightness}
-                value={state.brightness}
+                value={shown.state.brightness}
                 min={0.01}
-                spoken={percent(state.brightness)}
+                spoken={percent(shown.state.brightness)}
                 onSlide={(level) => set({ type: "brightness.set", level }, "power_state", "power")}
               />
             </div>

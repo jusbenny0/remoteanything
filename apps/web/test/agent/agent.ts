@@ -83,6 +83,10 @@ export class Agent {
   readonly refuses = new Map<Request["type"], ErrorCode>();
   /** Topics it cannot report though it can report others. */
   unreported = new Set<Topic>();
+  /** Topics whose watch events are held back for now. */
+  readonly withheld = new Set<Topic>();
+  /** Milliseconds to read power/brightness state (watch event and state-returning power requests). */
+  powerDelay = 0;
   /** Requests that it never answers, as if the network had died. */
   readonly ignores = new Set<Request["type"]>();
   /** Pointer, key and text messages of one connection that may wait, as in the real one. */
@@ -211,10 +215,17 @@ export class Agent {
     const told = new Map<Topic, string>();
     this.#watching.set(socket, () => {
       for (const topic of topics) {
+        if (this.withheld.has(topic)) continue;
         const data: Reply | null = this.world.report(topic, remote);
         if (!data || told.get(topic) === JSON.stringify(data)) continue;
         told.set(topic, JSON.stringify(data));
-        send({ type: "event", data });
+        if (topic === "power" && this.powerDelay > 0) {
+          setTimeout(() => {
+            if (socket.readyState === socket.OPEN && this.#watching.has(socket)) send({ type: "event", data });
+          }, this.powerDelay);
+        } else {
+          send({ type: "event", data });
+        }
       }
     });
   }
@@ -327,7 +338,13 @@ export class Agent {
         if (work) await new Promise((resolve) => setTimeout(resolve, work));
         try {
           const answer = await handle(request);
-          if (answer) send(answer);
+          if (answer) {
+            if (this.powerDelay > 0 && (request.type === "power.get" || request.type === "power.schedule" || request.type === "brightness.set")) {
+              setTimeout(() => socket.readyState === socket.OPEN && send(answer), this.powerDelay);
+            } else {
+              send(answer);
+            }
+          }
         } catch (error) {
           const code = error instanceof Failure ? error.code : "failed";
           send({ type: "error", id: request.id ?? undefined, code, message: String(error) });

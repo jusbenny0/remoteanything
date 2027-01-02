@@ -66,6 +66,11 @@ impl Desk {
         let _ = self.report.send_replace(Ok(Arc::new(windows)));
     }
 
+    #[cfg(test)]
+    pub fn pretend_next(&self, windows: Windows) {
+        let _ = self.report.send_replace(Ok(Arc::new(windows)));
+    }
+
     fn is_real(&self) -> bool {
         #[cfg(test)]
         return !self.pretends;

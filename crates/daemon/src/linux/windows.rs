@@ -88,6 +88,11 @@ impl Desk {
         let _ = self.report.send_replace(Ok(Arc::new(windows)));
     }
 
+    #[cfg(test)]
+    pub fn pretend_next(&self, windows: Windows) {
+        let _ = self.report.send_replace(Ok(Arc::new(windows)));
+    }
+
     /// The windows now, and every change after that.
     pub async fn watch(&self) -> Result<watch::Receiver<Report>, Failure> {
         #[cfg(test)]
