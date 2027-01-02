@@ -302,22 +302,15 @@ impl App {
                 Other::State(loaded) => tasks.spawn(async move {
                     app.show(*loaded, |state| events.put(watch, Topic::State, Reply::State(state))).await;
                 }),
-                Other::Power(mut plans) => tasks.spawn(async move {
-                    let mut screen = match brightness::changes().await {
-                        Some(changes) => changes.boxed(),
-                        None => futures_util::stream::pending().boxed(),
-                    };
-                    loop {
-                        plans.mark_unchanged();
-                        while screen.next().now_or_never().flatten().is_some() {}
-                        events.put(watch, Topic::Power, Reply::PowerState(app.power_state().await));
-                        tokio::time::sleep(PACE).await;
-                        tokio::select! {
-                            changed = plans.changed() => if changed.is_err() { return },
-                            next = screen.next() => if next.is_none() { screen = futures_util::stream::pending().boxed() },
-                        }
-                    }
-                }),
+                Other::Power(plans) => tasks.spawn(watch_power_with(
+                    app,
+                    watch,
+                    events,
+                    plans,
+                    brightness::changes(),
+                    crate::power::available_actions,
+                    brightness::get,
+                )),
                 Other::Sound(topic, mut sounds) => tasks.spawn(async move {
                     let mut last = None;
                     loop {
@@ -339,6 +332,88 @@ impl App {
             };
         }
         Ok(tasks)
+    }
+}
+
+async fn watch_power_with<S, CF, AF, BF>(
+    app: Arc<App>,
+    watch: u64,
+    events: Arc<Latest>,
+    mut plans: watch::Receiver<()>,
+    changes: CF,
+    mut actions: impl FnMut() -> AF,
+    mut brightness: impl FnMut() -> BF,
+) where
+    S: Stream<Item = ()> + Send + Unpin + 'static,
+    CF: Future<Output = Option<S>>,
+    AF: Future<Output = Vec<remoteanything_protocol::message::PowerAction>>,
+    BF: Future<Output = Result<f64, Failure>>,
+{
+    let mut changes = std::pin::pin!(changes.fuse());
+    let mut screen = futures_util::stream::pending().boxed();
+    let mut wait_changes = true;
+    let mut watch_screen = false;
+
+    let mut initial_brightness = std::pin::pin!(brightness().fuse());
+    let (known_actions, first_brightness) = tokio::join!(actions(), async {
+        tokio::select! {
+            result = &mut initial_brightness => Some(result.ok()),
+            _ = tokio::time::sleep(crate::power::BRIGHTNESS_WAIT) => None,
+        }
+    });
+    plans.mark_unchanged();
+    let mut last_sent = remoteanything_protocol::computer::PowerState {
+        actions: known_actions.clone(),
+        scheduled: app.later.scheduled(),
+        brightness: first_brightness.flatten(),
+    };
+    events.put(watch, Topic::Power, Reply::PowerState(last_sent.clone()));
+
+    let mut pending_brightness = first_brightness.is_none();
+    loop {
+        tokio::time::sleep(PACE).await;
+        let mut next_state = None;
+        tokio::select! {
+            changed = plans.changed() => {
+                if changed.is_err() { return; }
+                plans.mark_unchanged();
+                next_state = Some(app.power_state_from(actions(), brightness()).await);
+            }
+            result = &mut initial_brightness, if pending_brightness => {
+                pending_brightness = false;
+                if let Ok(level) = result {
+                    next_state = Some(remoteanything_protocol::computer::PowerState {
+                        actions: known_actions.clone(),
+                        scheduled: app.later.scheduled(),
+                        brightness: Some(level),
+                    });
+                }
+            }
+            found = &mut changes, if wait_changes => {
+                wait_changes = false;
+                if let Some(stream) = found {
+                    screen = stream.boxed();
+                    watch_screen = true;
+                    if !pending_brightness {
+                        next_state = Some(app.power_state_from(actions(), brightness()).await);
+                    }
+                }
+            }
+            next = screen.next(), if watch_screen => {
+                if next.is_none() {
+                    watch_screen = false;
+                } else {
+                    while screen.next().now_or_never().flatten().is_some() {}
+                    next_state = Some(app.power_state_from(actions(), brightness()).await);
+                }
+            }
+        }
+        if let Some(state) = next_state
+            && state != last_sent
+        {
+            last_sent = state.clone();
+            events.put(watch, Topic::Power, Reply::PowerState(state));
+        }
     }
 }
 
@@ -417,7 +492,7 @@ mod tests {
             Ok(Engine::new(Box::new(Keys(keys.clone())), Box::new(us), pace))
         }));
         let dirs = crate::files::Dirs::new(Some(dir.path())).unwrap();
-        let mut app = App::new(&dirs, crate::config::Config::default(), input).unwrap();
+        let app = App::new(&dirs, crate::config::Config::default(), input).unwrap();
         let caller = Caller {
             owner: 1,
             name: "Phone".into(),
@@ -512,5 +587,45 @@ mod tests {
         );
         let kate = describe(&window("org.kde.kate", ""), &known, "s");
         assert_eq!(kate.icon_url.as_deref(), Some("/t/s/app/org.kde.kate"));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn slow_brightness_does_not_delay_the_first_power_event() {
+        let dir = tempfile::tempdir().unwrap();
+        let dirs = crate::files::Dirs::new(Some(dir.path())).unwrap();
+        let no_input = crate::input::InputHandle::start(Box::new(|| Err("none".into())));
+        let app = Arc::new(App::new(&dirs, crate::config::Config::default(), no_input).unwrap());
+        let events = Arc::new(Latest::default());
+        let watch = events.restart();
+        let (_tx, rx) = watch::channel(());
+        let changes = async {
+            tokio::time::sleep(Duration::from_secs(5)).await;
+            None::<futures_util::stream::Empty<()>>
+        };
+        let task = tokio::spawn(watch_power_with(
+            app,
+            watch,
+            events.clone(),
+            rx,
+            changes,
+            || async { vec![remoteanything_protocol::message::PowerAction::Lock] },
+            || async {
+                tokio::time::sleep(Duration::from_secs(5)).await;
+                Ok(0.75)
+            },
+        ));
+        let first = tokio::time::timeout(Duration::from_millis(500), events.next())
+            .await
+            .expect("first power event timed out waiting for slow brightness");
+        let ServerMessage::Event { data: Reply::PowerState(state) } = first else { panic!("{first:?}") };
+        assert_eq!(state.actions, vec![remoteanything_protocol::message::PowerAction::Lock]);
+        assert_eq!(state.brightness, None);
+
+        let second = tokio::time::timeout(Duration::from_secs(6), events.next())
+            .await
+            .expect("brightness update never arrived");
+        let ServerMessage::Event { data: Reply::PowerState(state) } = second else { panic!("{second:?}") };
+        assert_eq!(state.brightness, Some(0.75));
+        task.abort();
     }
 }

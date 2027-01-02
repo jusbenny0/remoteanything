@@ -47,7 +47,7 @@ pub struct Desk {
     reading: Arc<Mutex<bool>>,
     /// The report is what a test says.
     #[cfg(test)]
-    pretends: bool,
+    pretends: std::sync::atomic::AtomicBool,
 }
 
 impl Desk {
@@ -56,19 +56,19 @@ impl Desk {
             report: watch::Sender::new(Err("nobody has asked for the windows yet".into())),
             reading: Arc::default(),
             #[cfg(test)]
-            pretends: false,
+            pretends: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
     #[cfg(test)]
-    pub fn pretend(&mut self, windows: Windows) {
-        self.pretends = true;
+    pub fn pretend(&self, windows: Windows) {
+        self.pretends.store(true, std::sync::atomic::Ordering::Relaxed);
         let _ = self.report.send_replace(Ok(Arc::new(windows)));
     }
 
     fn is_real(&self) -> bool {
         #[cfg(test)]
-        return !self.pretends;
+        return !self.pretends.load(std::sync::atomic::Ordering::Relaxed);
         #[cfg(not(test))]
         true
     }

@@ -16,10 +16,11 @@ use hyper_util::rt::{TokioIo, TokioTimer};
 use remoteanything_protocol::handshake::{self, Nonce, Transcript, decode, encode};
 use remoteanything_protocol::local::{Device, PairingAsk};
 use remoteanything_protocol::message::{
-    Envelope, ErrorCode, PairMethod, Permission, Reply, Request, ServerMessage,
+    Envelope, ErrorCode, PairMethod, Permission, Reply, Request, ServerMessage, Topic,
 };
 use remoteanything_protocol::text::brief;
 use remoteanything_protocol::{MAX_MESSAGE_BYTES, PROTOCOL_VERSION};
+use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Semaphore, mpsc};
 use tokio::task::{JoinHandle, JoinSet};
@@ -513,12 +514,19 @@ async fn reply(socket: &mut Socket, message: &ServerMessage) -> Result<(), Rejec
     send(socket, message).await.map_err(|_| Rejected::Gone)
 }
 
-async fn send(socket: &mut Socket, message: &ServerMessage) -> anyhow::Result<()> {
+async fn send<S: AsyncRead + AsyncWrite + Unpin>(
+    socket: &mut WebSocketStream<S>,
+    message: &ServerMessage,
+) -> anyhow::Result<()> {
     let text = serde_json::to_string(message)?;
     Ok(timeout(HANDSHAKE, socket.send(Message::text(text))).await??)
 }
 
-async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow::Result<()> {
+async fn session<S: AsyncRead + AsyncWrite + Unpin>(
+    app: &Arc<App>,
+    caller: &Caller,
+    socket: &mut WebSocketStream<S>,
+) -> anyhow::Result<()> {
     let ok = ServerMessage::AuthOk {
         device_id: caller.device.clone(),
         permissions: caller.permissions.iter().copied().collect(),
@@ -537,9 +545,28 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
     tick.set_missed_tick_behavior(MissedTickBehavior::Delay);
     // Ticks since anything arrived, and since the last message.
     let (mut silent, mut quiet) = (0, 0);
-    // What the device watches; replaced as a whole.
-    let watching = Arc::new(tokio::sync::Mutex::new(JoinSet::new()));
     let events = Arc::new(Latest::default());
+    // Processed one by one in arrival order, so the last watch request wins.
+    let (watches, mut watch_requests) = mpsc::unbounded_channel::<(
+        Option<u64>,
+        Vec<Topic>,
+        Option<String>,
+        tokio::sync::OwnedSemaphorePermit,
+    )>();
+    {
+        let (app, caller, answers, events) = (app.clone(), caller.clone(), answers.clone(), events.clone());
+        tokio::spawn(async move {
+            let mut watching = JoinSet::new();
+            while let Some((id, topics, remote, slot)) = watch_requests.recv().await {
+                let outcome = app.observe(&caller, topics, remote, events.clone()).await;
+                let outcome = outcome.map(|new| watching = new).map(|()| Reply::Empty);
+                if let Some(m) = answer(id, outcome) {
+                    let _ = answers.send(m).await;
+                }
+                drop(slot);
+            }
+        });
+    }
     loop {
         while !waiting.is_empty()
             && let Ok(slot) = running.clone().try_acquire_owned()
@@ -547,18 +574,7 @@ async fn session(app: &Arc<App>, caller: &Caller, socket: &mut Socket) -> anyhow
         {
             waiting_bytes -= size;
             if let Request::Watch { topics, remote } = request {
-                let (app, caller, answers) = (app.clone(), caller.clone(), answers.clone());
-                let (watching, events) = (watching.clone(), events.clone());
-                tokio::spawn(async move {
-                    // Held until the answer, so that the last request wins.
-                    let mut watching = watching.lock().await;
-                    let outcome = app.observe(&caller, topics, remote, events).await;
-                    let outcome = outcome.map(|new| *watching = new).map(|()| Reply::Empty);
-                    if let Some(m) = answer(id, outcome) {
-                        let _ = answers.send(m).await;
-                    }
-                    drop(slot);
-                });
+                let _ = watches.send((id, topics, remote, slot));
                 continue;
             }
             let work = app.handle(caller, id, request);
@@ -648,4 +664,114 @@ fn answer(id: Option<u64>, outcome: Result<Reply, Failure>) -> Option<ServerMess
 
 fn error(id: Option<u64>, e: Failure) -> ServerMessage {
     ServerMessage::Error { id, code: e.code, message: e.message }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::config::Config;
+    use crate::windows::{Window, Windows};
+    use remoteanything_protocol::message::Topic;
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn watch_requests_keep_their_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let dirs = crate::files::Dirs::new(Some(dir.path())).unwrap();
+        let no_input = crate::input::InputHandle::start(Box::new(|| Err("none".into())));
+        let app = App::new(&dirs, Config::default(), no_input).unwrap();
+        app.desk.pretend(Windows {
+            windows: vec![Window {
+                id: "1".into(),
+                title: "One".into(),
+                app: "one".into(),
+                window_class: String::new(),
+                active: true,
+                minimized: false,
+                maximized: false,
+                fullscreen: false,
+                desktops: Vec::new(),
+            }],
+            ..Windows::default()
+        });
+        let app = Arc::new(app);
+        let caller = Caller {
+            owner: 1,
+            name: "Phone".into(),
+            device: "phone".into(),
+            permissions: Permission::ALL.into_iter().collect(),
+            gone: Default::default(),
+            secret: [0; 32],
+        };
+
+        let (client_io, server_io) = tokio::io::duplex(64 * 1024);
+        let mut server_ws = WebSocketStream::from_raw_socket(server_io, Role::Server, None).await;
+        let mut client_ws = WebSocketStream::from_raw_socket(client_io, Role::Client, None).await;
+        let app_task = app.clone();
+        let task = tokio::spawn(async move { session(&app_task, &caller, &mut server_ws).await });
+
+        let Some(Ok(Message::Text(hello))) = client_ws.next().await else { panic!("expected AuthOk") };
+        assert!(matches!(
+            serde_json::from_str::<ServerMessage>(&hello).unwrap(),
+            ServerMessage::AuthOk { .. }
+        ));
+
+        for round in 0..20u64 {
+            let id_empty = Some(round * 2 + 1);
+            let id_windows = Some(round * 2 + 2);
+            let send_watch = |id, topics| {
+                serde_json::to_string(&Envelope { id, request: Request::Watch { topics, remote: None } })
+                    .unwrap()
+            };
+            client_ws.feed(Message::text(send_watch(id_empty, vec![]))).await.unwrap();
+            client_ws.feed(Message::text(send_watch(id_windows, vec![Topic::Windows]))).await.unwrap();
+            client_ws.flush().await.unwrap();
+
+            let mut results = 0;
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(2);
+            while results < 2 {
+                let msg =
+                    tokio::time::timeout_at(deadline, client_ws.next()).await.unwrap().unwrap().unwrap();
+                let Message::Text(text) = msg else { continue };
+                if matches!(
+                    serde_json::from_str::<ServerMessage>(&text).unwrap(),
+                    ServerMessage::Result { .. }
+                ) {
+                    results += 1;
+                }
+            }
+            // Now change the desktop title and verify the active watch is [Windows], not [].
+            let expected_title = format!("Round {round}");
+            app.desk.pretend(Windows {
+                windows: vec![Window {
+                    id: "1".into(),
+                    title: expected_title.clone(),
+                    app: "one".into(),
+                    window_class: String::new(),
+                    active: true,
+                    minimized: false,
+                    maximized: false,
+                    fullscreen: false,
+                    desktops: Vec::new(),
+                }],
+                ..Windows::default()
+            });
+            loop {
+                let msg = tokio::time::timeout(Duration::from_secs(1), client_ws.next())
+                    .await
+                    .unwrap_or_else(|_| panic!("round {round}: Watch([]) overwrote Watch([Windows])"))
+                    .unwrap()
+                    .unwrap();
+                let Message::Text(text) = msg else { continue };
+                if let ServerMessage::Event { data: Reply::Windows(w) } =
+                    serde_json::from_str::<ServerMessage>(&text).unwrap()
+                    && w.windows.iter().any(|win| win.title == expected_title)
+                {
+                    break;
+                }
+            }
+        }
+
+        drop(client_ws);
+        let _ = task.await;
+    }
 }

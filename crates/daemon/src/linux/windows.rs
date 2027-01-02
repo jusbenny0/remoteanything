@@ -37,7 +37,7 @@ pub struct Desk {
     done: watch::Sender<(u64, bool)>,
     /// Without KWin, the report is what a test says.
     #[cfg(test)]
-    pretends: bool,
+    pretends: std::sync::atomic::AtomicBool,
 }
 
 /// Receives what the scripts send. Only KWin may.
@@ -78,20 +78,20 @@ impl Desk {
             report: watch::Sender::new(Err("KWin has not answered yet".into())),
             done: watch::Sender::default(),
             #[cfg(test)]
-            pretends: false,
+            pretends: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
     #[cfg(test)]
-    pub fn pretend(&mut self, windows: Windows) {
-        self.pretends = true;
+    pub fn pretend(&self, windows: Windows) {
+        self.pretends.store(true, std::sync::atomic::Ordering::Relaxed);
         let _ = self.report.send_replace(Ok(Arc::new(windows)));
     }
 
     /// The windows now, and every change after that.
     pub async fn watch(&self) -> Result<watch::Receiver<Report>, Failure> {
         #[cfg(test)]
-        if self.pretends {
+        if self.pretends.load(std::sync::atomic::Ordering::Relaxed) {
             return Ok(self.report.subscribe());
         }
         drop(self.attach().await?);
@@ -112,7 +112,7 @@ impl Desk {
     /// Whether this desktop can tell about its windows at all.
     pub async fn is_offered(&self) -> bool {
         #[cfg(test)]
-        if self.pretends {
+        if self.pretends.load(std::sync::atomic::Ordering::Relaxed) {
             return true;
         }
         if self.attached.lock().await.as_ref().is_some_and(|a| !a.alive.is_finished()) {
