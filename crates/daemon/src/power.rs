@@ -38,13 +38,20 @@ struct Plan {
 pub struct Later {
     plan: Mutex<Option<Plan>>,
     next: AtomicU64,
+    /// Last known screen brightness, kept across slow reads until an error clears it.
+    brightness: Mutex<Option<f64>>,
     /// Tells those who watch.
     changed: watch::Sender<()>,
 }
 
 impl Default for Later {
     fn default() -> Later {
-        Later { plan: Mutex::default(), next: AtomicU64::new(1), changed: watch::channel(()).0 }
+        Later {
+            plan: Mutex::default(),
+            next: AtomicU64::new(1),
+            brightness: Mutex::default(),
+            changed: watch::channel(()).0,
+        }
     }
 }
 
@@ -53,6 +60,14 @@ impl Later {
         let plan = self.plan.lock().unwrap();
         let left = |p: &Plan| p.at.saturating_duration_since(Instant::now()).as_secs_f64().ceil() as u32;
         plan.as_ref().map(|p| Scheduled { action: p.action, in_s: left(p) })
+    }
+
+    pub(crate) fn brightness(&self) -> Option<f64> {
+        *self.brightness.lock().unwrap()
+    }
+
+    pub(crate) fn set_brightness(&self, value: Option<f64>) {
+        *self.brightness.lock().unwrap() = value;
     }
 
     pub fn cancel(&self) {
@@ -102,13 +117,22 @@ impl App {
         self.power_state_from(available_actions(), brightness::get()).await
     }
 
+    pub(crate) fn take_brightness(&self, outcome: Result<f64, Failure>) -> Option<f64> {
+        let value = outcome.ok();
+        self.later.set_brightness(value);
+        value
+    }
+
     pub(crate) async fn power_state_from(
         &self,
         actions: impl Future<Output = Vec<PowerAction>>,
         brightness: impl Future<Output = Result<f64, Failure>>,
     ) -> PowerState {
         let (actions, brightness) = tokio::join!(actions, async {
-            tokio::time::timeout(BRIGHTNESS_WAIT, brightness).await.ok().and_then(Result::ok)
+            match tokio::time::timeout(BRIGHTNESS_WAIT, brightness).await {
+                Ok(outcome) => self.take_brightness(outcome),
+                Err(_) => self.later.brightness(),
+            }
         });
         PowerState { actions, scheduled: self.later.scheduled(), brightness }
     }

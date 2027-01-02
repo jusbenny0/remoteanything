@@ -335,6 +335,43 @@ impl App {
     }
 }
 
+type PendingBrightness = Pin<Box<dyn Future<Output = Result<f64, Failure>> + Send>>;
+
+async fn read_power<AF, BF>(
+    app: &App,
+    actions: &mut impl FnMut() -> AF,
+    brightness: &mut impl FnMut() -> BF,
+) -> (remoteanything_protocol::computer::PowerState, Option<PendingBrightness>)
+where
+    AF: Future<Output = Vec<remoteanything_protocol::message::PowerAction>>,
+    BF: Future<Output = Result<f64, Failure>> + Send + 'static,
+{
+    let mut read_brightness = Box::pin(brightness());
+    let (actions, first) = tokio::join!(actions(), async {
+        tokio::select! {
+            outcome = &mut read_brightness => Some(outcome),
+            _ = tokio::time::sleep(crate::power::BRIGHTNESS_WAIT) => None,
+        }
+    });
+    let (brightness, pending) = match first {
+        Some(outcome) => (app.take_brightness(outcome), None),
+        None => (app.later.brightness(), Some(read_brightness as PendingBrightness)),
+    };
+    let state = remoteanything_protocol::computer::PowerState {
+        actions,
+        scheduled: app.later.scheduled(),
+        brightness,
+    };
+    (state, pending)
+}
+
+async fn next_pending(pending: &mut Option<PendingBrightness>) -> Result<f64, Failure> {
+    match pending {
+        Some(fut) => fut.await,
+        None => std::future::pending().await,
+    }
+}
+
 async fn watch_power_with<S, CF, AF, BF>(
     app: Arc<App>,
     watch: u64,
@@ -347,67 +384,63 @@ async fn watch_power_with<S, CF, AF, BF>(
     S: Stream<Item = ()> + Send + Unpin + 'static,
     CF: Future<Output = Option<S>>,
     AF: Future<Output = Vec<remoteanything_protocol::message::PowerAction>>,
-    BF: Future<Output = Result<f64, Failure>>,
+    BF: Future<Output = Result<f64, Failure>> + Send + 'static,
 {
     let mut changes = std::pin::pin!(changes.fuse());
     let mut screen = futures_util::stream::pending().boxed();
     let mut wait_changes = true;
     let mut watch_screen = false;
 
-    let mut initial_brightness = std::pin::pin!(brightness().fuse());
-    let (known_actions, first_brightness) = tokio::join!(actions(), async {
-        tokio::select! {
-            result = &mut initial_brightness => Some(result.ok()),
-            _ = tokio::time::sleep(crate::power::BRIGHTNESS_WAIT) => None,
-        }
-    });
+    let (mut last_sent, mut pending_brightness) = read_power(&app, &mut actions, &mut brightness).await;
     plans.mark_unchanged();
-    let mut last_sent = remoteanything_protocol::computer::PowerState {
-        actions: known_actions.clone(),
-        scheduled: app.later.scheduled(),
-        brightness: first_brightness.flatten(),
-    };
     events.put(watch, Topic::Power, Reply::PowerState(last_sent.clone()));
 
-    let mut pending_brightness = first_brightness.is_none();
     loop {
         tokio::time::sleep(PACE).await;
-        let mut next_state = None;
-        tokio::select! {
+        let next_state = tokio::select! {
             changed = plans.changed() => {
                 if changed.is_err() { return; }
                 plans.mark_unchanged();
-                next_state = Some(app.power_state_from(actions(), brightness()).await);
+                let (state, pending) = read_power(&app, &mut actions, &mut brightness).await;
+                pending_brightness = pending;
+                Some(state)
             }
-            result = &mut initial_brightness, if pending_brightness => {
-                pending_brightness = false;
-                if let Ok(level) = result {
-                    next_state = Some(remoteanything_protocol::computer::PowerState {
-                        actions: known_actions.clone(),
-                        scheduled: app.later.scheduled(),
-                        brightness: Some(level),
-                    });
-                }
+            outcome = next_pending(&mut pending_brightness), if pending_brightness.is_some() => {
+                pending_brightness = None;
+                Some(remoteanything_protocol::computer::PowerState {
+                    actions: last_sent.actions.clone(),
+                    scheduled: app.later.scheduled(),
+                    brightness: app.take_brightness(outcome),
+                })
             }
             found = &mut changes, if wait_changes => {
                 wait_changes = false;
                 if let Some(stream) = found {
                     screen = stream.boxed();
                     watch_screen = true;
-                    if !pending_brightness {
-                        next_state = Some(app.power_state_from(actions(), brightness()).await);
+                    if pending_brightness.is_none() {
+                        let (state, pending) = read_power(&app, &mut actions, &mut brightness).await;
+                        pending_brightness = pending;
+                        Some(state)
+                    } else {
+                        None
                     }
+                } else {
+                    None
                 }
             }
             next = screen.next(), if watch_screen => {
                 if next.is_none() {
                     watch_screen = false;
+                    None
                 } else {
                     while screen.next().now_or_never().flatten().is_some() {}
-                    next_state = Some(app.power_state_from(actions(), brightness()).await);
+                    let (state, pending) = read_power(&app, &mut actions, &mut brightness).await;
+                    pending_brightness = pending;
+                    Some(state)
                 }
             }
-        }
+        };
         if let Some(state) = next_state
             && state != last_sent
         {
@@ -626,6 +659,64 @@ mod tests {
             .expect("brightness update never arrived");
         let ServerMessage::Event { data: Reply::PowerState(state) } = second else { panic!("{second:?}") };
         assert_eq!(state.brightness, Some(0.75));
+        task.abort();
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn slow_brightness_stays_present_across_updates_and_updates_when_ready() {
+        let dir = tempfile::tempdir().unwrap();
+        let dirs = crate::files::Dirs::new(Some(dir.path())).unwrap();
+        let no_input = crate::input::InputHandle::start(Box::new(|| Err("none".into())));
+        let app = Arc::new(App::new(&dirs, crate::config::Config::default(), no_input).unwrap());
+        let events = Arc::new(Latest::default());
+        let watch = events.restart();
+        let (plans_tx, plans_rx) = watch::channel(());
+        let level = Arc::new(std::sync::Mutex::new(0.6_f64));
+        let level_for_watch = level.clone();
+        let changes = std::future::ready(None::<futures_util::stream::Empty<()>>);
+        let task = tokio::spawn(watch_power_with(
+            app.clone(),
+            watch,
+            events.clone(),
+            plans_rx,
+            changes,
+            || async { vec![remoteanything_protocol::message::PowerAction::Lock] },
+            move || {
+                let value = *level_for_watch.lock().unwrap();
+                async move {
+                    tokio::time::sleep(Duration::from_secs(1)).await;
+                    Ok(value)
+                }
+            },
+        ));
+
+        let next_state = async || {
+            let msg = tokio::time::timeout(Duration::from_secs(5), events.next()).await.unwrap();
+            let ServerMessage::Event { data: Reply::PowerState(state) } = msg else { panic!("{msg:?}") };
+            state
+        };
+
+        assert_eq!(next_state().await.brightness, None);
+        assert_eq!(next_state().await.brightness, Some(0.6));
+
+        *level.lock().unwrap() = 0.85;
+        plans_tx.send_replace(());
+        loop {
+            let state = next_state().await;
+            assert!(state.brightness.is_some(), "brightness disappeared: {state:?}");
+            if state.brightness == Some(0.85) {
+                break;
+            }
+            assert_eq!(state.brightness, Some(0.6));
+        }
+
+        let direct = app
+            .power_state_from(async { vec![remoteanything_protocol::message::PowerAction::Lock] }, async {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                Ok(0.95)
+            })
+            .await;
+        assert_eq!(direct.brightness, Some(0.85));
         task.abort();
     }
 }
