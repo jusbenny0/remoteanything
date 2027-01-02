@@ -282,6 +282,65 @@ for (const engine of ["chromium", "firefox"] as const) {
       }
     });
 
+    test("power keeps buttons steady when connecting becomes ready under a finger", async () => {
+      const { agent, page } = phone;
+      await phone.pair("#own/power");
+      await button("When: Now").waitFor();
+      let release!: () => void;
+      agent.hold = new Promise((resolve) => (release = resolve));
+      await page.reload();
+      await button("Lock").waitFor();
+      assert.equal(await button(/^When:/).count(), 0);
+
+      const lockBox = (await button("Lock").boundingBox())!;
+      await page.mouse.move(lockBox.x + lockBox.width / 2, lockBox.y + lockBox.height / 2);
+      await page.mouse.down();
+      agent.withheld.add("power");
+      agent.hold = null;
+      release();
+      await page.waitForTimeout(300);
+      assert.equal(await button(/^When:/).count(), 0);
+      assert.equal((await button("Lock").boundingBox())!.y, lockBox.y);
+      await page.mouse.up();
+      await phone.asked(() => computer().done.includes("lock"), "lock on release");
+      await button("When: Now").waitFor();
+    });
+
+    test("power shows and performs basic actions at once when brightness takes 3 s", async () => {
+      const { agent, page } = phone;
+      agent.powerDelay = 3_000;
+      await phone.pair("#remotes");
+      await phone.row("Power").click();
+
+      const started = performance.now();
+      await button("Lock").waitFor({ timeout: 1_000 });
+      await button("Sleep").waitFor({ timeout: 1_000 });
+      await button("Restart").waitFor({ timeout: 1_000 });
+      await button("Shut down").waitFor({ timeout: 1_000 });
+      await button("Shut down").click();
+      await button("Really shut down").click();
+      await phone.asked(() => computer().done.includes("power_off"), "power_off before brightness arrives");
+      assert.ok(performance.now() - started < 1_500, "basic actions must work before 3 s brightness arrives");
+
+      await button("Screen off").waitFor();
+      await page.getByRole("slider", { name: "Brightness" }).waitFor();
+    });
+
+    test("brightness slider stays at 0.8 even when reading brightness takes 1 s", async () => {
+      const { agent, page } = phone;
+      agent.powerDelay = 1_000;
+      await phone.pair("#own/power");
+      const slider = page.getByRole("slider", { name: "Brightness" });
+      await slider.waitFor();
+      await slider.fill("0.8");
+      for (let i = 0; i < 10; i++) {
+        assert.equal(await slider.inputValue(), "0.8");
+        await page.waitForTimeout(150);
+      }
+      assert.equal(computer().power.brightness, 0.8);
+      assert.equal(await slider.inputValue(), "0.8");
+    });
+
     test("sound is switched off and on beside every volume", async () => {
       await phone.pair("#own/sound");
       const main = button(/^Mute, /).first();

@@ -38,36 +38,21 @@ struct Plan {
 pub struct Later {
     plan: Mutex<Option<Plan>>,
     next: AtomicU64,
-    /// Last known screen brightness, kept across slow reads until an error clears it.
-    brightness: Mutex<Option<f64>>,
     /// Tells those who watch.
     changed: watch::Sender<()>,
 }
 
 impl Default for Later {
     fn default() -> Later {
-        Later {
-            plan: Mutex::default(),
-            next: AtomicU64::new(1),
-            brightness: Mutex::default(),
-            changed: watch::channel(()).0,
-        }
+        Later { plan: Mutex::default(), next: AtomicU64::new(1), changed: watch::channel(()).0 }
     }
 }
 
 impl Later {
-    pub(crate) fn scheduled(&self) -> Option<Scheduled> {
+    fn scheduled(&self) -> Option<Scheduled> {
         let plan = self.plan.lock().unwrap();
         let left = |p: &Plan| p.at.saturating_duration_since(Instant::now()).as_secs_f64().ceil() as u32;
         plan.as_ref().map(|p| Scheduled { action: p.action, in_s: left(p) })
-    }
-
-    pub(crate) fn brightness(&self) -> Option<f64> {
-        *self.brightness.lock().unwrap()
-    }
-
-    pub(crate) fn set_brightness(&self, value: Option<f64>) {
-        *self.brightness.lock().unwrap() = value;
     }
 
     pub fn cancel(&self) {
@@ -101,40 +86,18 @@ impl Later {
     }
 }
 
-/// How long `power_state` waits for a slow brightness check before returning actions.
-pub(crate) const BRIGHTNESS_WAIT: Duration = Duration::from_millis(200);
-
-pub(crate) async fn available_actions() -> Vec<PowerAction> {
-    let checks = EVERY.map(async |action| {
-        let answer = run(action, true).await;
-        answer.is_ok_and(|r| r.allowed == "yes").then_some(action)
-    });
-    futures_util::future::join_all(checks).await.into_iter().flatten().collect()
-}
-
 impl App {
     pub async fn power_state(&self) -> PowerState {
-        self.power_state_from(available_actions(), brightness::get()).await
-    }
-
-    pub(crate) fn take_brightness(&self, outcome: Result<f64, Failure>) -> Option<f64> {
-        let value = outcome.ok();
-        self.later.set_brightness(value);
-        value
-    }
-
-    pub(crate) async fn power_state_from(
-        &self,
-        actions: impl Future<Output = Vec<PowerAction>>,
-        brightness: impl Future<Output = Result<f64, Failure>>,
-    ) -> PowerState {
-        let (actions, brightness) = tokio::join!(actions, async {
-            match tokio::time::timeout(BRIGHTNESS_WAIT, brightness).await {
-                Ok(outcome) => self.take_brightness(outcome),
-                Err(_) => self.later.brightness(),
-            }
+        let checks = EVERY.map(async |action| {
+            let answer = run(action, true).await;
+            answer.is_ok_and(|r| r.allowed == "yes").then_some(action)
         });
-        PowerState { actions, scheduled: self.later.scheduled(), brightness }
+        let actions = futures_util::future::join_all(checks).await;
+        PowerState {
+            actions: actions.into_iter().flatten().collect(),
+            scheduled: self.later.scheduled(),
+            brightness: brightness::get().await.ok(),
+        }
     }
 
     pub async fn schedule(
@@ -211,24 +174,5 @@ mod tests {
         *later.plan.lock().unwrap() = Some(plan("a", 2));
         assert!(!later.due(1) && later.scheduled().is_some());
         assert!(later.due(2) && later.scheduled().is_none());
-    }
-
-    #[tokio::test(start_paused = true)]
-    async fn slow_brightness_does_not_hold_up_actions() {
-        let dir = tempfile::tempdir().unwrap();
-        let dirs = crate::files::Dirs::new(Some(dir.path())).unwrap();
-        let no_input = crate::input::InputHandle::start(Box::new(|| Err("none".into())));
-        let app = App::new(&dirs, crate::config::Config::default(), no_input).unwrap();
-        let actions = async { vec![PowerAction::Lock, PowerAction::PowerOff] };
-        let slow_brightness = async {
-            tokio::time::sleep(Duration::from_secs(5)).await;
-            Ok(0.5)
-        };
-        let state =
-            tokio::time::timeout(Duration::from_millis(500), app.power_state_from(actions, slow_brightness))
-                .await
-                .expect("power_state timed out waiting for slow brightness");
-        assert_eq!(state.actions, vec![PowerAction::Lock, PowerAction::PowerOff]);
-        assert_eq!(state.brightness, None);
     }
 }

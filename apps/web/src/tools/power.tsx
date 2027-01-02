@@ -29,7 +29,7 @@ const ALWAYS: Action[] = ["lock", "suspend", "reboot", "power_off"];
 /** The most used action that takes nothing back: leaving the desk. It is shown large. */
 const MAIN: Action = "lock";
 const MINUTES = [0, 15, 30, 60, 90, 120];
-/** Before a person has read the screen and reached for a button, in ms. */
+/** Before a person has read the initial screen and reached for a button, in ms. */
 const SETTLED = 150;
 
 export function Power() {
@@ -37,50 +37,47 @@ export function Power() {
   const state = useTopic("power");
   const [delay, setDelay] = useState(0);
   const newer = session.has("power");
-  const mounted = useRef(performance.now());
-  const ownSchedule = useRef(false);
-  const guard = useRef(false);
-  const shape = state ? `${state.brightness != null}:${state.actions.join(",")}:${state.scheduled ? 1 : 0}` : "";
+  const shape = `${newer}:${state ? `${state.brightness != null}:${state.actions.join(",")}:${state.scheduled ? 1 : 0}` : ""}`;
   const [calmShape, isSudden] = useCalm(shape);
-  const lastCalm = useRef(calmShape);
-  const held = useRef(state);
-  if (calmShape === shape) held.current = state;
-  if (calmShape !== lastCalm.current) {
-    const onlyScheduled =
-      lastCalm.current !== "" &&
-      calmShape.slice(0, calmShape.lastIndexOf(":")) === lastCalm.current.slice(0, lastCalm.current.lastIndexOf(":"));
-    const initialFast = lastCalm.current === "" && performance.now() - mounted.current < SETTLED;
-    guard.current = !(initialFast || (onlyScheduled && ownSchedule.current));
-    ownSchedule.current = false;
-    lastCalm.current = calmShape;
+  const calm = useRef({ shape: calmShape, newer, state, guard: false, ownSchedule: false, at: performance.now() });
+  if (calmShape === shape) {
+    calm.current.newer = newer;
+    calm.current.state = state;
   }
-  const shown = calmShape === shape ? state : held.current;
-  const known = shown?.actions ?? ALWAYS;
+  if (calm.current.shape !== calmShape) {
+    const onlyScheduled = calm.current.shape.replace(/:[01]$/, "") === calmShape.replace(/:[01]$/, "");
+    const fastStart = calm.current.shape.endsWith(":") && performance.now() - calm.current.at < SETTLED;
+    calm.current.guard = !(fastStart || (onlyScheduled && calm.current.ownSchedule));
+    calm.current.ownSchedule = false;
+    calm.current.shape = calmShape;
+  }
+  const shown = calmShape === shape ? { newer, state } : calm.current;
+  const known = shown.state?.actions ?? ALWAYS;
   const actions = (Object.keys(SIGNS) as Action[]).filter((action) => known.includes(action));
   const main = actions.includes(MAIN) ? MAIN : undefined;
   const run = async (action: Action) => {
-    if (delay) ownSchedule.current = true;
+    if (delay) calm.current.ownSchedule = true;
     const request: Request = delay ? { type: "power.schedule", action, after_s: delay * 60 } : { type: "power", action };
     if (!(await act(request))) {
-      ownSchedule.current = false;
+      calm.current.ownSchedule = false;
       return;
     }
-    if (!newer) say((text) => text.powerActions[action]);
+    if (!shown.newer) say((text) => text.powerActions[action]);
     if (delay) setDelay(0);
   };
   return (
-    <div class="list-page power" onClickCapture={(event) => event.detail > 0 && guard.current && isSudden() && event.stopPropagation()}>
-      {newer && (
+    <div class="list-page power" onClickCapture={(event) => event.detail > 0 && calm.current.guard && isSudden() && event.stopPropagation()}>
+      {shown.newer && (
         <div class="group">
-          {shown?.scheduled && <Scheduled {...shown.scheduled} />}
-          {shown?.brightness != null && (
+          {shown.state?.scheduled && <Scheduled {...shown.state.scheduled} />}
+          {shown.state?.brightness != null && (
             <div class="row">
               <span aria-hidden="true">{text.brightness}</span>
               <Slider
                 label={text.brightness}
-                value={shown.brightness}
+                value={shown.state.brightness}
                 min={0.01}
-                spoken={percent(shown.brightness)}
+                spoken={percent(shown.state.brightness)}
                 onSlide={(level) => set({ type: "brightness.set", level }, "power_state", "power")}
               />
             </div>

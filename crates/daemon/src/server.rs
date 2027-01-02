@@ -678,7 +678,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let dirs = crate::files::Dirs::new(Some(dir.path())).unwrap();
         let no_input = crate::input::InputHandle::start(Box::new(|| Err("none".into())));
-        let app = App::new(&dirs, Config::default(), no_input).unwrap();
+        let mut app = App::new(&dirs, Config::default(), no_input).unwrap();
         app.desk.pretend(Windows {
             windows: vec![Window {
                 id: "1".into(),
@@ -741,7 +741,7 @@ mod tests {
             }
             // Now change the desktop title and verify the active watch is [Windows], not [].
             let expected_title = format!("Round {round}");
-            app.desk.pretend(Windows {
+            app.desk.pretend_next(Windows {
                 windows: vec![Window {
                     id: "1".into(),
                     title: expected_title.clone(),
